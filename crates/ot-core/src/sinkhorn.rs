@@ -142,6 +142,7 @@ pub fn sinkhorn(
     let mut f = vec![0.0; n];
     let mut g = vec![0.0; m];
     let mut total_iters = 0;
+    let mut converged = false;
 
     // ε schedule: max C → reg geometrically. Levels above reg run a fixed
     // budget of sweeps; only the final level is iterated to tolerance.
@@ -163,7 +164,7 @@ pub fn sinkhorn(
         } else {
             opts.max_iter.min(50)
         };
-        let it = match opts.method {
+        let (it, hit) = match opts.method {
             Method::Log => state.iterate_log(
                 &mut f,
                 &mut g,
@@ -183,7 +184,7 @@ pub fn sinkhorn(
                     opts.check_every,
                     last,
                 ) {
-                    Some(it) => it,
+                    Some(r) => r,
                     None => state.iterate_log(
                         &mut f,
                         &mut g,
@@ -197,7 +198,13 @@ pub fn sinkhorn(
             }
         };
         total_iters += it;
+        if last {
+            converged = hit;
+        }
     }
+    // `converged` reports whether the stopping rule fired. `marginal_error`
+    // is recomputed over both marginals and can differ from the in-loop row
+    // check by rounding, so it is not re-tested against `tol` here.
     let (tc, err) = state.cost_and_marginal_error(&f, &g, opts.reg);
     let dual = dot(&f, a) + dot(&g, b);
     Ok(SinkhornResult {
@@ -207,7 +214,7 @@ pub fn sinkhorn(
         dual_value: dual,
         marginal_error: err,
         iterations: total_iters,
-        converged: err <= opts.tol,
+        converged,
     })
 }
 
@@ -278,6 +285,7 @@ pub fn symmetric_sinkhorn(
     schedule.push(opts.reg);
     let mut iters = 0;
     let mut err = f64::INFINITY;
+    let mut converged = false;
     let n_levels = schedule.len();
     for (li, &eps) in schedule.iter().enumerate() {
         let last = li + 1 == n_levels;
@@ -300,6 +308,7 @@ pub fn symmetric_sinkhorn(
                 let (_, e) = state.cost_and_marginal_error(&f, &f, eps);
                 err = e;
                 if e <= opts.tol {
+                    converged = true;
                     break;
                 }
             } else if !last && delta < 1e-12 * eps {
@@ -317,7 +326,7 @@ pub fn symmetric_sinkhorn(
         dual_value: dual,
         marginal_error: err,
         iterations: iters,
-        converged: e <= opts.tol,
+        converged,
     })
 }
 
@@ -404,7 +413,7 @@ impl<'a> LogState<'a> {
         tol: f64,
         check_every: usize,
         to_tolerance: bool,
-    ) -> usize {
+    ) -> (usize, bool) {
         let (n, m) = (self.n, self.m);
         let mut buf = vec![0.0; m];
         let mut mx = vec![0.0; m];
@@ -412,6 +421,7 @@ impl<'a> LogState<'a> {
         let mut fnew = vec![0.0; n];
         let mut gnew = vec![0.0; m];
         let mut iters = 0;
+        let mut hit = false;
         for it in 0..budget {
             self.update_f(g, eps, &mut fnew, &mut buf);
             f.copy_from_slice(&fnew);
@@ -427,6 +437,7 @@ impl<'a> LogState<'a> {
                     // After a g-update, Pᵀ1 = b exactly; only the row marginal can be off.
                     let err = self.row_marginal_error(f, g, eps);
                     if err <= tol {
+                        hit = true;
                         break;
                     }
                 }
@@ -434,7 +445,12 @@ impl<'a> LogState<'a> {
                 break;
             }
         }
-        iters
+        if to_tolerance && !hit {
+            // Budget exhausted between checks (or check_every > budget): test
+            // the final iterate with the same criterion as the in-loop check.
+            hit = self.row_marginal_error(f, g, eps) <= tol;
+        }
+        (iters, hit)
     }
 
     /// Multiplicative Sinkhorn on `K = exp(−C/ε)`. Returns `None` if K
@@ -449,7 +465,7 @@ impl<'a> LogState<'a> {
         tol: f64,
         check_every: usize,
         to_tolerance: bool,
-    ) -> Option<usize> {
+    ) -> Option<(usize, bool)> {
         let (n, m) = (self.n, self.m);
         let inv = 1.0 / eps;
         let k: Vec<f64> = self.cost.iter().map(|&c| (-c * inv).exp()).collect();
@@ -459,6 +475,7 @@ impl<'a> LogState<'a> {
         let mut kv = vec![0.0; n];
         let mut ktu = vec![0.0; m];
         let mut iters = 0;
+        let mut hit = false;
         for it in 0..budget {
             // kv_i = Σ_j K_ij b_j v_j ; u_i = 1 / kv_i   (P_ij = a_i u_i K_ij b_j v_j)
             for i in 0..n {
@@ -508,6 +525,7 @@ impl<'a> LogState<'a> {
                         err += (self.a[i] * u[i] * s - self.a[i]).abs();
                     }
                     if err <= tol {
+                        hit = true;
                         break;
                     }
                 }
@@ -515,13 +533,25 @@ impl<'a> LogState<'a> {
                 break;
             }
         }
+        if to_tolerance && !hit {
+            let mut err = 0.0;
+            for i in 0..n {
+                let row = &k[i * m..(i + 1) * m];
+                let mut s = 0.0;
+                for j in 0..m {
+                    s += row[j] * self.b[j] * v[j];
+                }
+                err += (self.a[i] * u[i] * s - self.a[i]).abs();
+            }
+            hit = err <= tol;
+        }
         for i in 0..n {
             f[i] = if u[i] > 0.0 { eps * u[i].ln() } else { 0.0 };
         }
         for j in 0..m {
             g[j] = if v[j] > 0.0 { eps * v[j].ln() } else { 0.0 };
         }
-        Some(iters)
+        Some((iters, hit))
     }
 
     fn row_marginal_error(&self, f: &[f64], g: &[f64], eps: f64) -> f64 {
