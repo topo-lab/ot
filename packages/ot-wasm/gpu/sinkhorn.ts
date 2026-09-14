@@ -1,0 +1,302 @@
+/**
+ * WebGPU log-domain Sinkhorn with on-the-fly squared-Euclidean cost.
+ *
+ * CPU reference: crates/ot-core/src/sinkhorn.rs (f64). This runs in f32; the
+ * usable floor is roughly ε / max|C| ≥ 1e-4. Points must have d ≤ 4.
+ */
+import { SINKHORN_WGSL } from "./sinkhorn_wgsl.js";
+
+export interface GpuSinkhornProblem {
+  /** Source points, row-major, n × d. */
+  x: Float32Array | Float64Array | number[];
+  /** Target points, row-major, m × d. */
+  y: Float32Array | Float64Array | number[];
+  /** Dimension (1–4). */
+  d: number;
+  /** Source weights (length n). */
+  a: Float32Array | Float64Array | number[];
+  /** Target weights (length m). */
+  b: Float32Array | Float64Array | number[];
+}
+
+export interface GpuSinkhornOptions {
+  /** Entropic regularisation ε (in units of squared distance). */
+  reg: number;
+  /** Max sweeps at the final ε. Default 1000. */
+  maxIter?: number;
+  /** Stop when ‖P1 − a‖₁ ≤ tol. Default 1e-4 (f32). */
+  tol?: number;
+  /** ε-scaling ratio in (0,1); 0 disables. Default 0.5. */
+  epsilonScaling?: number;
+  /** Check convergence every k sweeps (each check is a GPU readback). Default 10. */
+  checkEvery?: number;
+  /** Unbalanced KL reach ρ; Infinity (default) = balanced. */
+  reach?: number;
+  /** Over-relaxation ω ∈ [1, 2). Default 1. */
+  omega?: number;
+}
+
+export interface GpuSinkhornResult {
+  f: Float32Array;
+  g: Float32Array;
+  transportCost: number;
+  mass: number;
+  marginalError: number;
+  iterations: number;
+  converged: boolean;
+  /** Wall time in ms (includes readbacks). */
+  timeMs: number;
+}
+
+const WG = 256;
+
+export class GpuSinkhorn {
+  private constructor(
+    readonly device: GPUDevice,
+    private readonly softmin: GPUComputePipeline,
+    private readonly rowCost: GPUComputePipeline,
+    private readonly layout: GPUBindGroupLayout,
+  ) {}
+
+  /** True if `navigator.gpu` exists (does not guarantee an adapter). */
+  static get available(): boolean {
+    return typeof navigator !== "undefined" && !!(navigator as unknown as { gpu?: unknown }).gpu;
+  }
+
+  static async create(device?: GPUDevice): Promise<GpuSinkhorn> {
+    if (!device) {
+      const adapter = await navigator.gpu?.requestAdapter();
+      if (!adapter) throw new Error("WebGPU adapter not available");
+      device = await adapter.requestDevice();
+    }
+    const module = device.createShaderModule({ code: SINKHORN_WGSL, label: "ot-wasm sinkhorn" });
+    const info = await module.getCompilationInfo();
+    const errors = info.messages.filter((m) => m.type === "error");
+    if (errors.length) throw new Error("WGSL compile error: " + errors.map((m) => `${m.lineNum}:${m.linePos} ${m.message}`).join("; "));
+    const st = (i: number, type: GPUBufferBindingType): GPUBindGroupLayoutEntry => ({
+      binding: i,
+      visibility: GPUShaderStage.COMPUTE,
+      buffer: { type },
+    });
+    const layout = device.createBindGroupLayout({
+      entries: [
+        st(0, "uniform"),
+        st(1, "read-only-storage"),
+        st(2, "read-only-storage"),
+        st(3, "read-only-storage"),
+        st(4, "read-only-storage"),
+        st(5, "storage"),
+        st(6, "storage"),
+        st(7, "read-only-storage"),
+      ],
+    });
+    const pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
+    const softmin = await device.createComputePipelineAsync({ layout: pl, compute: { module, entryPoint: "softmin" } });
+    const rowCost = await device.createComputePipelineAsync({ layout: pl, compute: { module, entryPoint: "row_cost" } });
+    return new GpuSinkhorn(device, softmin, rowCost, layout);
+  }
+
+  async solve(problem: GpuSinkhornProblem, opts: GpuSinkhornOptions): Promise<GpuSinkhornResult> {
+    const t0 = performance.now();
+    const { d } = problem;
+    if (!(d >= 1 && d <= 4)) throw new Error("GpuSinkhorn: d must be 1..4");
+    const n = problem.a.length;
+    const m = problem.b.length;
+    if (problem.x.length !== n * d || problem.y.length !== m * d) throw new Error("GpuSinkhorn: point/weight length mismatch");
+    if (!(opts.reg > 0)) throw new Error("GpuSinkhorn: reg must be > 0");
+    const maxIter = opts.maxIter ?? 1000;
+    const tol = opts.tol ?? 1e-4;
+    const scaling = opts.epsilonScaling ?? 0.5;
+    const checkEvery = Math.max(1, opts.checkEvery ?? 10);
+    const reach = opts.reach ?? Infinity;
+    const omega = opts.omega ?? 1;
+    const dev = this.device;
+
+    const pad4 = (pts: ArrayLike<number>, k: number) => {
+      const out = new Float32Array(k * 4);
+      for (let i = 0; i < k; i++) for (let c = 0; c < d; c++) out[i * 4 + c] = pts[i * d + c];
+      return out;
+    };
+    const logw = (w: ArrayLike<number>) => {
+      const out = new Float32Array(w.length);
+      let sum = 0;
+      for (let i = 0; i < w.length; i++) {
+        const v = w[i];
+        if (!(v >= 0) || !Number.isFinite(v)) throw new Error("GpuSinkhorn: weights must be finite and ≥ 0");
+        sum += v;
+        out[i] = v > 0 ? Math.log(v) : -1e30;
+      }
+      if (sum <= 0) throw new Error("GpuSinkhorn: weights must have positive mass");
+      return out;
+    };
+    const xs = pad4(problem.x, n);
+    const ys = pad4(problem.y, m);
+    // ε₀ = max C estimate: diameter² of the union bounding box.
+    let lo = [Infinity, Infinity, Infinity, Infinity];
+    let hi = [-Infinity, -Infinity, -Infinity, -Infinity];
+    for (const arr of [xs, ys]) {
+      for (let i = 0; i < arr.length; i += 4) for (let c = 0; c < 4; c++) {
+        lo[c] = Math.min(lo[c], arr[i + c]);
+        hi[c] = Math.max(hi[c], arr[i + c]);
+      }
+    }
+    let diam2 = 0;
+    for (let c = 0; c < 4; c++) diam2 += (hi[c] - lo[c]) ** 2;
+
+    const mk = (data: Float32Array, usage: number) => {
+      const buf = dev.createBuffer({ size: Math.max(16, data.byteLength), usage, mappedAtCreation: true });
+      new Float32Array(buf.getMappedRange()).set(data);
+      buf.unmap();
+      return buf;
+    };
+    const S = GPUBufferUsage.STORAGE;
+    const bufX = mk(xs, S);
+    const bufY = mk(ys, S);
+    const bufLogA = mk(logw(problem.a), S);
+    const bufLogB = mk(logw(problem.b), S);
+    const bufF = mk(new Float32Array(n), S | GPUBufferUsage.COPY_SRC);
+    const bufG = mk(new Float32Array(m), S | GPUBufferUsage.COPY_SRC);
+    const auxLen = 2 * Math.max(n, m);
+    const bufAux = mk(new Float32Array(auxLen), S | GPUBufferUsage.COPY_SRC);
+    const bufU = dev.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const readAux = dev.createBuffer({ size: auxLen * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const readF = dev.createBuffer({ size: Math.max(16, n * 4), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const readG = dev.createBuffer({ size: Math.max(16, m * 4), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+
+    const bind = (out: GPUBuffer, inp: GPUBuffer, logIn: GPUBuffer, potIn: GPUBuffer, potOut: GPUBuffer, logOut: GPUBuffer) =>
+      dev.createBindGroup({
+        layout: this.layout,
+        entries: [
+          { binding: 0, resource: { buffer: bufU } },
+          { binding: 1, resource: { buffer: out } },
+          { binding: 2, resource: { buffer: inp } },
+          { binding: 3, resource: { buffer: logIn } },
+          { binding: 4, resource: { buffer: potIn } },
+          { binding: 5, resource: { buffer: potOut } },
+          { binding: 6, resource: { buffer: bufAux } },
+          { binding: 7, resource: { buffer: logOut } },
+        ],
+      });
+    const bgRow = bind(bufX, bufY, bufLogB, bufG, bufF, bufLogA); // → f
+    const bgCol = bind(bufY, bufX, bufLogA, bufF, bufG, bufLogB); // → g
+
+    // Uniforms are per-half-step (n_out/n_in swap), so keep two uniform
+    // buffers rather than rewriting between dispatches inside one submit.
+    const bufU2 = dev.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const bgCol2 = dev.createBindGroup({
+      layout: this.layout,
+      entries: [
+        { binding: 0, resource: { buffer: bufU2 } },
+        { binding: 1, resource: { buffer: bufY } },
+        { binding: 2, resource: { buffer: bufX } },
+        { binding: 3, resource: { buffer: bufLogA } },
+        { binding: 4, resource: { buffer: bufF } },
+        { binding: 5, resource: { buffer: bufG } },
+        { binding: 6, resource: { buffer: bufAux } },
+        { binding: 7, resource: { buffer: bufLogB } },
+      ],
+    });
+    void bgCol;
+
+    const writeU = (buf: GPUBuffer, nOut: number, nIn: number, eps: number) => {
+      const u32 = new Uint32Array([nOut, nIn, d, 0]);
+      const damp = Number.isFinite(reach) ? reach / (reach + eps) : 1;
+      const f32 = new Float32Array([eps, damp, omega, 0]);
+      const bytes = new ArrayBuffer(32);
+      new Uint32Array(bytes, 0, 4).set(u32);
+      new Float32Array(bytes, 16, 4).set(f32);
+      dev.queue.writeBuffer(buf, 0, bytes);
+    };
+
+    const schedule: number[] = [];
+    if (scaling > 0 && scaling < 1) {
+      let e = Math.max(diam2, opts.reg);
+      while (e > opts.reg * (1 + 1e-6)) {
+        schedule.push(e);
+        e *= scaling;
+      }
+    }
+    schedule.push(opts.reg);
+
+    const dispatch = (enc: GPUCommandEncoder, pipeline: GPUComputePipeline, bg: GPUBindGroup, rows: number) => {
+      const pass = enc.beginComputePass();
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, bg);
+      pass.dispatchWorkgroups(Math.ceil(rows / WG));
+      pass.end();
+    };
+
+    const a = problem.a;
+    let iterations = 0;
+    let err = Infinity;
+    let converged = false;
+    for (let li = 0; li < schedule.length; li++) {
+      const eps = schedule[li];
+      const last = li === schedule.length - 1;
+      writeU(bufU, n, m, eps);
+      writeU(bufU2, m, n, eps);
+      const budget = last ? maxIter : Math.min(maxIter, 20);
+      let it = 0;
+      while (it < budget) {
+        const chunk = last ? Math.min(checkEvery, budget - it) : budget - it;
+        const enc = dev.createCommandEncoder();
+        for (let k = 0; k < chunk; k++) {
+          dispatch(enc, this.softmin, bgRow, n);
+          dispatch(enc, this.softmin, bgCol2, m);
+        }
+        // Residual of the row marginal *after* the last g-step needs one more
+        // row softmin; reuse the aux written by the next row step instead:
+        // run one extra row half-step whose output we keep (it only moves f
+        // closer to the fixed point).
+        if (last) {
+          dispatch(enc, this.softmin, bgRow, n);
+          enc.copyBufferToBuffer(bufAux, 0, readAux, 0, n * 4);
+        }
+        dev.queue.submit([enc.finish()]);
+        it += chunk;
+        iterations += chunk;
+        if (last) {
+          await readAux.mapAsync(GPUMapMode.READ, 0, n * 4);
+          const r = new Float32Array(readAux.getMappedRange(0, n * 4));
+          let e = 0;
+          for (let i = 0; i < n; i++) e += a[i] * r[i];
+          readAux.unmap();
+          err = e;
+          if (e <= tol) {
+            converged = true;
+            break;
+          }
+        }
+      }
+    }
+    // Transport cost and mass of the final plan, plus potentials.
+    {
+      const enc = dev.createCommandEncoder();
+      dispatch(enc, this.rowCost, bgRow, n);
+      enc.copyBufferToBuffer(bufAux, 0, readAux, 0, 2 * n * 4);
+      enc.copyBufferToBuffer(bufF, 0, readF, 0, n * 4);
+      enc.copyBufferToBuffer(bufG, 0, readG, 0, m * 4);
+      dev.queue.submit([enc.finish()]);
+    }
+    await Promise.all([
+      readAux.mapAsync(GPUMapMode.READ, 0, 2 * n * 4),
+      readF.mapAsync(GPUMapMode.READ, 0, n * 4),
+      readG.mapAsync(GPUMapMode.READ, 0, m * 4),
+    ]);
+    const aux = new Float32Array(readAux.getMappedRange(0, 2 * n * 4));
+    let cost = 0;
+    let mass = 0;
+    // Pairwise (Kahan-free) f64 accumulation of f32 partials.
+    for (let i = 0; i < n; i++) {
+      cost += aux[i];
+      mass += aux[n + i];
+    }
+    const f = new Float32Array(readF.getMappedRange(0, n * 4)).slice();
+    const g = new Float32Array(readG.getMappedRange(0, m * 4)).slice();
+    readAux.unmap();
+    readF.unmap();
+    readG.unmap();
+    for (const b of [bufX, bufY, bufLogA, bufLogB, bufF, bufG, bufAux, bufU, bufU2, readAux, readF, readG]) b.destroy();
+    return { f, g, transportCost: cost, mass, marginalError: err, iterations, converged, timeMs: performance.now() - t0 };
+  }
+}

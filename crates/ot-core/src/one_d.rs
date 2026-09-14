@@ -1,0 +1,212 @@
+//! Closed-form OT on the real line and sliced Wasserstein distances.
+//!
+//! For measures on ℝ with ground cost `|x − y|^p`, the optimal plan is the
+//! monotone (quantile) coupling (Villani, *Topics in Optimal Transportation*,
+//! 2003, Thm 2.18). `W_p^p = ∫₀¹ |F_α⁻¹(t) − F_β⁻¹(t)|^p dt`, which for discrete
+//! measures is a merge of the two sorted supports — `O((n+m) log(n+m))`.
+//!
+//! Sliced Wasserstein (Rabin, Peyré, Delon, Bernot 2011; Bonneel, Rabin,
+//! Peyré, Pfister 2015) averages this 1-D cost over projection directions.
+
+use crate::util::{check_weights, MASS_TOL};
+use crate::OtError;
+
+/// `W_p^p` between the discrete measures `Σ a_i δ_{x_i}` and `Σ b_j δ_{y_j}` on ℝ.
+///
+/// Weights are normalised to probability measures internally, so `a` and `b`
+/// need not sum to one (they must have positive mass). Returns the transport
+/// *cost* (`W_p` to the power `p`), matching POT's `wasserstein_1d`.
+pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Result<f64, OtError> {
+    if x.len() != a.len() {
+        return Err(OtError::Shape {
+            expected: a.len(),
+            got: x.len(),
+            what: "x",
+        });
+    }
+    if y.len() != b.len() {
+        return Err(OtError::Shape {
+            expected: b.len(),
+            got: y.len(),
+            what: "y",
+        });
+    }
+    if !(p >= 1.0) {
+        return Err(OtError::InvalidParameter("p", p));
+    }
+    let sa = check_weights(a, "a")?;
+    let sb = check_weights(b, "b")?;
+    if x.iter().chain(y).any(|v| !v.is_finite()) {
+        return Err(OtError::InvalidCost);
+    }
+    let mut ix: Vec<usize> = (0..x.len()).collect();
+    let mut iy: Vec<usize> = (0..y.len()).collect();
+    ix.sort_by(|&i, &j| x[i].total_cmp(&x[j]));
+    iy.sort_by(|&i, &j| y[i].total_cmp(&y[j]));
+    Ok(sorted_cost(&ix, &iy, x, y, a, b, sa, sb, p))
+}
+
+/// Core merge on pre-sorted index permutations. Weights are divided by the
+/// given sums so mismatched totals are tolerated.
+#[allow(clippy::too_many_arguments)]
+fn sorted_cost(
+    ix: &[usize],
+    iy: &[usize],
+    x: &[f64],
+    y: &[f64],
+    a: &[f64],
+    b: &[f64],
+    sa: f64,
+    sb: f64,
+    p: f64,
+) -> f64 {
+    let mut i = 0;
+    let mut j = 0;
+    let mut ra = a[ix[0]] / sa; // remaining mass at current x
+    let mut rb = b[iy[0]] / sb;
+    let mut cost = 0.0;
+    let int_p = p == 1.0 || p == 2.0;
+    loop {
+        let w = ra.min(rb);
+        if w > 0.0 {
+            let dlt = (x[ix[i]] - y[iy[j]]).abs();
+            cost += w * if int_p {
+                if p == 1.0 {
+                    dlt
+                } else {
+                    dlt * dlt
+                }
+            } else {
+                dlt.powf(p)
+            };
+        }
+        ra -= w;
+        rb -= w;
+        // Advance whichever atom is exhausted (both, if equal). Use a tolerance
+        // so accumulated rounding cannot strand a sliver of mass.
+        let tol = MASS_TOL;
+        if ra <= tol {
+            i += 1;
+            if i == ix.len() {
+                break;
+            }
+            ra = a[ix[i]] / sa;
+        }
+        if rb <= tol {
+            j += 1;
+            if j == iy.len() {
+                break;
+            }
+            rb = b[iy[j]] / sb;
+        }
+    }
+    cost
+}
+
+/// Sliced Wasserstein distance between point clouds in ℝ^d.
+///
+/// `projections` is `l × d` row-major (one unit direction per row). Returns
+/// `( (1/l) Σ_l W_p^p(P_l# α, P_l# β) )^{1/p}`, matching POT's
+/// `sliced_wasserstein_distance`. Callers who want random directions should
+/// draw them (e.g. Gaussian, normalised) and pass them in: this crate has no
+/// RNG dependency and results must be reproducible across CPU and GPU.
+pub fn sliced_wasserstein(
+    x: &[f64],
+    y: &[f64],
+    d: usize,
+    a: &[f64],
+    b: &[f64],
+    projections: &[f64],
+    p: f64,
+) -> Result<f64, OtError> {
+    if d == 0 {
+        return Err(OtError::InvalidParameter("d", 0.0));
+    }
+    let n = a.len();
+    let m = b.len();
+    if x.len() != n * d {
+        return Err(OtError::Shape {
+            expected: n * d,
+            got: x.len(),
+            what: "x",
+        });
+    }
+    if y.len() != m * d {
+        return Err(OtError::Shape {
+            expected: m * d,
+            got: y.len(),
+            what: "y",
+        });
+    }
+    if projections.is_empty() || projections.len() % d != 0 {
+        return Err(OtError::Shape {
+            expected: d,
+            got: projections.len(),
+            what: "projections",
+        });
+    }
+    if !(p >= 1.0) {
+        return Err(OtError::InvalidParameter("p", p));
+    }
+    check_weights(a, "a")?;
+    check_weights(b, "b")?;
+    let l = projections.len() / d;
+    let mut px = vec![0.0; n];
+    let mut py = vec![0.0; m];
+    let mut acc = 0.0;
+    for k in 0..l {
+        let dir = &projections[k * d..(k + 1) * d];
+        for i in 0..n {
+            px[i] = dot(&x[i * d..(i + 1) * d], dir);
+        }
+        for j in 0..m {
+            py[j] = dot(&y[j * d..(j + 1) * d], dir);
+        }
+        acc += wasserstein_1d(&px, &py, a, b, p)?;
+    }
+    Ok((acc / l as f64).powf(1.0 / p))
+}
+
+#[inline]
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    let mut s = 0.0;
+    for k in 0..a.len() {
+        s += a[k] * b[k];
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dirac_shift() {
+        // Two Diracs 3 apart: W_p^p = 3^p.
+        assert!((wasserstein_1d(&[0.0], &[3.0], &[1.0], &[1.0], 2.0).unwrap() - 9.0).abs() < 1e-14);
+        assert!((wasserstein_1d(&[0.0], &[3.0], &[1.0], &[1.0], 1.0).unwrap() - 3.0).abs() < 1e-14);
+    }
+
+    #[test]
+    fn uniform_to_uniform_translation() {
+        // Uniform on {0,1,2} vs {1,2,3}: monotone map shifts by 1 → cost 1.
+        let x = [2.0, 0.0, 1.0];
+        let y = [3.0, 1.0, 2.0];
+        let w = [1.0 / 3.0; 3];
+        assert!((wasserstein_1d(&x, &y, &w, &w, 2.0).unwrap() - 1.0).abs() < 1e-14);
+    }
+
+    #[test]
+    fn unequal_supports_split_mass() {
+        // a = δ_0 ; b = ½ δ_{-1} + ½ δ_{1}: cost = ½·1 + ½·1 = 1 for p=2.
+        let c = wasserstein_1d(&[0.0], &[-1.0, 1.0], &[1.0], &[0.5, 0.5], 2.0).unwrap();
+        assert!((c - 1.0).abs() < 1e-14);
+    }
+
+    #[test]
+    fn unnormalised_weights_are_normalised() {
+        let c1 = wasserstein_1d(&[0.0, 1.0], &[0.5], &[1.0, 1.0], &[1.0], 1.0).unwrap();
+        let c2 = wasserstein_1d(&[0.0, 1.0], &[0.5], &[5.0, 5.0], &[7.0], 1.0).unwrap();
+        assert!((c1 - 0.5).abs() < 1e-14 && (c1 - c2).abs() < 1e-14);
+    }
+}

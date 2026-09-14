@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ot-wasm GPU parity</title>
+<pre id="out"></pre>
+<script type="module">
+import { initOt, sinkhorn, pairwiseCost, GpuSinkhorn } from "../dist/src/index.js";
+const log = (o) => { document.getElementById("out").textContent += JSON.stringify(o) + "\n"; console.log("RESULT:" + JSON.stringify(o)); return fetch("/result", { method: "POST", body: JSON.stringify(o) }).catch(() => {}); };
+function lcg(seed) { let s = BigInt(seed); return () => { s = (s * 6364136223846793005n + 1442695040888963407n) & 0xffffffffffffffffn; return Number(s >> 11n) / 2 ** 53; }; }
+function problem(n, m, d, seed) {
+  const r = lcg(seed);
+  const x = new Float64Array(n * d).map(() => r());
+  const y = new Float64Array(m * d).map(() => r());
+  const a = new Float64Array(n).map(() => r() + 0.1); const sa = a.reduce((p, q) => p + q); for (let i = 0; i < n; i++) a[i] /= sa;
+  const b = new Float64Array(m).map(() => r() + 0.1); const sb = b.reduce((p, q) => p + q); for (let j = 0; j < m; j++) b[j] /= sb;
+  return { x, y, d, a, b };
+}
+try {
+  await initOt();
+  const gpu = await GpuSinkhorn.create();
+  const results = [];
+  // Parity: CPU f64 vs GPU f32 on moderate sizes / eps
+  for (const [n, m, d, reg] of [[64, 80, 2, 0.05], [256, 256, 3, 0.02], [512, 400, 2, 0.01]]) {
+    const pr = problem(n, m, d, 7 + n);
+    const C = pairwiseCost(pr.x, pr.y, d);
+    const t0 = performance.now();
+    const cpu = sinkhorn(pr.a, pr.b, C, { reg, tol: 1e-10, maxIter: 20000 });
+    const tCpu = performance.now() - t0;
+    const g = await gpu.solve(pr, { reg, tol: 1e-5, maxIter: 5000, checkEvery: 10 });
+    // potentials are defined up to a constant shift (f + c, g − c)
+    let shift = 0; for (let i = 0; i < n; i++) shift += g.f[i] - cpu.f[i]; shift /= n;
+    let fErr = 0; for (let i = 0; i < n; i++) fErr = Math.max(fErr, Math.abs(g.f[i] - shift - cpu.f[i]));
+    let gErr = 0; for (let j = 0; j < m; j++) gErr = Math.max(gErr, Math.abs(g.g[j] + shift - cpu.g[j]));
+    results.push({ kind: "parity", n, m, d, reg, cpuCost: cpu.transportCost, gpuCost: g.transportCost, relCostErr: Math.abs(g.transportCost - cpu.transportCost) / cpu.transportCost, fErr, gErr, gpuMass: g.mass, gpuIters: g.iterations, gpuConverged: g.converged, gpuMarginalErr: g.marginalError, cpuMs: +tCpu.toFixed(1), gpuMs: +g.timeMs.toFixed(1) });
+  }
+  // Scaling: GPU only at sizes where dense CPU is slow
+  for (const [n, reg] of [[2048, 0.01], [4096, 0.01], [8192, 0.01]]) {
+    const pr = problem(n, n, 2, 99 + n);
+    const g = await gpu.solve(pr, { reg, tol: 1e-5, maxIter: 2000, checkEvery: 20 });
+    results.push({ kind: "scale", n, reg, gpuCost: g.transportCost, gpuIters: g.iterations, gpuConverged: g.converged, gpuMs: +g.timeMs.toFixed(1) });
+  }
+  // CPU wasm timing at 2048 for reference (one run)
+  { const pr = problem(2048, 2048, 2, 99 + 2048); const C = pairwiseCost(pr.x, pr.y, 2); const t0 = performance.now(); const cpu = sinkhorn(pr.a, pr.b, C, { reg: 0.01, tol: 1e-5, maxIter: 2000 }); results.push({ kind: "cpu-ref", n: 2048, reg: 0.01, cpuCost: cpu.transportCost, cpuIters: cpu.iterations, cpuMs: +(performance.now() - t0).toFixed(1) }); }
+  for (const r of results) await log(r);
+  await log({ done: true });
+} catch (e) { await log({ error: String(e && e.stack || e) }); }
+</script>

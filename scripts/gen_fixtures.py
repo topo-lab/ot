@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Generate ground-truth fixtures from POT (Python Optimal Transport, MIT).
+
+POT is the test ORACLE only. No POT code is ported; the Rust solvers are
+written from the primary papers (see docs/RESEARCH.md). Run:
+
+    python3 scripts/gen_fixtures.py
+
+Requires: numpy, POT >= 0.9. Writes test/fixtures/*.json.
+"""
+import json
+import os
+import sys
+
+import numpy as np
+import ot
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "..", "test", "fixtures")
+os.makedirs(OUT, exist_ok=True)
+
+
+def dump(name, obj):
+    path = os.path.join(OUT, name + ".json")
+    with open(path, "w") as f:
+        json.dump(obj, f, indent=1)
+    print("wrote", path)
+
+
+def rnd(seed):
+    return np.random.default_rng(seed)
+
+
+def simplex(rng, n):
+    a = rng.random(n) + 0.1
+    return a / a.sum()
+
+
+def sq_cost(X, Y):
+    return ot.dist(X, Y, metric="sqeuclidean")
+
+
+# ---------------------------------------------------------------- sinkhorn
+cases = []
+for seed, (n, m, d, reg) in enumerate([
+    (5, 5, 2, 1.0), (8, 6, 3, 0.5), (20, 25, 2, 0.1), (50, 40, 3, 0.05), (64, 64, 2, 0.02)
+]):
+    rng = rnd(100 + seed)
+    X = rng.random((n, d))
+    Y = rng.random((m, d))
+    a = simplex(rng, n)
+    b = simplex(rng, m)
+    M = sq_cost(X, Y)
+    G = ot.sinkhorn(a, b, M, reg, method="sinkhorn_log", numItermax=100000, stopThr=1e-12)
+    cases.append({
+        "n": n, "m": m, "d": d, "reg": reg,
+        "x": X.ravel().tolist(), "y": Y.ravel().tolist(),
+        "a": a.tolist(), "b": b.tolist(),
+        "cost": M.ravel().tolist(),
+        "plan": G.ravel().tolist(),
+        "transport_cost": float((G * M).sum()),
+        # entropic objective <G,M> + reg * sum G (log G - 1)
+        "entropic_objective": float((G * M).sum() + reg * (G * (np.log(G + 1e-300) - 1)).sum()),
+    })
+dump("sinkhorn", {"oracle": "POT " + ot.__version__ + " ot.sinkhorn(method='sinkhorn_log')", "cases": cases})
+
+# --------------------------------------------------------- sinkhorn divergence
+cases = []
+for seed, (n, m, d, reg) in enumerate([(10, 12, 2, 0.5), (30, 30, 3, 0.1), (40, 35, 2, 0.05)]):
+    rng = rnd(200 + seed)
+    X = rng.random((n, d))
+    Y = rng.random((m, d))
+    a = simplex(rng, n)
+    b = simplex(rng, m)
+    Mxy, Mxx, Myy = sq_cost(X, Y), sq_cost(X, X), sq_cost(Y, Y)
+    kw = dict(method="sinkhorn_log", numItermax=100000, stopThr=1e-12)
+    # POT's sinkhorn2 returns <G,M> (transport cost, no entropy term)
+    xy = float(ot.sinkhorn2(a, b, Mxy, reg, **kw))
+    xx = float(ot.sinkhorn2(a, a, Mxx, reg, **kw))
+    yy = float(ot.sinkhorn2(b, b, Myy, reg, **kw))
+    cases.append({
+        "n": n, "m": m, "d": d, "reg": reg,
+        "x": X.ravel().tolist(), "y": Y.ravel().tolist(),
+        "a": a.tolist(), "b": b.tolist(),
+        "ot_xy": xy, "ot_xx": xx, "ot_yy": yy,
+        "divergence_transport_cost": xy - 0.5 * (xx + yy),
+    })
+dump("sinkhorn_divergence", {"oracle": "POT ot.sinkhorn2 (transport-cost form, no entropy)", "cases": cases})
+
+# ---------------------------------------------------------------- exact EMD
+cases = []
+for seed, (n, m, d) in enumerate([(3, 3, 1), (4, 5, 2), (10, 10, 2), (25, 30, 3), (60, 50, 2), (128, 128, 2)]):
+    rng = rnd(300 + seed)
+    X = rng.random((n, d))
+    Y = rng.random((m, d))
+    a = simplex(rng, n)
+    b = simplex(rng, m)
+    M = sq_cost(X, Y)
+    G, log = ot.emd(a, b, M, numItermax=1000000, log=True)
+    cases.append({
+        "n": n, "m": m, "d": d,
+        "x": X.ravel().tolist(), "y": Y.ravel().tolist(),
+        "a": a.tolist(), "b": b.tolist(),
+        "cost": M.ravel().tolist(),
+        "plan": G.ravel().tolist(),
+        "emd": float(log["cost"]),
+        "u": np.asarray(log["u"]).tolist(),
+        "v": np.asarray(log["v"]).tolist(),
+    })
+# integer-cost assignment case (unique optimum up to ties not guaranteed; compare cost)
+rng = rnd(399)
+n = 12
+M = rng.integers(0, 50, size=(n, n)).astype(float)
+a = np.full(n, 1.0 / n)
+G, log = ot.emd(a, a, M, log=True)
+cases.append({"n": n, "m": n, "d": 0, "x": [], "y": [], "a": a.tolist(), "b": a.tolist(),
+              "cost": M.ravel().tolist(), "plan": G.ravel().tolist(), "emd": float(log["cost"]),
+              "u": np.asarray(log["u"]).tolist(), "v": np.asarray(log["v"]).tolist()})
+dump("emd", {"oracle": "POT ot.emd (network simplex)", "cases": cases})
+
+# ---------------------------------------------------------------- 1-D
+cases = []
+for seed, (n, m, p) in enumerate([(5, 7, 1), (5, 7, 2), (50, 40, 2), (100, 100, 1), (33, 65, 3)]):
+    rng = rnd(400 + seed)
+    x = rng.random(n) * 3 - 1
+    y = rng.random(m) * 3 - 1
+    a = simplex(rng, n)
+    b = simplex(rng, m)
+    w = float(ot.wasserstein_1d(x, y, a, b, p=p))  # returns W_p^p ... check docs: returns cost (W_p^p)
+    cases.append({"n": n, "m": m, "p": p, "x": x.tolist(), "y": y.tolist(), "a": a.tolist(), "b": b.tolist(),
+                  "wp_p": w})
+dump("one_d", {"oracle": "POT ot.wasserstein_1d (returns W_p^p, i.e. the transport cost with |x-y|^p)", "cases": cases})
+
+# ---------------------------------------------------------------- sliced
+cases = []
+for seed, (n, m, d, L, p) in enumerate([(20, 25, 2, 8, 2), (40, 40, 3, 16, 2), (30, 20, 4, 10, 1)]):
+    rng = rnd(500 + seed)
+    X = rng.random((n, d))
+    Y = rng.random((m, d))
+    a = simplex(rng, n)
+    b = simplex(rng, m)
+    P = rng.standard_normal((d, L))
+    P /= np.linalg.norm(P, axis=0, keepdims=True)
+    sw = float(ot.sliced_wasserstein_distance(X, Y, a, b, projections=P, p=p))
+    cases.append({"n": n, "m": m, "d": d, "L": L, "p": p,
+                  "x": X.ravel().tolist(), "y": Y.ravel().tolist(), "a": a.tolist(), "b": b.tolist(),
+                  "projections": P.T.ravel().tolist(),  # L x d, row-major (one direction per row)
+                  "sliced_wp": sw})  # POT returns (mean_l W_p^p)^(1/p)
+dump("sliced", {"oracle": "POT ot.sliced_wasserstein_distance with explicit projections; returns (mean over slices of W_p^p)^(1/p)", "cases": cases})
+
+# ---------------------------------------------------------------- unbalanced
+cases = []
+for seed, (n, m, d, reg, reg_m) in enumerate([(6, 5, 2, 0.5, 1.0), (20, 24, 2, 0.1, 0.5), (32, 32, 3, 0.05, 2.0)]):
+    rng = rnd(600 + seed)
+    X = rng.random((n, d))
+    Y = rng.random((m, d))
+    a = rng.random(n) + 0.1  # NOT normalised: different masses
+    b = (rng.random(m) + 0.1) * 1.7
+    M = sq_cost(X, Y)
+    G = ot.unbalanced.sinkhorn_unbalanced(a, b, M, reg, reg_m, method="sinkhorn_stabilized", numItermax=100000, stopThr=1e-12)
+    cases.append({"n": n, "m": m, "d": d, "reg": reg, "reg_m": reg_m,
+                  "x": X.ravel().tolist(), "y": Y.ravel().tolist(), "a": a.tolist(), "b": b.tolist(),
+                  "cost": M.ravel().tolist(), "plan": np.asarray(G).ravel().tolist(),
+                  "transport_cost": float((np.asarray(G) * M).sum())})
+dump("unbalanced", {"oracle": "POT ot.unbalanced.sinkhorn_unbalanced (KL marginal penalties, reg_m both sides)", "cases": cases})
+
+# ---------------------------------------------------------------- barycenter (fixed support)
+cases = []
+for seed, (n, k, reg) in enumerate([(10, 2, 0.5), (30, 3, 0.1), (64, 4, 0.05)]):
+    rng = rnd(700 + seed)
+    xs = np.linspace(0, 1, n).reshape(-1, 1)
+    M = sq_cost(xs, xs)
+    A = np.stack([simplex(rng, n) for _ in range(k)], axis=1)  # n x k
+    w = simplex(rng, k)
+    bary = ot.bregman.barycenter(A, M, reg, weights=w, method="sinkhorn_log", numItermax=100000, stopThr=1e-12)
+    cases.append({"n": n, "k": k, "reg": reg, "support": xs.ravel().tolist(), "cost": M.ravel().tolist(),
+                  "hists": A.T.ravel().tolist(),  # k x n row-major
+                  "weights": w.tolist(), "barycenter": np.asarray(bary).tolist()})
+dump("barycenter", {"oracle": "POT ot.bregman.barycenter (iterative Bregman projections, fixed support)", "cases": cases})
+
+# ---------------------------------------------------------------- gromov-wasserstein (reference only, entropic)
+cases = []
+for seed, (n, m, reg) in enumerate([(8, 8, 0.1), (20, 20, 0.05)]):
+    rng = rnd(800 + seed)
+    X = rng.random((n, 2)); Y = rng.random((m, 3))
+    C1 = ot.dist(X, X); C2 = ot.dist(Y, Y)
+    C1 /= C1.max(); C2 /= C2.max()
+    p = np.full(n, 1 / n); q = np.full(m, 1 / m)
+    G, log = ot.gromov.entropic_gromov_wasserstein(C1, C2, p, q, "square_loss", epsilon=reg, log=True, max_iter=10000, tol=1e-10)
+    cases.append({"n": n, "m": m, "reg": reg, "c1": C1.ravel().tolist(), "c2": C2.ravel().tolist(),
+                  "p": p.tolist(), "q": q.tolist(), "plan": np.asarray(G).ravel().tolist(),
+                  "gw_dist": float(log["gw_dist"])})
+dump("gromov", {"oracle": "POT ot.gromov.entropic_gromov_wasserstein square_loss", "cases": cases})
+print("done")

@@ -1,0 +1,107 @@
+# Architecture decision records
+
+Date of the initial set: 2026-09-14. Each ADR states the decision, the reasoning that made it, what it rules out, and what would reopen it. Sources for the toolchain claims are in the "Sources" list at the end.
+
+## ADR-001 Language: Rust for the CPU core
+
+Decision. The CPU solvers (`crates/ot-core`) are written in Rust, compiled to `wasm32-unknown-unknown` with `wasm-bindgen`. No C++ in this repository.
+
+Reasoning.
+- Kernel speed is a wash. rustc and clang both lower to LLVM; no credible 2024 to 2026 benchmark separates them on numerical wasm code. What differs is the surroundings.
+- Rust defaults are the right defaults for this workload: `&mut` is `noalias` (mat-vec loops vectorise without `__restrict`), no `-ffast-math` foot-guns, `algebraic_*` float ops stabilised in Rust 1.98 for reductions where reassociation is wanted. Bounds checks are confined to a handful of hot loops and removed with `chunks_exact`, iterators, or audited `get_unchecked`.
+- No Emscripten runtime. `wasm-bindgen` emits glue only; there is no libc/libc++ layer, no Embind registration tables, and the wasm feature floor (`bulk-memory`, `nontrapping-fptoint`, `simd128`) is set in `.cargo/config.toml`.
+- Test and bench tooling is native: `cargo test`, `proptest`, `criterion`, `wasm-bindgen-test` in headless Chrome. The network simplex is property-tested against an LP-duality certificate, which is exactly the kind of test the C++ side of tda-wasm lacks.
+- Toolchain weight and pinning: `rustup` + `rust-toolchain.toml` + an exact `wasm-bindgen-cli` pin is lighter and more reproducible than emsdk, which does not follow semantic versioning.
+- The bindings ecosystem is maintained: after the rustwasm org was sunset in July 2025, wasm-bindgen, web-sys, wasm-pack and gloo moved to the `wasm-bindgen` org with new maintainers; wasm-bindgen 0.2.128 shipped 2026-09-04.
+
+What C++ would have won. Stable shared-memory threads (Emscripten pthreads) and direct linking to Geogram/GUDHI. Neither binds for v1: parallelism comes from WebGPU and worker-per-instance batches (ADR-006), and geometry stays in tda-wasm (ADR-004).
+
+Reopen if. Stable Rust gains wasm threads without `-Zbuild-std`, or the semi-discrete solver needs Geogram in-process (watch Emscripten's experimental `-sWASM_BINDGEN`, PR 27208).
+
+## ADR-002 GPU: TypeScript + WGSL kernels, not wgpu-in-wasm
+
+Decision. GPU acceleration lives in the npm package (`packages/ot-wasm/gpu/*.wgsl` driven from TypeScript). The wasm module never touches WebGPU.
+
+Reasoning.
+- `wgpu` on the web does not expose `subgroups` (native-only feature as of wgpu 30), while Chrome has shipped subgroup reductions since 134. The log-sum-exp row reduction is the whole game; losing subgroup ops from Rust is unacceptable.
+- Bundle size: wgpu-core + naga add several hundred KB to the wasm for nothing the browser does not already provide.
+- Async: every WebGPU call on the web is a promise; driving that from wasm needs `wasm-bindgen-futures` and has a history of poll/spawn pitfalls. From TypeScript it is ordinary `await`.
+- Testability: WGSL kernels run in headless Chrome against the CPU f64 reference with a documented tolerance, with the same code the app ships.
+- The GPU layer is language-agnostic and can serve tda-wasm later.
+
+Cost. Two languages and a small orchestration layer; one copy per call from wasm memory into a `GPUBuffer` via `queue.writeBuffer`, the same as any language.
+
+## ADR-003 Clean-room: reimplement from papers, port nothing, POT as oracle only
+
+Decision. Every solver is original Rust written from the primary papers cited in each module header. No third-party solver code is vendored, transliterated, or linked. POT (MIT) is used only to generate JSON fixtures at development time (`scripts/gen_fixtures.py`); it is never shipped.
+
+Reasoning.
+- The permissive candidates (POT/LEMON network simplex under BSL-1.0 + MIT, Hera's BSD-3 directories, FastEMD BSD-3, exploragram BSD-3) are all C++. Porting them means either binding C++ to Rust for wasm (no C toolchain on `wasm32-unknown-unknown`; the Emscripten target is Tier 2 and ABI-fragile) or hand-translating, at which point writing from the paper is the same effort with a cleaner provenance.
+- Even permissive code carries notice obligations (BSL notice in source, BSD-3 text in shipped documentation). A clean Rust tree is licensed MIT in one file, with a `THIRD_PARTY_LICENSES.md` that stays empty.
+- The GPL and unlicensed candidates (transport R, otmap core, Komiske Wasserstein, DomainDecomposition, pysdot, SinkhornAutoDiff) are excluded outright.
+- The algorithm memo (`RESEARCH_ALGORITHMS.md`) gives update rules precise enough to implement; the LP-duality certificate for the exact solver and POT fixtures for everything else make correctness checkable without trusting any port.
+
+Rule. A module that transcribes an algorithm must cite the paper (authors, year, venue, arXiv/DOI) in its header, the way `emd.rs` cites Orlin 1997 and Bonneel et al. 2011 and notes that the tree bookkeeping follows the textbook scheme also used by LEMON (BSL-1.0) without translating it.
+
+## ADR-004 Two wasm modules exchange typed-array copies, never memory
+
+Decision. tda-wasm (C++/Emscripten) and ot-wasm (Rust/wasm-bindgen) are separate modules with separate linear memories. Data crosses as `Float64Array`/`Float32Array` copies.
+
+Reasoning. One `memcpy`-class copy per call is negligible against an `O(n² log n)` solver. Sharing an imported `WebAssembly.Memory` is technically possible but the two allocators would fight over one heap. Typed-array views into wasm memory are invalidated by memory growth in both toolchains, so the TypeScript wrapper builds short-lived views per call and never caches them.
+
+Consequence for semi-discrete OT (roadmap M2). Regular triangulations come out of tda-wasm's Geogram PSM as flat index arrays; ot-wasm consumes them.
+
+## ADR-005 Precision: f64 on CPU, f32 on GPU with a documented floor
+
+Decision. `ot-core` is f64 throughout. WGSL kernels are f32 (WGSL has no f64). The GPU path documents and enforces `ε/‖C‖∞ ≥ 1e-4`; below that the caller is routed to the CPU path.
+
+Reasoning. With `|f|,|g| ~ ‖C‖∞` the LSE argument `(f_i + g_j − C_ij)/ε` carries absolute error about `3·‖C‖∞·2⁻²⁴/ε` in f32, so 1 % plan accuracy needs `ε ≳ 2·10⁻⁵ ‖C‖∞` and `1e-4` is the safe floor. Exact solvers (network simplex, later Newton) stay f64 on CPU with reduced-cost tolerance `1e-12·‖C‖∞`. Coordinates are centred and scaled to the unit box before upload so `|x−y|²` is computed directly, not as `|x|²+|y|²−2⟨x,y⟩`. WGSL finite-math rules: clamp LSE arguments, initialise running maxima to `-1e30`, never test NaN in shaders.
+
+## ADR-006 No shared-memory threads in v1
+
+Decision. v1 wasm is single-threaded. Parallelism is (a) WebGPU for dense Sinkhorn-shaped work and (b) one wasm instance per Web Worker for embarrassingly parallel batches of small problems.
+
+Reasoning. `wasm-bindgen-rayon` 1.3 still requires a pinned nightly plus `-Zbuild-std` and `+atomics,+bulk-memory`, and since Rust 1.92 shared memory must be requested explicitly through link args. Both toolchains need COOP/COEP headers for `SharedArrayBuffer`, a hosting constraint on the product side regardless of language.
+
+Reopen if. Profiling shows a CPU-bound workload that the GPU cannot take (dense network simplex at n ≈ 4000) and rayon on stable becomes available.
+
+## Recommended stack (versions as of 2026-09-14)
+
+| Component | Choice |
+|---|---|
+| Toolchain | Rust stable 1.98.1 pinned in `rust-toolchain.toml`, target `wasm32-unknown-unknown`; no nightly in the default path |
+| Bindings | `wasm-bindgen` 0.2.128 with `wasm-bindgen-cli` at the identical version; `js-sys` 0.3.x; `wasm-bindgen-futures` only if async is ever needed |
+| Optimizer | binaryen `wasm-opt -O3 --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int`; optional second build with `--enable-relaxed-simd` (Safari lacks relaxed-simd through 26.5; select at load time with `wasm-feature-detect`) |
+| Numerics | own loops in `ot-core` (zero runtime deps); `wide` 1.7 or raw `core::arch::wasm32` for hand-written LSE/exp kernels if profiling asks; `faer` 0.24 only if dense linear algebra beyond mat-vec is needed |
+| GPU | TypeScript + WGSL with `@webgpu/types`; feature-gated on `subgroups`, `shader-f16`, `timestamp-query` |
+| Tests | `cargo test` + POT fixtures (`crates/ot-core/tests/oracle.rs`), `proptest` for the simplex, `criterion` native benches, `wasm-bindgen-test` in headless Chrome, Vitest + Playwright for WGSL kernels |
+| Profiles | `[profile.release] opt-level=3, lto="fat", codegen-units=1, panic="abort", debug=0`; never `debug=2` on wasm (30 to 40x slower compiles from a Register-Stackify pathology) |
+
+## Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| No stable Rust wasm threads | v1 single-threaded + GPU; worker-per-instance for batches; rayon on pinned nightly as an opt-in build later |
+| Safari lacks relaxed-simd; relaxed FMA nondeterministic | Dual build selected in JS; exact ops in pivoting; documented tolerance for Sinkhorn |
+| wgpu does not expose subgroups on web | Not applicable once GPU is TS+WGSL; if wgpu is ever needed, treat subgroups as unavailable |
+| Firefox WebGPU incomplete (Linux 2026, Intel Macs) | CPU path is always present; GPU is an accelerator, never required |
+| Memory growth invalidates typed-array views | Never cache views; wrapper re-derives from `memory.buffer` per call; reserve capacity up front in hot loops |
+| Own network simplex correctness | LP-duality certificate on random instances, structural invariant checker in tests, POT fixtures to 1e-9 |
+| Two-module data marshalling cost | One copy per call, measured in CI; pass diagrams as flat `Float64Array` |
+| wasm-bindgen/CLI version skew | Exact pin in `Cargo.lock` and installer; CI fails on mismatch |
+| Slow wasm compiles with debug info | `debug = 0` in wasm profiles |
+| Future need for Geogram in-process | Watch Emscripten `-sWASM_BINDGEN` (PR 27208); until then keep geometry in tda-wasm and pass arrays |
+| Team has C++ precedent, not Rust | Keep the TS wrapper conventions identical to tda-wasm (ptr/len handles, ESM, `web,worker,node`); first milestone includes a Rust Wasserstein call comparable to the existing Hera-based one |
+
+## Sources
+
+- Rust 1.98.1: https://blog.rust-lang.org/2026/09/03/Rust-1.98.1/ ; Emscripten ChangeLog: https://github.com/emscripten-core/emscripten/blob/main/ChangeLog.md ; JetBrains Rust vs C++ 2026: https://blog.jetbrains.com/rust/2025/12/16/rust-vs-cpp-comparison-for-2026/
+- wasm32-unknown-unknown target notes: https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html ; wasm compile-time pathology: https://00f.net/2026/08/19/why-compiling-rust-to-webassembly-is-slow/
+- wasm-bindgen-rayon: https://github.com/RReverser/wasm-bindgen-rayon ; shared memory link args since 1.92: https://github.com/rust-lang/rust/pull/147225 ; Emscripten pthreads: https://emscripten.org/docs/porting/pthreads.html
+- relaxed-simd in stable Rust: https://github.com/rust-lang/rust/issues/111196 ; browser support: https://caniuse.com/wf-wasm-simd-relaxed ; portable_simd tracking: https://github.com/rust-lang/rust/issues/86656
+- wgpu features (subgroups native-only): https://docs.rs/wgpu/latest/wgpu/struct.Features.html , https://github.com/gfx-rs/wgpu/issues/5555 ; emdawnwebgpu: https://github.com/google/dawn/blob/main/src/emdawnwebgpu/pkg/README.md
+- WGSL spec: https://www.w3.org/TR/WGSL/ ; Chrome 134 subgroups: https://developer.chrome.com/blog/new-in-webgpu-134 ; implementation status: https://github.com/gpuweb/gpuweb/wiki/Implementation-Status ; Safari 26: https://webkit.org/blog/17333/webkit-features-in-safari-26-0/
+- rustwasm org sunset and new maintainers: https://blog.rust-lang.org/inside-rust/2025/07/21/sunsetting-the-rustwasm-github-org ; life after wasm-pack: https://nickb.dev/blog/life-after-wasm-pack-an-opinionated-deconstruction/
+- Typed-array view hazards: https://docs.rs/js-sys/latest/js_sys/struct.Float32Array.html , https://emscripten.org/docs/porting/connecting_cpp_and_javascript/embind.html
+- Emscripten unified wasm-bindgen support (experimental): https://github.com/emscripten-core/emscripten/pull/27208
+- faer / pulp / wide / nalgebra wasm notes: https://crates.io/crates/faer , https://crates.io/crates/pulp , https://crates.io/crates/wide , https://www.nalgebra.rs/docs/user_guide/wasm_and_embedded_targets/

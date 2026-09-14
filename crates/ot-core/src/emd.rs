@@ -1,0 +1,781 @@
+//! Exact discrete optimal transport (the transportation problem) by the
+//! primal **network simplex** method.
+//!
+//! ```text
+//! min_P ⟨P, C⟩   s.t.  P 1 = a,  Pᵀ 1 = b,  P ≥ 0
+//! ```
+//!
+//! is a min-cost flow on the complete bipartite graph `n × m` with supplies
+//! `a` and demands `b`. We solve it with the primal network simplex of
+//! Orlin (1997, *A polynomial time primal network simplex algorithm for
+//! minimum cost flows*, Math. Prog. 78) in the form popularised for OT by
+//! Bonneel, van de Panne, Paris, Heidrich (2011, *Displacement interpolation
+//! using Lagrangian mass transport*, SIGGRAPH Asia): a spanning-tree basis
+//! kept as parent / thread / reverse-thread / successor-count arrays
+//! (Kennington & Helgason 1980, *Algorithms for Network Programming* Ch. 5),
+//! the **block search** pivot rule (Grigoriadis 1986), and an artificial root
+//! node giving a trivial initial feasible basis.
+//!
+//! The tree-index bookkeeping follows the textbook scheme also used by the
+//! LEMON graph library (Boost Software License 1.0 — permissive and
+//! commercial-friendly); this file is an original Rust implementation, not a
+//! translation, and has no external dependencies.
+//!
+//! Optimality is certified in tests through LP duality: the returned
+//! potentials `(u, v)` satisfy `u_i + v_j ≤ C_ij` and `⟨a,u⟩ + ⟨b,v⟩ = ⟨P,C⟩`.
+//!
+//! Complexity: empirically `O((n+m) · nm)` pivots in the worst case, typically
+//! far fewer; fine for `n, m ≲ 5·10³` in the browser (dense arc list of `nm`).
+
+use crate::util::{check_balanced, check_cost, check_weights};
+use crate::OtError;
+
+/// Options for the exact solver.
+#[derive(Clone, Debug)]
+pub struct EmdOptions {
+    /// Maximum number of simplex pivots (0 = automatic: `100 · (n+m) · max(n,m)`).
+    pub max_pivots: usize,
+    /// Relative tolerance on reduced costs, as a fraction of `max|C|`.
+    /// An arc enters the basis only if its reduced cost is below `−tol · max|C|`.
+    pub rel_tol: f64,
+}
+
+impl Default for EmdOptions {
+    fn default() -> Self {
+        Self {
+            max_pivots: 0,
+            rel_tol: 1e-12,
+        }
+    }
+}
+
+/// Exact OT solution.
+#[derive(Clone, Debug)]
+pub struct EmdResult {
+    /// Dense optimal plan `P` (n×m, row-major). Has at most `n + m − 1` non-zeros.
+    pub plan: Vec<f64>,
+    /// Optimal cost `⟨P, C⟩`.
+    pub cost: f64,
+    /// Dual potential on sources (length n).
+    pub u: Vec<f64>,
+    /// Dual potential on targets (length m).
+    pub v: Vec<f64>,
+    /// Number of pivots performed.
+    pub pivots: usize,
+}
+
+const STATE_TREE: i8 = 0;
+const STATE_LOWER: i8 = 1;
+const DIR_UP: i8 = 1; // pred arc is (u → parent)
+const DIR_DOWN: i8 = -1; // pred arc is (parent → u)
+const NONE: usize = usize::MAX;
+
+/// Solve exact OT between `a` (n) and `b` (m) for cost `C` (n×m).
+///
+/// `b` is rescaled to the mass of `a` if they differ within `MASS_TOL`;
+/// larger mismatches are an error (use the unbalanced module instead).
+pub fn emd(a: &[f64], b: &[f64], cost: &[f64], opts: &EmdOptions) -> Result<EmdResult, OtError> {
+    let n = a.len();
+    let m = b.len();
+    let sa = check_weights(a, "a")?;
+    let sb = check_weights(b, "b")?;
+    check_balanced(sa, sb)?;
+    check_cost(cost, n, m)?;
+    let scale = sa / sb;
+    let b_scaled: Vec<f64> = b.iter().map(|&x| x * scale).collect();
+    let mut ns = NetworkSimplex::new(n, m, cost, a, &b_scaled, opts);
+    ns.run()?;
+    Ok(ns.extract(cost))
+}
+
+/// Network simplex on the complete bipartite transportation graph.
+///
+/// Nodes: sources `0..n`, targets `n..n+m`, artificial root `n+m`.
+/// Arcs: real arcs `e = i*m + j` for `(i → j)`, then `n+m` artificial arcs
+/// connecting every node with the root.
+struct NetworkSimplex<'a> {
+    n: usize,
+    m: usize,
+    node_num: usize,
+    arc_num: usize, // real arcs
+    root: usize,
+    cost: &'a [f64],
+    art_cost: f64,
+    tol: f64,
+    max_pivots: usize,
+
+    // per-arc (real + artificial): flow and state; costs of real arcs come from `cost`.
+    flow: Vec<f64>,
+    state: Vec<i8>,
+    art_arc_cost: Vec<f64>, // cost of artificial arc for node u (index u)
+
+    // per-node spanning-tree structure
+    pi: Vec<f64>,
+    parent: Vec<usize>,
+    pred: Vec<usize>, // arc to parent
+    pred_dir: Vec<i8>,
+    thread: Vec<usize>,
+    rev_thread: Vec<usize>,
+    succ_num: Vec<usize>,
+    last_succ: Vec<usize>,
+    dirty_revs: Vec<usize>,
+
+    // pivot state
+    block_size: usize,
+    next_arc: usize,
+    in_arc: usize,
+    join: usize,
+    u_in: usize,
+    v_in: usize,
+    u_out: usize,
+    delta: f64,
+    pivots: usize,
+}
+
+impl<'a> NetworkSimplex<'a> {
+    fn new(n: usize, m: usize, cost: &'a [f64], a: &[f64], b: &[f64], opts: &EmdOptions) -> Self {
+        let node_num = n + m;
+        let arc_num = n * m;
+        let root = node_num;
+        let all_arcs = arc_num + node_num;
+        let cmax = cost.iter().fold(0.0_f64, |mx, &c| mx.max(c.abs()));
+        // Artificial arcs must never be attractive: cost larger than any path.
+        let art_cost = (cmax + 1.0) * (node_num as f64 + 1.0);
+        let tol = opts.rel_tol * cmax.max(1e-300);
+        let max_pivots = if opts.max_pivots == 0 {
+            100usize
+                .saturating_mul(node_num)
+                .saturating_mul(n.max(m))
+                .max(1000)
+        } else {
+            opts.max_pivots
+        };
+        let block_size = ((arc_num as f64).sqrt() as usize).max(10);
+
+        let mut s = Self {
+            n,
+            m,
+            node_num,
+            arc_num,
+            root,
+            cost,
+            art_cost,
+            tol,
+            max_pivots,
+            flow: vec![0.0; all_arcs],
+            state: vec![STATE_LOWER; all_arcs],
+            art_arc_cost: vec![0.0; node_num],
+            pi: vec![0.0; node_num + 1],
+            parent: vec![NONE; node_num + 1],
+            pred: vec![NONE; node_num + 1],
+            pred_dir: vec![0; node_num + 1],
+            thread: vec![0; node_num + 1],
+            rev_thread: vec![0; node_num + 1],
+            succ_num: vec![0; node_num + 1],
+            last_succ: vec![0; node_num + 1],
+            dirty_revs: Vec::new(),
+            block_size,
+            next_arc: 0,
+            in_arc: NONE,
+            join: NONE,
+            u_in: NONE,
+            v_in: NONE,
+            u_out: NONE,
+            delta: 0.0,
+            pivots: 0,
+        };
+        s.init(a, b);
+        s
+    }
+
+    /// Initial basis: a star of artificial arcs at the root. Sources (supply
+    /// ≥ 0) get arc `u → root` at cost 0 carrying `a_u`; targets get
+    /// `root → u` at cost `art_cost` carrying `b_u`.
+    fn init(&mut self, a: &[f64], b: &[f64]) {
+        let root = self.root;
+        self.parent[root] = NONE;
+        self.pred[root] = NONE;
+        self.thread[root] = 0;
+        self.rev_thread[0] = root;
+        self.succ_num[root] = self.node_num + 1;
+        self.last_succ[root] = self.node_num - 1;
+        self.pi[root] = 0.0;
+        for u in 0..self.node_num {
+            let e = self.arc_num + u;
+            self.parent[u] = root;
+            self.pred[u] = e;
+            self.thread[u] = u + 1;
+            self.rev_thread[u + 1] = u;
+            self.succ_num[u] = 1;
+            self.last_succ[u] = u;
+            self.state[e] = STATE_TREE;
+            if u < self.n {
+                // supply node: arc u → root
+                self.pred_dir[u] = DIR_UP;
+                self.pi[u] = 0.0;
+                self.flow[e] = a[u];
+                self.art_arc_cost[u] = 0.0;
+            } else {
+                // demand node: arc root → u
+                self.pred_dir[u] = DIR_DOWN;
+                self.pi[u] = self.art_cost;
+                self.flow[e] = b[u - self.n];
+                self.art_arc_cost[u] = self.art_cost;
+            }
+        }
+    }
+
+    #[inline]
+    fn arc_cost(&self, e: usize) -> f64 {
+        if e < self.arc_num {
+            self.cost[e]
+        } else {
+            self.art_arc_cost[e - self.arc_num]
+        }
+    }
+
+    #[inline]
+    fn arc_source(&self, e: usize) -> usize {
+        if e < self.arc_num {
+            e / self.m
+        } else {
+            let u = e - self.arc_num;
+            if u < self.n {
+                u
+            } else {
+                self.root
+            }
+        }
+    }
+
+    #[inline]
+    fn arc_target(&self, e: usize) -> usize {
+        if e < self.arc_num {
+            self.n + e % self.m
+        } else {
+            let u = e - self.arc_num;
+            if u < self.n {
+                self.root
+            } else {
+                u
+            }
+        }
+    }
+
+    /// Block search pivot over the real arcs only (artificial arcs never
+    /// re-enter: they are at their lower bound with hugely positive reduced
+    /// cost once they leave).
+    fn find_entering_arc(&mut self) -> bool {
+        let m = self.m;
+        let n = self.n;
+        let mut min = -self.tol;
+        let mut found = NONE;
+        let mut cnt = self.block_size;
+        let total = self.arc_num;
+        let mut e = self.next_arc;
+        let mut scanned = 0;
+        while scanned < total {
+            if self.state[e] == STATE_LOWER {
+                let i = e / m;
+                let j = n + e % m;
+                let c = self.cost[e] + self.pi[i] - self.pi[j];
+                if c < min {
+                    min = c;
+                    found = e;
+                }
+            }
+            e += 1;
+            if e == total {
+                e = 0;
+            }
+            scanned += 1;
+            cnt -= 1;
+            if cnt == 0 {
+                if found != NONE {
+                    break;
+                }
+                cnt = self.block_size;
+            }
+        }
+        if found == NONE {
+            return false;
+        }
+        self.in_arc = found;
+        self.next_arc = e;
+        true
+    }
+
+    fn find_join_node(&mut self) {
+        let mut u = self.arc_source(self.in_arc);
+        let mut v = self.arc_target(self.in_arc);
+        while u != v {
+            if self.succ_num[u] < self.succ_num[v] {
+                u = self.parent[u];
+            } else {
+                v = self.parent[v];
+            }
+        }
+        self.join = u;
+    }
+
+    /// Find the leaving arc on the cycle formed by the entering arc. With
+    /// uncapacitated arcs the entering arc can never be the bottleneck.
+    /// Flow is pushed `source → target` along the entering arc, then from
+    /// `target` up to `join` and from `join` down to `source`.
+    fn find_leaving_arc(&mut self) -> bool {
+        let first = self.arc_source(self.in_arc);
+        let second = self.arc_target(self.in_arc);
+        let join = self.join;
+        let mut delta = f64::INFINITY;
+        let mut result = 0;
+        let mut u_out = NONE;
+        // Path join ⇝ first (flow travels downward): DIR_UP arcs lose flow.
+        let mut u = first;
+        while u != join {
+            if self.pred_dir[u] == DIR_UP {
+                let d = self.flow[self.pred[u]];
+                if d < delta {
+                    delta = d;
+                    u_out = u;
+                    result = 1;
+                }
+            }
+            u = self.parent[u];
+        }
+        // Path second ⇝ join (flow travels upward): DIR_DOWN arcs lose flow.
+        let mut u = second;
+        while u != join {
+            if self.pred_dir[u] == DIR_DOWN {
+                let d = self.flow[self.pred[u]];
+                if d <= delta {
+                    delta = d;
+                    u_out = u;
+                    result = 2;
+                }
+            }
+            u = self.parent[u];
+        }
+        self.delta = delta;
+        self.u_out = u_out;
+        if result == 1 {
+            self.u_in = first;
+            self.v_in = second;
+        } else {
+            self.u_in = second;
+            self.v_in = first;
+        }
+        result != 0
+    }
+
+    fn change_flow(&mut self, change: bool) {
+        let val = self.delta;
+        if val > 0.0 {
+            self.flow[self.in_arc] += val;
+            let join = self.join;
+            let mut u = self.arc_source(self.in_arc);
+            while u != join {
+                let e = self.pred[u];
+                self.flow[e] -= (self.pred_dir[u] as f64) * val;
+                u = self.parent[u];
+            }
+            let mut u = self.arc_target(self.in_arc);
+            while u != join {
+                let e = self.pred[u];
+                self.flow[e] += (self.pred_dir[u] as f64) * val;
+                u = self.parent[u];
+            }
+        }
+        if change {
+            self.state[self.in_arc] = STATE_TREE;
+            let e_out = self.pred[self.u_out];
+            self.flow[e_out] = 0.0; // clear rounding residue on the leaving arc
+            self.state[e_out] = STATE_LOWER;
+        }
+    }
+
+    /// Re-root the subtree of `u_in` under `v_in` and splice the thread list.
+    fn update_tree_structure(&mut self) {
+        let u_in = self.u_in;
+        let v_in = self.v_in;
+        let u_out = self.u_out;
+        let join = self.join;
+        let in_arc = self.in_arc;
+        let old_rev_thread = self.rev_thread[u_out];
+        let old_succ_num = self.succ_num[u_out];
+        let old_last_succ = self.last_succ[u_out];
+        let v_out = self.parent[u_out];
+
+        if u_in == u_out {
+            self.parent[u_in] = v_in;
+            self.pred[u_in] = in_arc;
+            self.pred_dir[u_in] = if u_in == self.arc_source(in_arc) {
+                DIR_UP
+            } else {
+                DIR_DOWN
+            };
+            if self.thread[v_in] != u_out {
+                let mut after = self.thread[old_last_succ];
+                self.thread[old_rev_thread] = after;
+                self.rev_thread[after] = old_rev_thread;
+                after = self.thread[v_in];
+                self.thread[v_in] = u_out;
+                self.rev_thread[u_out] = v_in;
+                self.thread[old_last_succ] = after;
+                self.rev_thread[after] = old_last_succ;
+            }
+        } else {
+            let thread_continue = if old_rev_thread == v_in {
+                self.thread[old_last_succ]
+            } else {
+                self.thread[v_in]
+            };
+
+            let mut stem = u_in;
+            let mut par_stem = v_in;
+            let mut last = self.last_succ[u_in];
+            let mut after = self.thread[last];
+            self.thread[v_in] = u_in;
+            self.dirty_revs.clear();
+            self.dirty_revs.push(v_in);
+            while stem != u_out {
+                let next_stem = self.parent[stem];
+                self.thread[last] = next_stem;
+                self.dirty_revs.push(last);
+
+                let before = self.rev_thread[stem];
+                self.thread[before] = after;
+                self.rev_thread[after] = before;
+
+                self.parent[stem] = par_stem;
+                par_stem = stem;
+                stem = next_stem;
+
+                last = if self.last_succ[stem] == self.last_succ[par_stem] {
+                    self.rev_thread[par_stem]
+                } else {
+                    self.last_succ[stem]
+                };
+                after = self.thread[last];
+            }
+            self.parent[u_out] = par_stem;
+            self.thread[last] = thread_continue;
+            self.rev_thread[thread_continue] = last;
+            self.last_succ[u_out] = last;
+
+            if old_rev_thread != v_in {
+                self.thread[old_rev_thread] = after;
+                self.rev_thread[after] = old_rev_thread;
+            }
+
+            for k in 0..self.dirty_revs.len() {
+                let u = self.dirty_revs[k];
+                let t = self.thread[u];
+                self.rev_thread[t] = u;
+            }
+
+            // Fix pred / pred_dir / succ_num / last_succ along the stem u_out → u_in.
+            let mut tmp_sc = 0usize;
+            let tmp_ls = self.last_succ[u_out];
+            let mut u = u_out;
+            let mut p = self.parent[u];
+            while u != u_in {
+                self.pred[u] = self.pred[p];
+                self.pred_dir[u] = -self.pred_dir[p];
+                tmp_sc += self.succ_num[u] - self.succ_num[p];
+                self.succ_num[u] = tmp_sc;
+                self.last_succ[p] = tmp_ls;
+                u = p;
+                p = self.parent[u];
+            }
+            self.pred[u_in] = in_arc;
+            self.pred_dir[u_in] = if u_in == self.arc_source(in_arc) {
+                DIR_UP
+            } else {
+                DIR_DOWN
+            };
+            self.succ_num[u_in] = old_succ_num;
+        }
+
+        // Ancestors of v_in whose subtree ended at v_in now end at the moved
+        // subtree's last node. If that includes `join`, the second sweep below
+        // must not revisit it (last_succ_out may equal old_last_succ).
+        let up_limit_in = if self.last_succ[join] == v_in {
+            join
+        } else {
+            NONE
+        };
+        let last_succ_out = self.last_succ[u_out];
+        let mut u = v_in;
+        while u != NONE && self.last_succ[u] == v_in {
+            self.last_succ[u] = last_succ_out;
+            u = self.parent[u];
+        }
+        // Ancestors of v_out whose subtree ended with the moved subtree.
+        if join != old_rev_thread && v_in != old_rev_thread {
+            let mut u = v_out;
+            while u != up_limit_in && self.last_succ[u] == old_last_succ {
+                self.last_succ[u] = old_rev_thread;
+                u = self.parent[u];
+            }
+        } else if last_succ_out != old_last_succ {
+            let mut u = v_out;
+            while u != up_limit_in && self.last_succ[u] == old_last_succ {
+                self.last_succ[u] = last_succ_out;
+                u = self.parent[u];
+            }
+        }
+        // succ_num on the two paths to join
+        let mut u = v_in;
+        while u != join {
+            self.succ_num[u] += old_succ_num;
+            u = self.parent[u];
+        }
+        let mut u = v_out;
+        while u != join {
+            self.succ_num[u] -= old_succ_num;
+            u = self.parent[u];
+        }
+    }
+
+    /// Shift potentials on the re-rooted subtree so the entering arc has zero
+    /// reduced cost: for arc `s → t`, `C + π_s − π_t = 0`.
+    fn update_potential(&mut self) {
+        let u_in = self.u_in;
+        let v_in = self.v_in;
+        let sigma = self.pi[v_in]
+            - self.pi[u_in]
+            - (self.pred_dir[u_in] as f64) * self.arc_cost(self.in_arc);
+        let end = self.thread[self.last_succ[u_in]];
+        let mut u = u_in;
+        while u != end {
+            self.pi[u] += sigma;
+            u = self.thread[u];
+        }
+    }
+
+    fn run(&mut self) -> Result<(), OtError> {
+        while self.find_entering_arc() {
+            if self.pivots >= self.max_pivots {
+                return Err(OtError::IterationLimit);
+            }
+            self.pivots += 1;
+            self.find_join_node();
+            let change = self.find_leaving_arc();
+            self.change_flow(change);
+            if change {
+                self.update_tree_structure();
+                self.update_potential();
+            }
+            #[cfg(test)]
+            self.check_invariants();
+        }
+        // Any positive flow left on an artificial arc means infeasibility
+        // (cannot happen for balanced input, but check rather than trust).
+        let tol = self.tol.max(1e-12);
+        for u in 0..self.node_num {
+            if self.flow[self.arc_num + u] > tol * (self.node_num as f64) {
+                return Err(OtError::Infeasible);
+            }
+        }
+        Ok(())
+    }
+
+    /// Debug-only structural check of the spanning-tree bookkeeping.
+    #[cfg(test)]
+    fn check_invariants(&self) {
+        let nn = self.node_num + 1;
+        // thread is a preorder traversal starting at root; rev_thread inverse.
+        let mut seen = vec![false; nn];
+        let mut u = self.root;
+        let mut order = Vec::with_capacity(nn);
+        for _ in 0..nn {
+            assert!(!seen[u], "thread cycle");
+            seen[u] = true;
+            order.push(u);
+            let t = self.thread[u];
+            assert_eq!(self.rev_thread[t], u, "rev_thread mismatch at {u}");
+            u = t;
+        }
+        assert_eq!(u, self.root, "thread does not return to root");
+        // succ_num / last_succ consistency: subtree of u occupies a contiguous
+        // block of `succ_num[u]` entries in preorder starting at u.
+        let mut pos = vec![0; nn];
+        for (k, &v) in order.iter().enumerate() {
+            pos[v] = k;
+        }
+        for &v in &order {
+            let end = pos[v] + self.succ_num[v] - 1;
+            assert!(end < nn, "succ_num overflow at {v}");
+            assert_eq!(order[end], self.last_succ[v], "last_succ mismatch at {v}");
+            if v != self.root {
+                let p = self.parent[v];
+                assert!(
+                    pos[p] < pos[v] && pos[v] < pos[p] + self.succ_num[p],
+                    "parent block at {v}"
+                );
+                let e = self.pred[v];
+                let (s, t) = (self.arc_source(e), self.arc_target(e));
+                match self.pred_dir[v] {
+                    DIR_UP => assert!(s == v && t == p, "pred_dir UP wrong at {v}"),
+                    DIR_DOWN => assert!(s == p && t == v, "pred_dir DOWN wrong at {v}"),
+                    _ => panic!("bad pred_dir"),
+                }
+                assert_eq!(self.state[e], STATE_TREE);
+                let rc = self.arc_cost(e) + self.pi[s] - self.pi[t];
+                assert!(
+                    rc.abs() <= 1e-9 * self.art_cost,
+                    "tree arc reduced cost {rc} at {v}"
+                );
+            }
+        }
+    }
+
+    fn extract(&self, cost: &[f64]) -> EmdResult {
+        let (n, m) = (self.n, self.m);
+        let mut plan = vec![0.0; n * m];
+        let mut total = 0.0;
+        for e in 0..self.arc_num {
+            let f = self.flow[e];
+            if f > 0.0 {
+                plan[e] = f;
+                total += f * cost[e];
+            }
+        }
+        // Duals: reduced cost C_ij + π_i − π_j ≥ 0 ⇒ u_i = −π_i, v_j = π_j.
+        let u: Vec<f64> = (0..n).map(|i| -self.pi[i]).collect();
+        let v: Vec<f64> = (0..m).map(|j| self.pi[n + j]).collect();
+        // Normalise so that Σ_i u_i = 0 is not imposed (POT doesn't either); but
+        // shift so u_0 = 0? Keep raw: duals are defined up to a constant.
+        EmdResult {
+            plan,
+            cost: total,
+            u,
+            v,
+            pivots: self.pivots,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// LP duality certificate: primal feasible, dual feasible, equal objectives.
+    pub(crate) fn certify(a: &[f64], b: &[f64], c: &[f64], r: &EmdResult, tol: f64) {
+        let n = a.len();
+        let m = b.len();
+        let sb: f64 = b.iter().sum();
+        let sa: f64 = a.iter().sum();
+        let scale = sa / sb;
+        for i in 0..n {
+            let rs: f64 = r.plan[i * m..(i + 1) * m].iter().sum();
+            assert!((rs - a[i]).abs() < tol, "row {i}: {rs} vs {}", a[i]);
+        }
+        for j in 0..m {
+            let cs: f64 = (0..n).map(|i| r.plan[i * m + j]).sum();
+            assert!(
+                (cs - b[j] * scale).abs() < tol,
+                "col {j}: {cs} vs {}",
+                b[j] * scale
+            );
+        }
+        let cmax = c.iter().fold(0.0_f64, |x, &y| x.max(y.abs()));
+        for i in 0..n {
+            for j in 0..m {
+                assert!(
+                    r.u[i] + r.v[j] <= c[i * m + j] + 1e-9 * cmax.max(1.0),
+                    "dual infeasible at ({i},{j})"
+                );
+                assert!(r.plan[i * m + j] >= 0.0);
+            }
+        }
+        let dual: f64 = a.iter().zip(&r.u).map(|(x, y)| x * y).sum::<f64>()
+            + b.iter().zip(&r.v).map(|(x, y)| x * scale * y).sum::<f64>();
+        assert!(
+            (dual - r.cost).abs() < tol * cmax.max(1.0),
+            "duality gap: dual={dual} primal={}",
+            r.cost
+        );
+    }
+
+    #[test]
+    fn identity_cost_is_zero() {
+        let a = [0.2, 0.3, 0.5];
+        let c = [0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0];
+        let r = emd(&a, &a, &c, &EmdOptions::default()).unwrap();
+        assert!(r.cost.abs() < 1e-15);
+        certify(&a, &a, &c, &r, 1e-12);
+    }
+
+    #[test]
+    fn hand_solved_2x2() {
+        // a=(0.4,0.6), b=(0.5,0.5), C=[[1,3],[2,1]]: send 0.4 from 0→0 (1),
+        // 0.1 from 1→0 (2), 0.5 from 1→1 (1) ⇒ 0.4+0.2+0.5 = 1.1.
+        let a = [0.4, 0.6];
+        let b = [0.5, 0.5];
+        let c = [1.0, 3.0, 2.0, 1.0];
+        let r = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+        assert!((r.cost - 1.1).abs() < 1e-12, "cost={}", r.cost);
+        assert!(
+            (r.plan[0] - 0.4).abs() < 1e-12
+                && (r.plan[2] - 0.1).abs() < 1e-12
+                && (r.plan[3] - 0.5).abs() < 1e-12
+        );
+        certify(&a, &b, &c, &r, 1e-12);
+    }
+
+    #[test]
+    fn random_instances_are_certified_optimal() {
+        // Deterministic LCG so the test needs no RNG crate.
+        let mut s: u64 = 0x9E3779B97F4A7C15;
+        let mut next = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        for &(n, m) in &[
+            (1, 1),
+            (1, 5),
+            (5, 1),
+            (3, 4),
+            (7, 7),
+            (10, 13),
+            (30, 25),
+            (64, 64),
+        ] {
+            for _ in 0..3 {
+                let a: Vec<f64> = (0..n).map(|_| next() + 0.05).collect();
+                let sa: f64 = a.iter().sum();
+                let a: Vec<f64> = a.iter().map(|x| x / sa).collect();
+                let b: Vec<f64> = (0..m).map(|_| next() + 0.05).collect();
+                let sb: f64 = b.iter().sum();
+                let b: Vec<f64> = b.iter().map(|x| x / sb).collect();
+                let c: Vec<f64> = (0..n * m).map(|_| next() * 10.0).collect();
+                let r = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+                certify(&a, &b, &c, &r, 1e-10);
+                let nnz = r.plan.iter().filter(|&&p| p > 0.0).count();
+                assert!(
+                    nnz < n + m,
+                    "basic solution has ≤ n+m−1 nonzeros ({nnz} > {})",
+                    n + m - 1
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn degenerate_integer_costs_terminate() {
+        // Many ties ⇒ degenerate pivots; must still terminate and certify.
+        let n = 20;
+        let a = vec![1.0 / n as f64; n];
+        let mut c = vec![0.0; n * n];
+        for i in 0..n {
+            for j in 0..n {
+                c[i * n + j] = ((i * 7 + j * 3) % 5) as f64;
+            }
+        }
+        let r = emd(&a, &a, &c, &EmdOptions::default()).unwrap();
+        certify(&a, &a, &c, &r, 1e-12);
+    }
+}

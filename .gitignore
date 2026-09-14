@@ -1,0 +1,36 @@
+# Rust
+target/
+Cargo.lock.bak
+
+# Node
+node_modules/
+packages/*/dist/
+packages/*/pkg/
+*.tsbuildinfo
+
+# Packaging / bundles
+*.tgz
+*.tar.gz
+
+# Logs / OS / editor
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Env
+.env
+.env.*
+
+# Python
+__pycache__/
+*.pyc
+
+# AI assistant files (local only, mirrors tda-wasm convention)
+CLAUDE.md
+.claude/
+
+# Scratch
+tmp/
+benchmarks/results/
