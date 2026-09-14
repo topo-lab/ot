@@ -327,6 +327,7 @@ pub fn unbalanced_solve(
 }
 
 /// Fixed-support entropic barycenter. `hists` is `k × n` row-major.
+/// `debiased = true` is **experimental** (Janati et al. 2020); plain IBP is the stable path.
 #[allow(clippy::too_many_arguments)]
 #[wasm_bindgen]
 pub fn barycenter_solve(

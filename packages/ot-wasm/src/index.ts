@@ -147,8 +147,9 @@ export function sinkhornUnbalanced(a: Vec, b: Vec, cost: Vec, opts: SinkhornOpti
   return { transportCost: out[0], mass: out[1], iterations: out[2], converged: out[3] === 1, f: out.slice(4, 4 + n), g: out.slice(4 + n) };
 }
 
-/** Fixed-support entropic barycenter of `k` histograms (`hists` is k×n). */
-export function barycenter(hists: Vec, n: number, cost: Vec, weights: Vec, opts: { reg: number; maxIter?: number; tol?: number; debiased?: boolean }): Float64Array {
+/** Fixed-support entropic barycenter of `k` histograms (`hists` is k×n).
+ *  Plain IBP (`debiased` omitted/false) is stable. `debiased: true` (Janati et al. 2020) is **experimental** and not under the 1e-7 POT claim. */
+export function barycenter(hists: Vec, n: number, cost: Vec, weights: Vec, opts: { reg: number; maxIter?: number; tol?: number; /** Experimental. */ debiased?: boolean }): Float64Array {
   return raw.barycenter_solve(f64(hists), n, f64(cost), f64(weights), opts.reg, opts.maxIter ?? 10000, opts.tol ?? 1e-10, opts.debiased ?? false);
 }
 

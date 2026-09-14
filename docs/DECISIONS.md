@@ -37,7 +37,7 @@ Decision. Every solver is original Rust written from the primary papers cited in
 
 Reasoning.
 - The permissive candidates (POT/LEMON network simplex under BSL-1.0 + MIT, Hera's BSD-3 directories, FastEMD BSD-3, exploragram BSD-3) are all C++. Porting them means either binding C++ to Rust for wasm (no C toolchain on `wasm32-unknown-unknown`; the Emscripten target is Tier 2 and ABI-fragile) or hand-translating, at which point writing from the paper is the same effort with a cleaner provenance.
-- Even permissive code carries notice obligations (BSL notice in source, BSD-3 text in shipped documentation). A clean Rust tree is licensed MIT in one file, with a `THIRD_PARTY_LICENSES.md` that stays empty.
+- Even permissive code carries notice obligations (BSL notice in source, BSD-3 text in shipped documentation). A clean Rust tree is licensed MIT in one file. `THIRD_PARTY_LICENSES.md` does not list vendored OT solvers (there are none); it records build/binding deps compiled into the glue and test-time-only tools (POT as oracle, etc.).
 - The GPL and unlicensed candidates (transport R, otmap core, Komiske Wasserstein, DomainDecomposition, pysdot, SinkhornAutoDiff) are excluded outright.
 - The algorithm memo (`RESEARCH_ALGORITHMS.md`) gives update rules precise enough to implement; the LP-duality certificate for the exact solver and POT fixtures for everything else make correctness checkable without trusting any port.
 

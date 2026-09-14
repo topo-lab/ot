@@ -31,7 +31,7 @@ pub struct BarycenterOptions {
     pub max_iter: usize,
     /// Stop when `‖p_new − p‖₁ ≤ tol`.
     pub tol: f64,
-    /// Debiased barycenter (Janati et al. 2020). Off = plain IBP (POT-compatible).
+    /// Debiased barycenter (Janati et al. 2020). **Experimental.** Off = plain IBP (POT-compatible, under the 1e-7 oracle); `true` is not under that claim.
     pub debiased: bool,
 }
 

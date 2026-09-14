@@ -16,13 +16,16 @@ with a WebGPU kernel for large entropic problems. Private (topo-lab), MIT.
 | Exact OT (transportation LP) by network simplex | `ot-core::emd` | stable | POT `emd`; LP-duality certificate on random instances |
 | 1-D closed form (`W_p^p`) and sliced Wasserstein | `ot-core::one_d` | stable | POT `wasserstein_1d`, `sliced_wasserstein_distance`; exact EMD on 1-D inputs |
 | KL-unbalanced Sinkhorn | `ot-core::unbalanced` | stable | POT `sinkhorn_unbalanced` |
-| Fixed-support entropic barycenters (IBP), debiased variant | `ot-core::barycenter` | stable / experimental | POT `bregman.barycenter`; symmetry tests |
+| Fixed-support entropic barycenters (IBP); debiased variant (Janati et al. 2020) | `ot-core::barycenter` | stable (plain IBP) / **experimental** (`debiased=true`) | POT `bregman.barycenter` for plain IBP; symmetry tests; debiased is not under the 1e-7 POT claim |
 | Entropic Gromov–Wasserstein | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init) |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver, `benchmarks/gpu_parity_*.md` |
 
-All CPU solvers match POT to 1e-7 or better on the committed fixtures
-(`cargo test --release`). The GPU kernel matches the f64 solver to ~1e-6
-relative in transport cost.
+CPU solvers other than Gromov match POT to 1e-7 or better on the committed
+fixtures (`cargo test --release`). Entropic Gromov–Wasserstein is experimental
+and non-convex: the oracle gate is ~1e-4 relative on `gw_dist` with a shared
+init (`gromov_matches_pot_loosely`), not 1e-7. Debiased barycenters
+(`debiased=true`) are experimental and are not under the 1e-7 POT claim. The
+GPU kernel matches the f64 solver to ~1e-6 relative in transport cost.
 
 ## Numbers (2026-09-14, Apple Silicon)
 
