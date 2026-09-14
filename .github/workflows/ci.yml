@@ -39,11 +39,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install wasm-bindgen-cli (pinned to Cargo.lock) and binaryen
+      - name: Install wasm-bindgen-cli (pinned to Cargo.lock) and binaryen 123
+        # apt's binaryen is too old: it caps the externref table and
+        # wasm-bindgen init fails with "failed to grow table by 4".
         run: |
           VER=$(grep -A1 'name = "wasm-bindgen"' Cargo.lock | grep version | head -1 | sed 's/.*"\(.*\)"/\1/')
           cargo install wasm-bindgen-cli --locked --version "$VER"
-          sudo apt-get update && sudo apt-get install -y binaryen
+          curl -fsSL -o binaryen.tar.gz https://github.com/WebAssembly/binaryen/releases/download/version_123/binaryen-version_123-x86_64-linux.tar.gz
+          tar xzf binaryen.tar.gz
+          echo "$PWD/binaryen-version_123/bin" >> "$GITHUB_PATH"
       - run: scripts/build_wasm.sh
       - run: npm ci --prefix packages/ot-wasm
       - run: npm run build:ts --prefix packages/ot-wasm
