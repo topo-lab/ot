@@ -81,3 +81,59 @@ pub fn safe_ln(x: f64) -> f64 {
 pub fn max_abs(v: &[f64]) -> f64 {
     v.iter().fold(0.0_f64, |m, &x| m.max(x.abs()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logsumexp_edge_cases() {
+        assert_eq!(logsumexp(&[]), f64::NEG_INFINITY);
+        assert_eq!(
+            logsumexp(&[f64::NEG_INFINITY, f64::NEG_INFINITY]),
+            f64::NEG_INFINITY
+        );
+        assert!((logsumexp(&[0.0, 0.0]) - 2f64.ln()).abs() < 1e-15);
+        assert!((logsumexp(&[1000.0, 1000.0]) - (1000.0 + 2f64.ln())).abs() < 1e-12);
+    }
+
+    #[test]
+    fn weight_and_cost_checks() {
+        assert_eq!(check_weights(&[], "a"), Err(OtError::Empty("a")));
+        assert_eq!(
+            check_weights(&[1.0, -1.0], "a"),
+            Err(OtError::InvalidWeights("a"))
+        );
+        assert_eq!(
+            check_weights(&[f64::NAN], "a"),
+            Err(OtError::InvalidWeights("a"))
+        );
+        assert_eq!(
+            check_weights(&[f64::INFINITY], "a"),
+            Err(OtError::InvalidWeights("a"))
+        );
+        assert_eq!(
+            check_weights(&[0.0, 0.0], "a"),
+            Err(OtError::InvalidWeights("a"))
+        );
+        assert_eq!(check_weights(&[0.0, 2.0], "a"), Ok(2.0));
+        assert_eq!(
+            check_cost(&[1.0], 1, 2),
+            Err(OtError::Shape {
+                expected: 2,
+                got: 1,
+                what: "cost"
+            })
+        );
+        assert_eq!(
+            check_cost(&[1.0, f64::NAN], 1, 2),
+            Err(OtError::InvalidCost)
+        );
+        assert_eq!(check_cost(&[1.0, 2.0], 1, 2), Ok(()));
+        assert!(check_balanced(1.0, 1.0 + 1e-12).is_ok());
+        assert!(check_balanced(1.0, 1.1).is_err());
+        assert_eq!(safe_ln(0.0), f64::NEG_INFINITY);
+        assert_eq!(max_abs(&[]), 0.0);
+        assert_eq!(max_abs(&[-3.0, 2.0]), 3.0);
+    }
+}

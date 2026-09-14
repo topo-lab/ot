@@ -95,6 +95,38 @@ export function emd(a: Vec, b: Vec, cost: Vec, maxPivots = 0): EmdResult {
   }
 }
 
+/** LP-duality certificate for an `emd` result: empty string when optimal, else the violated condition. */
+export function emdVerify(a: Vec, b: Vec, cost: Vec, r: EmdResult, tol = 1e-9): string {
+  return verifyImpl(a, b, cost, r, tol);
+}
+
+function verifyImpl(a: Vec, b: Vec, cost: Vec, r: EmdResult, tol: number): string {
+  // Pure TypeScript re-statement of ot_core::emd::verify so the certificate
+  // does not depend on the solver's own code path.
+  const n = a.length, m = b.length;
+  if (r.plan.length !== n * m || r.u.length !== n || r.v.length !== m || cost.length !== n * m) return "shape mismatch";
+  let sa = 0, sb = 0;
+  for (let i = 0; i < n; i++) sa += a[i];
+  for (let j = 0; j < m; j++) sb += b[j];
+  const scale = sa / sb;
+  let cmax = 1;
+  for (let e = 0; e < n * m; e++) cmax = Math.max(cmax, Math.abs(cost[e]));
+  for (let i = 0; i < n; i++) { let rs = 0; for (let j = 0; j < m; j++) rs += r.plan[i * m + j]; if (Math.abs(rs - a[i]) >= tol) return `row marginal ${i}: ${rs} vs ${a[i]}`; }
+  for (let j = 0; j < m; j++) { let cs = 0; for (let i = 0; i < n; i++) cs += r.plan[i * m + j]; if (Math.abs(cs - b[j] * scale) >= tol) return `column marginal ${j}: ${cs} vs ${b[j] * scale}`; }
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+    if (r.plan[i * m + j] < 0) return `negative plan entry at (${i},${j})`;
+    if (r.u[i] + r.v[j] > cost[i * m + j] + tol * cmax) return `dual infeasible at (${i},${j})`;
+  }
+  let primal = 0;
+  for (let e = 0; e < n * m; e++) primal += r.plan[e] * cost[e];
+  if (Math.abs(primal - r.cost) >= tol * cmax) return `reported cost ${r.cost} differs from <P,C> = ${primal}`;
+  let dual = 0;
+  for (let i = 0; i < n; i++) dual += a[i] * r.u[i];
+  for (let j = 0; j < m; j++) dual += b[j] * scale * r.v[j];
+  if (Math.abs(dual - primal) >= tol * cmax) return `duality gap: dual=${dual} primal=${primal}`;
+  return "";
+}
+
 /** W_p^p between weighted point sets on the line. */
 export function wasserstein1d(x: Vec, y: Vec, a: Vec, b: Vec, p = 2): number {
   return raw.wasserstein_1d_solve(f64(x), f64(y), f64(a), f64(b), p);

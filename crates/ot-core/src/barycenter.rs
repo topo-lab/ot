@@ -18,6 +18,14 @@
 //!
 //! The iteration is written so that each of the K sub-problems is independent
 //! (batched on the GPU), followed by one reduction over k.
+//!
+//! **Debiased status (experimental).** On 1-D fixtures with ε ≳ 0.05·diam²
+//! the debiased fixed-point iteration drifts for > 10⁵ iterations, both here
+//! and in POT's `barycenter_debiased` (checked 2026-09-15 with `stopThr=0`:
+//! POT's output still moves by 2e-2 between 20k and 60k iterations). So there
+//! is no independent oracle for `debiased = true`; it is tested on invariants
+//! only (single-histogram fixed point, symmetry, mass) and `converged` must be
+//! consulted. See docs/ROADMAP.md (M2) for the planned convergence study.
 
 use crate::util::{check_cost, check_weights, logsumexp, safe_ln};
 use crate::OtError;

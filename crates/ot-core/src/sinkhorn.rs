@@ -132,6 +132,12 @@ pub fn sinkhorn(
             return Err(OtError::InvalidParameter("epsilon_scaling", r));
         }
     }
+    // Symmetric problem (a = b, C = Cᵀ): the alternating scheme converges at
+    // rate 1 − O(e^{−max C/ε}) and can stall for decoupled inputs, while the
+    // averaged fixed point of Feydy et al. 2019 converges fast. Detect and route.
+    if n == m && a == b && is_symmetric(cost, n) {
+        return symmetric_sinkhorn(a, cost, opts);
+    }
     let state = LogState::new(a, b, cost);
     let mut f = vec![0.0; n];
     let mut g = vec![0.0; m];
@@ -382,12 +388,9 @@ impl<'a> LogState<'a> {
                 sm[j] += (fi - row[j] * inv - mx[j]).exp();
             }
         }
+        // `check_weights` guarantees at least one a_i > 0, so every mx[j] is finite.
         for j in 0..m {
-            out[j] = if mx[j] == f64::NEG_INFINITY {
-                0.0
-            } else {
-                -eps * (mx[j] + sm[j].ln())
-            };
+            out[j] = -eps * (mx[j] + sm[j].ln());
         }
     }
 
@@ -561,6 +564,17 @@ impl<'a> LogState<'a> {
     }
 }
 
+fn is_symmetric(c: &[f64], n: usize) -> bool {
+    for i in 0..n {
+        for j in (i + 1)..n {
+            if c[i * n + j] != c[j * n + i] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 #[inline]
 fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
@@ -584,11 +598,10 @@ mod tests {
         let r = sinkhorn(&a, &a, &c, &opts).unwrap();
         let p = r.plan(&a, &a, &c, 0.5);
         let sigma = 1.0 / (1.0 + (-1.0f64 / 0.5).exp());
+        let (p00, expected) = (p[0], 0.5 * sigma);
         assert!(
-            (p[0] - 0.5 * sigma).abs() < 1e-9,
-            "p00={} expected {}",
-            p[0],
-            0.5 * sigma
+            (p00 - expected).abs() < 1e-9,
+            "p00={p00} expected {expected}"
         );
         assert!(r.converged);
         // transport cost = 2 * (½−p) * 1
@@ -643,6 +656,58 @@ mod tests {
         assert!(s.abs() < 1e-8, "S={s}");
         let sd = sinkhorn_divergence_dual(&a, &a, &c, &c, &c, &opts).unwrap();
         assert!(sd.abs() < 1e-8, "S_dual={sd}");
+    }
+
+    #[test]
+    fn symmetric_input_is_routed_to_the_averaged_scheme_and_near_symmetric_input_reports_stall() {
+        // Two far-apart points: C/ε ≈ 16, so the alternating scheme contracts
+        // at rate ≈ 1 − 1e-7 and cannot reach tol within any sane budget.
+        let a = [0.24260220860119489, 0.7573977913988051];
+        let x = [
+            0.011916286918773724,
+            0.07839020989670671,
+            0.9917299863667949,
+            0.8920620059038714,
+        ];
+        let c = crate::cost::pairwise(&x, &x, 2, crate::cost::Metric::SqEuclidean).unwrap();
+        let opts = SinkhornOptions {
+            reg: 0.1,
+            tol: 1e-11,
+            max_iter: 2000,
+            ..Default::default()
+        };
+        let sym = sinkhorn(&a, &a, &c, &opts).unwrap();
+        assert!(
+            sym.converged && sym.iterations < 200,
+            "it={} err={}",
+            sym.iterations,
+            sym.marginal_error
+        );
+        assert_eq!(sym.f, sym.g);
+        // Perturb b slightly: no longer symmetric, alternating scheme, honest flag.
+        let b = [a[0] + 1e-4, a[1] - 1e-4];
+        let asym = sinkhorn(&a, &b, &c, &opts).unwrap();
+        assert!(
+            !asym.converged,
+            "expected a reported stall, got err={}",
+            asym.marginal_error
+        );
+        assert!(asym.marginal_error < 1e-2, "err={}", asym.marginal_error); // stalled, not diverged
+                                                                            // Non-symmetric cost with a = b must not be routed.
+        let mut c2 = c.clone();
+        c2[1] += 0.5;
+        let r = sinkhorn(
+            &a,
+            &a,
+            &c2,
+            &SinkhornOptions {
+                reg: 1.0,
+                ..opts.clone()
+            },
+        )
+        .unwrap();
+        assert_ne!(r.f, r.g);
+        assert!(!is_symmetric(&c2, 2) && is_symmetric(&c, 2));
     }
 
     #[test]

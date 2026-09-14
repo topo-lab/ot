@@ -24,7 +24,7 @@ export interface GpuSinkhornOptions {
   reg: number;
   /** Max sweeps at the final ε. Default 1000. */
   maxIter?: number;
-  /** Stop when ‖P1 − a‖₁ ≤ tol. Default 1e-4 (f32). */
+  /** Balanced: stop when ‖P1 − a‖₁ ≤ tol. Unbalanced: stop when max|Δf|/ε ≤ tol. Default 1e-4 (f32). */
   tol?: number;
   /** ε-scaling ratio in (0,1); 0 disables. Default 0.5. */
   epsilonScaling?: number;
@@ -41,7 +41,9 @@ export interface GpuSinkhornResult {
   g: Float32Array;
   transportCost: number;
   mass: number;
+  /** Final residual: ‖P1 − a‖₁ (balanced) or max|Δf|/ε (unbalanced). */
   marginalError: number;
+  /** Total sweeps over all ε levels (same convention as the CPU solver). */
   iterations: number;
   converged: boolean;
   /** Wall time in ms (includes readbacks). */
@@ -250,16 +252,22 @@ export class GpuSinkhorn {
         // closer to the fixed point).
         if (last) {
           dispatch(enc, this.softmin, bgRow, n);
-          enc.copyBufferToBuffer(bufAux, 0, readAux, 0, n * 4);
+          enc.copyBufferToBuffer(bufAux, 0, readAux, 0, 2 * n * 4);
         }
         dev.queue.submit([enc.finish()]);
         it += chunk;
         iterations += chunk;
         if (last) {
-          await readAux.mapAsync(GPUMapMode.READ, 0, n * 4);
-          const r = new Float32Array(readAux.getMappedRange(0, n * 4));
+          await readAux.mapAsync(GPUMapMode.READ, 0, 2 * n * 4);
+          const r = new Float32Array(readAux.getMappedRange(0, 2 * n * 4));
           let e = 0;
-          for (let i = 0; i < n; i++) e += a[i] * r[i];
+          if (Number.isFinite(reach)) {
+            // Unbalanced: marginals are free; stop on the fixed-point residual max|Δf|/ε.
+            for (let i = 0; i < n; i++) e = Math.max(e, r[n + i]);
+            e /= opts.reg;
+          } else {
+            for (let i = 0; i < n; i++) e += a[i] * r[i];
+          }
           readAux.unmap();
           err = e;
           if (e <= tol) {

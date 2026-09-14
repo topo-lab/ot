@@ -43,7 +43,9 @@ var<workgroup> t_val : array<f32, 256>;
 
 // Sinkhorn half-step. aux[i] receives the *relative* row-marginal residual
 // of the iterate before the update, |exp(f_old/ε + LSE) − 1| (multiply by
-// the row weight on the host to get |P1 − a|_i).
+// the row weight on the host to get |P1 − a|_i); aux[n_out + i] receives the
+// fixed-point residual |f_new − f_old| (the stopping rule for unbalanced OT,
+// whose marginals are not prescribed).
 @compute @workgroup_size(256)
 fn softmin(@builtin(global_invocation_id) gid : vec3<u32>,
            @builtin(local_invocation_id) lid : vec3<u32>) {
@@ -83,6 +85,7 @@ fn softmin(@builtin(global_invocation_id) gid : vec3<u32>,
     let f_old = pot_out[i];
     let f_new = -P.eps * lse * P.damp;
     aux[i] = abs(exp(clamp(f_old * inv + lse, -80.0, 80.0)) - 1.0);
+    aux[P.n_out + i] = abs(f_new - f_old);
     pot_out[i] = (1.0 - P.omega) * f_old + P.omega * f_new;
   }
 }

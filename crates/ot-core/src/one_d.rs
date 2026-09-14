@@ -87,16 +87,17 @@ fn sorted_cost(
         let tol = MASS_TOL;
         if ra <= tol {
             i += 1;
-            if i == ix.len() {
-                break;
-            }
-            ra = a[ix[i]] / sa;
         }
         if rb <= tol {
             j += 1;
-            if j == iy.len() {
-                break;
-            }
+        }
+        if i == ix.len() || j == iy.len() {
+            break;
+        }
+        if ra <= tol {
+            ra = a[ix[i]] / sa;
+        }
+        if rb <= tol {
             rb = b[iy[j]] / sb;
         }
     }

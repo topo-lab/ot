@@ -615,11 +615,14 @@ impl<'a> NetworkSimplex<'a> {
                 );
                 let e = self.pred[v];
                 let (s, t) = (self.arc_source(e), self.arc_target(e));
-                match self.pred_dir[v] {
-                    DIR_UP => assert!(s == v && t == p, "pred_dir UP wrong at {v}"),
-                    DIR_DOWN => assert!(s == p && t == v, "pred_dir DOWN wrong at {v}"),
-                    _ => panic!("bad pred_dir"),
-                }
+                let dir = self.pred_dir[v];
+                assert!(dir == DIR_UP || dir == DIR_DOWN, "bad pred_dir at {v}");
+                let ok = if dir == DIR_UP {
+                    s == v && t == p
+                } else {
+                    s == p && t == v
+                };
+                assert!(ok, "pred_dir {dir} wrong at {v}");
                 assert_eq!(self.state[e], STATE_TREE);
                 let rc = self.arc_cost(e) + self.pi[s] - self.pi[t];
                 assert!(
@@ -656,46 +659,66 @@ impl<'a> NetworkSimplex<'a> {
     }
 }
 
+/// Certify an [`EmdResult`] by LP duality: the plan must be primal feasible
+/// (marginals `a` and `b` up to `tol`, non-negative), the potentials dual
+/// feasible (`u_i + v_j ≤ C_ij`), and the two objectives equal. Returns a
+/// description of the first violated condition. This is an independent check
+/// of optimality that does not trust the solver.
+pub fn verify(a: &[f64], b: &[f64], cost: &[f64], r: &EmdResult, tol: f64) -> Result<(), String> {
+    let n = a.len();
+    let m = b.len();
+    if r.plan.len() != n * m || r.u.len() != n || r.v.len() != m || cost.len() != n * m {
+        return Err("shape mismatch".into());
+    }
+    let sa: f64 = a.iter().sum();
+    let sb: f64 = b.iter().sum();
+    let scale = sa / sb;
+    let cmax = cost.iter().fold(1.0_f64, |x, &y| x.max(y.abs()));
+    for i in 0..n {
+        let rs: f64 = r.plan[i * m..(i + 1) * m].iter().sum();
+        if (rs - a[i]).abs() >= tol {
+            return Err(format!("row marginal {i}: {rs} vs {}", a[i]));
+        }
+    }
+    for j in 0..m {
+        let cs: f64 = (0..n).map(|i| r.plan[i * m + j]).sum();
+        let expected = b[j] * scale;
+        if (cs - expected).abs() >= tol {
+            return Err(format!("column marginal {j}: {cs} vs {expected}"));
+        }
+    }
+    for i in 0..n {
+        for j in 0..m {
+            if r.plan[i * m + j] < 0.0 {
+                return Err(format!("negative plan entry at ({i},{j})"));
+            }
+            if r.u[i] + r.v[j] > cost[i * m + j] + tol * cmax {
+                return Err(format!("dual infeasible at ({i},{j})"));
+            }
+        }
+    }
+    let primal: f64 = r.plan.iter().zip(cost).map(|(p, c)| p * c).sum();
+    if (primal - r.cost).abs() >= tol * cmax {
+        return Err(format!(
+            "reported cost {} differs from ⟨P, C⟩ = {primal}",
+            r.cost
+        ));
+    }
+    let dual: f64 = a.iter().zip(&r.u).map(|(x, y)| x * y).sum::<f64>()
+        + b.iter().zip(&r.v).map(|(x, y)| x * scale * y).sum::<f64>();
+    if (dual - primal).abs() >= tol * cmax {
+        return Err(format!("duality gap: dual={dual} primal={primal}"));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// LP duality certificate: primal feasible, dual feasible, equal objectives.
+    /// LP duality certificate (fails the test with the verifier's message).
     pub(crate) fn certify(a: &[f64], b: &[f64], c: &[f64], r: &EmdResult, tol: f64) {
-        let n = a.len();
-        let m = b.len();
-        let sb: f64 = b.iter().sum();
-        let sa: f64 = a.iter().sum();
-        let scale = sa / sb;
-        for i in 0..n {
-            let rs: f64 = r.plan[i * m..(i + 1) * m].iter().sum();
-            assert!((rs - a[i]).abs() < tol, "row {i}: {rs} vs {}", a[i]);
-        }
-        for j in 0..m {
-            let cs: f64 = (0..n).map(|i| r.plan[i * m + j]).sum();
-            assert!(
-                (cs - b[j] * scale).abs() < tol,
-                "col {j}: {cs} vs {}",
-                b[j] * scale
-            );
-        }
-        let cmax = c.iter().fold(0.0_f64, |x, &y| x.max(y.abs()));
-        for i in 0..n {
-            for j in 0..m {
-                assert!(
-                    r.u[i] + r.v[j] <= c[i * m + j] + 1e-9 * cmax.max(1.0),
-                    "dual infeasible at ({i},{j})"
-                );
-                assert!(r.plan[i * m + j] >= 0.0);
-            }
-        }
-        let dual: f64 = a.iter().zip(&r.u).map(|(x, y)| x * y).sum::<f64>()
-            + b.iter().zip(&r.v).map(|(x, y)| x * scale * y).sum::<f64>();
-        assert!(
-            (dual - r.cost).abs() < tol * cmax.max(1.0),
-            "duality gap: dual={dual} primal={}",
-            r.cost
-        );
+        assert_eq!(verify(a, b, c, r, tol), Ok(()));
     }
 
     #[test]
@@ -755,10 +778,10 @@ mod tests {
                 let r = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
                 certify(&a, &b, &c, &r, 1e-10);
                 let nnz = r.plan.iter().filter(|&&p| p > 0.0).count();
+                let bound = n + m - 1;
                 assert!(
-                    nnz < n + m,
-                    "basic solution has ≤ n+m−1 nonzeros ({nnz} > {})",
-                    n + m - 1
+                    nnz <= bound,
+                    "basic solution has ≤ n+m−1 nonzeros ({nnz} > {bound})"
                 );
             }
         }
@@ -777,5 +800,116 @@ mod tests {
         }
         let r = emd(&a, &a, &c, &EmdOptions::default()).unwrap();
         certify(&a, &a, &c, &r, 1e-12);
+    }
+
+    #[test]
+    fn custom_pivot_limit_is_honoured() {
+        let a = [0.25; 4];
+        let c: Vec<f64> = (0..16).map(|e| ((e * 7) % 11) as f64).collect();
+        // Enough pivots: succeeds and reports the count.
+        let r = emd(
+            &a,
+            &a,
+            &c,
+            &EmdOptions {
+                max_pivots: 1000,
+                rel_tol: 1e-12,
+            },
+        )
+        .unwrap();
+        certify(&a, &a, &c, &r, 1e-12);
+        assert!(r.pivots > 0 && r.pivots <= 1000);
+        // Too few: IterationLimit.
+        let e = emd(
+            &a,
+            &a,
+            &c,
+            &EmdOptions {
+                max_pivots: 1,
+                rel_tol: 1e-12,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(e, OtError::IterationLimit);
+    }
+
+    #[test]
+    fn infeasible_supplies_are_reported() {
+        // Bypass the public rescaling: total supply ≠ total demand leaves flow on
+        // an artificial arc, which the solver must report rather than hide.
+        let a = [0.6, 0.6];
+        let b = [0.5, 0.5];
+        let c = [1.0, 2.0, 2.0, 1.0];
+        let mut ns = NetworkSimplex::new(2, 2, &c, &a, &b, &EmdOptions::default());
+        assert_eq!(ns.run().unwrap_err(), OtError::Infeasible);
+    }
+
+    #[test]
+    fn verify_rejects_tampered_results() {
+        let a = [0.4, 0.6];
+        let b = [0.5, 0.5];
+        let c = [1.0, 3.0, 2.0, 1.0];
+        let r = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+        assert!(verify(&a, &b, &c, &r, 1e-12).is_ok());
+        let mut bad = r.clone();
+        bad.plan[0] += 0.1;
+        assert!(verify(&a, &b, &c, &bad, 1e-12)
+            .unwrap_err()
+            .contains("row marginal"));
+        let mut bad = r.clone();
+        bad.plan[0] += 0.1;
+        bad.plan[1] -= 0.1;
+        assert!(verify(&a, &b, &c, &bad, 1e-12)
+            .unwrap_err()
+            .contains("column marginal"));
+        let mut bad = r.clone();
+        bad.plan.swap(1, 2);
+        // rows: [0.4, 0.1? ...] -> row 0 = 0.4+0.1? no: plan = [0.4,0,0.1,0.5] -> swap(1,2) = [0.4,0.1,0,0.5]
+        // row sums 0.5 / 0.5 ≠ a  => row marginal error first
+        assert!(verify(&a, &b, &c, &bad, 1e-12).is_err());
+        let mut bad = r.clone();
+        bad.u[0] += 10.0;
+        assert!(verify(&a, &b, &c, &bad, 1e-12)
+            .unwrap_err()
+            .contains("dual infeasible"));
+        let mut bad = r.clone();
+        bad.cost += 1.0;
+        assert!(verify(&a, &b, &c, &bad, 1e-12)
+            .unwrap_err()
+            .contains("differs from"));
+        // consistent plan and cost but wrong potentials: a duality gap
+        let mut bad = r.clone();
+        bad.u = vec![-100.0; 2];
+        assert!(verify(&a, &b, &c, &bad, 1e-12)
+            .unwrap_err()
+            .contains("duality gap"));
+        let mut bad = r.clone();
+        bad.plan[3] = -0.5;
+        bad.plan[2] += 0.5; // keep... marginals broken anyway; negativity is checked after marginals
+        assert!(verify(&a, &b, &c, &bad, 1e-12).is_err());
+        let mut bad = r.clone();
+        bad.u.pop();
+        assert_eq!(
+            verify(&a, &b, &c, &bad, 1e-12).unwrap_err(),
+            "shape mismatch"
+        );
+    }
+
+    #[test]
+    fn negative_entry_is_caught_when_marginals_hold() {
+        // Construct a fake result with a negative entry but correct marginals.
+        let a = [0.5, 0.5];
+        let b = [0.5, 0.5];
+        let c = [0.0, 1.0, 1.0, 0.0];
+        let fake = EmdResult {
+            plan: vec![0.6, -0.1, -0.1, 0.6],
+            cost: 0.0,
+            u: vec![0.0, 0.0],
+            v: vec![0.0, 0.0],
+            pivots: 0,
+        };
+        assert!(verify(&a, &b, &c, &fake, 1e-12)
+            .unwrap_err()
+            .contains("negative"));
     }
 }

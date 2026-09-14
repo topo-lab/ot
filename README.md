@@ -27,6 +27,29 @@ init (`gromov_matches_pot_loosely`), not 1e-7. Debiased barycenters
 (`debiased=true`) are experimental and are not under the 1e-7 POT claim. The
 GPU kernel matches the f64 solver to ~1e-6 relative in transport cost.
 
+## Tests and oracles
+
+| Suite | Count | Oracle |
+|---|---|---|
+| Rust unit tests (`ot-core`) | 27 | closed forms, hand-solved instances, LP-duality certificate, pivot-by-pivot tree invariants |
+| Rust oracle tests | 15 functions, 55 fixture cases | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`linear_sum_assignment`, HiGHS LP), 1-D Gaussian closed form |
+| Rust property tests (proptest) | 5 properties × 400 cases | duality certificate, transpose symmetry, marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds |
+| Rust validation tests | 10 | every error path of every public function |
+| Binding logic tests (`ot-wasm::api`, native) | 5 | every export and error path |
+| wasm-bindgen wrapper tests (real wasm in Node) | 2 | every `#[wasm_bindgen]` export, JS `Error` mapping |
+| Node package tests | 15 | all 55 fixtures again through the compiled wasm and the TypeScript API |
+| WebGPU parity (headless Chrome) | 12 checks | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths |
+
+Line coverage of the Rust workspace is **100%** (`cargo llvm-cov`, CI-gated), excluding
+the `#[wasm_bindgen]` wrappers in `crates/ot-wasm/src/lib.rs`, which cannot run
+natively and are instead executed as wasm in Node by the wrapper tests.
+
+Two findings from the oracle work are recorded in the code rather than hidden by
+loose tolerances: POT's classical `method='sinkhorn'` does not reach the
+`sinkhorn_log` fixed point on zero-mass atoms, and POT's `barycenter_debiased`
+does not converge on our 1-D fixtures (neither does ours: `debiased` is
+experimental, see `crates/ot-core/src/barycenter.rs`).
+
 ## Numbers (2026-09-14, Apple Silicon)
 
 | Problem | CPU native f64 | CPU wasm | WebGPU f32 |
@@ -51,7 +74,9 @@ no deps) → `crates/ot-wasm` (wasm-bindgen) → `packages/ot-wasm`
 cargo install wasm-bindgen-cli --locked      # version must match Cargo.lock
 brew install binaryen                        # wasm-opt (optional)
 
-cargo test --workspace --release             # native unit + POT-oracle tests
+cargo test --workspace --release             # native unit, oracle, property, validation tests
+cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs' --fail-under-lines 100
+cargo test -p ot-wasm --release --target wasm32-unknown-unknown --test web   # wrappers as wasm in Node
 scripts/build_wasm.sh                        # → packages/ot-wasm/pkg/
 cd packages/ot-wasm && npm ci && npm run build:ts && npm test
 npm run test:gpu                             # headless Chrome with WebGPU (macOS: Metal)

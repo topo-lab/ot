@@ -164,11 +164,8 @@ pub fn sinkhorn_unbalanced(
                 }
             }
             for j in 0..m {
-                let ng = if mx[j] == f64::NEG_INFINITY {
-                    0.0
-                } else {
-                    -damp * eps * (mx[j] + sm[j].ln())
-                };
+                // at least one a_i > 0 (validated), so mx[j] is finite
+                let ng = -damp * eps * (mx[j] + sm[j].ln());
                 delta = delta.max((ng - g[j]).abs());
                 g[j] = ng;
             }

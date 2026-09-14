@@ -1,0 +1,274 @@
+//! Binding logic, kept free of `JsValue` so it is unit-testable natively.
+//! `lib.rs` wraps every function here with `#[wasm_bindgen]` and maps
+//! `OtError` to a JS `Error`.
+
+use ot_core::barycenter::{barycenter, BarycenterOptions};
+use ot_core::cost::{pairwise, Metric};
+use ot_core::emd::{emd, EmdOptions, EmdResult};
+use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
+use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
+use ot_core::sinkhorn::{sinkhorn, sinkhorn_divergence, Method, SinkhornOptions, SinkhornResult};
+use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
+use ot_core::OtError;
+
+/// `metric` code: 0 = squared Euclidean, 1 = Euclidean, 2 = Minkowski-p.
+pub fn metric_from(code: u32, p: f64) -> Metric {
+    match code {
+        1 => Metric::Euclidean,
+        2 => Metric::MinkowskiP(p),
+        _ => Metric::SqEuclidean,
+    }
+}
+
+/// Dense pairwise cost matrix.
+pub fn pairwise_cost(
+    x: &[f64],
+    y: &[f64],
+    d: usize,
+    metric: u32,
+    p: f64,
+) -> Result<Vec<f64>, OtError> {
+    pairwise(x, y, d, metric_from(metric, p))
+}
+
+fn sinkhorn_options(
+    reg: f64,
+    max_iter: usize,
+    tol: f64,
+    epsilon_scaling: f64,
+    method: u32,
+) -> SinkhornOptions {
+    SinkhornOptions {
+        reg,
+        max_iter,
+        tol,
+        method: if method == 1 {
+            Method::Dense
+        } else {
+            Method::Log
+        },
+        epsilon_scaling: if epsilon_scaling > 0.0 {
+            Some(epsilon_scaling)
+        } else {
+            None
+        },
+        check_every: 10,
+    }
+}
+
+/// Entropic OT.
+pub fn sinkhorn_solve(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    reg: f64,
+    max_iter: usize,
+    tol: f64,
+    epsilon_scaling: f64,
+    method: u32,
+) -> Result<SinkhornResult, OtError> {
+    sinkhorn(
+        a,
+        b,
+        cost,
+        &sinkhorn_options(reg, max_iter, tol, epsilon_scaling, method),
+    )
+}
+
+/// Dense plan from potentials, with shape validation.
+pub fn sinkhorn_plan(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    f: &[f64],
+    g: &[f64],
+    reg: f64,
+) -> Result<Vec<f64>, OtError> {
+    let n = a.len();
+    let m = b.len();
+    if f.len() != n {
+        return Err(OtError::Shape {
+            expected: n,
+            got: f.len(),
+            what: "f",
+        });
+    }
+    if g.len() != m {
+        return Err(OtError::Shape {
+            expected: m,
+            got: g.len(),
+            what: "g",
+        });
+    }
+    if cost.len() != n * m {
+        return Err(OtError::Shape {
+            expected: n * m,
+            got: cost.len(),
+            what: "cost",
+        });
+    }
+    if !(reg > 0.0) {
+        return Err(OtError::InvalidParameter("reg", reg));
+    }
+    let mut p = vec![0.0; n * m];
+    for i in 0..n {
+        for j in 0..m {
+            p[i * m + j] = a[i] * b[j] * ((f[i] + g[j] - cost[i * m + j]) / reg).exp();
+        }
+    }
+    Ok(p)
+}
+
+/// Sinkhorn divergence: `[S, OT_xy, OT_xx, OT_yy]`.
+pub fn sinkhorn_divergence_solve(
+    a: &[f64],
+    b: &[f64],
+    c_xy: &[f64],
+    c_xx: &[f64],
+    c_yy: &[f64],
+    reg: f64,
+    max_iter: usize,
+    tol: f64,
+    epsilon_scaling: f64,
+) -> Result<Vec<f64>, OtError> {
+    let (s, xy, xx, yy) = sinkhorn_divergence(
+        a,
+        b,
+        c_xy,
+        c_xx,
+        c_yy,
+        &sinkhorn_options(reg, max_iter, tol, epsilon_scaling, 0),
+    )?;
+    Ok(vec![s, xy, xx, yy])
+}
+
+/// Exact OT. `max_pivots` 0 = automatic.
+pub fn emd_solve(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    max_pivots: usize,
+) -> Result<EmdResult, OtError> {
+    emd(
+        a,
+        b,
+        cost,
+        &EmdOptions {
+            max_pivots,
+            ..Default::default()
+        },
+    )
+}
+
+/// `W_p^p` on the line.
+pub fn wasserstein_1d_solve(
+    x: &[f64],
+    y: &[f64],
+    a: &[f64],
+    b: &[f64],
+    p: f64,
+) -> Result<f64, OtError> {
+    wasserstein_1d(x, y, a, b, p)
+}
+
+/// Sliced Wasserstein.
+pub fn sliced_wasserstein_solve(
+    x: &[f64],
+    y: &[f64],
+    d: usize,
+    a: &[f64],
+    b: &[f64],
+    projections: &[f64],
+    p: f64,
+) -> Result<f64, OtError> {
+    sliced_wasserstein(x, y, d, a, b, projections, p)
+}
+
+/// Unbalanced OT packed as `[transport_cost, mass, iterations, converged, f..., g...]`.
+pub fn unbalanced_solve(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    reg: f64,
+    reg_m: f64,
+    max_iter: usize,
+    tol: f64,
+    epsilon_scaling: f64,
+) -> Result<Vec<f64>, OtError> {
+    let opts = UnbalancedOptions {
+        reg,
+        reg_m,
+        max_iter,
+        tol,
+        epsilon_scaling: if epsilon_scaling > 0.0 {
+            Some(epsilon_scaling)
+        } else {
+            None
+        },
+    };
+    let r = sinkhorn_unbalanced(a, b, cost, &opts)?;
+    let mut out = Vec::with_capacity(4 + r.f.len() + r.g.len());
+    out.push(r.transport_cost);
+    out.push(r.mass);
+    out.push(r.iterations as f64);
+    out.push(if r.converged { 1.0 } else { 0.0 });
+    out.extend_from_slice(&r.f);
+    out.extend_from_slice(&r.g);
+    Ok(out)
+}
+
+/// Fixed-support barycenter.
+pub fn barycenter_solve(
+    hists: &[f64],
+    n: usize,
+    cost: &[f64],
+    weights: &[f64],
+    reg: f64,
+    max_iter: usize,
+    tol: f64,
+    debiased: bool,
+) -> Result<Vec<f64>, OtError> {
+    Ok(barycenter(
+        hists,
+        n,
+        cost,
+        weights,
+        &BarycenterOptions {
+            reg,
+            max_iter,
+            tol,
+            debiased,
+        },
+    )?
+    .barycenter)
+}
+
+/// Entropic GW packed as `[gw_dist, iterations, converged, plan...]`.
+pub fn gromov_solve(
+    d1: &[f64],
+    p: &[f64],
+    d2: &[f64],
+    q: &[f64],
+    reg: f64,
+    max_iter: usize,
+    tol: f64,
+) -> Result<Vec<f64>, OtError> {
+    let r = entropic_gromov_wasserstein(
+        d1,
+        p,
+        d2,
+        q,
+        &GromovOptions {
+            reg,
+            max_iter,
+            tol,
+            inner_max_iter: 1000,
+        },
+    )?;
+    let mut out = Vec::with_capacity(3 + r.plan.len());
+    out.push(r.gw_dist);
+    out.push(r.iterations as f64);
+    out.push(if r.converged { 1.0 } else { 0.0 });
+    out.extend_from_slice(&r.plan);
+    Ok(out)
+}

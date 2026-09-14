@@ -20,3 +20,13 @@ Scaling (GPU only; d = 2, ε = 0.01, tol 1e-5):
 
 Reference: CPU wasm at n = m = 2048, ε = 0.01, tol 1e-5: 298 sweeps, 23 776 ms (same cost to 7 digits: 0.0103259).
 The GPU never allocates an n×m buffer; memory is O(n + m).
+
+## Update 2026-09-15: unbalanced, higher dimensions, over-relaxation
+
+| Case | CPU cost | GPU cost | rel. err | mass err |
+|---|---|---|---|---|
+| unbalanced ρ = 1, n = 96, m = 80, d = 1, ε = 0.05 | 0.0217113 | 0.0217113 | 3.7e-7 | 3.1e-7 |
+| unbalanced ρ = 0.3, n = m = 128, d = 4, ε = 0.05 | 0.0754439 | 0.0754440 | 2.6e-7 | 1.5e-7 |
+| balanced n = 200, m = 150, d = 2, ε = 0.02: ω = 1 / ω = 1.5 / no ε-scaling | 0.0334941 | 0.0334941 (all three) | 1.5e-6 | — |
+
+Sweeps to tolerance 1e-6 on the last row: 240 (ω = 1), 170 (ω = 1.5), 140 (no ε-scaling; small problem, ε already moderate).

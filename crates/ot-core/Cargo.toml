@@ -24,3 +24,8 @@ rand = "0.8"
 [[bench]]
 name = "solvers"
 harness = false
+
+[dev-dependencies.proptest]
+version = "1"
+default-features = false
+features = ["std"]

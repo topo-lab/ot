@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- Tests: property-based suite (proptest), validation suite for every error
+  path, second oracle (SciPy LAPJV and HiGHS LP), 1-D Gaussian closed form,
+  zero-weight Sinkhorn fixtures, native tests of the binding logic and
+  wasm-bindgen wrapper tests run as real wasm in Node, Node fixture runner over
+  all oracles, extended WebGPU parity (unbalanced, d = 1…4, over-relaxation,
+  error paths). Rust line coverage 100%, gated in CI.
+- `emd::verify` (and `emdVerify` in TypeScript): public LP-duality certificate;
+  now also checks that the reported cost equals `⟨P, C⟩`.
+- `sinkhorn` routes symmetric problems (`a = b`, `C = Cᵀ`) to the averaged
+  fixed point; the alternating scheme stalls on nearly decoupled inputs.
+- WebGPU: unbalanced runs stop on the fixed-point residual `max|Δf|/ε`.
+- Debiased barycenter marked experimental: the fixed-point iteration drifts
+  for large ε (also in POT); no external oracle.
+
 ## 0.1.0 (2026-09-14)
 
 First milestone. Original Rust core, wasm bindings, WebGPU Sinkhorn.

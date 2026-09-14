@@ -348,3 +348,156 @@ fn gromov_matches_pot_loosely() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// Second oracle: SciPy (independent of POT), plus closed forms and extra POT.
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+struct AssignCase {
+    n: usize,
+    cost: Vec<f64>,
+    opt: f64,
+    assignment: Vec<usize>,
+}
+
+#[test]
+fn assignment_matches_scipy_lapjv() {
+    let fx: Fixture<AssignCase> = load("assignment_scipy");
+    for c in &fx.cases {
+        let w = vec![1.0 / c.n as f64; c.n];
+        let r = emd(&w, &w, &c.cost, &EmdOptions::default()).unwrap();
+        assert!(
+            (r.cost * c.n as f64 - c.opt).abs() < 1e-9,
+            "n={} {} vs {}",
+            c.n,
+            r.cost * c.n as f64,
+            c.opt
+        );
+        // The simplex returns a vertex of the Birkhoff polytope: a permutation matrix / n.
+        let mut perm_cost = 0.0;
+        for i in 0..c.n {
+            let row = &r.plan[i * c.n..(i + 1) * c.n];
+            let nz: Vec<usize> = (0..c.n).filter(|&j| row[j] > 1e-12).collect();
+            assert_eq!(nz.len(), 1, "row {i} not a permutation row");
+            assert!((row[nz[0]] - 1.0 / c.n as f64).abs() < 1e-12);
+            perm_cost += c.cost[i * c.n + nz[0]];
+        }
+        assert!((perm_cost - c.opt).abs() < 1e-9);
+        // SciPy's assignment has the same cost (may differ on ties)
+        let scipy_cost: f64 = (0..c.n).map(|i| c.cost[i * c.n + c.assignment[i]]).sum();
+        assert!((scipy_cost - c.opt).abs() < 1e-9);
+    }
+}
+
+#[derive(Deserialize)]
+struct LpCase {
+    a: Vec<f64>,
+    b: Vec<f64>,
+    cost: Vec<f64>,
+    opt: f64,
+}
+
+#[test]
+fn emd_matches_scipy_highs_lp_with_zero_weights() {
+    let fx: Fixture<LpCase> = load("emd_scipy_lp");
+    for c in &fx.cases {
+        let r = emd(&c.a, &c.b, &c.cost, &EmdOptions::default()).unwrap();
+        assert!(
+            (r.cost - c.opt).abs() < 1e-8,
+            "{} vs HiGHS {}",
+            r.cost,
+            c.opt
+        );
+        assert!(ot_core::emd::verify(&c.a, &c.b, &c.cost, &r, 1e-9).is_ok());
+    }
+}
+
+#[derive(Deserialize)]
+struct GaussCase {
+    x: Vec<f64>,
+    y: Vec<f64>,
+    w2_sq_exact: f64,
+}
+
+#[test]
+fn one_d_gaussians_match_closed_form() {
+    let fx: Fixture<GaussCase> = load("gaussian_1d");
+    for c in &fx.cases {
+        let n = c.x.len();
+        let w = vec![1.0 / n as f64; n];
+        let v = wasserstein_1d(&c.x, &c.y, &w, &w, 2.0).unwrap();
+        // quantile discretisation error is O(1/n) in the tails
+        assert!(
+            (v - c.w2_sq_exact).abs() < 2e-3 * c.w2_sq_exact.max(1.0),
+            "{v} vs {}",
+            c.w2_sq_exact
+        );
+    }
+}
+
+#[derive(Deserialize)]
+struct ZeroCase {
+    reg: f64,
+    a: Vec<f64>,
+    b: Vec<f64>,
+    cost: Vec<f64>,
+    plan: Vec<f64>,
+    plan_dense_method: Vec<f64>,
+    transport_cost: f64,
+}
+
+#[test]
+fn sinkhorn_with_zero_weights_matches_pot_both_methods() {
+    let fx: Fixture<ZeroCase> = load("sinkhorn_zero_weights");
+    for c in &fx.cases {
+        for method in [
+            ot_core::sinkhorn::Method::Log,
+            ot_core::sinkhorn::Method::Dense,
+        ] {
+            let r = sinkhorn(
+                &c.a,
+                &c.b,
+                &c.cost,
+                &SinkhornOptions {
+                    reg: c.reg,
+                    tol: 1e-12,
+                    max_iter: 100_000,
+                    method,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert!(r.converged);
+            let plan = r.plan(&c.a, &c.b, &c.cost, c.reg);
+            assert!(
+                max_abs_diff(&plan, &c.plan) < 1e-8,
+                "{method:?} vs sinkhorn_log"
+            );
+            // POT's classical `method='sinkhorn'` does not reach the same fixed
+            // point on zero-mass atoms (its own two methods differ by 4e-2 on
+            // this fixture); it is recorded for reference, not used as oracle.
+            let _ = &c.plan_dense_method;
+            assert!((r.transport_cost - c.transport_cost).abs() < 1e-8);
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct UnnormCase {
+    p: f64,
+    x: Vec<f64>,
+    y: Vec<f64>,
+    a: Vec<f64>,
+    b: Vec<f64>,
+    wp_p: f64,
+}
+
+#[test]
+fn one_d_unnormalised_weights_match_pot() {
+    let fx: Fixture<UnnormCase> = load("one_d_unnormalised");
+    for c in &fx.cases {
+        let w = wasserstein_1d(&c.x, &c.y, &c.a, &c.b, c.p).unwrap();
+        assert!((w - c.wp_p).abs() < 1e-10, "{w} vs {}", c.wp_p);
+    }
+}

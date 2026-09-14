@@ -64,3 +64,48 @@ impl fmt::Display for OtError {
 }
 
 impl std::error::Error for OtError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_covers_every_variant() {
+        let cases: Vec<(OtError, &str)> = vec![
+            (
+                OtError::Shape {
+                    expected: 4,
+                    got: 3,
+                    what: "cost",
+                },
+                "cost: expected length 4, got 3",
+            ),
+            (OtError::Empty("a"), "a is empty"),
+            (
+                OtError::InvalidWeights("b"),
+                "b: weights must be finite and non-negative",
+            ),
+            (OtError::InvalidCost, "cost matrix must be finite"),
+            (
+                OtError::MassMismatch {
+                    sum_a: 1.0,
+                    sum_b: 2.0,
+                },
+                "balanced OT needs equal mass: sum(a)=1, sum(b)=2",
+            ),
+            (
+                OtError::InvalidParameter("reg", 0.0),
+                "invalid parameter reg=0",
+            ),
+            (
+                OtError::IterationLimit,
+                "iteration limit reached before optimality",
+            ),
+            (OtError::Infeasible, "problem is infeasible"),
+        ];
+        for (e, msg) in cases {
+            assert_eq!(e.to_string(), msg);
+            let _: &dyn std::error::Error = &e;
+        }
+    }
+}

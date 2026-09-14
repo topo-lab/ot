@@ -32,6 +32,36 @@ try {
     let gErr = 0; for (let j = 0; j < m; j++) gErr = Math.max(gErr, Math.abs(g.g[j] + shift - cpu.g[j]));
     results.push({ kind: "parity", n, m, d, reg, cpuCost: cpu.transportCost, gpuCost: g.transportCost, relCostErr: Math.abs(g.transportCost - cpu.transportCost) / cpu.transportCost, fErr, gErr, gpuMass: g.mass, gpuIters: g.iterations, gpuConverged: g.converged, gpuMarginalErr: g.marginalError, cpuMs: +tCpu.toFixed(1), gpuMs: +g.timeMs.toFixed(1) });
   }
+  // Unbalanced (KL reach) vs CPU, d=1 and d=4 point clouds, over-relaxation ω=1.5
+  {
+    const { sinkhornUnbalanced } = await import("../dist/src/index.js");
+    for (const [n, m, d, reg, reach] of [[96, 80, 1, 0.05, 1.0], [128, 128, 4, 0.05, 0.3]]) {
+      const pr = problem(n, m, d, 500 + n);
+      const C = pairwiseCost(pr.x, pr.y, d);
+      const cpu = sinkhornUnbalanced(pr.a, pr.b, C, { reg, regM: reach, tol: 1e-12, maxIter: 20000 });
+      const g = await gpu.solve(pr, { reg, reach, tol: 1e-5, maxIter: 5000 });
+      results.push({ kind: "parity-unbalanced", n, m, d, reg, reach, cpuCost: cpu.transportCost, gpuCost: g.transportCost, relCostErr: Math.abs(g.transportCost - cpu.transportCost) / cpu.transportCost, cpuMass: cpu.mass, gpuMass: g.mass, massErr: Math.abs(g.mass - cpu.mass), gpuConverged: g.converged });
+    }
+    const pr = problem(200, 150, 2, 77);
+    const C = pairwiseCost(pr.x, pr.y, 2);
+    const cpu = sinkhorn(pr.a, pr.b, C, { reg: 0.02, tol: 1e-10, maxIter: 20000 });
+    const plain = await gpu.solve(pr, { reg: 0.02, tol: 1e-6, maxIter: 5000, omega: 1.0 });
+    const over = await gpu.solve(pr, { reg: 0.02, tol: 1e-6, maxIter: 5000, omega: 1.5 });
+    const noScale = await gpu.solve(pr, { reg: 0.02, tol: 1e-6, maxIter: 5000, epsilonScaling: 0 });
+    results.push({ kind: "parity-omega", cpuCost: cpu.transportCost, plainCost: plain.transportCost, overCost: over.transportCost, noScaleCost: noScale.transportCost, relCostErr: Math.max(Math.abs(plain.transportCost - cpu.transportCost), Math.abs(over.transportCost - cpu.transportCost), Math.abs(noScale.transportCost - cpu.transportCost)) / cpu.transportCost, plainIters: plain.iterations, overIters: over.iterations, noScaleIters: noScale.iterations, gpuConverged: plain.converged && over.converged && noScale.converged });
+    // error paths
+    const errs = [];
+    for (const [p, o] of [[{ ...pr, d: 5 }, { reg: 0.1 }], [pr, { reg: 0 }], [{ ...pr, a: [1, -1] }, { reg: 0.1 }], [{ ...pr, x: pr.x.subarray(0, 4) }, { reg: 0.1 }], [{ ...pr, a: new Float64Array(200) }, { reg: 0.1 }], [{ ...pr, a: (() => { const a = new Float64Array(200); a[0] = NaN; return a; })() }, { reg: 0.1 }]]) {
+      try { await gpu.solve(p, o); errs.push("no-throw"); } catch (e) { errs.push(String(e.message).slice(0, 40)); }
+    }
+    results.push({ kind: "errors", errs, allThrew: errs.every((e) => e !== "no-throw") });
+    // not converged within budget is reported, and zero weights are tolerated
+    const short = await gpu.solve(pr, { reg: 0.005, tol: 1e-12, maxIter: 3, checkEvery: 1 });
+    const az = Float64Array.from(pr.a); az[3] = 0; const sz = az.reduce((x, y) => x + y); for (let i = 0; i < az.length; i++) az[i] /= sz;
+    const zero = await gpu.solve({ ...pr, a: az }, { reg: 0.02, tol: 1e-6, maxIter: 5000 });
+    const cpuZero = sinkhorn(az, pr.b, C, { reg: 0.02, tol: 1e-10, maxIter: 20000 });
+    results.push({ kind: "budget-and-zero", shortConverged: short.converged, shortIters: short.iterations, zeroRelErr: Math.abs(zero.transportCost - cpuZero.transportCost) / cpuZero.transportCost, zeroF3: zero.f[3], available: GpuSinkhorn.available });
+  }
   // Scaling: GPU only at sizes where dense CPU is slow
   for (const [n, reg] of [[2048, 0.01], [4096, 0.01], [8192, 0.01]]) {
     const pr = problem(n, n, 2, 99 + n);

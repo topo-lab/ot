@@ -26,6 +26,12 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --release
+      - name: Line coverage must be 100% (wasm-bindgen wrappers are exercised by the wasm job instead)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          rustup component add llvm-tools-preview
+          cargo install cargo-llvm-cov --locked
+          cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs' --fail-under-lines 100
 
   wasm:
     name: wasm + npm package
@@ -49,6 +55,8 @@ jobs:
           tar xzf binaryen.tar.gz
           echo "$PWD/binaryen-version_123/bin" >> "$GITHUB_PATH"
       - run: scripts/build_wasm.sh
+      - name: wasm-bindgen wrapper tests in Node (real wasm)
+        run: cargo test -p ot-wasm --release --target wasm32-unknown-unknown --test web
       - run: npm ci --prefix packages/ot-wasm
       - run: npm run build:ts --prefix packages/ot-wasm
       - run: npm test --prefix packages/ot-wasm

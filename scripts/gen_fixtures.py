@@ -192,3 +192,85 @@ for seed, (n, m, reg) in enumerate([(8, 8, 0.1), (20, 20, 0.05)]):
                   "gw_dist": float(log["gw_dist"])})
 dump("gromov", {"oracle": "POT ot.gromov.entropic_gromov_wasserstein square_loss", "cases": cases})
 print("done")
+
+# ======================================================================
+# Second, independent oracle: SciPy (BSD-3). Not POT.
+# ======================================================================
+from scipy.optimize import linear_sum_assignment, linprog
+
+# --- assignment (uniform weights, square): Jonker-Volgenant via SciPy
+cases = []
+for seed, n in enumerate([3, 8, 16, 40]):
+    rng = rnd(900 + seed)
+    M = rng.random((n, n)) * 10
+    r, c = linear_sum_assignment(M)
+    cases.append({"n": n, "cost": M.ravel().tolist(), "opt": float(M[r, c].sum()),
+                  "assignment": c.tolist()})
+dump("assignment_scipy", {"oracle": "scipy.optimize.linear_sum_assignment (LAPJV)", "cases": cases})
+
+# --- transportation LP solved by SciPy HiGHS (tiny sizes), incl. zero weights
+cases = []
+for seed, (n, m) in enumerate([(2, 3), (4, 4), (5, 7), (9, 6)]):
+    rng = rnd(950 + seed)
+    a = simplex(rng, n)
+    b = simplex(rng, m)
+    if seed >= 2:  # exercise zero-mass atoms
+        a[0] = 0.0; a /= a.sum()
+        b[-1] = 0.0; b /= b.sum()
+    M = rng.random((n, m)) * 5
+    # variables P_ij row-major; equality constraints rows then cols
+    A_eq = np.zeros((n + m, n * m))
+    for i in range(n):
+        A_eq[i, i * m:(i + 1) * m] = 1
+    for j in range(m):
+        A_eq[n + j, j::m] = 1
+    res = linprog(M.ravel(), A_eq=A_eq, b_eq=np.concatenate([a, b]), bounds=(0, None), method="highs")
+    assert res.status == 0, res.message
+    cases.append({"n": n, "m": m, "a": a.tolist(), "b": b.tolist(), "cost": M.ravel().tolist(), "opt": float(res.fun)})
+dump("emd_scipy_lp", {"oracle": "scipy.optimize.linprog(method='highs') on the transportation LP", "cases": cases})
+
+# --- 1-D Gaussian closed form: W2^2 = (m1-m2)^2 + (s1-s2)^2 (Villani 2003), via quantile discretisation
+from math import erf, sqrt
+cases = []
+for seed, (m1, s1, m2, s2) in enumerate([(0.0, 1.0, 2.0, 1.0), (0.0, 1.0, 0.0, 3.0), (-1.0, 0.5, 2.5, 1.5)]):
+    n = 4000
+    # midpoint quantiles of each Gaussian give an n-atom uniform-weight discretisation
+    from scipy.stats import norm
+    q = (np.arange(n) + 0.5) / n
+    x = norm.ppf(q, loc=m1, scale=s1)
+    y = norm.ppf(q, loc=m2, scale=s2)
+    cases.append({"n": n, "x": x.tolist(), "y": y.tolist(), "w2_sq_exact": (m1 - m2) ** 2 + (s1 - s2) ** 2})
+dump("gaussian_1d", {"oracle": "closed form W2^2 between 1-D Gaussians (quantile discretisation, n=4000)", "cases": cases})
+
+# --- POT: extra Sinkhorn cases with zero weights and both POT methods, plus dense-method fixtures at large eps
+cases = []
+for seed, (n, m, d, reg) in enumerate([(12, 9, 2, 0.3), (30, 30, 2, 2.0)]):
+    rng = rnd(1000 + seed)
+    X = rng.random((n, d)); Y = rng.random((m, d))
+    a = simplex(rng, n); b = simplex(rng, m)
+    a[1] = 0.0; a /= a.sum()
+    b[0] = 0.0; b /= b.sum()
+    M = sq_cost(X, Y)
+    G = ot.sinkhorn(a, b, M, reg, method="sinkhorn_log", numItermax=100000, stopThr=1e-12)
+    G2 = ot.sinkhorn(a, b, M, reg, method="sinkhorn", numItermax=100000, stopThr=1e-12)
+    cases.append({"n": n, "m": m, "reg": reg, "a": a.tolist(), "b": b.tolist(), "cost": M.ravel().tolist(),
+                  "plan": G.ravel().tolist(), "plan_dense_method": np.asarray(G2).ravel().tolist(),
+                  "transport_cost": float((G * M).sum())})
+dump("sinkhorn_zero_weights", {"oracle": "POT ot.sinkhorn with zero-mass atoms, methods sinkhorn_log and sinkhorn", "cases": cases})
+
+# --- POT: unbalanced with different reg_m per side is not exposed in ot-core; add 1-D wasserstein with unnormalised weights & p=1.5
+cases = []
+for seed in range(3):
+    rng = rnd(1100 + seed)
+    n, m = 15 + seed, 20 - seed
+    x = rng.random(n); y = rng.random(m)
+    a = rng.random(n) * 3; b = rng.random(m) * 0.2
+    p = 1.5
+    w = float(ot.wasserstein_1d(x, y, a / a.sum(), b / b.sum(), p=p))
+    cases.append({"p": p, "x": x.tolist(), "y": y.tolist(), "a": a.tolist(), "b": b.tolist(), "wp_p": w})
+dump("one_d_unnormalised", {"oracle": "POT ot.wasserstein_1d with normalised copies of unnormalised weights, p=1.5", "cases": cases})
+
+# NOTE: POT's `barycenter_debiased` was tried as an oracle and dropped: with
+# stopThr=0 its output still drifts by ~1e-2 after 60k iterations on these
+# inputs (see crates/ot-core/src/barycenter.rs). No fixture is written.
+print("done (scipy + extra)")

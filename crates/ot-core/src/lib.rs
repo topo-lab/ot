@@ -38,33 +38,3 @@ pub mod unbalanced;
 pub(crate) mod util;
 
 pub use error::OtError;
-
-/// A dense row-major matrix view used across the crate.
-#[derive(Clone, Copy, Debug)]
-pub struct MatRef<'a> {
-    /// Row-major data of length `rows * cols`.
-    pub data: &'a [f64],
-    /// Number of rows.
-    pub rows: usize,
-    /// Number of columns.
-    pub cols: usize,
-}
-
-impl<'a> MatRef<'a> {
-    /// Build a view, validating the length.
-    pub fn new(data: &'a [f64], rows: usize, cols: usize) -> Result<Self, OtError> {
-        if data.len() != rows * cols {
-            return Err(OtError::Shape {
-                expected: rows * cols,
-                got: data.len(),
-                what: "matrix",
-            });
-        }
-        Ok(Self { data, rows, cols })
-    }
-    /// Row `i` as a slice.
-    #[inline]
-    pub fn row(&self, i: usize) -> &'a [f64] {
-        &self.data[i * self.cols..(i + 1) * self.cols]
-    }
-}
