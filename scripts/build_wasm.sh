@@ -15,7 +15,7 @@ OUT=packages/ot-wasm/pkg
 rm -rf "$OUT" && mkdir -p "$OUT"
 wasm-bindgen --target web --out-dir "$OUT" --out-name ot_wasm "$DIR/ot_wasm.wasm"
 if command -v wasm-opt >/dev/null; then
-  wasm-opt $OPT --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int \
+  wasm-opt $OPT --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-reference-types --enable-multivalue \
     -o "$OUT/ot_wasm_bg.wasm" "$OUT/ot_wasm_bg.wasm"
 fi
 ls -la "$OUT"
