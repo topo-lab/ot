@@ -112,6 +112,12 @@ CPU is f64. WebGPU is f32: scale coordinates to O(1) and keep
 persistence-diagram OT (Hera parity + entropic), convolutional barycenters on
 grids, exact-on-GPU exploration, column-generation simplex for n ≈ 10⁴.
 
+## References and citation
+
+Every solver is written from the papers listed in `docs/REFERENCES.md`; no
+optimal-transport code was ported from another project. To cite the software,
+use `CITATION.cff` (GitHub renders it as "Cite this repository").
+
 ## License
 
 MIT. Third-party notices: `THIRD_PARTY_LICENSES.md`.

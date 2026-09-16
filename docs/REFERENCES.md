@@ -1,0 +1,56 @@
+# References and provenance
+
+Every solver in `crates/ot-core` is original Rust written from the papers below.
+No optimal-transport code was ported, transcribed or linked from another
+project. The only third-party code in the shipped WebAssembly is the Rust
+standard library and the wasm-bindgen glue (MIT OR Apache-2.0). POT and SciPy
+appear only as test oracles (`scripts/gen_fixtures.py`).
+
+## Algorithms, by module
+
+### `sinkhorn.rs` — entropic optimal transport
+- Cuturi, M. (2013). Sinkhorn distances: lightspeed computation of optimal transport. *NeurIPS 26*. arXiv:1306.0895.
+- Schmitzer, B. (2019). Stabilized sparse scaling algorithms for entropy regularized transport problems. *SIAM J. Sci. Comput.* 41(3). arXiv:1610.06519. (log-domain stabilisation, ε-scaling)
+- Feydy, J., Séjourné, T., Vialard, F.-X., Amari, S., Trouvé, A., Peyré, G. (2019). Interpolating between optimal transport and MMD using Sinkhorn divergences. *AISTATS*. arXiv:1810.08278. (symmetric fixed point, Sinkhorn divergence)
+- Genevay, A., Peyré, G., Cuturi, M. (2018). Learning generative models with Sinkhorn divergences. *AISTATS*. arXiv:1706.00292. (debiased divergence)
+- Kosowsky, J. J., Yuille, A. L. (1994). The invisible hand algorithm: solving the assignment problem with statistical physics. *Neural Networks* 7(3). (ε-annealing)
+
+### `emd.rs` — exact optimal transport by network simplex
+- Orlin, J. B. (1997). A polynomial time primal network simplex algorithm for minimum cost flows. *Mathematical Programming* 78. doi:10.1007/BF02614365.
+- Kennington, J. L., Helgason, R. V. (1980). *Algorithms for Network Programming*. Wiley. (spanning-tree indices: parent, thread, reverse thread)
+- Grigoriadis, M. D. (1986). An efficient implementation of the network simplex method. *Mathematical Programming Study* 26. (block-search pivoting)
+- Bonneel, N., van de Panne, M., Paris, S., Heidrich, W. (2011). Displacement interpolation using Lagrangian mass transport. *ACM Trans. Graph.* 30(6), SIGGRAPH Asia. doi:10.1145/2070781.2024192. (network simplex for OT; also displacement interpolation)
+- The same design is implemented by the LEMON graph library (Boost Software License 1.0); our code was written from the design, not from that source.
+
+### `one_d.rs` — one-dimensional and sliced transport
+- Villani, C. (2003). *Topics in Optimal Transportation*. AMS, Graduate Studies in Mathematics 58. Theorem 2.18 (monotone coupling on the line).
+- Rabin, J., Peyré, G., Delon, J., Bernot, M. (2011). Wasserstein barycenter and its application to texture mixing. *SSVM*, LNCS 6667. doi:10.1007/978-3-642-24785-9_37.
+- Bonneel, N., Rabin, J., Peyré, G., Pfister, H. (2015). Sliced and Radon Wasserstein barycenters of measures. *J. Math. Imaging Vis.* 51. doi:10.1007/s10851-014-0506-3.
+
+### `unbalanced.rs` — unbalanced entropic transport
+- Chizat, L., Peyré, G., Schmitzer, B., Vialard, F.-X. (2018). Scaling algorithms for unbalanced optimal transport problems. *Math. Comp.* 87. arXiv:1607.05816.
+- Séjourné, T., Feydy, J., Vialard, F.-X., Trouvé, A., Peyré, G. (2019). Sinkhorn divergences for unbalanced optimal transport. arXiv:1910.12958.
+
+### `barycenter.rs` — fixed-support entropic barycenters
+- Benamou, J.-D., Carlier, G., Cuturi, M., Nenna, L., Peyré, G. (2015). Iterative Bregman projections for regularized transportation problems. *SIAM J. Sci. Comput.* 37(2). arXiv:1412.5154.
+- Cuturi, M., Doucet, A. (2014). Fast computation of Wasserstein barycenters. *ICML*. arXiv:1310.4375.
+- Janati, H., Cuturi, M., Gramfort, A. (2020). Debiased Sinkhorn barycenters. *ICML*. arXiv:2006.02575. (experimental here; see the module notes)
+
+### `gromov.rs` — entropic Gromov–Wasserstein
+- Mémoli, F. (2011). Gromov–Wasserstein distances and the metric approach to object matching. *Found. Comput. Math.* 11. doi:10.1007/s10208-011-9093-5.
+- Peyré, G., Cuturi, M., Solomon, J. (2016). Gromov–Wasserstein averaging of kernel and distance matrices. *ICML*, PMLR 48.
+
+### `gpu/sinkhorn.wgsl` — WebGPU kernel
+- Charlier, B., Feydy, J., Glaunès, J., Collin, F.-D., Durif, G. (2021). Kernel operations on the GPU, with autodiff, without memory overflows. *J. Mach. Learn. Res.* 22. arXiv:2004.11127. (online log-sum-exp reduction pattern)
+- Ye, Z. et al. (2026). FlashSinkhorn. arXiv:2602.03067. (tiled log-domain Sinkhorn on GPUs)
+
+### Interpolation shown in the demo
+- McCann, R. J. (1997). A convexity principle for interacting gases. *Adv. Math.* 128(1). (displacement interpolation)
+
+## General reference
+- Peyré, G., Cuturi, M. (2019). Computational optimal transport. *Foundations and Trends in Machine Learning* 11(5–6). arXiv:1803.00567.
+
+## Test oracles (not shipped)
+- Flamary, R. et al. (2021). POT: Python Optimal Transport. *J. Mach. Learn. Res.* 22(78). MIT licence. https://pythonot.github.io/
+- Virtanen, P. et al. (2020). SciPy 1.0. *Nature Methods* 17. BSD-3-Clause. (`linear_sum_assignment`, HiGHS via `linprog`)
+- Crouse, D. F. (2016). On implementing 2D rectangular assignment algorithms. *IEEE Trans. Aerosp. Electron. Syst.* 52(4). (SciPy's assignment solver)
