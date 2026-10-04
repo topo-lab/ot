@@ -71,7 +71,7 @@ tables in `benchmarks/perf_2026-10-04.md`.
 | Entropic GW n = 256 | POT 392 ms | 546 ms |
 | Diagram W₂ (L∞), 1000 points | GUDHI+POT 123 ms (exact), Hera 190 ms (δ = 0.01) | 19 ms (exact) |
 | Diagram bottleneck, 1000 points | GUDHI 7.0 ms, GUDHI e=0 90 ms, Hera exact 48 ms | 0.4 ms (exact) |
-| Diagram bottleneck, 2000 points, noisy copy | GUDHI 48 ms, GUDHI e=0 416 ms, Hera exact 363 ms | 3.1 ms (exact) |
+| Diagram bottleneck, 2000 points vs a ±0.001 perturbed copy | GUDHI 48 ms, GUDHI e=0 416 ms, Hera exact 363 ms | 3.1 ms (exact) |
 | WebGPU Sinkhorn n = 2048 / 4096 / 8192 (f32, tol 1e-5) | — | 16 / 37 / 139 ms |
 
 ## Layout

@@ -19,8 +19,11 @@
 //! diagonal as one extra node on each side (the formulation GUDHI solves with
 //! POT): `n` points of `X` plus a diagonal node of supply `m`, against `m`
 //! points of `Y` plus a diagonal node of demand `n`, diagonal–diagonal cost 0.
-//! It is solved exactly by the network simplex of [`crate::emd`]; its supplies
-//! are integers, so the optimal vertex is a matching. Essential points are
+//! It is solved exactly by the network simplex of [`crate::emd`], started
+//! from the basis that sends every point to the diagonal and never pricing
+//! a pair whose cost is at least its two diagonal costs (some optimum avoids
+//! all of them); its supplies are integers, so the optimal vertex is a
+//! matching. Essential points are
 //! matched in sorted order of their finite coordinate, which is optimal for
 //! `|·|^q`, `q ≥ 1` (Villani 2003, Thm 2.18); if the counts of a kind differ
 //! the distance is `+∞`. This is GUDHI's and Hera's convention.
