@@ -1151,6 +1151,43 @@ mod tests {
     }
 
     #[test]
+    fn plans_are_invariant_under_a_constant_cost_shift() {
+        // P(C + c) = P(C): large positive or negative levels only move the
+        // potentials, which the absorption must carry without loss.
+        let a = [0.05, 0.2, 0.3, 0.1, 0.15, 0.2];
+        let b = [0.3, 0.1, 0.2, 0.25, 0.15];
+        let c: Vec<f64> = (0..30).map(|e| ((e * 13) % 7) as f64 * 0.21).collect();
+        let opts = SinkhornOptions {
+            reg: 0.05,
+            tol: 1e-12,
+            ..Default::default()
+        };
+        let r0 = sinkhorn(&a, &b, &c, &opts).unwrap();
+        let p0 = r0.plan(&a, &b, &c, opts.reg);
+        for shift in [1e3, -1e3, 1e6] {
+            let cs: Vec<f64> = c.iter().map(|&x| x + shift).collect();
+            for es in [Some(0.5), None] {
+                let o = SinkhornOptions {
+                    epsilon_scaling: es,
+                    ..opts.clone()
+                };
+                let r = sinkhorn(&a, &b, &cs, &o).unwrap();
+                assert!(r.converged, "shift {shift} {es:?}");
+                let p = r.plan(&a, &b, &cs, opts.reg);
+                let dp = p
+                    .iter()
+                    .zip(&p0)
+                    .fold(0.0_f64, |m, (x, y)| m.max((x - y).abs()));
+                assert!(
+                    dp < 1e-9 * shift.abs().max(1.0) / 1e3,
+                    "shift {shift} {es:?}: plan diff {dp}"
+                );
+                assert!((r.transport_cost - shift - r0.transport_cost).abs() < 1e-9 * shift.abs());
+            }
+        }
+    }
+
+    #[test]
     fn divergence_of_identical_measures_is_zero() {
         let a = [0.25, 0.25, 0.5];
         let c = [0.0, 1.0, 4.0, 1.0, 0.0, 1.0, 4.0, 1.0, 0.0];

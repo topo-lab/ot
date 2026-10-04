@@ -508,40 +508,38 @@ impl<'a> Bottleneck<'a> {
                     }
                 }
             }
-            if lb < ub {
+            // r* ≥ lb, and lb is a candidate value: test it first. The
+            // matchings in `ab`, `ba` always belong to the smallest feasible
+            // threshold tested so far (initially ub: nothing is far).
+            if lb < ub && !self.feasible(lb, &mut ab, &mut ba) {
                 let (mut lo, mut hi) = (lb, ub);
-                // r* ≥ lb, and lb is a candidate value: test it first.
-                if self.feasible(lb, &mut ab, &mut ba) {
-                    hi = lb;
-                } else {
-                    // Bisect on values while the interval is wide…
-                    for _ in 0..64 {
-                        let mid = lo + 0.5 * (hi - lo);
-                        if !(hi - lo > 1e-2 * hi) || mid <= lo || mid >= hi {
-                            break;
-                        }
-                        if self.feasible(mid, &mut ab, &mut ba) {
-                            hi = mid;
-                        } else {
-                            lo = mid;
-                        }
+                // Bisect on values while the interval is wide…
+                for _ in 0..64 {
+                    let mid = lo + 0.5 * (hi - lo);
+                    if !(hi - lo > 1e-2 * hi) || mid <= lo || mid >= hi {
+                        break;
                     }
-                    // …then binary-search the candidate values in (lo, hi].
-                    let cands = self.candidates(lo, hi);
-                    let (mut l, mut h) = (0usize, cands.len());
-                    while l < h {
-                        let mid = l + (h - l) / 2;
-                        if self.feasible(cands[mid], &mut ab, &mut ba) {
-                            h = mid;
-                            hi = cands[mid];
-                        } else {
-                            l = mid + 1;
-                        }
+                    if self.feasible(mid, &mut ab, &mut ba) {
+                        hi = mid;
+                    } else {
+                        lo = mid;
                     }
                 }
-                let _ = hi;
+                // …then binary-search the candidate values in (lo, hi]; r* is
+                // one of them, so the last feasible test is at r*.
+                let cands = self.candidates(lo, hi);
+                let (mut l, mut h) = (0usize, cands.len());
+                while l < h {
+                    let mid = l + (h - l) / 2;
+                    if self.feasible(cands[mid], &mut ab, &mut ba) {
+                        h = mid;
+                    } else {
+                        l = mid + 1;
+                    }
+                }
             }
         }
+        // The distance is the longest edge of the assembled matching.
         self.assemble(&ab, &ba)
     }
 
