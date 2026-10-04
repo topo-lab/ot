@@ -68,8 +68,31 @@ test("sliced fixtures (POT, explicit projections)", async () => {
   // seeded directions are unit vectors and reproducible
   const d1 = api.randomDirections(5, 3, 7), d2 = api.randomDirections(5, 3, 7);
   assert.deepEqual(Array.from(d1), Array.from(d2));
-  for (let k = 0; k < 5; k++) { let n = 0; for (let c = 0; c < 3; c++) n += d1[k * 3 + c] ** 2; assert.ok(Math.abs(n - 1) < 1e-12); }
   assert.notDeepEqual(Array.from(api.randomDirections(5, 3, 8)), Array.from(d1));
+});
+
+const PINNED_D3 = [-0.1996962609486792, -0.11390860397087181, -0.9732143819860679, 0.6330405512809658, -0.022372974650269432, -0.7737952639033074];
+const PINNED_D5 = [-0.12326962381536645, -0.07031413955432797, 0.423147783636387, -0.014954926058777485, 0.8947529407682003];
+
+test("randomDirections: unit vectors, isotropic, pinned stream", () => {
+  for (let d = 1; d <= 6; d++) {
+    const L = 20000, D = api.randomDirections(L, d, 3);
+    const mean = new Float64Array(d), second = new Float64Array(d);
+    for (let k = 0; k < L; k++) {
+      let n = 0;
+      for (let c = 0; c < d; c++) { const v = D[k * d + c]; n += v * v; mean[c] += v / L; second[c] += (v * v) / L; }
+      assert.ok(Math.abs(n - 1) < 1e-12, `d ${d}`);
+    }
+    // E[x_c] = 0, E[x_c²] = 1/d; 5 standard errors (σ ≤ 1/√L)
+    for (let c = 0; c < d; c++) {
+      assert.ok(Math.abs(mean[c]) < 5 / Math.sqrt(L), `d ${d} mean ${mean[c]}`);
+      assert.ok(Math.abs(second[c] - 1 / d) < 5 / Math.sqrt(L), `d ${d} second moment ${second[c]}`);
+    }
+  }
+  // the stream for seed 1 (xoshiro128**, splitmix32 seeding): changing it is an API change
+  assert.deepEqual(Array.from(api.randomDirections(2, 3, 1)), PINNED_D3);
+  assert.deepEqual(Array.from(api.randomDirections(1, 5, 1)), PINNED_D5);
+  assert.equal(api.randomDirections(3, 0, 1).length, 0);
 });
 
 test("unbalanced fixtures (POT sinkhorn_unbalanced)", async () => {

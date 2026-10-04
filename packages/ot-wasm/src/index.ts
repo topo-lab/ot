@@ -44,6 +44,8 @@ export interface SinkhornOptions {
   epsilonScaling?: number;
   /** "log" (stable, default) or "dense" (multiplicative; falls back to log on underflow). */
   method?: "log" | "dense";
+  /** "log" only: over-relaxed sweeps (default `true`; same fixed point, fewer sweeps). `false` runs plain sweeps. */
+  overrelaxation?: boolean;
 }
 
 export interface SinkhornResult {
@@ -58,7 +60,8 @@ export interface SinkhornResult {
 
 /** Entropic OT between histograms `a`, `b` for cost `C` (n×m). */
 export function sinkhorn(a: Vec, b: Vec, cost: Vec, opts: SinkhornOptions): SinkhornResult {
-  const r = raw.sinkhorn_solve(f64(a), f64(b), f64(cost), opts.reg, opts.maxIter ?? 10000, opts.tol ?? 1e-9, opts.epsilonScaling ?? 0.5, opts.method === "dense" ? 1 : 0);
+  const method = opts.method === "dense" ? 1 : opts.overrelaxation === false ? 2 : 0;
+  const r = raw.sinkhorn_solve(f64(a), f64(b), f64(cost), opts.reg, opts.maxIter ?? 10000, opts.tol ?? 1e-9, opts.epsilonScaling ?? 0.5, method);
   try {
     return { f: r.f, g: r.g, transportCost: r.transportCost, dualValue: r.dualValue, marginalError: r.marginalError, iterations: r.iterations, converged: r.converged };
   } finally {
@@ -137,28 +140,112 @@ export function slicedWasserstein(x: Vec, y: Vec, d: number, a: Vec, b: Vec, pro
   return raw.sliced_wasserstein_solve(f64(x), f64(y), d, f64(a), f64(b), f64(projections), p);
 }
 
-/** Deterministic unit directions on S^{d−1} from a seeded xorshift; use for reproducible sliced distances. */
+/**
+ * Deterministic unit directions on S^{d−1} (`l × d`, row-major); use for reproducible sliced distances.
+ * Uniform on the sphere: d = 2 normalises a uniform point of the unit disc; d = 3 maps it to the sphere by
+ * Marsaglia's method (Marsaglia 1972, Ann. Math. Stat. 43(2):645); d ≥ 4 normalises standard normals from the
+ * polar method (Marsaglia & Bray 1964); d = 1 gives ±1. Disc points are drawn by rejection from pairs of 32-bit
+ * outputs of xoshiro128** (Blackman & Vigna 2021, ACM TOMS 47(4):36) scaled to [−1, 1), seeded by splitmix32
+ * with `seed` taken modulo 2³². The stream for a given seed differs from 0.1.0's (a BigInt xorshift64 with
+ * Box–Muller). The generator state lives in locals and its step is written out where it is used: captured by
+ * a closure it would live on the heap, which measured 3× slower.
+ */
 export function randomDirections(l: number, d: number, seed = 1): Float64Array {
-  let s = BigInt(seed) || 1n;
-  const next = () => {
-    s ^= s << 13n; s &= 0xffffffffffffffffn;
-    s ^= s >> 7n;
-    s ^= s << 17n; s &= 0xffffffffffffffffn;
-    return Number(s >> 11n) / 2 ** 53;
-  };
+  const st = new Int32Array(4);
+  let sm = seed >>> 0;
+  for (let i = 0; i < 4; i++) {
+    sm = (sm + 0x9e3779b9) | 0;
+    let z = Math.imul(sm ^ (sm >>> 16), 0x85ebca6b);
+    z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35);
+    st[i] = z ^ (z >>> 16);
+  }
+  let s0 = st[0], s1 = st[1], s2 = st[2], s3 = st[3];
+  if ((s0 | s1 | s2 | s3) === 0) s0 = 1;
   const out = new Float64Array(l * d);
-  for (let k = 0; k < l; k++) {
-    let norm = 0;
-    for (let c = 0; c < d; c++) {
-      // Box–Muller
-      const u1 = Math.max(next(), 1e-300);
-      const u2 = next();
-      const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-      out[k * d + c] = z;
-      norm += z * z;
+  let x = 0, y = 0, q = 0, t = 0, r = 0;
+  if (d <= 3) {
+    for (let k = 0; k < l; k++) {
+      do {
+        t = Math.imul(s1, 5);
+        r = Math.imul((t << 7) | (t >>> 25), 9);
+        t = s1 << 9;
+        s2 ^= s0;
+        s3 ^= s1;
+        s1 ^= s2;
+        s0 ^= s3;
+        s2 ^= t;
+        s3 = (s3 << 11) | (s3 >>> 21);
+        x = r * 4.656612873077393e-10;
+        t = Math.imul(s1, 5);
+        r = Math.imul((t << 7) | (t >>> 25), 9);
+        t = s1 << 9;
+        s2 ^= s0;
+        s3 ^= s1;
+        s1 ^= s2;
+        s0 ^= s3;
+        s2 ^= t;
+        s3 = (s3 << 11) | (s3 >>> 21);
+        y = r * 4.656612873077393e-10;
+        q = x * x + y * y;
+      } while (q >= 1 || q === 0);
+      if (d === 3) {
+        const h = 2 * Math.sqrt(1 - q);
+        out[3 * k] = x * h;
+        out[3 * k + 1] = y * h;
+        out[3 * k + 2] = 1 - 2 * q;
+      } else if (d === 2) {
+        const w = 1 / Math.sqrt(q);
+        out[2 * k] = x * w;
+        out[2 * k + 1] = y * w;
+      } else if (d === 1) {
+        out[k] = x < 0 ? -1 : 1;
+      }
     }
-    norm = Math.sqrt(norm) || 1;
-    for (let c = 0; c < d; c++) out[k * d + c] /= norm;
+    return out;
+  }
+  let spare = 0, haveSpare = false;
+  for (let k = 0; k < l; k++) {
+    const o = k * d;
+    let n2 = 0;
+    for (let c = 0; c < d; c++) {
+      let z: number;
+      if (haveSpare) {
+        z = spare;
+        haveSpare = false;
+      } else {
+        do {
+          t = Math.imul(s1, 5);
+          r = Math.imul((t << 7) | (t >>> 25), 9);
+          t = s1 << 9;
+          s2 ^= s0;
+          s3 ^= s1;
+          s1 ^= s2;
+          s0 ^= s3;
+          s2 ^= t;
+          s3 = (s3 << 11) | (s3 >>> 21);
+          x = r * 4.656612873077393e-10;
+          t = Math.imul(s1, 5);
+          r = Math.imul((t << 7) | (t >>> 25), 9);
+          t = s1 << 9;
+          s2 ^= s0;
+          s3 ^= s1;
+          s1 ^= s2;
+          s0 ^= s3;
+          s2 ^= t;
+          s3 = (s3 << 11) | (s3 >>> 21);
+          y = r * 4.656612873077393e-10;
+          q = x * x + y * y;
+        } while (q >= 1 || q === 0);
+        const f = Math.sqrt((-2 * Math.log(q)) / q);
+        z = x * f;
+        spare = y * f;
+        haveSpare = true;
+      }
+      out[o + c] = z;
+      n2 += z * z;
+    }
+    const w = 1 / Math.sqrt(n2);
+    for (let c = 0; c < d; c++) out[o + c] *= w;
   }
   return out;
 }
