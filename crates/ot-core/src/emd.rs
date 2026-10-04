@@ -29,6 +29,15 @@
 //! pricing copy that holds `+∞` for them. The entering arc is the same as a
 //! scalar first-minimum scan's, so pivots and results are unchanged.
 //!
+//! **Exact final phase.** The main phase enters an arc only if its reduced
+//! cost is below `−rel_tol · max C`, which keeps it from chasing rounding
+//! noise but leaves improvements below that bound, and costs that are q-th
+//! powers span many orders of magnitude (one far pair made the bound 10^6 at
+//! `q = 3`). After it converges, the potentials are recomputed from the tree
+//! (anchored so no artificial cost sits in them) and every arc whose reduced
+//! cost is negative beyond the rounding of computing it is pivoted in, until
+//! none is left (at most `4 (n + m)` pivots).
+//!
 //! Optimality is certified in tests through LP duality: the returned
 //! potentials `(u, v)` satisfy `u_i + v_j ≤ C_ij` and `⟨a,u⟩ + ⟨b,v⟩ = ⟨P,C⟩`.
 //!
@@ -93,6 +102,7 @@ pub fn emd(a: &[f64], b: &[f64], cost: &[f64], opts: &EmdOptions) -> Result<EmdR
     let b_scaled: Vec<f64> = b.iter().map(|&x| x * scale).collect();
     let mut ns = NetworkSimplex::new(n, m, cost, a, &b_scaled, opts);
     ns.run()?;
+    ns.run_exact()?;
     Ok(ns.extract(cost))
 }
 
@@ -112,17 +122,35 @@ pub(crate) fn diagonal_matching(n: usize, m: usize, cost: &[f64]) -> Result<EmdR
     a[n] = m as f64;
     let mut b = vec![1.0; cols];
     b[m] = n as f64;
-    let mut ns = NetworkSimplex::new(rows, cols, cost, &a, &b, &EmdOptions::default());
+    let opts = EmdOptions::default();
+    let mut ns = NetworkSimplex::new(rows, cols, cost, &a, &b, &opts);
     ns.init_diagonal();
+    // The pricing tolerance follows the largest cost that is ever priced
+    // (diagonal arcs and the pairs kept below), not the largest cost: a
+    // pruned far pair costs up to distance^q (10^18 for 10^6 apart at q = 3)
+    // and would otherwise make the tolerance large enough that no improving
+    // arc enters.
+    let mut cmax = 0.0_f64;
+    for i in 0..n {
+        cmax = cmax.max(cost[i * cols + m].abs());
+    }
+    for j in 0..m {
+        cmax = cmax.max(cost[n * cols + j].abs());
+    }
     for i in 0..n {
         let ci = cost[i * cols + m];
         for j in 0..m {
-            if cost[i * cols + j] >= ci + cost[n * cols + j] {
+            let c = cost[i * cols + j];
+            if c >= ci + cost[n * cols + j] {
                 ns.price[i * cols + j] = f64::INFINITY;
+            } else {
+                cmax = cmax.max(c.abs());
             }
         }
     }
+    ns.tol = opts.rel_tol * cmax.max(1e-300);
     ns.run()?;
+    ns.run_exact()?;
     Ok(ns.extract(cost))
 }
 
@@ -670,22 +698,117 @@ impl<'a> NetworkSimplex<'a> {
         }
     }
 
+    /// One pivot on `self.in_arc`.
+    fn pivot(&mut self) -> Result<(), OtError> {
+        if self.pivots >= self.max_pivots {
+            return Err(OtError::IterationLimit);
+        }
+        self.pivots += 1;
+        self.find_join_node();
+        let change = self.find_leaving_arc();
+        self.change_flow();
+        if change {
+            self.exchange_arcs();
+            self.update_tree_structure();
+            self.update_potential();
+        }
+        #[cfg(test)]
+        self.check_invariants();
+        Ok(())
+    }
+
+    /// Recompute every potential from the tree, down the thread (a preorder,
+    /// so a parent comes before its children): `π_u = π_parent − dir_u ·
+    /// C(pred_u)`. This drops the rounding the incremental updates
+    /// accumulated. Potentials are defined up to a constant; the root is set
+    /// so its first child sits at 0. After the main phase the root keeps one
+    /// artificial arc of cost up to `art_cost ≈ (max C + 1)(n + m + 1)`, and
+    /// with the root at 0 that cost would sit in every real potential and
+    /// swamp small reduced costs.
+    fn recompute_potentials(&mut self) {
+        let root = self.root;
+        let first = self.thread[root];
+        self.pi[root] = (self.pred_dir[first] as f64) * self.arc_cost(self.pred[first]);
+        let mut u = first;
+        while u != root {
+            let par = self.parent[u];
+            self.pi[u] = self.pi[par] - (self.pred_dir[u] as f64) * self.arc_cost(self.pred[u]);
+            u = self.thread[u];
+        }
+    }
+
+    /// Exact pricing after [`Self::run`] has converged: with potentials
+    /// recomputed from the tree before every search, pivot on an arc whose
+    /// reduced cost is negative beyond the rounding of computing it
+    /// ([`segment_min_exact`]), however small it is next to the largest
+    /// cost, until none is left. `run`'s tolerance `rel_tol · max C` is what
+    /// keeps the main phase from chasing rounding noise; this phase takes the
+    /// improvements it leaves (with costs that are q-th powers they span many
+    /// orders of magnitude). At most `4 (n + m)` pivots: the phase then
+    /// stops and keeps the plan, which `run` already certified to its
+    /// tolerance.
+    fn run_exact(&mut self) -> Result<(), OtError> {
+        for _ in 0..4 * self.node_num {
+            self.recompute_potentials();
+            if !self.find_entering_arc_exact() {
+                break;
+            }
+            self.pivot()?;
+        }
+        Ok(())
+    }
+
+    /// Block search like [`Self::find_entering_arc`] over the arcs that
+    /// [`segment_min_exact`] lets through: the first block holding one, its
+    /// most negative reduced cost.
+    fn find_entering_arc_exact(&mut self) -> bool {
+        let (n, m, total) = (self.n, self.m, self.arc_num);
+        let mut best = f64::INFINITY;
+        let mut found = NONE;
+        let mut cnt = self.block_size;
+        let mut e = self.next_arc;
+        let mut scanned = 0;
+        while scanned < total {
+            let i = e / m;
+            let j0 = e - i * m;
+            let len = (m - j0).min(cnt).min(total - scanned);
+            let pi_i = self.pi[i];
+            let price = &self.price[e..e + len];
+            let pit = &self.pi[n + j0..n + j0 + len];
+            let seg = segment_min_exact(price, pi_i, pit);
+            if seg < best {
+                let k = price
+                    .iter()
+                    .zip(pit)
+                    .position(|(&c, &p)| exact_rc(c, pi_i, p) == seg)
+                    .unwrap_or(0);
+                found = e + k;
+                best = seg;
+            }
+            e += len;
+            scanned += len;
+            cnt -= len;
+            if e == total {
+                e = 0;
+            }
+            if cnt == 0 {
+                if found != NONE {
+                    break;
+                }
+                cnt = self.block_size;
+            }
+        }
+        if found == NONE {
+            return false;
+        }
+        self.in_arc = found;
+        self.next_arc = e;
+        true
+    }
+
     fn run(&mut self) -> Result<(), OtError> {
         while self.find_entering_arc() {
-            if self.pivots >= self.max_pivots {
-                return Err(OtError::IterationLimit);
-            }
-            self.pivots += 1;
-            self.find_join_node();
-            let change = self.find_leaving_arc();
-            self.change_flow();
-            if change {
-                self.exchange_arcs();
-                self.update_tree_structure();
-                self.update_potential();
-            }
-            #[cfg(test)]
-            self.check_invariants();
+            self.pivot()?;
         }
         // Any positive flow left on an artificial arc means infeasibility
         // (cannot happen for balanced input, but check rather than trust).
@@ -799,6 +922,46 @@ fn segment_min(price: &[f64], pi_i: f64, pit: &[f64]) -> f64 {
     let mut out = if hi < lo { hi } else { lo };
     for (&c, &p) in cc.remainder().iter().zip(pc.remainder()) {
         let v = c + pi_i - p;
+        if v < out {
+            out = v;
+        }
+    }
+    out
+}
+
+/// The reduced cost `c + π_i − π_j` if it is negative beyond the rounding of
+/// computing it (two operations, `|err| ≤ ε (|c| + |π_i| + |π_j|)`, doubled),
+/// else `+∞`. Tree and pruned arcs have `c = +∞` and never qualify.
+#[inline]
+fn exact_rc(c: f64, pi_i: f64, pj: f64) -> f64 {
+    let v = c + pi_i - pj;
+    let thr = 2.0 * f64::EPSILON * (c.abs() + pi_i.abs() + pj.abs());
+    if v < -thr {
+        v
+    } else {
+        f64::INFINITY
+    }
+}
+
+/// `min_k exact_rc(price_k, pi_i, pit_k)` over a row segment, four lanes,
+/// branch-free like [`segment_min`].
+#[inline]
+fn segment_min_exact(price: &[f64], pi_i: f64, pit: &[f64]) -> f64 {
+    let pit = &pit[..price.len()];
+    let mut mn = [f64::INFINITY; 4];
+    let mut cc = price.chunks_exact(4);
+    let mut pc = pit.chunks_exact(4);
+    for (c, p) in (&mut cc).zip(&mut pc) {
+        for l in 0..4 {
+            let v = exact_rc(c[l], pi_i, p[l]);
+            mn[l] = if v < mn[l] { v } else { mn[l] };
+        }
+    }
+    let lo = if mn[1] < mn[0] { mn[1] } else { mn[0] };
+    let hi = if mn[3] < mn[2] { mn[3] } else { mn[2] };
+    let mut out = if hi < lo { hi } else { lo };
+    for (&c, &p) in cc.remainder().iter().zip(pc.remainder()) {
+        let v = exact_rc(c, pi_i, p);
         if v < out {
             out = v;
         }
@@ -1040,6 +1203,75 @@ mod tests {
             verify(&a, &b, &c, &bad, 1e-12).unwrap_err(),
             "shape mismatch"
         );
+    }
+
+    #[test]
+    fn exact_pricing_takes_any_negative_beyond_rounding() {
+        // reduced cost c + π_i − π_j; only values below −2ε(|c| + |π_i| + |π_j|) count
+        assert_eq!(exact_rc(1.0, 0.0, 1.0 + 1e-12), 1.0 - (1.0 + 1e-12));
+        assert_eq!(exact_rc(1.0, 0.0, 1.0 + 1e-17), f64::INFINITY);
+        assert_eq!(exact_rc(f64::INFINITY, 0.0, 5.0), f64::INFINITY);
+        // the best qualifying arc, in the four lanes and in the remainder
+        let pit = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        for k in 0..7 {
+            let mut price = [1.0; 7];
+            price[k] = -1e-9;
+            assert_eq!(segment_min_exact(&price, 0.0, &pit), -1e-9, "lane {k}");
+        }
+        assert_eq!(segment_min_exact(&[1.0; 7], 0.0, &pit), f64::INFINITY);
+    }
+
+    #[test]
+    fn a_far_pair_does_not_hide_small_improvements() {
+        // X ≈ Y (noise 1e-2) in the unit square plus one pair far from
+        // everything, cost |x − y|³: the far pair can only match itself, so
+        // the optimum is that pair plus the optimum of the rest. Its cross
+        // costs (~10^18) once set the pricing tolerance (~10^6): the returned
+        // cost was up to 2 % above the optimum (seeds 2 and 7 at n = 200).
+        let n = 200;
+        let cost = |x: &[[f64; 2]], y: &[[f64; 2]]| -> Vec<f64> {
+            let m = y.len();
+            (0..x.len() * m)
+                .map(|e| {
+                    let (u, v) = (x[e / m], y[e % m]);
+                    ((u[0] - v[0]).powi(2) + (u[1] - v[1]).powi(2))
+                        .sqrt()
+                        .powi(3)
+                })
+                .collect()
+        };
+        for seed in 1..=8u64 {
+            let mut s = seed;
+            let mut next = || {
+                s ^= s << 13;
+                s ^= s >> 7;
+                s ^= s << 17;
+                (s >> 11) as f64 / (1u64 << 53) as f64
+            };
+            let mut x: Vec<[f64; 2]> = (0..n).map(|_| [next(), next()]).collect();
+            let mut y: Vec<[f64; 2]> = x
+                .iter()
+                .map(|p| [p[0] + 1e-2 * (next() - 0.5), p[1] + 1e-2 * (next() - 0.5)])
+                .collect();
+            x[0] = [1e6, 1e6];
+            y[0] = [1e6 + 1e-2, 1e6];
+            let a = vec![1.0 / n as f64; n];
+            let c = cost(&x, &y);
+            let full = emd(&a, &a, &c, &EmdOptions::default()).unwrap();
+            let rest = emd(
+                &a[1..],
+                &a[1..],
+                &cost(&x[1..], &y[1..]),
+                &EmdOptions::default(),
+            )
+            .unwrap();
+            let want = rest.cost + c[0] / n as f64;
+            assert!(
+                (full.cost - want).abs() <= 1e-12 * want,
+                "seed {seed}: {} vs {want}",
+                full.cost
+            );
+        }
     }
 
     #[test]

@@ -590,6 +590,71 @@ fn persistence_wasserstein_matches_gudhi_pot_and_brute_force() {
 }
 
 #[test]
+fn persistence_self_distance_is_zero_across_orders_and_ground_metrics() {
+    // Exactness: every improving arc is taken, however small next to the
+    // largest cost (a q-th power); W_3(X, X) of the noisy n = 300 diagram
+    // came out 1.4e-4 when improvements below 1e-12·max C were ignored.
+    let fx: Fixture<PdCase> = load("persistence");
+    for c in &fx.cases {
+        for d in [nums(&c.x), nums(&c.y)] {
+            for q in [1.0, 2.0, 3.0, 5.0] {
+                for p in [1.0, 2.0, f64::INFINITY] {
+                    let r = ot_core::persistence::wasserstein(&d, &d, q, p).unwrap();
+                    assert_eq!(r.distance, 0.0, "{} n={} q={q} p={p}", c.kind, d.len() / 2);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn persistence_far_outlier_goes_to_the_diagonal_on_the_gudhi_fixtures() {
+    // A point 10^6 away from everything is matched to the diagonal, so
+    // W_q(X ∪ {o}, Y)^q = W_q(X, Y)^q + diag(o)^q with W_q(X, Y) from GUDHI +
+    // POT. Its pair costs (10^18 at q = 3) once set the simplex's tolerance:
+    // no improving arc entered and the all-to-the-diagonal start came back.
+    let fx: Fixture<PdCase> = load("persistence");
+    let mut checked = 0;
+    for c in &fx.cases {
+        let (x, y) = (nums(&c.x), nums(&c.y));
+        let top = x
+            .iter()
+            .chain(&y)
+            .filter(|v| v.is_finite())
+            .fold(0.0_f64, |m, &v| m.max(v.abs()));
+        let o = [1e6 + top, 1e6 + top + 2.5];
+        for (key, w) in &c.wasserstein {
+            let (q, p) = order_p(key);
+            let w = w.get();
+            if !w.is_finite() || q > 3.0 {
+                continue;
+            }
+            let diag = 2.5
+                * if p.is_infinite() {
+                    0.5
+                } else {
+                    2f64.powf(1.0 / p - 1.0)
+                };
+            let want = (w.powf(q) + diag.powf(q)).powf(1.0 / q);
+            for (a, b) in [
+                ([x.as_slice(), &o].concat(), y.clone()),
+                (x.clone(), [y.as_slice(), &o].concat()),
+            ] {
+                let r = ot_core::persistence::wasserstein(&a, &b, q, p).unwrap();
+                assert!(
+                    close(r.distance, want, 1e-12),
+                    "{} (q,p)=({key}): ours {} vs GUDHI-derived {want}",
+                    c.kind,
+                    r.distance
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 100, "{checked}");
+}
+
+#[test]
 fn persistence_bottleneck_matches_gudhi_hera_and_brute_force() {
     let fx: Fixture<PdCase> = load("persistence");
     for c in &fx.cases {

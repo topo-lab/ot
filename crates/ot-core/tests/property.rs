@@ -252,6 +252,52 @@ fn pd_brute(x: &[[f64; 2]], y: &[[f64; 2]], q: f64, p: f64) -> (f64, f64) {
     best
 }
 
+#[test]
+fn persistence_far_outliers_match_brute_force() {
+    use ot_core::persistence::wasserstein;
+    // the case that exposed it (tda-wasm): W_3 came out 1.562, not 1.005
+    let x = [1e6, 1e6 + 3.0, 2e6, 2e6 + 0.5];
+    let y = [1e6 + 1.0, 1e6 + 2.5];
+    for q in [1.0, 2.0, 3.0, 5.0] {
+        let want = (1.0f64 + 0.25f64.powf(q)).powf(1.0 / q);
+        let got = wasserstein(&x, &y, q, f64::INFINITY).unwrap().distance;
+        assert!((got - want).abs() <= 1e-12 * want, "q={q}: {got} vs {want}");
+    }
+    // small random diagrams, one side with a point 10^5 away, against brute force
+    let mut s: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut next = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for trial in 0..200 {
+        let (n, m) = (1 + trial % 4, 1 + (trial / 4) % 4);
+        let mut pt = |far: bool| {
+            let b = next() * 3.0 + if far { 1e5 } else { 0.0 };
+            [b, b + next() * next() * 2.0]
+        };
+        let mut xs: Vec<[f64; 2]> = (0..n).map(|_| pt(false)).collect();
+        let mut ys: Vec<[f64; 2]> = (0..m).map(|_| pt(false)).collect();
+        if trial % 2 == 0 {
+            xs[0] = pt(true);
+        } else {
+            ys[0] = pt(true);
+        }
+        let flat = |v: &[[f64; 2]]| v.iter().flatten().copied().collect::<Vec<f64>>();
+        for q in [1.0, 2.0, 3.0, 7.0] {
+            for p in [1.0, 2.0, f64::INFINITY] {
+                let want = pd_brute(&xs, &ys, q, p).0.powf(1.0 / q);
+                let got = wasserstein(&flat(&xs), &flat(&ys), q, p).unwrap().distance;
+                assert!(
+                    (got - want).abs() <= 1e-12 * want.max(1e-300),
+                    "trial {trial} q={q} p={p}: {got} vs brute {want}"
+                );
+            }
+        }
+    }
+}
+
 fn diagram_points(n: usize) -> impl Strategy<Value = Vec<[f64; 2]>> {
     prop::collection::vec(
         prop_oneof![

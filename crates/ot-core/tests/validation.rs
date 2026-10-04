@@ -639,6 +639,26 @@ fn persistence_validation() {
             Err(OtError::InvalidParameter("internal_p", _))
         ));
     }
+    // a point's distance to the diagonal overflowing at this order: refused
+    // (an infinite cost would stop the simplex at its starting basis)
+    let (far1, far2) = ([0.0, 1e104], [0.0, 1e104 + 1e90]);
+    assert_eq!(
+        wasserstein(&far1, &far2, 3.0, inf).unwrap_err(),
+        OtError::InvalidCost
+    );
+    assert!(wasserstein(&far1, &far2, 1.0, inf)
+        .unwrap()
+        .distance
+        .is_finite());
+    assert_eq!(
+        wasserstein(&far1, &[], 3.0, inf).unwrap_err(),
+        OtError::InvalidCost
+    );
+    // the same for a gap between matched essential points
+    assert_eq!(
+        wasserstein(&[0.0, inf], &[1e104, inf], 3.0, inf).unwrap_err(),
+        OtError::InvalidCost
+    );
     // empty diagrams, and essential parts that cannot be matched
     assert_eq!(wasserstein(&[], &[], 2.0, inf).unwrap().distance, 0.0);
     assert_eq!(bottleneck(&[], &[]).unwrap().distance, 0.0);

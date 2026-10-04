@@ -22,8 +22,11 @@
 //! It is solved exactly by the network simplex of [`crate::emd`], started
 //! from the basis that sends every point to the diagonal and never pricing
 //! a pair whose cost is at least its two diagonal costs (some optimum avoids
-//! all of them); its supplies are integers, so the optimal vertex is a
-//! matching. Essential points are
+//! all of them), with the pricing tolerance scaled by the largest priced
+//! cost and the exact final phase of [`crate::emd`] (so `W_q(X, X) = 0` and a
+//! far pair cannot hide the optimum); its supplies are integers, so the
+//! optimal vertex is a matching. A term that overflows to `+∞` (a diagonal
+//! cost or an essential gap to the power `q`) is refused. Essential points are
 //! matched in sorted order of their finite coordinate, which is optimal for
 //! `|·|^q`, `q ≥ 1` (Villani 2003, Thm 2.18); if the counts of a kind differ
 //! the distance is `+∞`. This is GUDHI's and Hera's convention.
@@ -180,7 +183,9 @@ fn pow_q(x: f64, q: f64) -> f64 {
 /// Exact `W_q` between two diagrams with ground metric `L_p`.
 ///
 /// `order` (`q`) must be finite and `≥ 1`; `internal_p` must be `≥ 1` or
-/// `+∞`. Returns the distance and an optimal matching.
+/// `+∞`. Returns the distance and an optimal matching, or
+/// [`OtError::InvalidCost`] when a point's distance to the diagonal (or a gap
+/// between matched essential points) to the power `q` overflows.
 pub fn wasserstein(
     dgm1: &[f64],
     dgm2: &[f64],
@@ -205,6 +210,14 @@ pub fn wasserstein(
     let (n, m) = (x.pts.len(), y.pts.len());
     let df = diag_factor(internal_p);
     let to_diag = |u: [f64; 2]| pow_q((u[1] - u[0]) * df, order);
+    // A term that overflows to +∞ (a point's diagonal cost, or a gap between
+    // essential points, to the power q) would make the transport tolerance
+    // infinite and stop the simplex at its starting basis, or return +∞ for a
+    // finite distance: refused. Pair costs may overflow: such pairs are never
+    // priced (rerouting through the diagonal is cheaper).
+    if !total.is_finite() || x.pts.iter().chain(&y.pts).any(|&u| !to_diag(u).is_finite()) {
+        return Err(OtError::InvalidCost);
+    }
     if n == 0 || m == 0 {
         for (k, &u) in x.pts.iter().enumerate() {
             total += to_diag(u);
