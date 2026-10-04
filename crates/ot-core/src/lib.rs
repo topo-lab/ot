@@ -34,6 +34,7 @@ pub mod error;
 pub(crate) mod fastmath;
 pub mod gromov;
 pub(crate) mod kernel;
+pub(crate) mod linalg;
 pub mod one_d;
 pub mod sinkhorn;
 pub mod unbalanced;

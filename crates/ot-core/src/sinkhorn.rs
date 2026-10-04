@@ -266,6 +266,35 @@ pub fn symmetric_sinkhorn(
     })
 }
 
+/// Balanced kernel scaling at the single level `opts.reg`, warm-started from
+/// `(f, g)` and without the symmetric routing of [`sinkhorn`]. Writes the
+/// plan `P_ij = a_i u_i K̂_ij v_j b_j` into `plan` (no `exp` pass) and leaves
+/// the final potentials in `(f, g)`. Inputs must already be validated. Used
+/// by Gromov–Wasserstein, whose cost moves little between outer steps.
+pub(crate) fn scaling_plan_warm(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    opts: &SinkhornOptions,
+    f: &mut [f64],
+    g: &mut [f64],
+    plan: &mut [f64],
+) -> (usize, bool) {
+    let state = LogState::new(a, b, cost);
+    let mut s = Scaling::new(&state);
+    let r = s.run(f, g, &[opts.reg], opts);
+    s.set_bv();
+    let m = b.len();
+    for (i, out) in plan.chunks_exact_mut(m).enumerate() {
+        let au = a[i] * s.u[i];
+        for ((o, &k), &w) in out.iter_mut().zip(s.k.row(i)).zip(&s.bv) {
+            *o = au * k * w;
+        }
+    }
+    s.absorb(f, g, opts.reg);
+    r
+}
+
 /// Coarse ε levels run at most this many sweeps (they only warm-start the next).
 const LEVEL_BUDGET: usize = 50;
 

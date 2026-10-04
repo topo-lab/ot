@@ -12,11 +12,13 @@
 //!
 //! costing two matrix products instead of `O(n²m²)`. Each outer step solves
 //! entropic OT with cost `∇ = 2 (L ⊗ P)` (Sinkhorn, Cuturi 2013), starting from
-//! `P⁰ = p qᵀ`. This is a non-convex problem: the result is a stationary point
+//! `P⁰ = p qᵀ`; the products are register-tiled ([`crate::linalg`]) and each
+//! inner Sinkhorn is warm-started from the previous step's potentials. This is a non-convex problem: the result is a stationary point
 //! that depends on the initialisation, and agreement with other implementations
 //! is expected only up to that caveat.
 
-use crate::sinkhorn::{sinkhorn, Method, SinkhornOptions};
+use crate::linalg::{matmul, transpose};
+use crate::sinkhorn::{scaling_plan_warm, Method, SinkhornOptions};
 use crate::util::{check_cost, check_weights};
 use crate::OtError;
 
@@ -98,6 +100,7 @@ pub fn entropic_gromov_wasserstein(
             const_c[i * m + j] = d1sq_p[i] + d2sq_q[j];
         }
     }
+    let d2t = transpose(d2, m, m);
     let mut plan: Vec<f64> = (0..n * m).map(|e| p[e / m] * q[e % m]).collect();
     let mut tens = vec![0.0; n * m];
     let mut tmp = vec![0.0; n * m]; // D P
@@ -109,25 +112,30 @@ pub fn entropic_gromov_wasserstein(
         epsilon_scaling: None,
         check_every: 10,
     };
+    // Each inner solve starts from the previous one's potentials: the
+    // gradient moves little between outer steps, so this saves most sweeps
+    // and lands on the same fixed point (to the inner tolerance).
+    let (mut fp, mut gp) = (vec![0.0; n], vec![0.0; m]);
+    let mut new_plan = vec![0.0; n * m];
     let mut iters = 0;
     let mut converged = false;
     for _ in 0..opts.max_iter {
-        gradient_tensor(d1, d2, &plan, &const_c, n, m, &mut tmp, &mut tens);
-        let r = sinkhorn(p, q, &tens, &sk_opts)?;
-        let new_plan = r.plan(p, q, &tens, opts.reg);
+        gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut tmp, &mut tens);
+        check_cost(&tens, n, m)?;
+        scaling_plan_warm(p, q, &tens, &sk_opts, &mut fp, &mut gp, &mut new_plan);
         let mut delta = 0.0;
         for e in 0..n * m {
             let d = new_plan[e] - plan[e];
             delta += d * d;
         }
-        plan = new_plan;
+        std::mem::swap(&mut plan, &mut new_plan);
         iters += 1;
         if delta.sqrt() <= opts.tol {
             converged = true;
             break;
         }
     }
-    gradient_tensor(d1, d2, &plan, &const_c, n, m, &mut tmp, &mut tens);
+    gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut tmp, &mut tens);
     // ⟨L ⊗ P, P⟩ = Σ_ijkl L(D_ik, D'_jl) P_ij P_kl  (tens holds the gradient 2·L⊗P)
     let gw: f64 = 0.5 * tens.iter().zip(&plan).map(|(t, pp)| t * pp).sum::<f64>();
     Ok(GromovResult {
@@ -140,11 +148,12 @@ pub fn entropic_gromov_wasserstein(
 
 /// `tens = 2 · (const_c − 2 · D P D'ᵀ)`: the gradient of the quadratic
 /// objective `⟨L ⊗ P, P⟩` (the factor 2 matters for how ε is interpreted; it
-/// matches POT's `gwggrad`).
+/// matches POT's `gwggrad`). `d2t` is `D'ᵀ`; both products are register-tiled
+/// ([`crate::linalg::matmul`]) and sum in the same order as the naive loops.
 #[allow(clippy::too_many_arguments)]
 fn gradient_tensor(
     d1: &[f64],
-    d2: &[f64],
+    d2t: &[f64],
     plan: &[f64],
     const_c: &[f64],
     n: usize,
@@ -153,32 +162,11 @@ fn gradient_tensor(
     tens: &mut [f64],
 ) {
     // tmp = D1 · P  (n×m)
-    for i in 0..n {
-        for j in 0..m {
-            tmp[i * m + j] = 0.0;
-        }
-        for k in 0..n {
-            let dik = d1[i * n + k];
-            if dik == 0.0 {
-                continue;
-            }
-            let prow = &plan[k * m..(k + 1) * m];
-            let out = &mut tmp[i * m..(i + 1) * m];
-            for j in 0..m {
-                out[j] += dik * prow[j];
-            }
-        }
-    }
-    // tens = const − 2 · tmp · D2ᵀ   (D2 symmetric, so tmp · D2)
-    for i in 0..n {
-        let trow = &tmp[i * m..(i + 1) * m];
-        for j in 0..m {
-            let mut s = 0.0;
-            for l in 0..m {
-                s += trow[l] * d2[j * m + l];
-            }
-            tens[i * m + j] = 2.0 * (const_c[i * m + j] - 2.0 * s);
-        }
+    matmul(d1, plan, tmp, n, n, m);
+    // tens = D1 P D2ᵀ, then 2 (const − 2 · tens) in place
+    matmul(tmp, d2t, tens, n, m, m);
+    for (t, &c) in tens.iter_mut().zip(const_c) {
+        *t = 2.0 * (c - 2.0 * *t);
     }
 }
 
