@@ -21,6 +21,14 @@
 //! commercial-friendly); this file is an original Rust implementation, not a
 //! translation, and has no external dependencies.
 //!
+//! **Pricing.** The block search scans arcs in row-major order. Each block
+//! is split into contiguous row segments; a segment's minimum reduced cost
+//! `C_ij + π_i − π_j` is a branch-free lane-wise min (it vectorises), and the
+//! arc attaining it is searched for only when the segment improves on the
+//! block's best so far. Tree arcs are excluded by reading costs from a
+//! pricing copy that holds `+∞` for them. The entering arc is the same as a
+//! scalar first-minimum scan's, so pivots and results are unchanged.
+//!
 //! Optimality is certified in tests through LP duality: the returned
 //! potentials `(u, v)` satisfy `u_i + v_j ≤ C_ij` and `⟨a,u⟩ + ⟨b,v⟩ = ⟨P,C⟩`.
 //!
@@ -108,6 +116,9 @@ struct NetworkSimplex<'a> {
     flow: Vec<f64>,
     state: Vec<i8>,
     art_arc_cost: Vec<f64>, // cost of artificial arc for node u (index u)
+    /// Pricing copy of the real arc costs: `C_e` for arcs at their lower
+    /// bound, `+∞` for tree arcs (so pricing never reads `state`).
+    price: Vec<f64>,
 
     // per-node spanning-tree structure
     pi: Vec<f64>,
@@ -165,6 +176,7 @@ impl<'a> NetworkSimplex<'a> {
             flow: vec![0.0; all_arcs],
             state: vec![STATE_LOWER; all_arcs],
             art_arc_cost: vec![0.0; node_num],
+            price: cost.to_vec(),
             pi: vec![0.0; node_num + 1],
             parent: vec![NONE; node_num + 1],
             pred: vec![NONE; node_num + 1],
@@ -264,32 +276,44 @@ impl<'a> NetworkSimplex<'a> {
 
     /// Block search pivot over the real arcs only (artificial arcs never
     /// re-enter: they are at their lower bound with hugely positive reduced
-    /// cost once they leave).
+    /// cost once they leave). Picks the first arc, in scan order from
+    /// `next_arc`, attaining the most negative reduced cost of the first
+    /// block that contains one below `−tol`.
     fn find_entering_arc(&mut self) -> bool {
         let m = self.m;
         let n = self.n;
+        let total = self.arc_num;
         let mut min = -self.tol;
         let mut found = NONE;
         let mut cnt = self.block_size;
-        let total = self.arc_num;
         let mut e = self.next_arc;
         let mut scanned = 0;
         while scanned < total {
-            if self.state[e] == STATE_LOWER {
-                let i = e / m;
-                let j = n + e % m;
-                let c = self.cost[e] + self.pi[i] - self.pi[j];
-                if c < min {
-                    min = c;
-                    found = e;
-                }
+            // the segment [e, e + len) stays inside row i, inside the block,
+            // and inside this full cycle over the arcs
+            let i = e / m;
+            let j0 = e - i * m;
+            let len = (m - j0).min(cnt).min(total - scanned);
+            let pi_i = self.pi[i];
+            let price = &self.price[e..e + len];
+            let pit = &self.pi[n + j0..n + j0 + len];
+            let seg = segment_min(price, pi_i, pit);
+            if seg < min {
+                // same expression as segment_min, so == finds the first arc attaining it
+                let k = price
+                    .iter()
+                    .zip(pit)
+                    .position(|(&c, &p)| c + pi_i - p == seg)
+                    .unwrap_or(0);
+                found = e + k;
+                min = seg;
             }
-            e += 1;
+            e += len;
+            scanned += len;
+            cnt -= len;
             if e == total {
                 e = 0;
             }
-            scanned += 1;
-            cnt -= 1;
             if cnt == 0 {
                 if found != NONE {
                     break;
@@ -367,7 +391,7 @@ impl<'a> NetworkSimplex<'a> {
         result != 0
     }
 
-    fn change_flow(&mut self, change: bool) {
+    fn change_flow(&mut self) {
         let val = self.delta;
         if val > 0.0 {
             self.flow[self.in_arc] += val;
@@ -385,11 +409,17 @@ impl<'a> NetworkSimplex<'a> {
                 u = self.parent[u];
             }
         }
-        if change {
-            self.state[self.in_arc] = STATE_TREE;
-            let e_out = self.pred[self.u_out];
-            self.flow[e_out] = 0.0; // clear rounding residue on the leaving arc
-            self.state[e_out] = STATE_LOWER;
+    }
+
+    /// The entering arc joins the tree, the leaving arc drops to its lower bound.
+    fn exchange_arcs(&mut self) {
+        self.state[self.in_arc] = STATE_TREE;
+        self.price[self.in_arc] = f64::INFINITY;
+        let e_out = self.pred[self.u_out];
+        self.flow[e_out] = 0.0; // clear rounding residue on the leaving arc
+        self.state[e_out] = STATE_LOWER;
+        if e_out < self.arc_num {
+            self.price[e_out] = self.cost[e_out];
         }
     }
 
@@ -561,8 +591,9 @@ impl<'a> NetworkSimplex<'a> {
             self.pivots += 1;
             self.find_join_node();
             let change = self.find_leaving_arc();
-            self.change_flow(change);
+            self.change_flow();
             if change {
+                self.exchange_arcs();
                 self.update_tree_structure();
                 self.update_potential();
             }
@@ -624,6 +655,9 @@ impl<'a> NetworkSimplex<'a> {
                 };
                 assert!(ok, "pred_dir {dir} wrong at {v}");
                 assert_eq!(self.state[e], STATE_TREE);
+                if e < self.arc_num {
+                    assert_eq!(self.price[e], f64::INFINITY, "tree arc {e} priced");
+                }
                 let rc = self.arc_cost(e) + self.pi[s] - self.pi[t];
                 assert!(
                     rc.abs() <= 1e-9 * self.art_cost,
@@ -657,6 +691,32 @@ impl<'a> NetworkSimplex<'a> {
             pivots: self.pivots,
         }
     }
+}
+
+/// `min_k price_k + pi_i − pit_k` over a row segment, four lanes, branch-free
+/// (`price` is `+∞` on tree arcs, so they never win).
+#[inline]
+fn segment_min(price: &[f64], pi_i: f64, pit: &[f64]) -> f64 {
+    let pit = &pit[..price.len()];
+    let mut mn = [f64::INFINITY; 4];
+    let mut cc = price.chunks_exact(4);
+    let mut pc = pit.chunks_exact(4);
+    for (c, p) in (&mut cc).zip(&mut pc) {
+        for l in 0..4 {
+            let v = c[l] + pi_i - p[l];
+            mn[l] = if v < mn[l] { v } else { mn[l] };
+        }
+    }
+    let lo = if mn[1] < mn[0] { mn[1] } else { mn[0] };
+    let hi = if mn[3] < mn[2] { mn[3] } else { mn[2] };
+    let mut out = if hi < lo { hi } else { lo };
+    for (&c, &p) in cc.remainder().iter().zip(pc.remainder()) {
+        let v = c + pi_i - p;
+        if v < out {
+            out = v;
+        }
+    }
+    out
 }
 
 /// Certify an [`EmdResult`] by LP duality: the plan must be primal feasible
