@@ -12,23 +12,26 @@ except for the additions marked **new**; MSRV stays 1.85.
   `Method::Dense`. Coarse ε levels are warm starts (stop at a marginal
   error of 1e-3 of the mass) and halving ε reuses the kernel without
   exponentials. Same fixed points; results move within `tol`; iteration
-  counts drop (n = 2048, ε = 0.05: 139 → 47 sweeps). wasm: 40–55× faster.
+  counts drop (n = 2048, ε = 0.05: 139 → 47 sweeps). On the comparison
+  inputs (n = 1024–2048, ε = 0.01–0.05, tol 1e-6): 72–105× faster in wasm,
+  31–46× natively; Sinkhorn divergence 111× in wasm.
 - Symmetric fixed point (divergence terms), KL-unbalanced Sinkhorn and the
   inner solves of Gromov–Wasserstein run on the same kernel; unbalanced
-  coarse levels stop once the potentials move by less than ε/10 per sweep.
+  coarse levels stop once the potentials move by less than ε/10 per sweep
+  (n = 1024, ε = 0.05, ρ = 1: 250 → 127 sweeps, 86× faster in wasm).
 - `UnbalancedOptions::reg_m = ∞` is balanced Sinkhorn (it used to produce
   NaN); `symmetric_sinkhorn` and `sinkhorn_unbalanced` reject a non-finite
   `reg`, and `symmetric_sinkhorn` rejects an ε-scaling ratio outside (0, 1)
   instead of looping.
 - Vectorisable `exp` (≤ 0.96 ulp) and fixed-lane reductions in the
-  log-domain loops, the dense method and the IBP barycenter (2.9× in wasm,
+  log-domain loops, the dense method and the IBP barycenter (3.0× in wasm,
   same iterations). No `algebraic_*` float ops: the summation order is
   fixed in the source, so these give the same bits natively and in wasm.
 - Exact EMD: block pricing over contiguous row segments with a vectorised
   min; identical pivots and plans, 2.0–2.5× faster.
 - Gromov–Wasserstein: register-tiled matrix products (bit-identical to the
   naive loops, 2.2× in wasm) and warm-started inner solves; n = 256 runs in
-  0.55 s in wasm (was 10.1 s).
+  0.54 s in wasm (was 10.3 s), same outer iterations.
 - **new** `ot_core::persistence::{wasserstein, bottleneck}` and the wasm /
   TypeScript `persistence_wasserstein` / `persistence_bottleneck`,
   `diagramWasserstein` / `diagramBottleneck`: exact `W_q` (ground metric
