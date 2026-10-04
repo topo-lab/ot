@@ -269,6 +269,14 @@ pub fn symmetric_sinkhorn(
 /// Coarse ε levels run at most this many sweeps (they only warm-start the next).
 const LEVEL_BUDGET: usize = 50;
 
+/// A coarse ε level is a warm start, not a solve: it stops once its marginal
+/// error is below `10⁻³` of the mass (or `tol`, if that is looser). Halving ε
+/// then costs no exponentials ([`Kernel::halve_eps`]), so a level costs about
+/// two sweeps when the potentials are already close.
+fn coarse_tol(a: &[f64], tol: f64) -> f64 {
+    tol.max(1e-3 * a.iter().sum::<f64>())
+}
+
 /// `(⟨P, C⟩, ‖P1 − a‖₁ + ‖Pᵀ1 − b‖₁, Σ P)` for `P_ij = a_i u_i K̂_ij v_j b_j`,
 /// without materialising `P` and without any `exp`. `w`, `col` are scratch (m).
 #[allow(clippy::too_many_arguments)]
@@ -447,6 +455,7 @@ impl<'s, 'a> Scaling<'s, 'a> {
         opts: &SinkhornOptions,
     ) -> (usize, bool) {
         let n_levels = schedule.len();
+        let coarse_tol = coarse_tol(self.p.a, opts.tol);
         let mut total = 0;
         let mut converged = false;
         let mut prev = schedule[0];
@@ -457,9 +466,14 @@ impl<'s, 'a> Scaling<'s, 'a> {
             } else {
                 opts.max_iter.min(LEVEL_BUDGET)
             };
-            self.absorb(f, g, prev);
+            if li > 0 && !last && eps == 0.5 * prev {
+                self.k.halve_eps(&self.u, &self.v);
+                self.absorb(f, g, prev);
+            } else {
+                self.absorb(f, g, prev);
+                self.rebuild(f, g, eps);
+            }
             prev = eps;
-            self.rebuild(f, g, eps);
             let mut it = 0;
             let mut hit = false;
             while it < budget {
@@ -474,7 +488,7 @@ impl<'s, 'a> Scaling<'s, 'a> {
                     self.log_sweep(f, g, eps)
                 };
                 it += 1;
-                if !last && delta < 1e-9 {
+                if !last && ((ok && err <= coarse_tol) || delta < 1e-9) {
                     break;
                 }
                 if kernel::out_of_range(&self.u) || kernel::out_of_range(&self.v) {
@@ -544,6 +558,7 @@ impl<'s, 'a> SymScaling<'s, 'a> {
     fn run(&mut self, f: &mut [f64], schedule: &[f64], opts: &SinkhornOptions) -> (usize, bool) {
         let n_levels = schedule.len();
         let a = self.p.a;
+        let coarse_tol = coarse_tol(a, opts.tol);
         let mut total = 0;
         let mut converged = false;
         let mut prev = schedule[0];
@@ -554,9 +569,14 @@ impl<'s, 'a> SymScaling<'s, 'a> {
             } else {
                 opts.max_iter.min(LEVEL_BUDGET)
             };
-            kernel::absorb(f, &mut self.u, prev);
+            if li > 0 && !last && eps == 0.5 * prev {
+                self.k.halve_eps(&self.u, &self.u);
+                kernel::absorb(f, &mut self.u, prev);
+            } else {
+                kernel::absorb(f, &mut self.u, prev);
+                self.rebuild(f, eps);
+            }
             prev = eps;
-            self.rebuild(f, eps);
             let mut it = 0;
             let mut hit = false;
             while it < budget {
@@ -577,7 +597,8 @@ impl<'s, 'a> SymScaling<'s, 'a> {
                     true
                 });
                 // The plan is symmetric: the column error equals the row error.
-                if last && it > 0 && ok && 2.0 * err <= opts.tol {
+                let err = 2.0 * err;
+                if last && it > 0 && ok && err <= opts.tol {
                     hit = true;
                     break;
                 }
@@ -596,7 +617,7 @@ impl<'s, 'a> SymScaling<'s, 'a> {
                     self.rebuild(f, eps);
                 }
                 it += 1;
-                if !last && delta < 1e-12 {
+                if !last && ((ok && err <= coarse_tol) || delta < 1e-12) {
                     break;
                 }
                 if kernel::out_of_range(&self.u) {

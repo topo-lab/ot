@@ -23,8 +23,9 @@
 //! turns `s_i` into a weight `α_i` and the pass accumulates
 //! `t_j += α_i K̂_ij`. Rows are processed four at a time so the `t` loads and
 //! stores are shared; the dot products keep eight lanes (see
-//! [`crate::fastmath`]), so the order of every sum is fixed by the source and
-//! results are identical on every target.
+//! [`crate::fastmath`]), so the order of every sum is fixed by the source.
+//! (The solvers also call the platform `ln`, whose last bit can differ
+//! between native targets and wasm.)
 
 use crate::fastmath::{self, ExpK};
 
@@ -64,6 +65,21 @@ impl Kernel {
             let out = &mut self.k[i * m..(i + 1) * m];
             for ((o, &c), &gj) in out.iter_mut().zip(row).zip(gi) {
                 *o = ek.exp(fi + gj - c * inv);
+            }
+        }
+    }
+
+    /// Halve ε without an exponential: with the scalings absorbed,
+    /// `K̂'_ij = exp(2 (f̂_i + ε ln u_i + ĝ_j + ε ln v_j − C_ij)/ε) = (u_i K̂_ij v_j)²`.
+    /// Rounding grows by a factor of two per call, so this is for warm-start
+    /// levels only; the target level is always built with [`Kernel::build`].
+    pub(crate) fn halve_eps(&mut self, u: &[f64], v: &[f64]) {
+        let m = self.m;
+        let v = &v[..m];
+        for (row, &ui) in self.k.chunks_exact_mut(m).zip(u) {
+            for (x, &vj) in row.iter_mut().zip(v) {
+                let y = ui * *x * vj;
+                *x = y * y;
             }
         }
     }

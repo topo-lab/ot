@@ -3,8 +3,8 @@
 //! Safe Rust only. Every operation is a plain IEEE float op, an integer op on
 //! the bit pattern, or a compare-and-select, so LLVM vectorises loops that
 //! call these (f64x2 on wasm `simd128`, NEON on aarch64). Rust never
-//! contracts `a * b + c` into an FMA, so results are bit-identical on native
-//! targets and in wasm.
+//! contracts `a * b + c` into an FMA, so these functions return the same bits
+//! on native targets and in wasm (unlike the platform `exp` and `ln`).
 //!
 //! **`exp`**: Cody–Waite reduction `x = k ln2 + r`, `|r| ≤ ln2/2`, with `k`
 //! from the round-to-nearest shifter `1.5·2^52`; `e^r = 1 + r + r² q(r)` with
@@ -21,7 +21,10 @@
 //! without allowing the compiler to reassociate (which `algebraic_add` would,
 //! and which needs Rust 1.98): the summation order is fixed by the source, so
 //! it is the same on every target. It differs from a sequential left-to-right
-//! sum in the last bits only. A map-then-reduce over a buffer is used for
+//! sum in the last bits only. In wasm the 8-lane dot product measured
+//! 0.20 ns per element against 0.45 for an `algebraic_add` loop, and a
+//! fused 4-row kernel sweep 0.268 against 0.282 for the `algebraic_*` 2-row
+//! form; only `Σ exp` is slower this way (2.41 against 2.25 ns per element). A map-then-reduce over a buffer is used for
 //! `Σ exp`, because a reduction fused with the exp body stays scalar.
 
 /// ln 2 split into a head with 32 significant bits (so `k·LN2_HI` is exact

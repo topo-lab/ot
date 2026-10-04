@@ -30,6 +30,16 @@
 //! no `exp` per entry. Scalings are absorbed at every ε level and whenever
 //! they leave `[1/τ, τ]`; a sweep in which a kernel row or column vanishes is
 //! redone in the log domain.
+//!
+//! **ε-scaling here is a cheap warm start, not a solve.** The damped
+//! iteration contracts at rate at most `ρ/(ρ+ε)` (Chizat et al. 2018, §4.2),
+//! and its slowest mode is a common shift of `f` and `g` (the transported
+//! mass), which a coarser level does not get right: at `ε = 0.05`, `ρ = 1`,
+//! `n = 1024` the target level needs 98 sweeps after converged coarse levels
+//! and 120 from zero. Coarse levels therefore stop once the potentials move
+//! by less than `ε/10` per sweep, and halving ε reuses the kernel
+//! ([`crate::kernel::Kernel::halve_eps`]), so the schedule costs a few sweeps
+//! per level instead of converging each level to `tol`.
 
 use crate::kernel::{self, Kernel};
 use crate::sinkhorn::{plan_stats, LogState};
@@ -251,16 +261,24 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
                 opts.max_iter.min(50)
             };
             let d = self.damping(eps);
-            self.absorb(f, g, prev);
+            if li > 0 && !last && eps == 0.5 * prev {
+                self.k.halve_eps(&self.u, &self.v);
+                self.absorb(f, g, prev);
+            } else {
+                self.absorb(f, g, prev);
+                self.rebuild(f, g, eps);
+            }
             prev = eps;
-            self.rebuild(f, g, eps);
+            // Coarse levels are warm starts: they stop once the potentials
+            // move by less than ε/10 per sweep (see the module notes).
+            let lvl_tol = if last { opts.tol } else { opts.tol.max(0.1) };
             for _ in 0..budget {
                 let delta = match self.sweep(f, g, eps, d) {
                     Some(x) => x,
                     None => self.log_sweep(f, g, eps, d),
                 };
                 iters += 1;
-                if delta <= opts.tol * eps {
+                if delta <= lvl_tol * eps {
                     if last {
                         converged = true;
                     }
