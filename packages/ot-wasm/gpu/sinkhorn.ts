@@ -1,6 +1,11 @@
 /**
  * WebGPU log-domain Sinkhorn with on-the-fly squared-Euclidean cost.
  *
+ * Each half-step runs the `softmin` kernel of gpu/sinkhorn.wgsl: 64 threads
+ * per output row and a workgroup-memory reduction (no subgroups needed). ε
+ * levels above the target run `levelSweeps` sweeps each (default 5) as warm
+ * starts; the target level is checked every `checkEvery` sweeps.
+ *
  * CPU reference: crates/ot-core/src/sinkhorn.rs (f64). This runs in f32; the
  * usable floor is roughly ε / max|C| ≥ 1e-4. Points must have d ≤ 4.
  */
@@ -30,6 +35,8 @@ export interface GpuSinkhornOptions {
   epsilonScaling?: number;
   /** Check convergence every k sweeps (each check is a GPU readback). Default 10. */
   checkEvery?: number;
+  /** Sweeps per ε level above the target (warm starts only; the target level runs to `tol`). Default 5. */
+  levelSweeps?: number;
   /** Unbalanced KL reach ρ; Infinity (default) = balanced. */
   reach?: number;
   /** Over-relaxation ω ∈ [1, 2). Default 1. */
@@ -51,6 +58,10 @@ export interface GpuSinkhornResult {
 }
 
 const WG = 256;
+/** Threads per output row in the `softmin` kernel (its `RT` override). */
+const ROW_THREADS = 64;
+/** WebGPU's guaranteed `maxComputeWorkgroupsPerDimension`. */
+const MAX_GROUPS = 65535;
 
 export class GpuSinkhorn {
   private constructor(
@@ -93,7 +104,7 @@ export class GpuSinkhorn {
       ],
     });
     const pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
-    const softmin = await device.createComputePipelineAsync({ layout: pl, compute: { module, entryPoint: "softmin" } });
+    const softmin = await device.createComputePipelineAsync({ layout: pl, compute: { module, entryPoint: "softmin", constants: { RT: ROW_THREADS } } });
     const rowCost = await device.createComputePipelineAsync({ layout: pl, compute: { module, entryPoint: "row_cost" } });
     return new GpuSinkhorn(device, softmin, rowCost, layout);
   }
@@ -110,6 +121,7 @@ export class GpuSinkhorn {
     const tol = opts.tol ?? 1e-4;
     const scaling = opts.epsilonScaling ?? 0.5;
     const checkEvery = Math.max(1, opts.checkEvery ?? 10);
+    const levelSweeps = Math.max(1, opts.levelSweeps ?? 5);
     const reach = opts.reach ?? Infinity;
     const omega = opts.omega ?? 1;
     const dev = this.device;
@@ -220,11 +232,25 @@ export class GpuSinkhorn {
     }
     schedule.push(opts.reg);
 
-    const dispatch = (enc: GPUCommandEncoder, pipeline: GPUComputePipeline, bg: GPUBindGroup, rows: number) => {
+    // `softmin` handles WG / ROW_THREADS rows per workgroup; a grid wider
+    // than the per-dimension limit wraps into a second dimension.
+    const softminGroups = (rows: number): [number, number] => {
+      const g = Math.ceil(rows / (WG / ROW_THREADS));
+      return g <= MAX_GROUPS ? [g, 1] : [MAX_GROUPS, Math.ceil(g / MAX_GROUPS)];
+    };
+    /** Half-steps (row, column, row, column, …), plus a trailing row step if asked, in one pass. */
+    const encodeSweeps = (enc: GPUCommandEncoder, sweeps: number, extraRow: boolean) => {
       const pass = enc.beginComputePass();
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(0, bg);
-      pass.dispatchWorkgroups(Math.ceil(rows / WG));
+      pass.setPipeline(this.softmin);
+      const step = (bg: GPUBindGroup, rows: number) => {
+        pass.setBindGroup(0, bg);
+        pass.dispatchWorkgroups(...softminGroups(rows));
+      };
+      for (let k = 0; k < sweeps; k++) {
+        step(bgRow, n);
+        step(bgCol2, m);
+      }
+      if (extraRow) step(bgRow, n);
       pass.end();
     };
 
@@ -237,23 +263,17 @@ export class GpuSinkhorn {
       const last = li === schedule.length - 1;
       writeU(bufU, n, m, eps);
       writeU(bufU2, m, n, eps);
-      const budget = last ? maxIter : Math.min(maxIter, 20);
+      const budget = last ? maxIter : Math.min(maxIter, levelSweeps);
       let it = 0;
       while (it < budget) {
         const chunk = last ? Math.min(checkEvery, budget - it) : budget - it;
         const enc = dev.createCommandEncoder();
-        for (let k = 0; k < chunk; k++) {
-          dispatch(enc, this.softmin, bgRow, n);
-          dispatch(enc, this.softmin, bgCol2, m);
-        }
         // Residual of the row marginal *after* the last g-step needs one more
         // row softmin; reuse the aux written by the next row step instead:
         // run one extra row half-step whose output we keep (it only moves f
         // closer to the fixed point).
-        if (last) {
-          dispatch(enc, this.softmin, bgRow, n);
-          enc.copyBufferToBuffer(bufAux, 0, readAux, 0, 2 * n * 4);
-        }
+        encodeSweeps(enc, chunk, last);
+        if (last) enc.copyBufferToBuffer(bufAux, 0, readAux, 0, 2 * n * 4);
         dev.queue.submit([enc.finish()]);
         it += chunk;
         iterations += chunk;
@@ -280,7 +300,11 @@ export class GpuSinkhorn {
     // Transport cost and mass of the final plan, plus potentials.
     {
       const enc = dev.createCommandEncoder();
-      dispatch(enc, this.rowCost, bgRow, n);
+      const pass = enc.beginComputePass();
+      pass.setPipeline(this.rowCost);
+      pass.setBindGroup(0, bgRow);
+      pass.dispatchWorkgroups(Math.ceil(n / WG));
+      pass.end();
       enc.copyBufferToBuffer(bufAux, 0, readAux, 0, 2 * n * 4);
       enc.copyBufferToBuffer(bufF, 0, readF, 0, n * 4);
       enc.copyBufferToBuffer(bufG, 0, readG, 0, m * 4);
