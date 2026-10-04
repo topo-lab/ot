@@ -8,7 +8,7 @@ Decision. The CPU solvers (`crates/ot-core`) are written in Rust, compiled to `w
 
 Reasoning.
 - Kernel speed is a wash. rustc and clang both lower to LLVM; no credible 2024 to 2026 benchmark separates them on numerical wasm code. What differs is the surroundings.
-- Rust defaults are the right defaults for this workload: `&mut` is `noalias` (mat-vec loops vectorise without `__restrict`), no `-ffast-math` foot-guns, `algebraic_*` float ops stabilised in Rust 1.98 for reductions where reassociation is wanted. Bounds checks are confined to a handful of hot loops and removed with `chunks_exact`, iterators, or audited `get_unchecked`.
+- Rust defaults are the right defaults for this workload: `&mut` is `noalias` (mat-vec loops vectorise without `__restrict`), no `-ffast-math` foot-guns. Reductions vectorise through fixed lanes rather than reassociation (ADR-008), so the minimum supported Rust stays 1.85. Bounds checks are confined to a handful of hot loops and removed with `chunks_exact` and iterators.
 - No Emscripten runtime. `wasm-bindgen` emits glue only; there is no libc/libc++ layer, no Embind registration tables, and the wasm feature floor (`bulk-memory`, `nontrapping-fptoint`, `simd128`) is set in `.cargo/config.toml`.
 - Test and bench tooling is native: `cargo test`, `proptest`, `criterion`, `wasm-bindgen-test` in headless Chrome. The network simplex is property-tested against an LP-duality certificate, which is exactly the kind of test the C++ side of tda-wasm lacks.
 - Toolchain weight and pinning: `rustup` + `rust-toolchain.toml` + an exact `wasm-bindgen-cli` pin is lighter and more reproducible than emsdk, which does not follow semantic versioning.
@@ -65,6 +65,20 @@ Reasoning. `wasm-bindgen-rayon` 1.3 still requires a pinned nightly plus `-Zbuil
 
 Reopen if. Profiling shows a CPU-bound workload that the GPU cannot take (dense network simplex at n ≈ 4000) and rayon on stable becomes available.
 
+## ADR-007 Sinkhorn default: stabilised kernel scaling (2026-10-04)
+
+Decision. `Method::Log` (the default) runs Schmitzer's stabilised scaling: potentials split as `f = f̂ + ε ln u`, multiplicative sweeps on `K̂ = exp((f̂ + ĝ − C)/ε)`, absorption into `f̂, ĝ` at every ε level and whenever a scaling leaves `[1/τ, τ]` (`τ = 1e30`), and a log-domain sweep whenever a kernel row or column sum vanishes. The symmetric (divergence) and unbalanced solvers and Gromov–Wasserstein's inner solve use the same kernel. Coarse ε levels are warm starts: they stop at a marginal error of `1e-3` of the mass (balanced) or a potential change below `ε/10` per sweep (unbalanced), and halving ε reuses the kernel as `(u K̂ v)²` without exponentials; the target level is always rebuilt with `exp` and iterated to `tol`.
+
+Reasoning. Same fixed point and stopping rule as the log-domain iteration, but a sweep is one fused pass over `K̂` (two mat-vecs) instead of `2nm` exponentials, and the row-marginal error is read off the row update, so it is tested every sweep for free. Measured in wasm against the log-domain path with the same inputs: 40–55× on balanced Sinkhorn (n = 512–2048), 39× unbalanced, 37× divergence. Converging coarse levels to `1e-9` had made ε-scaling slower than no scaling at moderate ε (n = 2048, ε = 0.05: 133 sweeps against 42).
+
+Reopen if. A problem class shows kernel absorption churn (many rebuilds per level), or the f32 GPU path needs a different stabilisation.
+
+## ADR-008 Vectorisation without `algebraic_*` (MSRV stays 1.85) (2026-10-04)
+
+Decision. Hot reductions keep 4 or 8 independent partial sums in fixed lanes combined in a fixed order (`crates/ot-core/src/fastmath.rs`), and `Σ exp` is a map into a buffer followed by such a sum. No `algebraic_add`/`algebraic_mul` (stable only since Rust 1.98), so `rust-version` stays 1.85.
+
+Reasoning. Checked with `wasm-dis` and timed in Node: an 8-lane dot product vectorises (f64x2) and runs at 0.20 ns per element against 0.45 for an `algebraic_add` loop; the fused 4-row kernel sweep at 0.268 against 0.282 for the 2-row `algebraic_*` prototype; only `Σ exp` is slower (2.41 against 2.25 ns per element). Fixed lanes also fix the summation order in the source, so the vectorised `exp` and every lane reduction give the same bits on native targets and in wasm. Two traps: a lane reduction fused with the `exp` body stays scalar (hence the buffer), and multi-row lane accumulators sharing one input stay scalar (hence one 8-lane dot per row, rows fused only in the axpy).
+
 ## Recommended stack (versions as of 2026-09-14)
 
 | Component | Choice |
@@ -72,7 +86,7 @@ Reopen if. Profiling shows a CPU-bound workload that the GPU cannot take (dense 
 | Toolchain | Rust stable 1.98.1 pinned in `rust-toolchain.toml`, target `wasm32-unknown-unknown`; no nightly in the default path |
 | Bindings | `wasm-bindgen` 0.2.128 with `wasm-bindgen-cli` at the identical version; `js-sys` 0.3.x; `wasm-bindgen-futures` only if async is ever needed |
 | Optimizer | binaryen `wasm-opt -O3 --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int`; optional second build with `--enable-relaxed-simd` (Safari lacks relaxed-simd through 26.5; select at load time with `wasm-feature-detect`) |
-| Numerics | own loops in `ot-core` (zero runtime deps); `wide` 1.7 or raw `core::arch::wasm32` for hand-written LSE/exp kernels if profiling asks; `faer` 0.24 only if dense linear algebra beyond mat-vec is needed |
+| Numerics | own loops in `ot-core` (zero runtime deps): vectorisable `exp` and fixed-lane reductions (`fastmath.rs`, ADR-008), register-tiled matrix product (`linalg.rs`); `faer` 0.24 only if dense linear algebra beyond that is needed |
 | GPU | TypeScript + WGSL with `@webgpu/types`; feature-gated on `subgroups`, `shader-f16`, `timestamp-query` |
 | Tests | `cargo test` + POT fixtures (`crates/ot-core/tests/oracle.rs`), `proptest` for the simplex, `criterion` native benches, `wasm-bindgen-test` in headless Chrome, Vitest + Playwright for WGSL kernels |
 | Profiles | `[profile.release] opt-level=3, lto="fat", codegen-units=1, panic="abort", debug=0`; never `debug=2` on wasm (30 to 40x slower compiles from a Register-Stackify pathology) |

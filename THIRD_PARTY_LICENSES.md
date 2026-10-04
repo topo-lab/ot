@@ -19,6 +19,8 @@ ported, transcribed or linked. This package is licensed MIT (see LICENSE).
 | Component | License | Use |
 |---|---|---|
 | POT (Python Optimal Transport) 0.9.6 | MIT | oracle for `test/fixtures/*.json` via `scripts/gen_fixtures.py` |
+| GUDHI 3.12 (`gudhi.wasserstein`, `gudhi.bottleneck_distance`) | MIT | oracle for `test/fixtures/persistence.json` (black box) |
+| Hera (through GUDHI, `gudhi.hera`) | BSD-3-Clause | second bottleneck oracle (black box) |
 | NumPy | BSD-3-Clause | fixture generation |
 | serde, serde_json | MIT OR Apache-2.0 | reading fixtures in `cargo test` |
 | criterion | MIT OR Apache-2.0 | benchmarks |

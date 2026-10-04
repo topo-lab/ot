@@ -4,7 +4,7 @@ Every solver in `crates/ot-core` is original Rust written from the papers below.
 No optimal-transport code was ported, transcribed or linked from another
 project. The only third-party code in the shipped WebAssembly is the Rust
 standard library and the wasm-bindgen glue (MIT OR Apache-2.0). POT and SciPy
-appear only as test oracles (`scripts/gen_fixtures.py`).
+appear only as test oracles (`scripts/gen_fixtures.py`), and so do GUDHI and Hera for the persistence-diagram distances.
 
 ## Algorithms, by module
 
@@ -14,6 +14,12 @@ appear only as test oracles (`scripts/gen_fixtures.py`).
 - Feydy, J., Séjourné, T., Vialard, F.-X., Amari, S., Trouvé, A., Peyré, G. (2019). Interpolating between optimal transport and MMD using Sinkhorn divergences. *AISTATS*. arXiv:1810.08278. (symmetric fixed point, Sinkhorn divergence)
 - Genevay, A., Peyré, G., Cuturi, M. (2018). Learning generative models with Sinkhorn divergences. *AISTATS*. arXiv:1706.00292. (debiased divergence)
 - Kosowsky, J. J., Yuille, A. L. (1994). The invisible hand algorithm: solving the assignment problem with statistical physics. *Neural Networks* 7(3). (ε-annealing)
+
+### `kernel.rs`, `fastmath.rs`, `linalg.rs` — shared numerics
+- Schmitzer, B. (2019), as above: stabilised kernel `K̂ = exp((f̂ + ĝ − C)/ε)`, absorption of the scalings into the log potentials (§3.1, Alg. 2).
+- Cody, W. J., Waite, W. (1980). *Software Manual for the Elementary Functions*. Prentice-Hall. (argument reduction `x = k ln2 + r` with a split `ln 2`)
+- Muller, J.-M. (2016). *Elementary Functions: Algorithms and Implementation*, 3rd ed. Birkhäuser. (polynomial approximation of `e^r` on `|r| ≤ ln2/2`; the coefficients here are our own mpmath Chebyshev fit)
+- Goto, K., van de Geijn, R. A. (2008). Anatomy of high-performance matrix multiplication. *ACM Trans. Math. Softw.* 34(3). (register tile with a packed panel of `B`)
 
 ### `emd.rs` — exact optimal transport by network simplex
 - Orlin, J. B. (1997). A polynomial time primal network simplex algorithm for minimum cost flows. *Mathematical Programming* 78. doi:10.1007/BF02614365.
@@ -40,6 +46,14 @@ appear only as test oracles (`scripts/gen_fixtures.py`).
 - Mémoli, F. (2011). Gromov–Wasserstein distances and the metric approach to object matching. *Found. Comput. Math.* 11. doi:10.1007/s10208-011-9093-5.
 - Peyré, G., Cuturi, M., Solomon, J. (2016). Gromov–Wasserstein averaging of kernel and distance matrices. *ICML*, PMLR 48.
 
+### `persistence.rs` — distances between persistence diagrams
+- Mileyko, Y., Mukherjee, S., Harer, J. (2011). Probability measures on the space of persistence diagrams. *Inverse Problems* 27(12). doi:10.1088/0266-5611/27/12/124007. (`W_q` between diagrams)
+- Edelsbrunner, H., Harer, J. (2010). *Computational Topology: An Introduction*. AMS. §VIII.2–4 (bottleneck distance, the diagonal in the matching).
+- Efrat, A., Itai, A., Katz, M. J. (2001). Geometry helps in bottleneck matching and related problems. *Algorithmica* 31(1). doi:10.1007/s00453-001-0016-8. (threshold matching with a geometric neighbour oracle, candidate values)
+- Kerber, M., Morozov, D., Nigmetov, A. (2017). Geometry helps to compare persistence diagrams. *ACM J. Exp. Algorithmics* 22. arXiv:1606.03357. (diagonal reduction, k-d tree with deletions, exact search after bisection)
+- Mendelsohn, N. S., Dulmage, A. L. (1958). Some generalizations of the problem of distinct representatives. *Canad. J. Math.* 10. (a matching covering the far points of both sides exists iff each side's far points can be covered)
+- Villani (2003), Thm 2.18, as above (sorted matching of the essential points).
+
 ### `gpu/sinkhorn.wgsl` — WebGPU kernel
 - Charlier, B., Feydy, J., Glaunès, J., Collin, F.-D., Durif, G. (2021). Kernel operations on the GPU, with autodiff, without memory overflows. *J. Mach. Learn. Res.* 22. arXiv:2004.11127. (online log-sum-exp reduction pattern)
 - Ye, Z. et al. (2026). FlashSinkhorn. arXiv:2602.03067. (tiled log-domain Sinkhorn on GPUs)
@@ -53,4 +67,6 @@ appear only as test oracles (`scripts/gen_fixtures.py`).
 ## Test oracles (not shipped)
 - Flamary, R. et al. (2021). POT: Python Optimal Transport. *J. Mach. Learn. Res.* 22(78). MIT licence. https://pythonot.github.io/
 - Virtanen, P. et al. (2020). SciPy 1.0. *Nature Methods* 17. BSD-3-Clause. (`linear_sum_assignment`, HiGHS via `linprog`)
+- Maria, C., Boissonnat, J.-D., Glisse, M., Yvinec, M. (2014). The Gudhi library: simplicial complexes and persistent homology. *ICMS*, LNCS 8592. MIT licence. (`gudhi.wasserstein.wasserstein_distance`, `gudhi.bottleneck_distance` as oracles)
+- Kerber, Morozov, Nigmetov (2017), as above: Hera, BSD-3-Clause, called through GUDHI (`gudhi.hera.bottleneck_distance(delta=0)`) as an oracle.
 - Crouse, D. F. (2016). On implementing 2D rectangular assignment algorithms. *IEEE Trans. Aerosp. Electron. Syst.* 52(4). (SciPy's assignment solver)

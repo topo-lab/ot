@@ -6,21 +6,25 @@ ot-wasm/
 ├── crates/
 │   ├── ot-core/                # pure Rust solvers, zero runtime deps, f64
 │   │   ├── src/cost.rs         # pairwise cost matrices
-│   │   ├── src/sinkhorn.rs     # log-domain Sinkhorn, ε-scaling, dense fallback, symmetric fixed point, S_ε
-│   │   ├── src/emd.rs          # exact OT: primal network simplex, block pivoting
+│   │   ├── src/sinkhorn.rs     # Sinkhorn: stabilised kernel scaling (default), log-domain fallback, dense method, ε-scaling, symmetric fixed point, S_ε
+│   │   ├── src/kernel.rs       # stabilised kernel K̂ = exp((f̂+ĝ−C)/ε): build, exp-free ε halving, fused row/column pass, absorption
+│   │   ├── src/fastmath.rs     # vectorisable exp, fixed-lane reductions (no algebraic_*, MSRV 1.85)
+│   │   ├── src/linalg.rs       # register-tiled matrix product (bit-identical to the naive loop)
+│   │   ├── src/emd.rs          # exact OT: primal network simplex, block pivoting over vectorised row segments
+│   │   ├── src/persistence.rs  # persistence diagrams: exact W_q (diagonal-augmented simplex) and bottleneck (k-d tree matching)
 │   │   ├── src/one_d.rs        # 1-D closed form (quantile merge), sliced Wasserstein
-│   │   ├── src/unbalanced.rs   # KL-unbalanced Sinkhorn
+│   │   ├── src/unbalanced.rs   # KL-unbalanced Sinkhorn on the stabilised kernel
 │   │   ├── src/barycenter.rs   # fixed-support IBP barycenters, Janati debiasing
 │   │   ├── src/gromov.rs       # entropic Gromov–Wasserstein (experimental)
-│   │   ├── tests/oracle.rs     # POT fixture comparisons
+│   │   ├── tests/oracle.rs     # POT / SciPy / GUDHI / Hera fixture comparisons
 │   │   └── benches/solvers.rs  # criterion
 │   └── ot-wasm/                # wasm-bindgen surface (flat Float64Array in/out)
 ├── packages/ot-wasm/           # npm package
 │   ├── pkg/                    # wasm-bindgen output (built, gitignored)
 │   ├── src/index.ts            # typed public API over pkg/
-│   ├── gpu/sinkhorn.wgsl       # WebGPU kernel: tiled online log-sum-exp, on-the-fly cost
+│   ├── gpu/sinkhorn.wgsl       # WebGPU kernel: 64 threads per row, online log-sum-exp, workgroup reduction, on-the-fly cost
 │   ├── gpu/sinkhorn.ts         # GPU driver (buffers, ε schedule, readbacks)
-│   └── test/                   # node smoke tests + headless-Chrome GPU parity
+│   └── test/                   # node smoke/fixture tests + headless-Chrome GPU parity and bench pages
 ├── scripts/
 │   ├── build_wasm.sh           # cargo → wasm-bindgen → wasm-opt
 │   └── gen_fixtures.py         # POT oracle fixtures → test/fixtures/*.json
@@ -36,10 +40,14 @@ ot-wasm/
    fresh `Float64Array`s; there are no handles to free in the public API
    (the wrapper frees wasm-bindgen structs in `finally`).
 3. GPU path: `GpuSinkhorn.solve` uploads points (padded to `vec4<f32>`), log
-   weights and zeroed potentials; runs the ε schedule with `k` sweeps per
-   submit; reads back an n-vector of per-row residuals every `checkEvery`
-   sweeps; a final `row_cost` dispatch yields `⟨P, C⟩` and mass. No n×m
-   buffer exists at any point.
+   weights and zeroed potentials; runs `levelSweeps` sweeps per coarse ε
+   level and checks the target level every `checkEvery` sweeps (one compute
+   pass per submit, 64 threads per output row); reads back an n-vector of
+   per-row residuals per check; a final `row_cost` dispatch yields `⟨P, C⟩`
+   and mass. No n×m buffer exists at any point.
+4. Persistence diagrams: flat `[birth, death, …]` arrays in, `[distance,
+   i0, j0, …]` out (`-1` = diagonal); the TypeScript wrapper returns
+   `{ distance, matching: Int32Array }`.
 
 ## Invariants
 
@@ -48,7 +56,12 @@ ot-wasm/
 - Solvers are deterministic given inputs (no RNG; sliced directions are
   supplied by the caller, `randomDirections` in TS is a seeded generator).
 - The exact solver's output is certified in tests by LP duality
-  (`emd::tests::certify`): primal feasible, dual feasible, zero gap.
+  (`emd::tests::certify`): primal feasible, dual feasible, zero gap. The
+  persistence-diagram variant (diagonal start, pruned arcs) is checked
+  against the certified full LP, pivot-by-pivot tree invariants included.
+- Hot loops sum in a source-fixed order (fixed lanes, register tiles), so
+  the vectorised `exp`, the reductions and the matrix product give the same
+  bits natively and in wasm; only the platform `ln` may differ in the last bit.
 - The GPU kernel is validated against the f64 CPU solver on every CI run
   with a GPU (see `benchmarks/gpu_parity_*.md` for the expected agreement).
 
@@ -63,6 +76,7 @@ log of a zero weight and all `exp` arguments are clamped.
 
 `tda-wasm` (C++/Emscripten, GUDHI + Geogram + Hera) and `ot-wasm` (Rust) are
 separate wasm modules with separate linear memories. They exchange flat
-typed arrays by copy. Persistence-diagram OT (M3) will take Hera's output
-as arrays; semi-discrete OT (M2) will take Geogram regular-triangulation
-output as arrays. Neither module links the other.
+typed arrays by copy. The exact persistence-diagram distances take
+tda-wasm's diagrams as flat `[birth, death, …]` arrays (no Hera needed);
+semi-discrete OT (M2) will take Geogram regular-triangulation output as
+arrays. Neither module links the other.
