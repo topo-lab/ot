@@ -65,7 +65,9 @@ fn sinkhorn_paths() {
 fn emd_paths() {
     let r = emd_solve(&[0.4, 0.6], &H, &[1.0, 3.0, 2.0, 1.0], 0).unwrap();
     assert!((r.cost - 1.1).abs() < 1e-12);
-    assert!(r.pivots > 0);
+    assert_eq!(r.pivots, 0); // the greedy start is the optimum here
+    let c44: Vec<f64> = (0..16).map(|e| ((e * 7) % 11) as f64).collect();
+    assert!(emd_solve(&[0.25; 4], &[0.25; 4], &c44, 0).unwrap().pivots > 1);
     assert_eq!(
         emd_solve(&[1.0], &[2.0], &[1.0], 0).unwrap_err(),
         OtError::MassMismatch {

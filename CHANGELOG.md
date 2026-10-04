@@ -7,7 +7,7 @@ Second speed pass (2026-10-05), against the Python counterparts measured by
 its `RESULTS.md`): ot-wasm is now faster in 89 of 92 pairings (was 69 of 84);
 the three others are `GpuMatmul` against Apple's MPS through torch. Backward compatibility was not kept: defaults, iteration
 paths, one wasm method code and one random stream change, as listed. MSRV
-stays 1.85; wasm 230 KB (was 198 KB).
+stays 1.85; wasm 239 KB (was 198 KB).
 
 - **Over-relaxed scaling** (ADR-009, new module `relax`): balanced Sinkhorn
   (`Method::Log`), KL-unbalanced Sinkhorn and IBP barycenters take
@@ -87,6 +87,53 @@ stays 1.85; wasm 230 KB (was 198 KB).
   the e310372 optima, accepted) in Rust and Node, and unit tests for each
   condition. The Rust fixture loader parses floats exactly (`serde_json`
   feature `float_roundtrip`; the default parser can be one ulp off).
+- **Fix (exactness of `emd` and the diagram matching at any cost scale and
+  cluster placement; ADR-012).** Found with the new `verify` and confirmed
+  against exact optima (integer min-cost flow): Euclidean costs × 1e-150
+  (n = 100–250) came back 1.9–315 % above the optimum, because the
+  artificial cost `(max C + 1)(n + m + 1)` was absolute, so costs below its
+  rounding vanished from the potentials, the main phase stopped early and
+  the exact phase's cap of `4 (n + m)` pivots ended it; two clusters 10⁶
+  apart at `q = 3` (n = 160) came back 18 % above, the main phase's
+  tolerance `1e-12 · max C` (≈ 3·10⁶) exceeding every cost inside the
+  clusters, with the same cap (raising the cap made both exact); weighted clusters 10³ apart at `q = 3` came back
+  2.3e-7 above, potentials near 10⁹ hiding smaller improvements from the
+  exact phase, which priced with them; and with clusters of different sizes
+  (24 of 120 units crossing 10⁶ at `q = 3`) 45 rows of the plan were off
+  the optimum at the right total. Now the solver has no constant with the
+  dimension of a cost and no pivot cap. It starts from a feasible forest
+  (greedy by rows; diagrams: every point to the other side's diagonal) whose
+  trees hang from the root by zero-cost, zero-flow arcs, so there is no
+  big-M and separate trees keep separate potentials. Masses are integers:
+  whole multiples of the smallest mass when they are (uniform masses: 1
+  each, so the plan holds exactly the given masses), otherwise rounded on a
+  `2^-K` grid with `Σa · 2^K < 2⁵²` (each mass moves by at most
+  `2⁻⁵² Σa`). An arc enters only if its reduced cost, summed over its cycle
+  from the cycle's own costs with error-free sums, is certainly negative;
+  potentials only guide the search, and a full pass with double-double
+  potentials checks every arc before the solve ends (after a full pass that
+  finds an improvement, the search prices with double-double potentials).
+  Termination: strongly feasible trees and Cunningham's leaving rule, exact
+  with integer flows (module notes of `emd.rs`). The returned duals are
+  fresh potentials, and the largest feasible ones for massless rows and
+  columns. **API:** `EmdOptions::rel_tol` is removed (nothing to set);
+  `OtError::Infeasible` is no longer returned. Tests first: fixture
+  `emd_exact.json` (9 cases, exact optima from
+  `scripts/gen_exact_fixtures.py`, networkx on integers) in Rust and Node;
+  property test `emd_is_scale_invariant` (k = 10⁻¹⁵⁰ … 10¹⁵⁰: the same plan
+  at cost `k · cost`; with integer costs, which tie, the rounding of `kC`
+  can make one optimal plan strictly better, so there the plan must be
+  optimal for `kC` at the same cost); `W_q` of every GUDHI fixture case
+  scaled by 10^±60 and with a shifted copy 10³ or 10⁶ away (these passed
+  before too); unit tests for the integer masses, tiny and subnormal masses,
+  the full pass and set-aside arcs; strong feasibility is checked after
+  every pivot in tests. Speed (wasm, alternating builds in one session,
+  minimum of 7 rounds, before → after): emd n = 1024 22.6 → 21.0 ms,
+  n = 2048 105.5 → 97.6 ms; diagramWasserstein 200 points 0.54 → 0.49 ms
+  (q = 2), 0.45 → 0.38 ms (q = 1); 1000 noisy 17.3 → 15.8, 16.1 → 14.0 ms;
+  1000 independent 19.5 → 16.4, 17.7 → 17.0 ms. Inputs whose potentials
+  dwarf their costs pay for exactness: the crossing clusters at n = 1000 take
+  98 ms natively, against 26 ms for the same points without the shift.
 - Harness: POT's default `ot.sinkhorn` (Sinkhorn–Knopp) added to the
   comparison; the GPU matrix product gets float32 host arrays, as the torch
   rows do.

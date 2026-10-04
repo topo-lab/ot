@@ -31,7 +31,8 @@ pub enum OtError {
     InvalidParameter(&'static str, f64),
     /// The exact solver hit its pivot limit before optimality.
     IterationLimit,
-    /// The exact solver found the problem infeasible (artificial flow remains).
+    /// The problem is infeasible. Not returned since 2026-10-05: the exact
+    /// solver starts from a feasible basis.
     Infeasible,
     /// A persistence diagram has an odd length or a point that is not
     /// `birth ≤ death` (NaN, `death < birth`, `birth = +∞` or `death = −∞`).

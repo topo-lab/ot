@@ -34,13 +34,13 @@ GPU kernel matches the f64 solver to ~1e-6 relative in transport cost.
 
 | Suite | Count | Oracle |
 |---|---|---|
-| Rust unit tests (`ot-core`) | 54 | closed forms, hand-solved instances, LP-duality certificate, pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks |
-| Rust oracle tests | 20 functions, 72 fixture cases | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`linear_sum_assignment`, HiGHS LP), 1-D Gaussian closed form, GUDHI 3.12 and Hera (persistence diagrams), brute force |
-| Rust property tests (proptest) | 6 properties × 300–400 cases | duality certificate, transpose symmetry, marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds, diagram distances = brute force with metric axioms |
+| Rust unit tests (`ot-core`) | 55 | closed forms, hand-solved instances, LP-duality certificate, pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks |
+| Rust oracle tests | 23 functions, 81 fixture cases | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`linear_sum_assignment`, HiGHS LP), exact integer min-cost flow (networkx, for tiny cost scales and separated clusters), 1-D Gaussian closed form, GUDHI 3.12 and Hera (persistence diagrams; also scaled by 10^±60, and with a shifted copy 10^3 or 10^6 away whose share is solved on its own), brute force |
+| Rust property tests (proptest) | 7 properties × 300–400 cases | duality certificate, transpose symmetry, scale invariance of `emd` (k = 10^-150 … 10^150), marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds, diagram distances = brute force with metric axioms |
 | Rust validation tests | 11 | every error path of every public function |
 | Binding logic tests (`ot-wasm::api`, native) | 6 | every export and error path |
 | wasm-bindgen wrapper tests (real wasm in Node) | 2 | every `#[wasm_bindgen]` export, JS `Error` mapping |
-| Node package tests | 19 | 70 of the 72 fixture cases again (all but `sinkhorn_zero_weights`) through the compiled wasm and the TypeScript API |
+| Node package tests | 20 | 79 of the 81 fixture cases again (all but `sinkhorn_zero_weights`) through the compiled wasm and the TypeScript API |
 | WebGPU parity (headless Chrome) | 12 checks | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths |
 
 Line coverage of the Rust workspace is **100%** (`cargo llvm-cov`, CI-gated), excluding

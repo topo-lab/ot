@@ -103,6 +103,14 @@ Reasoning. Wasm SIMD has no f64 FMA, so the f64 product runs at ~25 GFLOP/s agai
 
 Reopen if. Relaxed SIMD (`f64x2.relaxed_madd`) ships in Safari, which would allow an FMA build of the f64 product.
 
+## ADR-012 Exact network simplex: feasible start, integer masses, certified pivots (2026-10-05)
+
+Decision. `emd` and the diagram matching start from a feasible forest (greedy by rows; diagrams: every point to the other side's diagonal) whose trees hang from an artificial root by arcs of cost 0 and flow 0 that point to the root. Masses become integers: whole multiples of the smallest positive mass when they are, otherwise rounded on a `2^-K` grid with `Σa · 2^K < 2⁵²`. An arc enters only when its reduced cost, summed over its cycle from the cycle's own costs with error-free sums, is certainly negative; the incrementally updated potentials only choose candidates. Before the solve ends, a full pass recomputes the potentials in double-double and sums the cycle of every arc whose reduced cost is not certainly non-negative; if it finds an improvement, the search prices with double-double potentials from then on. The leaving arc follows Cunningham's rule. `EmdOptions::rel_tol` is removed.
+
+Reasoning. Every rule that compared a reduced cost with a fixed or global scale failed on some input: the `+1` in the artificial cost `(max C + 1)(n + m + 1)` (costs × 1e-150 came back up to 315 % above the optimum), `1e-12 · max C` (clusters 10⁶ apart at `q = 3`: 18 %), the potentials themselves (weighted clusters 10³ apart: 2.3e-7) and the `4 (n + m)` cap on the exact phase, which ended the first two (raising it made them exact; the third stayed). Summing the cycle makes each decision depend only on the costs it involves, and large potentials never enter the sum. Integer flows make Cunningham's termination argument exact (a degenerate pivot changes no flow and raises the potentials of the subtree it moves; a non-degenerate one lowers the cost by exactly `δ |rc|`) and remove the rounding residue of floating-point flows. On the comparison inputs the new solver is 4–16 % faster (for `emd` the greedy start saves 6–7 % of the pivots); exactness costs time only where the potentials dwarf the costs they separate (clusters of different sizes 10⁶ apart, `n = 1000`: 98 ms natively against 26 ms for the same points without the shift). With integer costs, which tie, the rounding of `kC` can make one optimal plan strictly better, so plans may differ across scales there; the property test asks for the same plan only for costs without ties.
+
+Reopen if. Weights that span more than `2⁵²` of the total mass must keep their smallest masses (the `2^-K` grid rounds masses below `2⁻⁵² Σa` away), or a double-double pricing kernel becomes cheap enough to use from the start.
+
 ## Recommended stack (versions as of 2026-09-14)
 
 | Component | Choice |

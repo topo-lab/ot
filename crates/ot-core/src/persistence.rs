@@ -22,10 +22,11 @@
 //! It is solved exactly by the network simplex of [`crate::emd`], started
 //! from the basis that sends every point to the diagonal and never pricing
 //! a pair whose cost is at least its two diagonal costs (some optimum avoids
-//! all of them), with the pricing tolerance scaled by the largest priced
-//! cost and the exact final phase of [`crate::emd`] (so `W_q(X, X) = 0` and a
-//! far pair cannot hide the optimum); its supplies are integers, so the
-//! optimal vertex is a matching. A term that overflows to `+∞` (a diagonal
+//! all of them); every pivot is certified from the cycle's own costs, so
+//! neither the scale of the diagram nor far points or clusters hide an
+//! improvement (`W_q(X, X) = 0`, `W_q(kX, kY) = k W_q(X, Y)`). Its supplies
+//! are integers, so the optimal vertex is a matching. A term that overflows
+//! to `+∞` (a diagonal
 //! cost or an essential gap to the power `q`) is refused. Essential points are
 //! matched in sorted order of their finite coordinate, which is optimal for
 //! `|·|^q`, `q ≥ 1` (Villani 2003, Thm 2.18); if the counts of a kind differ

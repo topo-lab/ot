@@ -7,7 +7,7 @@ Date: 2026-09-14. Scope: discrete measures `a ∈ Δ_n` on points `x_i`, `b ∈ 
 | Section | Implementation | Notes |
 |---|---|---|
 | A. Entropic OT / Sinkhorn | `crates/ot-core/src/sinkhorn.rs`, `kernel.rs` | stabilised kernel scaling with absorption (A.2) by default, log-domain sweeps as fallback, ε-scaling with cheap warm-start levels, `Method::Dense`, symmetric fixed point for `OT_ε(a,a)`, Sinkhorn divergence (transport-cost and dual forms) |
-| B.1 Network simplex | `crates/ot-core/src/emd.rs` | block-search pivot over vectorised row segments, artificial root basis (diagonal basis for diagrams), LP-duality certificate in tests |
+| B.1 Network simplex | `crates/ot-core/src/emd.rs` | block-search pivot over vectorised row segments, greedy feasible forest under a zero-cost artificial root (diagonal basis for diagrams), integer masses, pivots certified by exact cycle sums, strongly feasible trees, LP-duality certificate in tests |
 | B.2 to B.4 Auction, JV, IPOT/PDOT | not yet implemented | roadmap M2/M3 |
 | C. Semi-discrete | not yet implemented | roadmap M2 |
 | D. Unbalanced | `crates/ot-core/src/unbalanced.rs` | KL reach, damped updates on the stabilised kernel |

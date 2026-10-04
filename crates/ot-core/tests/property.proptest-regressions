@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 4c5a91dff66722c003daac3b86f2804c770b19734aec7ce38c59f169df764e30 # shrinks to n = 2, seed = 5781381988460934190
+cc 6e863a98c46d4419eb7f51d1bb9da62a75ca17a1e08ba5a3dabbefdfd02bca01 # shrinks to (n, m) = (38, 11), seed = 2729391555006319669

@@ -54,6 +54,37 @@ proptest! {
     }
 
     #[test]
+    fn emd_is_scale_invariant((n, m) in (1usize..40, 1usize..40), seed in any::<u64>()) {
+        // emd(k C) returns the same plan as emd(C), with cost k · cost, for
+        // every k that keeps all of k C finite and normal (or zero). With
+        // integer costs several plans tie: k C rounds the tied sums apart
+        // (k · 3 is not 3 · k in floating point), so its exact optimum is one
+        // of them, picked by the rounding; there the plan must be optimal for
+        // k C (LP certificate) at the same cost.
+        let mut runner = proptest::test_runner::TestRunner::new_with_rng(
+            ProptestConfig::default(), proptest::test_runner::TestRng::from_seed(proptest::test_runner::RngAlgorithm::ChaCha, &seed.to_le_bytes().repeat(4)));
+        let a = normalise(&weights(n).new_tree(&mut runner).unwrap().current());
+        let b = normalise(&weights(m).new_tree(&mut runner).unwrap().current());
+        let c = costs(n, m).new_tree(&mut runner).unwrap().current();
+        let ties = c.iter().all(|x| x.fract() == 0.0);
+        let r = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+        for k in [1e-150, 1e-50, 1e-6, 1.0, 1e6, 1e50, 1e150] {
+            let kc: Vec<f64> = c.iter().map(|&x| x * k).collect();
+            if !kc.iter().all(|x| *x == 0.0 || x.is_normal()) {
+                continue;
+            }
+            let rk = emd(&a, &b, &kc, &EmdOptions::default()).unwrap();
+            if ties {
+                prop_assert!(verify(&a, &b, &kc, &rk, 1e-12).is_ok(), "k = {:e}: {:?}", k, verify(&a, &b, &kc, &rk, 1e-12));
+            } else {
+                prop_assert!(rk.plan == r.plan, "k = {:e}: the plan changed", k);
+            }
+            let s: f64 = r.plan.iter().zip(&kc).map(|(p, x)| p * x.abs()).sum();
+            prop_assert!((rk.cost - k * r.cost).abs() <= 1e-13 * s, "k = {:e}: {:e} vs {:e}", k, rk.cost, k * r.cost);
+        }
+    }
+
+    #[test]
     fn sinkhorn_plan_is_feasible_and_bounds_emd_from_above(
         n in 1usize..9, m in 1usize..9, reg in prop_oneof![Just(0.05), Just(0.5), Just(5.0)], seed in any::<u64>()
     ) {

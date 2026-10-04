@@ -477,6 +477,83 @@ fn verify_rejects_the_suboptimal_v0_1_1_far_pair_plans_and_accepts_the_optimal_o
 }
 
 #[derive(Deserialize)]
+struct ExactCase {
+    name: String,
+    q: u32,
+    scale: f64,
+    x: Vec<f64>,
+    y: Vec<f64>,
+    optimum: f64,
+    a: Option<Vec<f64>>,
+    b: Option<Vec<f64>>,
+    assignment: Option<Vec<usize>>,
+}
+
+/// `d^q · scale` with `d = sqrt(dx·dx + dy·dy)` and `d^q` as `d`, `d·d` or
+/// `d·d·d`: the expressions `scripts/gen_exact_fixtures.py` evaluates.
+fn point_cost(x: &[f64], y: &[f64], q: u32, scale: f64) -> Vec<f64> {
+    let (n, m) = (x.len() / 2, y.len() / 2);
+    let mut c = vec![0.0; n * m];
+    for i in 0..n {
+        for j in 0..m {
+            let (dx, dy) = (x[2 * i] - y[2 * j], x[2 * i + 1] - y[2 * j + 1]);
+            let d = (dx * dx + dy * dy).sqrt();
+            let dq = match q {
+                1 => d,
+                2 => d * d,
+                _ => d * d * d,
+            };
+            c[i * m + j] = dq * scale;
+        }
+    }
+    c
+}
+
+#[test]
+fn emd_is_exact_at_any_cost_scale_and_cluster_placement() {
+    // Exact optima from an integer min-cost flow (networkx, black box):
+    // Euclidean costs × 1e-150 (the artificial cost (max C + 1)(n + m + 1)
+    // swamped them), two clusters 10^6 apart at q = 3 (the pricing tolerance
+    // followed the cross costs), weighted clusters 10^3 apart, and clusters of
+    // different sizes, where 24 of 120 units cross 10^6 and one cluster's
+    // potentials sit near 10^18 while its own costs are below 1. Uniform
+    // masses: the plan must be the exact optimal permutation.
+    let fx: Fixture<ExactCase> = load("emd_exact");
+    assert_eq!(fx.cases.len(), 9);
+    for c in &fx.cases {
+        let (n, m) = (c.x.len() / 2, c.y.len() / 2);
+        let cost = point_cost(&c.x, &c.y, c.q, c.scale);
+        let a = c.a.clone().unwrap_or_else(|| vec![1.0 / n as f64; n]);
+        let b = c.b.clone().unwrap_or_else(|| vec![1.0 / m as f64; m]);
+        let r = emd(&a, &b, &cost, &EmdOptions::default()).unwrap();
+        assert!(
+            (r.cost - c.optimum).abs() <= 1e-12 * c.optimum,
+            "{}: {:e} vs exact {:e} (relative {:.3e})",
+            c.name,
+            r.cost,
+            c.optimum,
+            (r.cost - c.optimum) / c.optimum
+        );
+        if let Some(assignment) = &c.assignment {
+            let wrong = (0..n)
+                .filter(|&i| r.plan[i * m + assignment[i]] <= 0.0)
+                .count();
+            assert_eq!(
+                wrong, 0,
+                "{}: {wrong} rows differ from the exact optimum",
+                c.name
+            );
+        }
+        assert_eq!(
+            ot_core::emd::verify(&a, &b, &cost, &r, 1e-9),
+            Ok(()),
+            "{}",
+            c.name
+        );
+    }
+}
+
+#[derive(Deserialize)]
 struct GaussCase {
     x: Vec<f64>,
     y: Vec<f64>,
@@ -714,6 +791,71 @@ fn persistence_far_outlier_goes_to_the_diagonal_on_the_gudhi_fixtures() {
         }
     }
     assert!(checked > 100, "{checked}");
+}
+
+#[test]
+fn persistence_wasserstein_is_exact_at_tiny_and_huge_scales() {
+    // W_q(kX, kY) = k W_q(X, Y) for an L_p ground metric: every fixture case
+    // at k = 1e-60 and 1e60 (all costs (k d)^q stay normal for q ≤ 3), against
+    // k times the GUDHI + POT value.
+    let fx: Fixture<PdCase> = load("persistence");
+    let mut checked = 0;
+    for c in &fx.cases {
+        for k in [1e-60, 1e60] {
+            let (x, y): (Vec<f64>, Vec<f64>) = (
+                nums(&c.x).iter().map(|v| v * k).collect(),
+                nums(&c.y).iter().map(|v| v * k).collect(),
+            );
+            for (key, w) in &c.wasserstein {
+                let (q, p) = order_p(key);
+                let want = w.get() * k;
+                let r = ot_core::persistence::wasserstein(&x, &y, q, p).unwrap();
+                assert!(
+                    r.distance == want || (r.distance - want).abs() <= 1e-12 * want,
+                    "{} k={k:e} (q,p)=({key}): ours {:e} vs {want:e}",
+                    c.kind,
+                    r.distance
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 250, "{checked}");
+}
+
+#[test]
+fn persistence_wasserstein_is_exact_for_separated_clusters() {
+    // X ∪ X' against Y ∪ Y', where X' = X + (D, D): a pair across the clusters
+    // costs at least D^q, more than sending both points to the diagonal, so
+    // W_q^q is W_q(X, Y)^q (GUDHI + POT) plus W_q(X', Y')^q. The shifted copy
+    // is rounded (coordinates near D), so its distance is computed on its
+    // own, as a single cluster.
+    let fx: Fixture<PdCase> = load("persistence");
+    let mut checked = 0;
+    for c in &fx.cases {
+        for shift in [1e3, 1e6] {
+            let (x, y) = (nums(&c.x), nums(&c.y));
+            let moved = |d: &[f64]| -> Vec<f64> { d.iter().map(|v| v + shift).collect() };
+            let (xs, ys) = (moved(&x), moved(&y));
+            let (xx, yy) = ([x.as_slice(), &xs].concat(), [y.as_slice(), &ys].concat());
+            for (key, w) in &c.wasserstein {
+                let (q, p) = order_p(key);
+                let far = ot_core::persistence::wasserstein(&xs, &ys, q, p)
+                    .unwrap()
+                    .distance;
+                let want = (w.get().powf(q) + far.powf(q)).powf(1.0 / q);
+                let r = ot_core::persistence::wasserstein(&xx, &yy, q, p).unwrap();
+                assert!(
+                    close(r.distance, want, 1e-12),
+                    "{} D={shift:e} (q,p)=({key}): ours {} vs {want}",
+                    c.kind,
+                    r.distance
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 250, "{checked}");
 }
 
 #[test]

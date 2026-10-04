@@ -103,6 +103,24 @@ test("emdVerify rejects the suboptimal v0.1.1 far-pair plans and accepts the opt
   }
 });
 
+test("emd is exact at any cost scale and cluster placement (exact integer min-cost flow)", async () => {
+  const cases = await fx("emd_exact");
+  assert.equal(cases.length, 9);
+  for (const c of cases) {
+    const n = c.x.length / 2, m = c.y.length / 2, cost = new Float64Array(n * m);
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      const dx = c.x[2 * i] - c.y[2 * j], dy = c.x[2 * i + 1] - c.y[2 * j + 1];
+      const d = Math.sqrt(dx * dx + dy * dy);
+      cost[i * m + j] = (c.q === 1 ? d : c.q === 2 ? d * d : d * d * d) * c.scale;
+    }
+    const a = c.a ?? new Float64Array(n).fill(1 / n), b = c.b ?? new Float64Array(m).fill(1 / m);
+    const r = api.emd(a, b, cost);
+    assert.ok(Math.abs(r.cost - c.optimum) <= 1e-12 * c.optimum, `${c.name}: ${r.cost} vs ${c.optimum}`);
+    if (c.assignment) c.assignment.forEach((j, i) => assert.ok(r.plan[i * m + j] > 0, `${c.name}: row ${i}`));
+    assert.equal(api.emdVerify(a, b, cost, r), "", c.name);
+  }
+});
+
 test("emdVerify: each condition, as in the Rust verify tests", () => {
   const a = [0.4, 0.6], b = [0.5, 0.5], c = [1, 3, 2, 1];
   const r = api.emd(a, b, c);
@@ -224,6 +242,6 @@ test("errors surface as JS Errors from every export", () => {
   // number[] inputs are accepted everywhere (f64 conversion path)
   assert.ok(Math.abs(api.wasserstein1d([0], [3], [1], [1], 2) - 9) < 1e-14);
   const r = api.emd([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 1]);
-  assert.ok(Math.abs(r.cost - 1.1) < 1e-12 && r.pivots > 0 && r.u.length === 2 && r.v.length === 2);
+  assert.ok(Math.abs(r.cost - 1.1) < 1e-12 && r.pivots === 0 && r.u.length === 2 && r.v.length === 2); // greedy start optimal
   assert.match(api.emdVerify([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 9], r, 1e-12), /differs from|duality gap|dual infeasible/);
 });

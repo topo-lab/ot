@@ -88,7 +88,11 @@ export interface EmdResult {
   pivots: number;
 }
 
-/** Exact OT (transportation LP) by network simplex. */
+/**
+ * Exact OT (transportation LP) by network simplex, at any cost scale (see `ot_core::emd`). The plan's marginals are
+ * the given masses when every mass is a whole multiple of the smallest positive one (uniform masses), else within
+ * 2⁻⁵² Σa of them. `maxPivots` (0 = automatic) only guards against a defect.
+ */
 export function emd(a: Vec, b: Vec, cost: Vec, maxPivots = 0): EmdResult {
   const r = raw.emd_solve(f64(a), f64(b), f64(cost), maxPivots);
   try {

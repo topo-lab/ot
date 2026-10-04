@@ -42,7 +42,7 @@ fn every_export_runs_and_errors_are_js_errors() {
     assert_eq!(r.plan().len(), 4);
     assert_eq!(r.u().len(), 2);
     assert_eq!(r.v().len(), 2);
-    assert!(r.pivots() > 0);
+    assert_eq!(r.pivots(), 0); // the greedy start is the optimum here
     assert_eq!(
         emd_verify(&[0.4, 0.6], &H, &[1.0, 3.0, 2.0, 1.0], &r, 1e-12),
         ""

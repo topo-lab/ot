@@ -148,15 +148,7 @@ pub fn emd_solve(
     cost: &[f64],
     max_pivots: usize,
 ) -> Result<EmdResult, OtError> {
-    emd(
-        a,
-        b,
-        cost,
-        &EmdOptions {
-            max_pivots,
-            ..Default::default()
-        },
-    )
+    emd(a, b, cost, &EmdOptions { max_pivots })
 }
 
 /// `W_p^p` on the line.

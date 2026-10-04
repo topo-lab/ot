@@ -11,7 +11,7 @@ ot-wasm/
 │   │   ├── src/relax.rs        # over-relaxed scaling steps: dual-ascent safeguard, adaptive ω (Young's relation)
 │   │   ├── src/fastmath.rs     # vectorisable exp, fixed-lane reductions (no algebraic_*, MSRV 1.85)
 │   │   ├── src/linalg.rs       # register-tiled matrix products, f64 and f32 (bit-identical to the naive loops)
-│   │   ├── src/emd.rs          # exact OT: primal network simplex, block pivoting over vectorised row segments
+│   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots certified by exact cycle sums
 │   │   ├── src/persistence.rs  # persistence diagrams: exact W_q (diagonal-augmented simplex) and bottleneck (k-d tree matching)
 │   │   ├── src/one_d.rs        # 1-D closed form (quantile merge), sliced Wasserstein
 │   │   ├── src/unbalanced.rs   # KL-unbalanced Sinkhorn on the stabilised kernel
@@ -28,7 +28,8 @@ ot-wasm/
 │   └── test/                   # node smoke/fixture tests + headless-Chrome GPU parity and bench pages
 ├── scripts/
 │   ├── build_wasm.sh           # cargo → wasm-bindgen → wasm-opt
-│   └── gen_fixtures.py         # POT oracle fixtures → test/fixtures/*.json
+│   ├── gen_fixtures.py         # POT oracle fixtures → test/fixtures/*.json
+│   └── gen_exact_fixtures.py   # exact optima (integer min-cost flow) → test/fixtures/emd_exact.json
 ├── test/fixtures/              # oracle JSON (committed)
 ├── benchmarks/                 # recorded numbers
 └── docs/                       # research memos, ADRs, team, roadmap
@@ -57,6 +58,12 @@ ot-wasm/
 - Solvers are deterministic given inputs (no RNG; sliced directions are
   supplied by the caller, `randomDirections` in TS is a seeded generator,
   xoshiro128** since 2026-10-05).
+- The exact solver has no constant with the dimension of a cost: it starts
+  from a feasible basis (no big-M), keeps integer flows, and takes a pivot
+  only when the cycle's reduced cost, summed from the cycle's own costs with
+  error-free sums, is certainly negative; termination follows from strongly
+  feasible trees (Cunningham), not from a pivot cap (`emd.rs` module notes,
+  ADR-012).
 - The exact solver's output is certified in tests by LP duality
   (`emd::tests::certify`, which calls `emd::verify`): primal feasible, and
   complementary slackness plus the dual infeasibility a plan could exploit
