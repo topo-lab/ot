@@ -96,6 +96,36 @@ pub fn emd(a: &[f64], b: &[f64], cost: &[f64], opts: &EmdOptions) -> Result<EmdR
     Ok(ns.extract(cost))
 }
 
+/// Exact optimal matching with the diagonal as one extra node on each side
+/// (persistence-diagram transport): `cost` is `(n+1)×(m+1)`, rows `0..n` and
+/// columns `0..m` are points with unit mass, row `n` is a diagonal source of
+/// supply `m`, column `m` a diagonal sink of demand `n`, and `C[n][m] = 0`.
+///
+/// The simplex starts from the feasible basis that sends every point to the
+/// other side's diagonal (instead of the artificial star), and arcs with
+/// `C_ij ≥ C_im + C_nj` are never priced: rerouting such a pair through the
+/// two diagonals costs no more and is always feasible (the diagonal–diagonal
+/// arc carries one unit per matched pair), so some optimum avoids them.
+pub(crate) fn diagonal_matching(n: usize, m: usize, cost: &[f64]) -> Result<EmdResult, OtError> {
+    let (rows, cols) = (n + 1, m + 1);
+    let mut a = vec![1.0; rows];
+    a[n] = m as f64;
+    let mut b = vec![1.0; cols];
+    b[m] = n as f64;
+    let mut ns = NetworkSimplex::new(rows, cols, cost, &a, &b, &EmdOptions::default());
+    ns.init_diagonal();
+    for i in 0..n {
+        let ci = cost[i * cols + m];
+        for j in 0..m {
+            if cost[i * cols + j] >= ci + cost[n * cols + j] {
+                ns.price[i * cols + j] = f64::INFINITY;
+            }
+        }
+    }
+    ns.run()?;
+    Ok(ns.extract(cost))
+}
+
 /// Network simplex on the complete bipartite transportation graph.
 ///
 /// Nodes: sources `0..n`, targets `n..n+m`, artificial root `n+m`.
@@ -235,6 +265,63 @@ impl<'a> NetworkSimplex<'a> {
                 self.art_arc_cost[u] = self.art_cost;
             }
         }
+    }
+
+    /// Basis for [`diagonal_matching`]: source points hang off the target
+    /// diagonal (flow 1), target points off the source diagonal (flow 1), the
+    /// two diagonals are joined by their zero-flow arc, and the root by the
+    /// source diagonal's artificial arc. Preorder: root, source diagonal,
+    /// target diagonal, source points, target points.
+    fn init_diagonal(&mut self) {
+        let (rows, cols, root) = (self.n, self.m, self.root);
+        let (dx, dy) = (rows - 1, rows + cols - 1);
+        for u in 0..self.node_num {
+            let e = self.arc_num + u;
+            self.state[e] = STATE_LOWER;
+            self.flow[e] = 0.0;
+        }
+        let tree_arc = |s: &mut Self, u: usize, par: usize, e: usize, dir: i8, flow: f64| {
+            s.parent[u] = par;
+            s.pred[u] = e;
+            s.pred_dir[u] = dir;
+            s.state[e] = STATE_TREE;
+            s.flow[e] = flow;
+            if e < s.arc_num {
+                s.price[e] = f64::INFINITY;
+            }
+            // reduced cost 0 on the tree arc: C + π_source − π_target = 0
+            s.pi[u] = s.pi[par] - (dir as f64) * s.arc_cost(e);
+            s.succ_num[u] = 1;
+            s.last_succ[u] = u;
+        };
+        self.parent[root] = NONE;
+        self.pred[root] = NONE;
+        self.pi[root] = 0.0;
+        tree_arc(self, dx, root, self.arc_num + dx, DIR_UP, 0.0);
+        tree_arc(self, dy, dx, dx * cols + cols - 1, DIR_DOWN, 0.0);
+        for i in 0..rows - 1 {
+            tree_arc(self, i, dy, i * cols + cols - 1, DIR_UP, 1.0);
+        }
+        for j in 0..cols - 1 {
+            tree_arc(self, rows + j, dx, dx * cols + j, DIR_DOWN, 1.0);
+        }
+        let order: Vec<usize> = [root, dx, dy]
+            .into_iter()
+            .chain(0..rows - 1)
+            .chain(rows..rows + cols - 1)
+            .collect();
+        for k in 0..order.len() {
+            let (u, v) = (order[k], order[(k + 1) % order.len()]);
+            self.thread[u] = v;
+            self.rev_thread[v] = u;
+        }
+        self.succ_num[root] = self.node_num + 1;
+        self.succ_num[dx] = self.node_num;
+        self.succ_num[dy] = rows;
+        let last = *order.last().unwrap();
+        self.last_succ[root] = last;
+        self.last_succ[dx] = last;
+        self.last_succ[dy] = if rows > 1 { rows - 2 } else { dy };
     }
 
     #[inline]
@@ -953,6 +1040,67 @@ mod tests {
             verify(&a, &b, &c, &bad, 1e-12).unwrap_err(),
             "shape mismatch"
         );
+    }
+
+    #[test]
+    fn diagonal_matching_equals_the_certified_full_lp() {
+        // Diagonal-augmented matching problems (persistence diagrams): the
+        // diagonal start and the pruned arcs must reach the optimum of the
+        // full LP, which `emd` + `verify` certify; the tree invariants are
+        // checked after every pivot in this build. When some pair is matched
+        // the diagonal–diagonal arc is basic and the duals certify the full
+        // problem as well.
+        let mut s: u64 = 0x5DEECE66D;
+        let mut next = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut certified_with_pairs = 0;
+        for &(n, m) in &[(1, 1), (1, 4), (3, 1), (5, 5), (8, 6), (12, 12), (20, 15)] {
+            for q in [1.0, 2.0] {
+                let pt = |r: &mut dyn FnMut() -> f64| {
+                    let b = r() * 3.0;
+                    [b, b + r() * r() * 2.0]
+                };
+                let x: Vec<[f64; 2]> = (0..n).map(|_| pt(&mut next)).collect();
+                let y: Vec<[f64; 2]> = (0..m).map(|_| pt(&mut next)).collect();
+                let (rows, cols) = (n + 1, m + 1);
+                let mut c = vec![0.0; rows * cols];
+                let d = |u: [f64; 2], v: [f64; 2]| -> f64 {
+                    let t = (u[0] - v[0]).abs().max((u[1] - v[1]).abs());
+                    t.powf(q)
+                };
+                let h = |u: [f64; 2]| ((u[1] - u[0]) * 0.5).powf(q);
+                for i in 0..n {
+                    for j in 0..m {
+                        c[i * cols + j] = d(x[i], y[j]);
+                    }
+                    c[i * cols + m] = h(x[i]);
+                }
+                for j in 0..m {
+                    c[n * cols + j] = h(y[j]);
+                }
+                let mut a = vec![1.0; rows];
+                a[n] = m as f64;
+                let mut b = vec![1.0; cols];
+                b[m] = n as f64;
+                let full = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+                certify(&a, &b, &c, &full, 1e-9);
+                let r = diagonal_matching(n, m, &c).unwrap();
+                assert!((r.cost - full.cost).abs() <= 1e-12 * full.cost.max(1.0));
+                assert!(r
+                    .plan
+                    .iter()
+                    .all(|&p| p == 0.0 || p == 1.0 || p == r.plan[n * cols + m]));
+                if r.plan[n * cols + m] > 0.5 {
+                    certify(&a, &b, &c, &r, 1e-9);
+                    certified_with_pairs += 1;
+                }
+            }
+        }
+        assert!(certified_with_pairs >= 6);
     }
 
     #[test]

@@ -172,3 +172,147 @@ fn check_sinkhorn_case(n: usize, m: usize, reg: f64, seed: u64) -> Result<(), Te
 fn regression_converged_flag_at_tolerance_boundary() {
     check_sinkhorn_case(3, 8, 0.05, 1434324933232990874).unwrap();
 }
+
+// ---------------------------------------------------------------------------
+// Persistence-diagram distances: brute force over every partial matching,
+// metric axioms, and W_q ≥ W_∞ = bottleneck for the L∞ ground metric.
+// ---------------------------------------------------------------------------
+
+fn pd_dist(x: [f64; 2], y: [f64; 2], p: f64) -> f64 {
+    let (a, b) = ((x[0] - y[0]).abs(), (x[1] - y[1]).abs());
+    if p.is_infinite() {
+        a.max(b)
+    } else {
+        (a.powf(p) + b.powf(p)).powf(1.0 / p)
+    }
+}
+
+fn pd_diag(x: [f64; 2], p: f64) -> f64 {
+    (x[1] - x[0])
+        * if p.is_infinite() {
+            0.5
+        } else {
+            2f64.powf(1.0 / p - 1.0)
+        }
+}
+
+/// (min Σ cost^q, min max cost) over every partial matching of two small diagrams.
+fn pd_brute(x: &[[f64; 2]], y: &[[f64; 2]], q: f64, p: f64) -> (f64, f64) {
+    #[allow(clippy::too_many_arguments)]
+    fn rec(
+        i: usize,
+        x: &[[f64; 2]],
+        y: &[[f64; 2]],
+        used: &mut Vec<bool>,
+        q: f64,
+        p: f64,
+        acc: (f64, f64),
+        best: &mut (f64, f64),
+    ) {
+        if i == x.len() {
+            let mut a = acc;
+            for (j, &u) in used.iter().enumerate() {
+                if !u {
+                    a.0 += pd_diag(y[j], p).powf(q);
+                    a.1 = a.1.max(pd_diag(y[j], f64::INFINITY));
+                }
+            }
+            best.0 = best.0.min(a.0);
+            best.1 = best.1.min(a.1);
+            return;
+        }
+        let to_diag = (
+            acc.0 + pd_diag(x[i], p).powf(q),
+            acc.1.max(pd_diag(x[i], f64::INFINITY)),
+        );
+        rec(i + 1, x, y, used, q, p, to_diag, best);
+        for j in 0..y.len() {
+            if !used[j] {
+                used[j] = true;
+                let a = (
+                    acc.0 + pd_dist(x[i], y[j], p).powf(q),
+                    acc.1.max(pd_dist(x[i], y[j], f64::INFINITY)),
+                );
+                rec(i + 1, x, y, used, q, p, a, best);
+                used[j] = false;
+            }
+        }
+    }
+    let mut best = (f64::INFINITY, f64::INFINITY);
+    rec(
+        0,
+        x,
+        y,
+        &mut vec![false; y.len()],
+        q,
+        p,
+        (0.0, 0.0),
+        &mut best,
+    );
+    best
+}
+
+fn diagram_points(n: usize) -> impl Strategy<Value = Vec<[f64; 2]>> {
+    prop::collection::vec(
+        prop_oneof![
+            3 => (0.0f64..2.0, 0.0f64..1.5).prop_map(|(b, l)| [b, b + l]),
+            1 => (0u8..4, 0u8..3).prop_map(|(b, l)| [f64::from(b), f64::from(b + l)]), // ties, diagonal points
+        ],
+        n,
+    )
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 300, ..ProptestConfig::default() })]
+
+    #[test]
+    fn persistence_distances_match_brute_force_and_metric_axioms(
+        n in 0usize..5, m in 0usize..5, seed in any::<u64>(),
+        q in prop_oneof![Just(1.0), Just(1.5), Just(2.0), Just(3.0)],
+        p in prop_oneof![Just(1.0), Just(2.0), Just(3.0), Just(f64::INFINITY)],
+    ) {
+        use ot_core::persistence::{bottleneck, wasserstein};
+        let mut runner = proptest::test_runner::TestRunner::new_with_rng(
+            ProptestConfig::default(), proptest::test_runner::TestRng::from_seed(proptest::test_runner::RngAlgorithm::ChaCha, &seed.to_le_bytes().repeat(4)));
+        let x = diagram_points(n).new_tree(&mut runner).unwrap().current();
+        let y = diagram_points(m).new_tree(&mut runner).unwrap().current();
+        let z = diagram_points(3).new_tree(&mut runner).unwrap().current();
+        let flat = |d: &[[f64; 2]]| d.iter().flat_map(|u| *u).collect::<Vec<f64>>();
+        let (fx, fy, fz) = (flat(&x), flat(&y), flat(&z));
+        let (bw, bb) = pd_brute(&x, &y, q, p);
+        let w = wasserstein(&fx, &fy, q, p).unwrap();
+        prop_assert!((w.distance - bw.powf(1.0 / q)).abs() <= 1e-12 * bw.max(1.0), "W {} vs brute {}", w.distance, bw.powf(1.0 / q));
+        // the matching realises the distance and covers every point once
+        let mut cost = 0.0;
+        let (mut sx, mut sy) = (vec![0; n], vec![0; m]);
+        for &(i, j) in &w.matching {
+            cost += match (i, j) {
+                (Some(i), Some(j)) => { sx[i] += 1; sy[j] += 1; pd_dist(x[i], y[j], p).powf(q) }
+                (Some(i), None) => { sx[i] += 1; pd_diag(x[i], p).powf(q) }
+                (None, Some(j)) => { sy[j] += 1; pd_diag(y[j], p).powf(q) }
+                (None, None) => unreachable!(),
+            };
+        }
+        prop_assert!(sx.iter().chain(&sy).all(|&c| c == 1));
+        prop_assert!((cost - bw).abs() <= 1e-12 * bw.max(1.0));
+        let b = bottleneck(&fx, &fy).unwrap();
+        prop_assert_eq!(b.distance, bb, "bottleneck vs brute");
+        let worst = b.matching.iter().map(|&(i, j)| match (i, j) {
+            (Some(i), Some(j)) => pd_dist(x[i], y[j], f64::INFINITY),
+            (Some(i), None) => pd_diag(x[i], f64::INFINITY),
+            (None, Some(j)) => pd_diag(y[j], f64::INFINITY),
+            (None, None) => unreachable!(),
+        }).fold(0.0, f64::max);
+        prop_assert_eq!(worst, b.distance);
+        // symmetry, triangle inequality, W_q ≥ bottleneck for p = ∞
+        let wt = wasserstein(&fy, &fx, q, p).unwrap().distance;
+        prop_assert!((wt - w.distance).abs() <= 1e-12 * w.distance.max(1.0));
+        let wxz = wasserstein(&fx, &fz, q, p).unwrap().distance;
+        let wzy = wasserstein(&fz, &fy, q, p).unwrap().distance;
+        prop_assert!(w.distance <= wxz + wzy + 1e-12);
+        if p.is_infinite() {
+            prop_assert!(w.distance >= b.distance - 1e-12);
+        }
+        prop_assert_eq!(bottleneck(&fy, &fx).unwrap().distance, b.distance);
+    }
+}

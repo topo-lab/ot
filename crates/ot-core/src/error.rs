@@ -33,6 +33,9 @@ pub enum OtError {
     IterationLimit,
     /// The exact solver found the problem infeasible (artificial flow remains).
     Infeasible,
+    /// A persistence diagram has an odd length or a point that is not
+    /// `birth ≤ death` (NaN, `death < birth`, `birth = +∞` or `death = −∞`).
+    InvalidDiagram(&'static str),
 }
 
 impl fmt::Display for OtError {
@@ -59,6 +62,10 @@ impl fmt::Display for OtError {
             OtError::InvalidParameter(name, v) => write!(f, "invalid parameter {name}={v}"),
             OtError::IterationLimit => write!(f, "iteration limit reached before optimality"),
             OtError::Infeasible => write!(f, "problem is infeasible"),
+            OtError::InvalidDiagram(what) => write!(
+                f,
+                "{what}: diagram points need birth <= death, no NaN, birth < +inf and death > -inf"
+            ),
         }
     }
 }
@@ -102,6 +109,10 @@ mod tests {
                 "iteration limit reached before optimality",
             ),
             (OtError::Infeasible, "problem is infeasible"),
+            (
+                OtError::InvalidDiagram("dgm1"),
+                "dgm1: diagram points need birth <= death, no NaN, birth < +inf and death > -inf",
+            ),
         ];
         for (e, msg) in cases {
             assert_eq!(e.to_string(), msg);

@@ -274,3 +274,142 @@ dump("one_d_unnormalised", {"oracle": "POT ot.wasserstein_1d with normalised cop
 # stopThr=0 its output still drifts by ~1e-2 after 60k iterations on these
 # inputs (see crates/ot-core/src/barycenter.rs). No fixture is written.
 print("done (scipy + extra)")
+
+# ======================================================================
+# Persistence-diagram distances. Oracles: GUDHI (MIT) — wasserstein_distance
+# (POT's exact network simplex on the diagonal-augmented problem) and
+# bottleneck_distance(e=0) — and Hera (BSD-3, via GUDHI) bottleneck with
+# delta=0, all used as black boxes; plus brute force over every partial
+# matching on tiny diagrams (written here, independent of both).
+# Infinite coordinates and distances are written as the strings "inf"/"-inf".
+# ======================================================================
+import itertools
+import gudhi
+import gudhi.hera
+import gudhi.wasserstein
+
+
+def enc(v):
+    v = float(v)
+    if v == np.inf:
+        return "inf"
+    if v == -np.inf:
+        return "-inf"
+    return v
+
+
+def flat(D):
+    return [enc(c) for pt in D for c in pt]
+
+
+def lp(u, v, p):
+    d = np.abs(np.asarray(u) - np.asarray(v))
+    return float(d.max()) if p == np.inf else float((d ** p).sum() ** (1.0 / p))
+
+
+def to_diag(u, p):
+    # L_p distance from (b, d) to the diagonal: (d - b) 2^{1/p - 1}
+    return (u[1] - u[0]) * (0.5 if p == np.inf else 2.0 ** (1.0 / p - 1.0))
+
+
+def brute(X, Y, q, p):
+    """(W_q^q, bottleneck) by enumerating every partial matching (finite diagrams)."""
+    n, m = len(X), len(Y)
+    best_w, best_b = np.inf, np.inf
+    for k in range(min(n, m) + 1):
+        for xs in itertools.combinations(range(n), k):
+            for ys in itertools.permutations(range(m), k):
+                pairs = list(zip(xs, ys))
+                w, b = 0.0, 0.0
+                for i, j in pairs:
+                    c = lp(X[i], Y[j], p)
+                    w += c ** q
+                    b = max(b, lp(X[i], Y[j], np.inf))
+                for i in set(range(n)) - set(xs):
+                    w += to_diag(X[i], p) ** q
+                    b = max(b, to_diag(X[i], np.inf))
+                for j in set(range(m)) - set(ys):
+                    w += to_diag(Y[j], p) ** q
+                    b = max(b, to_diag(Y[j], np.inf))
+                best_w, best_b = min(best_w, w), min(best_b, b)
+    return best_w, best_b
+
+
+def diagram(rng, n, kind):
+    if kind == "noisy":  # filled in below from the X diagram
+        return None
+    if kind == "exp":  # births uniform, persistence exponential (the benchmark's shape)
+        b = rng.random(n)
+        return np.stack([b, b + rng.exponential(1 / 8, n)], axis=1)
+    if kind == "grid":  # integer grid: ties, duplicates, points on the diagonal
+        b = rng.integers(0, 6, n).astype(float)
+        return np.stack([b, b + rng.integers(0, 5, n)], axis=1)
+    b = rng.random(n) * 2  # wide uniform
+    return np.stack([b, b + rng.random(n) * 1.5], axis=1)
+
+
+def essential(rng, counts):
+    pts = []
+    for _ in range(counts[0]):
+        pts.append([float(rng.integers(0, 8)) * 0.5, np.inf])
+    for _ in range(counts[1]):
+        pts.append([-np.inf, float(rng.random())])
+    for _ in range(counts[2]):
+        pts.append([-np.inf, np.inf])
+    return pts
+
+
+cases = []
+PS = [1.0, 2.0, np.inf]
+spec = [  # (n, m, kind, essential counts X, essential counts Y)
+    (0, 0, "exp", (0, 0, 0), (0, 0, 0)),
+    (0, 3, "exp", (0, 0, 0), (0, 0, 0)),
+    (1, 1, "wide", (0, 0, 0), (0, 0, 0)),
+    (2, 3, "wide", (0, 0, 0), (0, 0, 0)),
+    (3, 3, "grid", (0, 0, 0), (0, 0, 0)),
+    (4, 4, "exp", (0, 0, 0), (0, 0, 0)),
+    (4, 2, "grid", (0, 0, 0), (0, 0, 0)),
+    (20, 17, "exp", (0, 0, 0), (0, 0, 0)),
+    (30, 30, "grid", (0, 0, 0), (0, 0, 0)),
+    (12, 15, "wide", (3, 2, 1), (3, 2, 1)),
+    (5, 5, "grid", (2, 0, 0), (2, 0, 0)),
+    (6, 4, "exp", (1, 0, 0), (2, 0, 0)),   # essential counts differ: +inf
+    (100, 120, "exp", (0, 0, 0), (0, 0, 0)),
+    (250, 250, "exp", (0, 0, 0), (0, 0, 0)),
+    (200, 180, "grid", (0, 0, 0), (0, 0, 0)),
+    (60, 60, "noisy", (0, 0, 0), (0, 0, 0)),     # Y = X + noise: bottleneck is a point-point distance
+    (300, 300, "noisy", (0, 0, 0), (0, 0, 0)),
+]
+for seed, (n, m, kind, ex, ey) in enumerate(spec):
+    rng = rnd(1200 + seed)
+    if kind == "noisy":
+        Xf = diagram(rng, n, "exp")
+        Yf = Xf + rng.uniform(-0.004, 0.004, Xf.shape)
+        Yf[:, 1] = np.maximum(Yf[:, 1], Yf[:, 0])
+    else:
+        Xf, Yf = diagram(rng, n, kind), diagram(rng, m, kind)
+    X = [list(r) for r in Xf] + essential(rng, ex)
+    Y = [list(r) for r in Yf] + essential(rng, ey)
+    rng.shuffle(X)
+    rng.shuffle(Y)
+    Xa, Ya = np.array(X, dtype=float).reshape(-1, 2), np.array(Y, dtype=float).reshape(-1, 2)
+    w = {}
+    for q in (1.0, 2.0, 3.0):
+        for p in PS:
+            w[f"{q:g},{'inf' if p == np.inf else f'{p:g}'}"] = enc(
+                gudhi.wasserstein.wasserstein_distance(Xa, Ya, order=q, internal_p=p))
+    bn = enc(gudhi.bottleneck_distance(Xa, Ya, e=0))
+    bh = enc(gudhi.hera.bottleneck_distance(Xa, Ya, delta=0))
+    case = {"kind": kind, "x": flat(X), "y": flat(Y), "wasserstein": w,
+            "bottleneck_gudhi": bn, "bottleneck_hera": bh}
+    if n <= 4 and m <= 4 and ex == (0, 0, 0) and ey == (0, 0, 0):
+        case["brute"] = {k: None for k in w}
+        bb = None
+        for q in (1.0, 2.0, 3.0):
+            for p in PS:
+                ww, bb = brute(Xf, Yf, q, p)
+                case["brute"][f"{q:g},{'inf' if p == np.inf else f'{p:g}'}"] = ww ** (1.0 / q)
+        case["brute_bottleneck"] = bb
+    cases.append(case)
+dump("persistence", {"oracle": "GUDHI " + gudhi.__version__ + " wasserstein_distance (POT " + ot.__version__ + " exact) and bottleneck_distance(e=0); Hera bottleneck (delta=0); brute force over partial matchings for n, m <= 4. Keys of 'wasserstein' are 'order,internal_p'.", "cases": cases})
+print("done (persistence)")

@@ -501,3 +501,113 @@ fn one_d_unnormalised_weights_match_pot() {
         assert!((w - c.wp_p).abs() < 1e-10, "{w} vs {}", c.wp_p);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Persistence diagrams: GUDHI (POT exact) Wasserstein, GUDHI and Hera exact
+// bottleneck, brute force over partial matchings. Infinite values are strings.
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(untagged)]
+enum Num {
+    F(f64),
+    S(InfStr),
+}
+
+#[derive(Deserialize, Clone, Copy)]
+enum InfStr {
+    #[serde(rename = "inf")]
+    Pos,
+    #[serde(rename = "-inf")]
+    Neg,
+}
+
+impl Num {
+    fn get(self) -> f64 {
+        match self {
+            Num::F(x) => x,
+            Num::S(InfStr::Pos) => f64::INFINITY,
+            Num::S(InfStr::Neg) => f64::NEG_INFINITY,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct PdCase {
+    kind: String,
+    x: Vec<Num>,
+    y: Vec<Num>,
+    wasserstein: std::collections::BTreeMap<String, Num>,
+    bottleneck_gudhi: Num,
+    bottleneck_hera: Num,
+    brute: Option<std::collections::BTreeMap<String, f64>>,
+    brute_bottleneck: Option<f64>,
+}
+
+fn nums(v: &[Num]) -> Vec<f64> {
+    v.iter().map(|x| x.get()).collect()
+}
+
+fn order_p(key: &str) -> (f64, f64) {
+    let (q, p) = key.split_once(',').unwrap();
+    let p = if p == "inf" {
+        f64::INFINITY
+    } else {
+        p.parse().unwrap()
+    };
+    (q.parse().unwrap(), p)
+}
+
+fn close(ours: f64, oracle: f64, rel: f64) -> bool {
+    (ours.is_infinite() && oracle.is_infinite())
+        || (ours - oracle).abs() <= rel * oracle.abs().max(1.0)
+}
+
+#[test]
+fn persistence_wasserstein_matches_gudhi_pot_and_brute_force() {
+    let fx: Fixture<PdCase> = load("persistence");
+    eprintln!("oracle: {}", fx.oracle);
+    for c in &fx.cases {
+        let (x, y) = (nums(&c.x), nums(&c.y));
+        for (key, w) in &c.wasserstein {
+            let (q, p) = order_p(key);
+            let r = ot_core::persistence::wasserstein(&x, &y, q, p).unwrap();
+            assert!(
+                close(r.distance, w.get(), 1e-12),
+                "{} n={} m={} (q,p)=({key}): ours {} vs GUDHI {}",
+                c.kind,
+                x.len() / 2,
+                y.len() / 2,
+                r.distance,
+                w.get()
+            );
+            if let Some(b) = &c.brute {
+                assert!(close(r.distance, b[key], 1e-12), "brute ({key})");
+            }
+        }
+    }
+}
+
+#[test]
+fn persistence_bottleneck_matches_gudhi_hera_and_brute_force() {
+    let fx: Fixture<PdCase> = load("persistence");
+    for c in &fx.cases {
+        let (x, y) = (nums(&c.x), nums(&c.y));
+        let r = ot_core::persistence::bottleneck(&x, &y).unwrap();
+        // exact algorithms: equal up to how the diagonal distance is rounded
+        for (name, o) in [("GUDHI", c.bottleneck_gudhi), ("Hera", c.bottleneck_hera)] {
+            assert!(
+                close(r.distance, o.get(), 4.0 * f64::EPSILON),
+                "{} n={} m={}: ours {} vs {name} {}",
+                c.kind,
+                x.len() / 2,
+                y.len() / 2,
+                r.distance,
+                o.get()
+            );
+        }
+        if let Some(b) = c.brute_bottleneck {
+            assert!(close(r.distance, b, 4.0 * f64::EPSILON), "brute");
+        }
+    }
+}
