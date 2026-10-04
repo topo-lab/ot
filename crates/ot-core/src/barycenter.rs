@@ -27,7 +27,8 @@
 //! only (single-histogram fixed point, symmetry, mass) and `converged` must be
 //! consulted. See docs/ROADMAP.md (M2) for the planned convergence study.
 
-use crate::util::{check_cost, check_weights, logsumexp, safe_ln};
+use crate::fastmath;
+use crate::util::{check_cost, check_weights, safe_ln};
 use crate::OtError;
 
 /// Options for the barycenter solver.
@@ -108,8 +109,22 @@ pub fn barycenter(
     }
     let eps = opts.reg;
     let inv = 1.0 / eps;
-    // log K = -C/ε (reference measure = counting, matching POT's convention).
+    // log K = -C/ε (reference measure = counting, matching POT's convention),
+    // and its transpose so that the Kᵀu products also read contiguous rows.
     let log_k: Vec<f64> = cost.iter().map(|&c| -c * inv).collect();
+    let mut log_kt = vec![0.0; n * n];
+    for i in 0..n {
+        for j in 0..n {
+            log_kt[j * n + i] = log_k[i * n + j];
+        }
+    }
+    // LSE_j(row_j + v_j) with the vectorised exp (`buf` is scratch).
+    let lse = |row: &[f64], v: &[f64], buf: &mut [f64]| -> f64 {
+        for ((x, &r), &vj) in buf.iter_mut().zip(row).zip(v) {
+            *x = r + vj;
+        }
+        fastmath::logsumexp_in_place(buf)
+    };
     // log u_k, log v_k (K × n), log p, log d
     let mut log_u = vec![0.0; k * n];
     let mut log_v = vec![0.0; k * n];
@@ -125,21 +140,15 @@ pub fn barycenter(
         for kk in 0..k {
             let lv = &log_v[kk * n..(kk + 1) * n];
             for i in 0..n {
-                let row = &log_k[i * n..(i + 1) * n];
-                for j in 0..n {
-                    buf[j] = row[j] + lv[j];
-                }
-                log_u[kk * n + i] = log_b[kk * n + i] - logsumexp(&buf);
+                log_u[kk * n + i] =
+                    log_b[kk * n + i] - lse(&log_k[i * n..(i + 1) * n], lv, &mut buf);
             }
         }
-        // log(Kᵀ u_k)_j = LSE_i(log K_ij + log u_i)   (K symmetric ⇒ Kᵀ = K)
+        // log(Kᵀ u_k)_j = LSE_i(log K_ij + log u_i)
         for kk in 0..k {
             let lu = &log_u[kk * n..(kk + 1) * n];
             for j in 0..n {
-                for i in 0..n {
-                    buf[i] = log_k[i * n + j] + lu[i];
-                }
-                ktu[kk * n + j] = logsumexp(&buf);
+                ktu[kk * n + j] = lse(&log_kt[j * n..(j + 1) * n], lu, &mut buf);
             }
         }
         // log p = Σ_k λ_k (log v_k + log Kᵀu_k)   [+ log d if debiased, without the v factor]
@@ -165,11 +174,8 @@ pub fn barycenter(
             // d ← sqrt(d ∘ p / (K d)) in log form: log d ← ½ (log d + log p − LSE_j(log K_ij + log d_j))
             let mut new_d = vec![0.0; n];
             for i in 0..n {
-                let row = &log_k[i * n..(i + 1) * n];
-                for j in 0..n {
-                    buf[j] = row[j] + log_d[j];
-                }
-                new_d[i] = 0.5 * (log_d[i] + log_p[i] - logsumexp(&buf));
+                new_d[i] =
+                    0.5 * (log_d[i] + log_p[i] - lse(&log_k[i * n..(i + 1) * n], &log_d, &mut buf));
             }
             log_d = new_d;
         }

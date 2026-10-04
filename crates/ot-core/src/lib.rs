@@ -11,7 +11,7 @@
 //! | Module         | Problem                                   | Primary reference                              |
 //! |----------------|-------------------------------------------|------------------------------------------------|
 //! | [`cost`]       | pairwise cost matrices                    | —                                              |
-//! | [`sinkhorn`]   | entropic OT, log-domain, ε-scaling, S_ε    | Cuturi 2013; Schmitzer 2019; Feydy et al. 2019 |
+//! | [`sinkhorn`]   | entropic OT, stabilised kernel scaling, ε-scaling, S_ε | Cuturi 2013; Schmitzer 2019; Feydy et al. 2019 |
 //! | [`emd`]        | exact OT (transportation LP)              | Orlin 1997 network simplex; Bonneel et al. 2011|
 //! | [`one_d`]      | 1-D closed form, sliced Wasserstein       | Villani 2003 §2.2; Bonneel et al. 2015          |
 //! | [`unbalanced`] | KL-penalised unbalanced entropic OT       | Chizat, Peyré, Schmitzer, Vialard 2018         |
@@ -31,7 +31,9 @@ pub mod barycenter;
 pub mod cost;
 pub mod emd;
 pub mod error;
+pub(crate) mod fastmath;
 pub mod gromov;
+pub(crate) mod kernel;
 pub mod one_d;
 pub mod sinkhorn;
 pub mod unbalanced;

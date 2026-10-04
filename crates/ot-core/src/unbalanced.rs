@@ -20,8 +20,20 @@
 //! The plan uses the reference measure `a ⊗ b`, i.e. `P_ij = a_i b_j
 //! exp((f_i + g_j − C_ij)/ε)`; this is the same plan as POT's
 //! `sinkhorn_unbalanced` with `reg_m = ρ` (POT's `u, v` absorb `a, b`).
+//!
+//! **Iterations.** As in [`crate::sinkhorn`], the updates run on the
+//! stabilised kernel `K̂_ij = exp((f̂_i + ĝ_j − C_ij)/ε)` with `f = f̂ + ε ln u`
+//! (Schmitzer 2019, arXiv:1610.06519, with Chizat et al.'s proxdiv): writing
+//! `s_i = Σ_j K̂_ij b_j v_j`, the damped update above is
+//! `f_i ← d (f̂_i − ε ln s_i)`, `d = ρ/(ρ+ε)`, i.e. `u_i ← e^{(d−1) f̂_i/ε} s_i^{−d}`.
+//! One pass over `K̂` updates `u` and accumulates `K̂ᵀ(a∘u)` for `v`; there is
+//! no `exp` per entry. Scalings are absorbed at every ε level and whenever
+//! they leave `[1/τ, τ]`; a sweep in which a kernel row or column vanishes is
+//! redone in the log domain.
 
-use crate::util::{check_cost, check_weights, logsumexp, max_abs, safe_ln};
+use crate::kernel::{self, Kernel};
+use crate::sinkhorn::{plan_stats, LogState};
+use crate::util::{check_cost, check_weights};
 use crate::OtError;
 
 /// Options for the unbalanced solver.
@@ -29,7 +41,7 @@ use crate::OtError;
 pub struct UnbalancedOptions {
     /// Entropic regularisation ε > 0.
     pub reg: f64,
-    /// Marginal relaxation ρ > 0 ("reach"). Larger = closer to balanced.
+    /// Marginal relaxation ρ > 0 ("reach"). Larger = closer to balanced; `∞` is balanced.
     pub reg_m: f64,
     /// Maximum sweeps at the final ε.
     pub max_iter: usize,
@@ -96,107 +108,172 @@ pub fn sinkhorn_unbalanced(
     check_weights(a, "a")?;
     check_weights(b, "b")?;
     check_cost(cost, n, m)?;
-    if !(opts.reg > 0.0) {
+    if !(opts.reg > 0.0) || !opts.reg.is_finite() {
         return Err(OtError::InvalidParameter("reg", opts.reg));
     }
     if !(opts.reg_m > 0.0) {
         return Err(OtError::InvalidParameter("reg_m", opts.reg_m));
     }
-    let log_a: Vec<f64> = a.iter().map(|&x| safe_ln(x)).collect();
-    let log_b: Vec<f64> = b.iter().map(|&x| safe_ln(x)).collect();
-    let mut f = vec![0.0; n];
-    let mut g = vec![0.0; m];
-    let mut buf = vec![0.0; n.max(m)];
-    let mut schedule = Vec::new();
     if let Some(r) = opts.epsilon_scaling {
         if !(r > 0.0 && r < 1.0) {
             return Err(OtError::InvalidParameter("epsilon_scaling", r));
         }
-        let mut e = max_abs(cost).max(opts.reg);
-        while e > opts.reg * (1.0 + 1e-12) {
-            schedule.push(e);
-            e *= r;
-        }
     }
-    schedule.push(opts.reg);
-    let rho = opts.reg_m;
-    let mut iters = 0;
-    let mut converged = false;
-    let n_levels = schedule.len();
-    for (li, &eps) in schedule.iter().enumerate() {
-        let last = li + 1 == n_levels;
-        let budget = if last {
-            opts.max_iter
-        } else {
-            opts.max_iter.min(50)
-        };
-        let damp = rho / (rho + eps);
-        let inv = 1.0 / eps;
-        for _ in 0..budget {
-            let mut delta = 0.0_f64;
-            for i in 0..n {
-                let row = &cost[i * m..(i + 1) * m];
-                for j in 0..m {
-                    buf[j] = log_b[j] + (g[j] - row[j]) * inv;
-                }
-                let nf = -damp * eps * logsumexp(&buf[..m]);
-                delta = delta.max((nf - f[i]).abs());
-                f[i] = nf;
-            }
-            // column update via running max / sum
-            let mut mx = vec![f64::NEG_INFINITY; m];
-            for i in 0..n {
-                let row = &cost[i * m..(i + 1) * m];
-                let fi = log_a[i] + f[i] * inv;
-                for j in 0..m {
-                    let v = fi - row[j] * inv;
-                    if v > mx[j] {
-                        mx[j] = v;
-                    }
-                }
-            }
-            let mut sm = vec![0.0; m];
-            for i in 0..n {
-                let row = &cost[i * m..(i + 1) * m];
-                let fi = log_a[i] + f[i] * inv;
-                for j in 0..m {
-                    sm[j] += (fi - row[j] * inv - mx[j]).exp();
-                }
-            }
-            for j in 0..m {
-                // at least one a_i > 0 (validated), so mx[j] is finite
-                let ng = -damp * eps * (mx[j] + sm[j].ln());
-                delta = delta.max((ng - g[j]).abs());
-                g[j] = ng;
-            }
-            iters += 1;
-            if delta <= opts.tol * eps {
-                if last {
-                    converged = true;
-                }
-                break;
-            }
-        }
-    }
-    let inv = 1.0 / opts.reg;
-    let mut tc = 0.0;
-    let mut mass = 0.0;
-    for i in 0..n {
-        let row = &cost[i * m..(i + 1) * m];
-        for j in 0..m {
-            let p = a[i] * b[j] * ((f[i] + g[j] - row[j]) * inv).exp();
-            tc += p * row[j];
-            mass += p;
-        }
-    }
+    let schedule = kernel::schedule(cost, opts.reg, opts.epsilon_scaling);
+    let state = LogState::new(a, b, cost);
+    let mut f = vec![0.0; n];
+    let mut g = vec![0.0; m];
+    let mut s = Unbalanced::new(&state, opts.reg_m);
+    let (iterations, converged) = s.run(&mut f, &mut g, &schedule, opts);
+    let (transport_cost, _, mass) = plan_stats(&s.k, cost, a, &s.u, b, &s.v, &mut s.bv, &mut s.t);
+    kernel::absorb(&mut f, &mut s.u, opts.reg);
+    kernel::absorb(&mut g, &mut s.v, opts.reg);
     Ok(UnbalancedResult {
         f,
         g,
-        transport_cost: tc,
+        transport_cost,
         mass,
-        iterations: iters,
+        iterations,
         converged,
     })
+}
+
+/// Damped scaling iterations on the stabilised kernel.
+struct Unbalanced<'s, 'a> {
+    p: &'s LogState<'a>,
+    rho: f64,
+    k: Kernel,
+    u: Vec<f64>,
+    v: Vec<f64>,
+    t: Vec<f64>,
+    bv: Vec<f64>,
+}
+
+impl<'s, 'a> Unbalanced<'s, 'a> {
+    fn new(p: &'s LogState<'a>, rho: f64) -> Self {
+        let (n, m) = (p.a.len(), p.b.len());
+        Self {
+            p,
+            rho,
+            k: Kernel::new(n, m),
+            u: vec![1.0; n],
+            v: vec![1.0; m],
+            t: vec![0.0; m],
+            bv: vec![0.0; m],
+        }
+    }
+
+    /// `ρ/(ρ+ε)`, and 1 for `ρ = ∞` (balanced).
+    fn damping(&self, eps: f64) -> f64 {
+        if self.rho.is_finite() {
+            self.rho / (self.rho + eps)
+        } else {
+            1.0
+        }
+    }
+
+    fn absorb(&mut self, f: &mut [f64], g: &mut [f64], eps: f64) {
+        kernel::absorb(f, &mut self.u, eps);
+        kernel::absorb(g, &mut self.v, eps);
+    }
+
+    fn rebuild(&mut self, f: &[f64], g: &[f64], eps: f64) {
+        self.k.build(self.p.cost, f, g, eps, &mut self.bv);
+    }
+
+    /// One damped sweep on the kernel; returns `max |Δf|, |Δg|` or `None`
+    /// if a kernel row or column sum vanished.
+    fn sweep(&mut self, f: &[f64], g: &[f64], eps: f64, d: f64) -> Option<f64> {
+        let a = self.p.a;
+        for ((x, &bj), &vj) in self.bv.iter_mut().zip(self.p.b).zip(&self.v) {
+            *x = bj * vj;
+        }
+        let u = &mut self.u;
+        let mut delta = 0.0_f64;
+        let rows_ok = self.k.fused(&self.bv, &mut self.t, |i, s| {
+            if !(s > 0.0 && s.is_finite()) {
+                return None;
+            }
+            // f_old = f̂ + ε ln u, f_new = d (f̂ − ε ln s), u_new = e^{(f_new − f̂)/ε}
+            let f_new = d * (f[i] - eps * s.ln());
+            delta = delta.max((f_new - (f[i] + eps * u[i].ln())).abs());
+            u[i] = ((f_new - f[i]) / eps).exp();
+            Some(a[i] * u[i])
+        });
+        if !rows_ok {
+            return None;
+        }
+        for ((v, &t), &gj) in self.v.iter_mut().zip(&self.t).zip(g) {
+            if !(t > 0.0 && t.is_finite()) {
+                return None;
+            }
+            let g_new = d * (gj - eps * t.ln());
+            delta = delta.max((g_new - (gj + eps * v.ln())).abs());
+            *v = ((g_new - gj) / eps).exp();
+        }
+        Some(delta)
+    }
+
+    /// The damped sweep in the log domain (a kernel row or column vanished).
+    fn log_sweep(&mut self, f: &mut [f64], g: &mut [f64], eps: f64, d: f64) -> f64 {
+        self.absorb(f, g, eps);
+        let mut delta = 0.0_f64;
+        let fnew = self.p.update_f_alloc(g, eps);
+        for (x, &y) in f.iter_mut().zip(&fnew) {
+            delta = delta.max((d * y - *x).abs());
+            *x = d * y;
+        }
+        let gnew = self.p.update_g_alloc(f, eps);
+        for (x, &y) in g.iter_mut().zip(&gnew) {
+            delta = delta.max((d * y - *x).abs());
+            *x = d * y;
+        }
+        self.rebuild(f, g, eps);
+        delta
+    }
+
+    fn run(
+        &mut self,
+        f: &mut [f64],
+        g: &mut [f64],
+        schedule: &[f64],
+        opts: &UnbalancedOptions,
+    ) -> (usize, bool) {
+        let n_levels = schedule.len();
+        let mut iters = 0;
+        let mut converged = false;
+        let mut prev = schedule[0];
+        for (li, &eps) in schedule.iter().enumerate() {
+            let last = li + 1 == n_levels;
+            let budget = if last {
+                opts.max_iter
+            } else {
+                opts.max_iter.min(50)
+            };
+            let d = self.damping(eps);
+            self.absorb(f, g, prev);
+            prev = eps;
+            self.rebuild(f, g, eps);
+            for _ in 0..budget {
+                let delta = match self.sweep(f, g, eps, d) {
+                    Some(x) => x,
+                    None => self.log_sweep(f, g, eps, d),
+                };
+                iters += 1;
+                if delta <= opts.tol * eps {
+                    if last {
+                        converged = true;
+                    }
+                    break;
+                }
+                if kernel::out_of_range(&self.u) || kernel::out_of_range(&self.v) {
+                    self.absorb(f, g, eps);
+                    self.rebuild(f, g, eps);
+                }
+            }
+        }
+        (iters, converged)
+    }
 }
 
 #[cfg(test)]
@@ -239,6 +316,65 @@ mod tests {
             unb.transport_cost
         );
         assert!((unb.mass - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn vanishing_kernel_sums_take_log_domain_sweeps_and_infinite_reach_is_balanced() {
+        let a = [0.5, 0.5];
+        let opts = UnbalancedOptions {
+            reg: 1.0,
+            reg_m: 1.0,
+            tol: 1e-12,
+            epsilon_scaling: None,
+            ..Default::default()
+        };
+        // row 0 of exp(−C/ε) underflows, then column 1 does
+        for c in [[5000.0, 5000.0, 0.0, 1.0], [0.0, 5000.0, 1.0, 5000.0]] {
+            let r = sinkhorn_unbalanced(&a, &a, &c, &opts).unwrap();
+            assert!(r.converged && r.mass.is_finite() && r.mass > 0.0);
+            assert!(r.f.iter().chain(&r.g).all(|x| x.is_finite()));
+        }
+        // a large reach drives u_0 ≈ e^99 past τ: absorbed into f
+        let c = [100.0, 101.0, 0.0, 1.0];
+        let far = sinkhorn_unbalanced(
+            &a,
+            &[0.3, 0.7],
+            &c,
+            &UnbalancedOptions {
+                reg_m: 100.0,
+                ..opts.clone()
+            },
+        )
+        .unwrap();
+        assert!(far.converged && far.f[0] > 50.0, "f0 = {}", far.f[0]);
+        // ρ = ∞ is balanced Sinkhorn
+        let b = [0.6, 0.4];
+        let c = [0.0, 1.0, 0.5, 0.2];
+        let inf = sinkhorn_unbalanced(
+            &a,
+            &b,
+            &c,
+            &UnbalancedOptions {
+                reg: 0.2,
+                reg_m: f64::INFINITY,
+                tol: 1e-13,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let bal = sinkhorn(
+            &a,
+            &b,
+            &c,
+            &SinkhornOptions {
+                reg: 0.2,
+                tol: 1e-13,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(inf.converged && (inf.mass - 1.0).abs() < 1e-12);
+        assert!((inf.transport_cost - bal.transport_cost).abs() < 1e-12);
     }
 
     #[test]

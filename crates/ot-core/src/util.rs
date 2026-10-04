@@ -47,25 +47,6 @@ pub fn check_balanced(sum_a: f64, sum_b: f64) -> Result<(), OtError> {
     Ok(())
 }
 
-/// Numerically stable log-sum-exp over a slice. Returns `-inf` for empty input.
-#[inline]
-pub fn logsumexp(v: &[f64]) -> f64 {
-    let mut mx = f64::NEG_INFINITY;
-    for &x in v {
-        if x > mx {
-            mx = x;
-        }
-    }
-    if mx == f64::NEG_INFINITY {
-        return mx;
-    }
-    let mut s = 0.0;
-    for &x in v {
-        s += (x - mx).exp();
-    }
-    mx + s.ln()
-}
-
 /// `ln(x)` with `ln(0) = -inf` (no NaN for zero weights).
 #[inline]
 pub fn safe_ln(x: f64) -> f64 {
@@ -85,17 +66,6 @@ pub fn max_abs(v: &[f64]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn logsumexp_edge_cases() {
-        assert_eq!(logsumexp(&[]), f64::NEG_INFINITY);
-        assert_eq!(
-            logsumexp(&[f64::NEG_INFINITY, f64::NEG_INFINITY]),
-            f64::NEG_INFINITY
-        );
-        assert!((logsumexp(&[0.0, 0.0]) - 2f64.ln()).abs() < 1e-15);
-        assert!((logsumexp(&[1000.0, 1000.0]) - (1000.0 + 2f64.ln())).abs() < 1e-12);
-    }
 
     #[test]
     fn weight_and_cost_checks() {
