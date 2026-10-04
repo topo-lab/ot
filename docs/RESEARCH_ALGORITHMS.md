@@ -6,17 +6,17 @@ Date: 2026-09-14. Scope: discrete measures `a ∈ Δ_n` on points `x_i`, `b ∈ 
 
 | Section | Implementation | Notes |
 |---|---|---|
-| A. Entropic OT / Sinkhorn | `crates/ot-core/src/sinkhorn.rs` | log-domain, ε-scaling, `Method::Dense` fallback for large ε, symmetric fixed point for `OT_ε(a,a)`, Sinkhorn divergence (transport-cost and dual forms) |
-| B.1 Network simplex | `crates/ot-core/src/emd.rs` | block-search pivot, artificial root basis, LP-duality certificate in tests |
+| A. Entropic OT / Sinkhorn | `crates/ot-core/src/sinkhorn.rs`, `kernel.rs` | stabilised kernel scaling with absorption (A.2) by default, log-domain sweeps as fallback, ε-scaling with cheap warm-start levels, `Method::Dense`, symmetric fixed point for `OT_ε(a,a)`, Sinkhorn divergence (transport-cost and dual forms) |
+| B.1 Network simplex | `crates/ot-core/src/emd.rs` | block-search pivot over vectorised row segments, artificial root basis (diagonal basis for diagrams), LP-duality certificate in tests |
 | B.2 to B.4 Auction, JV, IPOT/PDOT | not yet implemented | roadmap M2/M3 |
 | C. Semi-discrete | not yet implemented | roadmap M2 |
-| D. Unbalanced | `crates/ot-core/src/unbalanced.rs` | KL reach, damped log-domain updates |
+| D. Unbalanced | `crates/ot-core/src/unbalanced.rs` | KL reach, damped updates on the stabilised kernel |
 | E. Barycenters | `crates/ot-core/src/barycenter.rs` | IBP fixed support + Janati et al. debiasing |
 | F. 1-D and sliced | `crates/ot-core/src/one_d.rs` | quantile merge, sliced with caller-supplied directions |
-| G. Gromov-Wasserstein | `crates/ot-core/src/gromov.rs` | entropic projected gradient, experimental |
+| G. Gromov-Wasserstein | `crates/ot-core/src/gromov.rs`, `linalg.rs` | entropic projected gradient with register-tiled products and warm-started inner solves, experimental |
 | H. Dynamic OT | not yet implemented | pointers only |
-| I. Persistence-diagram OT | not yet implemented | Hera already ships in tda-wasm; roadmap M3 |
-| GPU Sinkhorn | `packages/ot-wasm/gpu/sinkhorn.wgsl` | on-the-fly cost, log-domain, tiled online LSE |
+| I. Persistence-diagram OT | `crates/ot-core/src/persistence.rs` | exact `W_q` (diagonal-augmented network simplex, B.1) and exact bottleneck (candidate search, k-d tree matching); entropic PD-OT and Fréchet means not yet |
+| GPU Sinkhorn | `packages/ot-wasm/gpu/sinkhorn.wgsl` | on-the-fly cost, log-domain, online LSE with 64 threads per row and a workgroup reduction |
 
 Notation used throughout: potentials `f ∈ R^n`, `g ∈ R^m`; `LSE_j(z_j) = log Σ_j exp(z_j)`; `softmin_ε,j(z_j) = −ε LSE_j(−z_j/ε)`.
 
