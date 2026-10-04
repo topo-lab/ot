@@ -39,6 +39,12 @@ except for the additions marked **new**; MSRV stays 1.85.
   workgroup-memory reduction (no subgroups, Safari-compatible), one compute
   pass per submit; **new** option `levelSweeps` (default 5, was a fixed 20
   sweeps per coarse ε level). 3.9–8.9× faster at n = 2048–8192.
+- **new, experimental** `GpuMatmul` (gpu/matmul.wgsl): tiled f32 matrix
+  product on WebGPU, the building block for GW's gradient `D₁·P·D₂ᵀ`
+  (parity with the f64 product ≤ 1e-6 relative in `test:gpu`; the 256-point
+  chain takes 1.5 ms against 3.4 ms on CPU wasm). Not wired into GW: with
+  f32 products the outer residual stalls near 2e-8, above GW's default
+  tolerance 1e-9 (a hybrid run at tol 1e-7: 347 ms, gw within 4.7e-6).
 - All sorts in `ot-core` share one unstable (key, index) sort with index
   tie-break (same order as before); wasm 198 KB.
 - Tests and tooling: GUDHI/Hera/brute-force persistence fixtures, a

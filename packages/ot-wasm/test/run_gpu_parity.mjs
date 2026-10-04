@@ -45,6 +45,8 @@ for (const r of results) {
   if ((r.kind === "parity" || r.kind === "parity-omega") && !(r.relCostErr < 2e-3 && r.gpuConverged)) ok = false;
   if (r.kind === "parity-unbalanced" && !(r.relCostErr < 2e-3 && r.massErr < 1e-3 && r.gpuConverged)) ok = false;
   if (r.kind === "errors" && !r.allThrew) ok = false;
+  // f32 products: error relative to the largest entry, √k · 2⁻²⁴ ≈ 1e-6 at k = 300
+  if ((r.kind === "matmul" || r.kind === "matmul-chain") && !(r.relErr < 1e-5)) ok = false;
   if (r.kind === "budget-and-zero" && !(r.shortConverged === false && r.shortIters >= 3 && r.zeroRelErr < 2e-3 && r.available === true)) ok = false;
 }
 console.log(ok ? "GPU parity: PASS" : "GPU parity: FAIL");

@@ -216,4 +216,6 @@ export function diagramBottleneck(dgm1: Vec, dgm2: Vec): DiagramMatching {
 }
 
 export { GpuSinkhorn } from "../gpu/sinkhorn.js";
+/** Experimental f32 WebGPU matrix product (see gpu/matmul.ts); not used by the CPU solvers. */
+export { GpuMatmul } from "../gpu/matmul.js";
 export type { GpuSinkhornOptions, GpuSinkhornProblem, GpuSinkhornResult } from "../gpu/sinkhorn.js";

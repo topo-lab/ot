@@ -3,7 +3,7 @@
 <title>ot-wasm GPU parity</title>
 <pre id="out"></pre>
 <script type="module">
-import { initOt, sinkhorn, pairwiseCost, GpuSinkhorn } from "../dist/src/index.js";
+import { initOt, sinkhorn, pairwiseCost, GpuSinkhorn, GpuMatmul } from "../dist/src/index.js";
 const log = (o) => { document.getElementById("out").textContent += JSON.stringify(o) + "\n"; console.log("RESULT:" + JSON.stringify(o)); return fetch("/result", { method: "POST", body: JSON.stringify(o) }).catch(() => {}); };
 function lcg(seed) { let s = BigInt(seed); return () => { s = (s * 6364136223846793005n + 1442695040888963407n) & 0xffffffffffffffffn; return Number(s >> 11n) / 2 ** 53; }; }
 function problem(n, m, d, seed) {
@@ -61,6 +61,30 @@ try {
     const zero = await gpu.solve({ ...pr, a: az }, { reg: 0.02, tol: 1e-6, maxIter: 5000 });
     const cpuZero = sinkhorn(az, pr.b, C, { reg: 0.02, tol: 1e-10, maxIter: 20000 });
     results.push({ kind: "budget-and-zero", shortConverged: short.converged, shortIters: short.iterations, zeroRelErr: Math.abs(zero.transportCost - cpuZero.transportCost) / cpuZero.transportCost, zeroF3: zero.f[3], available: GpuSinkhorn.available });
+  }
+  // Experimental f32 matrix product (GW gradient building block) vs the f64 product
+  {
+    const mm = await GpuMatmul.create(gpu.device);
+    const r = lcg(31);
+    const rand = (len) => new Float64Array(len).map(() => r() - 0.25);
+    const ref = (a, b, n, k, m) => { const c = new Float64Array(n * m); for (let i = 0; i < n; i++) for (let kk = 0; kk < k; kk++) { const x = a[i * k + kk]; for (let j = 0; j < m; j++) c[i * m + j] += x * b[kk * m + j]; } return c; };
+    const relErr = (g, c) => { let e = 0, s = 0; for (let i = 0; i < c.length; i++) { e = Math.max(e, Math.abs(g[i] - c[i])); s = Math.max(s, Math.abs(c[i])); } return e / s; };
+    for (const [n, k, m] of [[64, 80, 96], [300, 257, 129], [1, 1, 1], [256, 256, 256]]) {
+      const a = rand(n * k), b = rand(k * m);
+      const t0 = performance.now();
+      const g = await mm.multiply(a, b, n, k, m);
+      results.push({ kind: "matmul", n, k, m, relErr: relErr(g, ref(a, b, n, k, m)), gpuMs: +(performance.now() - t0).toFixed(2) });
+    }
+    // the GW chain D1 · P · D2ᵀ on GW-like data (distance matrices, a coupling)
+    const n = 256, pts = (d) => new Float64Array(n * d).map(() => r());
+    const x = pts(2), y = pts(3);
+    const D1 = pairwiseCost(x, x, 2, "euclidean"), D2 = pairwiseCost(y, y, 3, "euclidean");
+    const P = new Float64Array(n * n).map(() => r() / (n * n));
+    await mm.chain([D1, P, D2], [[n, n], [n, n], [n, n]]);
+    const t0 = performance.now();
+    const g = await mm.chain([D1, P, D2], [[n, n], [n, n], [n, n]]);
+    const gpuMs = performance.now() - t0;
+    results.push({ kind: "matmul-chain", n, relErr: relErr(g, ref(ref(D1, P, n, n, n), D2, n, n, n)), gpuMs: +gpuMs.toFixed(2) });
   }
   // Scaling: GPU only at sizes where dense CPU is slow
   for (const [n, reg] of [[2048, 0.01], [4096, 0.01], [8192, 0.01]]) {

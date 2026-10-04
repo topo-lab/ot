@@ -20,6 +20,7 @@ with a WebGPU kernel for large entropic problems. Private (topo-lab), MIT.
 | Entropic Gromov–Wasserstein | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init) |
 | Persistence-diagram distances: exact `W_q` (`L_p` ground metric, `q ≥ 1`) and exact bottleneck, essential points matched by kind | `ot-core::persistence` | stable | GUDHI `wasserstein_distance` (POT exact) and `bottleneck_distance(e=0)`, Hera bottleneck (δ=0), brute force over partial matchings; metric axioms (proptest) |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver, `benchmarks/gpu_parity_*.md` |
+| **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block) | `packages/ot-wasm/gpu/matmul.ts` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry |
 
 CPU solvers other than Gromov match POT to 1e-7 or better on the committed
 fixtures (`cargo test --release`); the persistence-diagram distances match
