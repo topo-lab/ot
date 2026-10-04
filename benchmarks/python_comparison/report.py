@@ -239,21 +239,20 @@ def crosscheck(cal):
 
 
 SLOWER_NOTES = {
-    "barycenter": ("ot-wasm's barycenter iterates in the log domain, one exp per kernel entry and pass "
-                   "(`crates/ot-core/src/barycenter.rs`); POT's default `method='sinkhorn'` multiplies by the kernel "
-                   "exp(−C/ε), whose smallest entry here (e^−500 ≈ 7e-218) is still a normal float64. `sinkhorn` and "
-                   "`sinkhornUnbalanced` already iterate on an absorbed kernel; the barycenter does not yet."),
-    "randomDirections": ("a seeded TypeScript generator (BigInt xorshift, Box–Muller) filling one direction at a time, "
-                         "against NumPy's C generator in one vectorised call."),
-    "GpuMatmul.multiply": ("an experimental tiled f32 WGSL kernel against Apple's MPS matrix multiply through torch; the "
-                           "ot-wasm time also includes the uploads and the readback."),
+    "barycenter": ("plain IBP runs on stabilised kernels with over-relaxed steps (ADR-010); POT's "
+                   "`method='sinkhorn'` multiplies by the kernel through OpenBLAS."),
+    "randomDirections": ("xoshiro128** in TypeScript; d = 3 uses Marsaglia's disc-to-sphere map, d ≥ 4 polar-method "
+                         "normals, against NumPy's C generator in one vectorised call."),
+    "GpuMatmul.multiply": ("the 64×64-tile f32 WGSL kernel against Apple's MPS matrix multiply through torch: about "
+                           "1.2 against 0.35 ms on device-resident buffers at 1024³, and the upload and readback "
+                           "through Chrome's GPU process cost about 1.8 ms there against torch's 0.55 ms."),
     "sinkhornPlan": "both sides are dominated by one exp per entry.",
-    "pairwiseCost": "SciPy's compiled `cdist` loop is faster at d = 3; ot-wasm is faster than POT's `ot.dist` on the same inputs.",
+    "pairwiseCost": "SciPy's compiled `cdist` loop against ot-wasm's vectorised rows.",
     "sinkhornUnbalanced": ("the counterpart in these rows is POT's unstabilised `method='sinkhorn'`; the "
                            "`sinkhorn_stabilized` rows above compare with POT's stabilised variant."),
-    "gromovWasserstein": ("each outer step multiplies n×n matrices twice; ot-wasm does this in wasm (register-tiled f64 "
-                          "loops, `crates/ot-core/src/linalg.rs`), POT through NumPy's OpenBLAS (one thread here). A gap "
-                          "at n = 256 but not at n = 128 is consistent with that cubic term."),
+    "gromovWasserstein": ("each outer step multiplies n×n matrices twice; wasm SIMD has no f64 FMA, so ot-wasm's "
+                          "products run at 24.6 GFLOP/s in f64 and 44 in f32 (the early steps, ADR-011) against about "
+                          "45 for NumPy's single-threaded OpenBLAS."),
 }
 
 
@@ -268,6 +267,31 @@ def slower(ratios):
     if notes:
         lines.append("")
         lines += [f"`{fn}`: {SLOWER_NOTES[fn]}" + "\n" for fn in notes]
+    return "\n".join(lines)
+
+
+def before_after():
+    """ot-wasm before and after, from `baseline.json` (the previous run's minima and medians)."""
+    path = cm.HERE / "baseline.json"
+    if not path.exists():
+        return ""
+    base = json.loads(path.read_text())
+    lines = [f"Previous run: {base['source']}. Speed-up = previous minimum ÷ this minimum.", "",
+             "| function | sizes | before min / median (ms) | after min / median (ms) | speed-up |", "|---|---|---|---|---|"]
+    for case in MAN["cases"]:
+        for label in case["ours"]:
+            b = base["ours_ms"].get(case["id"], {}).get(label)
+            t = TIMES.get((ours_side(case), case["id"], label))
+            if not b or not t:
+                continue
+            note = " ¹" if case["fn"] == "GpuMatmul.multiply" else ""
+            lines.append(f"| {cell(label)}{note} | {cell(case['size'])} | {ms(b[0])} / {ms(b[1])} | {ms(min(t))} / "
+                         f"{ms(float(np.median(t)))} | {b[0] / min(t):.3g} |")
+    lines += ["", "¹ The previous run passed float64 arrays, converted inside the call; this one passes float32 arrays.", "",
+              "The previous run had more load from other jobs (see its source line above): functions this pass left "
+              "unchanged (`wasserstein1d`, `slicedWasserstein`, `diagramBottleneck`, `GpuSinkhorn.solve`, `emdVerify`, "
+              "`initOt`) moved by 0.94–1.19×, which is the noise band of this comparison. `emd` and "
+              "`diagramWasserstein` gained the exact final pricing phase (an extra pass over the arcs)."]
     return "\n".join(lines)
 
 
@@ -357,8 +381,9 @@ the others are listed under "Where ot-wasm is slower".
   float64 CPU solve (ot-wasm, tol 1e-10). POT's Sinkhorn is timed on a prebuilt float32 cost matrix on the GPU; building it with
   `ot.dist` on MPS takes {dist_txt or 'n/a'} (min / median) and is not in the POT column. ot-wasm's
   `GpuSinkhorn.solve` takes the points, computes the cost on the fly, and its time includes the upload
-  of the inputs and the readback of f, g and the cost. `GpuMatmul.multiply` likewise takes and returns
-  host arrays; the two torch rows show the GPU product on resident tensors and with the transfers.
+  of the inputs and the readback of f, g and the cost. `GpuMatmul.multiply` takes float32 host arrays
+  (converted outside the timer, as for the torch rows) and returns one; the two torch rows show the GPU
+  product on resident tensors and with the transfers.
 
 ## Matched accuracy
 
@@ -367,6 +392,10 @@ the others are listed under "Where ot-wasm is slower".
 ## Where ot-wasm is slower
 
 {slower(ratios)}
+
+## ot-wasm before and after this pass
+
+{before_after()}
 
 ## Disagreements and gaps
 

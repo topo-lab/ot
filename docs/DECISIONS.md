@@ -73,11 +73,35 @@ Reasoning. Same fixed point and stopping rule as the log-domain iteration, but a
 
 Reopen if. A problem class shows kernel absorption churn (many rebuilds per level), or the f32 GPU path needs a different stabilisation.
 
+Amended 2026-10-05 (ADR-009): with over-relaxed sweeps the ε-scaling warm starts are skipped when `max C − min C ≤ 1500 ε`; at smaller ε they run as described above.
+
 ## ADR-008 Vectorisation without `algebraic_*` (MSRV stays 1.85) (2026-10-04)
 
 Decision. Hot reductions keep 4 or 8 independent partial sums in fixed lanes combined in a fixed order (`crates/ot-core/src/fastmath.rs`), and `Σ exp` is a map into a buffer followed by such a sum. No `algebraic_add`/`algebraic_mul` (stable only since Rust 1.98), so `rust-version` stays 1.85.
 
 Reasoning. Checked with `wasm-dis` and timed in Node: an 8-lane dot product vectorises (f64x2) and runs at 0.20 ns per element against 0.45 for an `algebraic_add` loop; the fused 4-row kernel sweep at 0.268 against 0.282 for the 2-row `algebraic_*` prototype; only `Σ exp` is slower (2.41 against 2.25 ns per element). Fixed lanes also fix the summation order in the source, so the vectorised `exp` and every lane reduction give the same bits on native targets and in wasm. Two traps: a lane reduction fused with the `exp` body stays scalar (hence the buffer), and multi-row lane accumulators sharing one input stay scalar (hence one 8-lane dot per row, rows fused only in the axpy).
+
+## ADR-009 Over-relaxed scaling with a monotone safeguard; ε-scaling only for large spread/ε (2026-10-05)
+
+Decision. The scaling solvers (balanced `Method::Log`, KL-unbalanced, IBP barycenters) over-relax their updates, `x ← x + ω (x* − x)` in log-scalings (Thibault, Chizat, Dossal, Papadakis 2021), with ω chosen per solve: plain steps until two consecutive error ratios agree within 10 %, then `ω = 2/(1 + √(1 − λ))` from the plain rate λ, refined upwards with Young's relation `(μ + ω − 1)² = ω² λ μ` while the observed rate μ exceeds `ω − 1`, capped at 1.9, reset to 1 after 10 sweeps without a new minimum (`crates/ot-core/src/relax.rs`). Every coordinate takes the relaxed step only if it does not decrease its term of the dual objective (else the plain step), so each half-step is a dual ascent for any ω. The balanced stopping test adds the column error of the current iterate (no longer zero once `v` is relaxed), read off the column update for free. With over-relaxation on, ε-scaling is skipped when `max C − min C ≤ 1500 ε`. Options `overrelaxation` (default `true`) keep the plain iteration available.
+
+Reasoning. Same fixed points and stopping rules, so the results move only within `tol`, but on the comparison inputs (n = 1024–2048, uniform weights, squared distances in the unit square, tol 1e-6) the sweeps dropped from 191 to 39–45 at ε = 0.01, 49–51 to 20–21 at ε = 0.05, 126 to 34–40 for KL-unbalanced (ε = 0.05, ρ = 1) and 103–116 to 39–40 iterations for IBP (n = 256–512, k = 4, ε = 0.002). POT's default `ot.sinkhorn` (Sinkhorn–Knopp: 200–220 iterations at ε = 0.01, 40 at ε = 0.05), which the first comparison had left out, was faster than the previous solver at ε = 0.05 (n = 2048: 92 against 133 ms in single runs); it is now 1.7–5× slower (`benchmarks/python_comparison/RESULTS.md`). Relaxed sweeps from zero beat the ε-scaling warm starts below spread/ε ≈ 1500 (39 against 81 sweeps at 190, 98 against 164 at 940, tied at 1880, 445 against 306 at 3760), hence the threshold. A first ω estimated from the early, fast transient was too small (1.37 where 1.63 was right); Young's relation corrects it from the rate observed at that ω, and ignoring rates at or below `ω − 1` (oscillation) keeps the correction from overshooting to the cap.
+
+Reopen if. A problem class shows the safeguard rejecting most relaxed steps (the solve then degrades to plain sweeps), or ε-scaling with relaxed coarse levels beats the 1500 threshold rule.
+
+## ADR-010 IBP barycenters on stabilised kernels (2026-10-05)
+
+Decision. Plain IBP runs on `K = exp(−C/ε)` shared by all problems, one fused pass per problem computing `K̂ v`, the new `u` and `K̂ᵀu` (the balanced kernel pass), with per-problem absorption into `F̂_k, Ĝ_k` and an own kernel once a scaling leaves `[1/τ, τ]`, and a log-domain iteration when a row or column sum vanishes; over-relaxed as in ADR-009, the `v`-step safeguarded per column with the constraint `Σ_k λ_k G_k = 0` preserved. The log-domain IBP remains for the debiased variant and as the fallback.
+
+Reasoning. The log-domain form evaluated `2 k n²` exponentials per iteration; POT's default `method='sinkhorn'` (multiplicative updates on `K`) was 20–25× faster on the comparison inputs (n = 256–512, k = 4, ε = 0.002), whose kernel is representable (smallest entry e^−500). The kernel form does `2 k n²` multiply-adds instead and, with over-relaxation, 39–40 iterations instead of 103–116.
+
+## ADR-011 Gromov–Wasserstein: f32 gradient products until the step is small (2026-10-05)
+
+Decision. `entropic_gromov_wasserstein` computes the two `n³` products of the gradient in f32 (f32x4 register tiles, 44 GFLOP/s in wasm against 24.6 for f64x2) until the plan moves by less than 1e-7 per outer step (`‖P_new − P‖_F`), then in f64 to the tolerance; f64 takes over early if the f32 steps go 50 steps without a new minimum. `GromovOptions::mixed_precision` (default `true`) turns it off.
+
+Reasoning. Wasm SIMD has no f64 FMA, so the f64 product runs at ~25 GFLOP/s against ~45 for single-threaded OpenBLAS (NumPy `matmul` on 256³ and 1024³ in the comparison), and n = 256 GW was 0.82× POT; with this, 1.12× (n = 128: 2.1×). The outer iteration contracts near its fixed point, so an inexact gradient early on does not move where it ends: on the comparison inputs (n = 128, 256, ε = 0.05) the outer iteration counts are unchanged and the plans differ from the all-f64 run by 2.3e-9 and 7.4e-10 in L1. f32 products alone stall the step near 2e-8 (measured with the GPU product), so the switch sits at 1e-7. The product tiles were measured in wasm on 256³: 2×16 24.6 / 44.0 GFLOP/s (f64 / f32), 4×8 23.2 / 42.2, 4×16 and 8×8 spill (≤ 18).
+
+Reopen if. Relaxed SIMD (`f64x2.relaxed_madd`) ships in Safari, which would allow an FMA build of the f64 product.
 
 ## Recommended stack (versions as of 2026-09-14)
 

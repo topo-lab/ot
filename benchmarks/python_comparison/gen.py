@@ -111,7 +111,7 @@ for n in (1024, 2048):
 # Each case lists the ot-wasm variants it times (`ours`), the Python
 # counterparts (`py`) and the table rows pairing them. Labels are the exact
 # strings both runners and the report use.
-SK = ["ot.sinkhorn(method=sinkhorn_stabilized)", "ot.sinkhorn(method=sinkhorn_log)"]
+SK = ["ot.sinkhorn(method=sinkhorn)", "ot.sinkhorn(method=sinkhorn_stabilized)", "ot.sinkhorn(method=sinkhorn_log)"]
 cases = []
 
 

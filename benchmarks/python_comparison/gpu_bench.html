@@ -62,7 +62,8 @@ try {
         await result({ side: "gpu-js", round: ROUND, case: c.id, label: "GpuSinkhorn.solve", param: tol, times_ms: ts, env });
       }
     } else if (c.fn === "GpuMatmul.multiply" && MODE === "round") {
-      const A = await load(`mm_a_${c.n}`), B = await load(`mm_b_${c.n}`);
+      // float32 host arrays, converted outside the timer (as the torch rows get them)
+      const A = Float32Array.from(await load(`mm_a_${c.n}`)), B = Float32Array.from(await load(`mm_b_${c.n}`));
       const { res, ts } = await bench(() => mm.multiply(A, B, c.n, c.n, c.n));
       if (SAVE) {
         await post(`/bin?path=gpu/${c.id}__C.bin`, res);

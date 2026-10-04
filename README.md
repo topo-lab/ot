@@ -12,12 +12,12 @@ with a WebGPU kernel for large entropic problems. Private (topo-lab), MIT.
 | Solver | Where | Status | Oracle |
 |---|---|---|---|
 | Pairwise costs (sq-Euclidean, Euclidean, Minkowski-p) | `ot-core::cost` | stable | hand-computed |
-| Entropic OT: stabilised kernel scaling with absorption (Schmitzer 2019) by default, log-domain fallback, ε-scaling, dense method, Sinkhorn divergence `S_ε` | `ot-core::sinkhorn` | stable | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms |
+| Entropic OT: stabilised kernel scaling with absorption (Schmitzer 2019) and safeguarded over-relaxation (Thibault et al. 2021) by default, log-domain fallback, ε-scaling for large cost spread / ε, dense method, Sinkhorn divergence `S_ε` | `ot-core::sinkhorn` | stable | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms |
 | Exact OT (transportation LP) by network simplex | `ot-core::emd` | stable | POT `emd`; LP-duality certificate on random instances |
 | 1-D closed form (`W_p^p`) and sliced Wasserstein | `ot-core::one_d` | stable | POT `wasserstein_1d`, `sliced_wasserstein_distance`; exact EMD on 1-D inputs |
-| KL-unbalanced Sinkhorn (same stabilised kernel) | `ot-core::unbalanced` | stable | POT `sinkhorn_unbalanced` |
-| Fixed-support entropic barycenters (IBP); debiased variant (Janati et al. 2020) | `ot-core::barycenter` | stable (plain IBP) / **experimental** (`debiased=true`) | POT `bregman.barycenter` for plain IBP; symmetry tests; debiased is not under the 1e-7 POT claim |
-| Entropic Gromov–Wasserstein | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init) |
+| KL-unbalanced Sinkhorn (same stabilised kernel, over-relaxed) | `ot-core::unbalanced` | stable | POT `sinkhorn_unbalanced` |
+| Fixed-support entropic barycenters (IBP on stabilised kernels, over-relaxed); debiased variant (Janati et al. 2020, log domain) | `ot-core::barycenter` | stable (plain IBP) / **experimental** (`debiased=true`) | POT `bregman.barycenter` for plain IBP; log-domain IBP; symmetry tests; debiased is not under the 1e-7 POT claim |
+| Entropic Gromov–Wasserstein (f32 gradient products for the early outer steps, f64 to the tolerance) | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init); all-f64 run |
 | Persistence-diagram distances: exact `W_q` (`L_p` ground metric, `q ≥ 1`) and exact bottleneck, essential points matched by kind | `ot-core::persistence` | stable | GUDHI `wasserstein_distance` (POT exact) and `bottleneck_distance(e=0)`, Hera bottleneck (δ=0), brute force over partial matchings; metric axioms (proptest) |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver, `benchmarks/gpu_parity_*.md` |
 | **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block) | `packages/ot-wasm/gpu/matmul.ts` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry |
@@ -53,26 +53,30 @@ loose tolerances: POT's classical `method='sinkhorn'` does not reach the
 does not converge on our 1-D fixtures (neither does ours: `debiased` is
 experimental, see `crates/ot-core/src/barycenter.rs`).
 
-## Numbers (2026-10-04, Apple M2 Ultra, one core)
+## Numbers (2026-10-05, Apple M2 Ultra, one core)
 
-Same inputs on both sides; ot-wasm runs as wasm in Node 24, the Python
-libraries natively with single-threaded BLAS. Minimum over 14 runs in two
-alternating rounds. Sinkhorn is compared at matched accuracy (L¹ marginal
-error ≤ 1e-6 on both sides). Details, accuracies and the before/after
-tables in `benchmarks/perf_2026-10-04.md`.
+Same inputs and parameters on both sides; ot-wasm runs as wasm in Node 24 (the
+GPU rows in headless Chrome), the Python libraries natively with
+single-threaded BLAS. Iterative solvers are compared at matched accuracy: each
+side's stopping parameter is calibrated to the same float64 target (L¹
+marginal error ≤ 1e-6 for Sinkhorn). Minimum over five alternating rounds.
+Every export, every counterpart, the accuracies and the protocol are in
+`benchmarks/python_comparison/RESULTS.md`; ot-wasm is faster in 89 of the 92
+pairings there, and the three others are `GpuMatmul` against Apple's MPS
+through torch.
 
 | Problem | Python (native) | ot-wasm (wasm) |
 |---|---|---|
-| Sinkhorn n = m = 1024, ε = 0.01 / 0.05 | POT stabilized 245 / 78 ms | 62 / 26 ms |
-| Sinkhorn n = m = 2048, ε = 0.01 / 0.05 | POT stabilized 646 / 204 ms | 335 / 121 ms |
-| Unbalanced Sinkhorn n = 1024, ε = 0.05, ρ = 1 | POT stabilized 86 ms | 59 ms |
-| Exact EMD n = 1024 / 2048 | POT 56 / 274 ms, SciPy LSA 47 / 359 ms | 21 / 115 ms |
-| Sliced, n = 2048, 500 directions | POT 502 ms | 48 ms |
-| Entropic GW n = 256 | POT 392 ms | 546 ms |
-| Diagram W₂ (L∞), 1000 points | GUDHI+POT 123 ms (exact), Hera 190 ms (δ = 0.01) | 19 ms (exact) |
-| Diagram bottleneck, 1000 points | GUDHI 7.0 ms, GUDHI e=0 90 ms, Hera exact 48 ms | 0.4 ms (exact) |
-| Diagram bottleneck, 2000 points vs a ±0.001 perturbed copy | GUDHI 48 ms, GUDHI e=0 416 ms, Hera exact 363 ms | 3.1 ms (exact) |
-| WebGPU Sinkhorn n = 2048 / 4096 / 8192 (f32, tol 1e-5) | — | 16 / 37 / 139 ms |
+| Sinkhorn n = m = 1024, ε = 0.01 / 0.05 | POT `ot.sinkhorn` (Sinkhorn–Knopp) 105 / 25 ms, stabilized 186 / 51 ms | 21 / 15 ms |
+| Sinkhorn n = m = 2048, ε = 0.01 / 0.05 | POT Sinkhorn–Knopp 389 / 104 ms, stabilized 727 / 217 ms | 99 / 59 ms |
+| Unbalanced Sinkhorn n = 1024 / 2048, ε = 0.05, ρ = 1 | POT `sinkhorn_unbalanced` 54 / 221 ms | 23 / 102 ms |
+| Barycenter n = 256 / 512, k = 4, ε = 0.002 | POT `bregman.barycenter` 8.3 / 27 ms | 5.0 / 15 ms |
+| Exact EMD n = 1024 / 2048 | POT 51 / 277 ms, SciPy LSA 42 / 228 ms | 22 / 96 ms |
+| Sliced, n = 2048, 500 directions | POT 495 ms | 47 ms |
+| Entropic GW n = 128 / 256 | POT 132 / 650 ms | 63 / 583 ms |
+| Diagram W₂ (L∞), 1000 points | GUDHI+POT 89 ms (exact), Hera 303 ms (δ = 0.01) | 17 ms (exact) |
+| Diagram bottleneck, 1000 points | GUDHI 55 ms, GUDHI e=0 106 ms, Hera exact 110 ms | 4.3 ms (exact) |
+| WebGPU Sinkhorn n = 2048 / 8192 (f32, L¹ marginal error ≤ 1e-4) | POT on torch MPS (f32, the faster of `sinkhorn_log` and `sinkhorn_stabilized`) 195 / 575 ms | 8 / 104 ms |
 
 ## Layout
 

@@ -6,16 +6,17 @@ ot-wasm/
 ├── crates/
 │   ├── ot-core/                # pure Rust solvers, zero runtime deps, f64
 │   │   ├── src/cost.rs         # pairwise cost matrices
-│   │   ├── src/sinkhorn.rs     # Sinkhorn: stabilised kernel scaling (default), log-domain fallback, dense method, ε-scaling, symmetric fixed point, S_ε
-│   │   ├── src/kernel.rs       # stabilised kernel K̂ = exp((f̂+ĝ−C)/ε): build, exp-free ε halving, fused row/column pass, absorption
+│   │   ├── src/sinkhorn.rs     # Sinkhorn: stabilised kernel scaling (default, over-relaxed), log-domain fallback, dense method, ε-scaling, symmetric fixed point, S_ε, plan from potentials
+│   │   ├── src/kernel.rs       # stabilised kernel K̂ = exp((f̂+ĝ−C)/ε): build, exp-free ε halving, fused row/column pass, absorption, ε schedule
+│   │   ├── src/relax.rs        # over-relaxed scaling steps: dual-ascent safeguard, adaptive ω (Young's relation)
 │   │   ├── src/fastmath.rs     # vectorisable exp, fixed-lane reductions (no algebraic_*, MSRV 1.85)
-│   │   ├── src/linalg.rs       # register-tiled matrix product (bit-identical to the naive loop)
+│   │   ├── src/linalg.rs       # register-tiled matrix products, f64 and f32 (bit-identical to the naive loops)
 │   │   ├── src/emd.rs          # exact OT: primal network simplex, block pivoting over vectorised row segments
 │   │   ├── src/persistence.rs  # persistence diagrams: exact W_q (diagonal-augmented simplex) and bottleneck (k-d tree matching)
 │   │   ├── src/one_d.rs        # 1-D closed form (quantile merge), sliced Wasserstein
 │   │   ├── src/unbalanced.rs   # KL-unbalanced Sinkhorn on the stabilised kernel
-│   │   ├── src/barycenter.rs   # fixed-support IBP barycenters, Janati debiasing
-│   │   ├── src/gromov.rs       # entropic Gromov–Wasserstein (experimental)
+│   │   ├── src/barycenter.rs   # fixed-support IBP barycenters on stabilised kernels (log-domain fallback), Janati debiasing
+│   │   ├── src/gromov.rs       # entropic Gromov–Wasserstein (experimental; f32 products early, f64 to the tolerance)
 │   │   ├── tests/oracle.rs     # POT / SciPy / GUDHI / Hera fixture comparisons
 │   │   └── benches/solvers.rs  # criterion
 │   └── ot-wasm/                # wasm-bindgen surface (flat Float64Array in/out)
@@ -54,7 +55,8 @@ ot-wasm/
 - `ot-core` has `#![forbid(unsafe_code)]`, no dependencies, and never panics
   on user input: every solver validates and returns `OtError`.
 - Solvers are deterministic given inputs (no RNG; sliced directions are
-  supplied by the caller, `randomDirections` in TS is a seeded generator).
+  supplied by the caller, `randomDirections` in TS is a seeded generator,
+  xoshiro128** since 2026-10-05).
 - The exact solver's output is certified in tests by LP duality
   (`emd::tests::certify`): primal feasible, dual feasible, zero gap. The
   persistence-diagram variant (diagonal start, pruned arcs) is checked

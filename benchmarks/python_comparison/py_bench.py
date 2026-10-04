@@ -6,6 +6,7 @@
     python py_bench.py --calibrate        # stopping-parameter grids (CPU)
     python py_bench.py --calibrate --gpu  # stopping-parameter grids (MPS)
     --only <text>                         # cases whose id contains <text>
+    --label <text>                        # counterparts whose label contains <text>
 
 Protocol: one thread for every numeric library (set before NumPy loads), one
 untimed call first (its result is the one checked), then timed calls of the
@@ -35,6 +36,7 @@ ap.add_argument("--round", type=int, default=0)
 ap.add_argument("--gpu", action="store_true")
 ap.add_argument("--calibrate", action="store_true")
 ap.add_argument("--only", default="")
+ap.add_argument("--label", default="")
 args = ap.parse_args()
 
 import gudhi  # noqa: E402
@@ -307,7 +309,7 @@ def selected():
         if args.only and args.only not in case["id"]:
             continue
         for label in case["py"]:
-            if is_mps(label) == args.gpu:
+            if is_mps(label) == args.gpu and args.label in label:
                 yield case, label
 
 
@@ -326,7 +328,7 @@ def calibrate():
         if spec is None or (args.only and args.only not in case["id"]):
             continue
         for label in case["py"]:
-            if is_mps(label) != args.gpu or label.startswith("ot.dist"):
+            if is_mps(label) != args.gpu or label.startswith("ot.dist") or args.label not in label:
                 continue
             for thr in spec["py"]:
                 call, check = build(case, label, thr)
@@ -342,12 +344,12 @@ def calibrate():
                 out["runs"].append({"case": case["id"], "label": label, "param": thr, "ms": ms, "check": chk,
                                     "capped": not_converged(notes), "warnings": notes})
                 print(f"cal {case['id']:<10} {label[:58]:<58} {thr:<8.0e} {ms:9.1f} ms  {spec['measure']}={chk.get(spec['measure'])}", flush=True)
-    # merge: a --only run replaces just the cases it ran
+    # merge: an --only/--label run replaces just the (case, label) pairs it ran
     path = cm.OUT / "cal" / f"{SIDE}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
-        done = {r["case"] for r in out["runs"]}
-        out["runs"] = [r for r in json.loads(path.read_text())["runs"] if r["case"] not in done] + out["runs"]
+        done = {(r["case"], r["label"]) for r in out["runs"]}
+        out["runs"] = [r for r in json.loads(path.read_text())["runs"] if (r["case"], r["label"]) not in done] + out["runs"]
     path.write_text(json.dumps(out, indent=1))
 
 

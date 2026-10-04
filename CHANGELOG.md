@@ -2,6 +2,75 @@
 
 ## Unreleased
 
+Second speed pass (2026-10-05), against the Python counterparts measured by
+`benchmarks/python_comparison` (matched accuracy, single-threaded Python; see
+its `RESULTS.md`): ot-wasm is now faster in 89 of 92 pairings (was 69 of 84);
+the three others are `GpuMatmul` against Apple's MPS through torch. Backward compatibility was not kept: defaults, iteration
+paths, one wasm method code and one random stream change, as listed. MSRV
+stays 1.85; wasm 228 KB (was 198 KB).
+
+- **Over-relaxed scaling** (ADR-009, new module `relax`): balanced Sinkhorn
+  (`Method::Log`), KL-unbalanced Sinkhorn and IBP barycenters take
+  `x ← x + ω (x* − x)` steps in log-scalings (Thibault et al. 2021) with a
+  per-coordinate dual-ascent safeguard and ω estimated from the observed
+  convergence rate (Young's SOR relation, capped at 1.9). Same fixed points
+  and stopping rules (the balanced test now adds the column error of the
+  iterate, which over-relaxation makes nonzero). Sweeps on the comparison
+  inputs (tol 1e-6): Sinkhorn n = 1024–2048 at ε = 0.01 191–192 → 39–45, at
+  ε = 0.05 49–51 → 20–21; unbalanced (ε = 0.05, ρ = 1) 126 → 34–40.
+  **new** options `SinkhornOptions::overrelaxation`,
+  `UnbalancedOptions::overrelaxation`, `BarycenterOptions::overrelaxation`
+  (default `true`); TypeScript `sinkhorn(…, { overrelaxation: false })` and
+  wasm `sinkhorn_solve` method code 2 run plain sweeps.
+- **ε-scaling** is skipped by the over-relaxed solvers when
+  `max C − min C ≤ 1500 ε` (relaxed sweeps from zero are faster there); it
+  still runs below that ε (ADR-007 amended).
+- **Barycenter** (ADR-010): plain IBP runs on stabilised kernels (one shared
+  `exp(−C/ε)` until a problem needs absorption, per-problem kernels after it,
+  log-domain iteration when a kernel row or column vanishes), over-relaxed;
+  103–116 → 39–40 iterations on the comparison inputs (n = 256–512, k = 4,
+  ε = 0.002). The log-domain form remains for `debiased = true` and as the
+  fallback.
+- **Gromov–Wasserstein** (ADR-011): gradient products in f32 until the plan
+  moves by less than 1e-7 per outer step, then f64; **new**
+  `GromovOptions::mixed_precision` (default `true`). Outer iterations
+  unchanged on the comparison inputs; plans within 2.3e-9 (L1) of the all-f64
+  run. The register tiles are now 2×16 (f64 24.6, f32 44 GFLOP/s in wasm).
+- `pairwiseCost`: rows vectorised over columns (y in structure-of-arrays
+  form, one pass for d ≤ 3); bit-identical values.
+- `sinkhornPlan` (wasm) uses the vectorised `exp` of `fastmath` (≤ 0.96 ulp;
+  it called the platform `exp`); **new** `ot_core::sinkhorn::plan_from_potentials`,
+  which `SinkhornResult::plan` now uses.
+- **`randomDirections` (TypeScript): the stream for a given seed changed.**
+  xoshiro128** (Blackman & Vigna) seeded by splitmix32 replaces the BigInt
+  xorshift64; d = 2 normalises uniform disc points, d = 3 uses Marsaglia's
+  1972 map from the disc to the sphere, d ≥ 4 normalises polar-method normals,
+  d = 1 gives ±1; the seed is taken modulo 2³². 100 000 directions in 3-D:
+  69 → 0.8 ms.
+- `GpuMatmul`: device buffers are kept between calls (**new** `release()`),
+  `Float32Array` inputs are uploaded without conversion, calls run one at a
+  time. A 128×128-tile kernel with 8×8 outputs per thread and vec4 shared
+  memory was 5–10× slower than the 64×64 kernel on M2 Ultra (n = 256–2048,
+  device-resident buffers) and was dropped.
+- **Fix (exactness of `diagramWasserstein`, from the tda-wasm port of
+  d7a97ba).** The simplex's pricing tolerance was `1e-12 · max C` over every
+  arc, pruned far pairs included: one pair 10⁶ apart costs 10¹⁸ at `q = 3`, no
+  improving arc entered, and the all-to-the-diagonal start came back
+  (`W_3 = 1.562` for a true 1.005). And improvements below that tolerance
+  were left: `W_3(X, X)` of the fixture's noisy n = 300 diagram was 1.4e-4.
+  Now the tolerance follows the largest priced cost, and an exact final
+  pricing phase (potentials recomputed from the tree, any arc negative beyond
+  the rounding of its reduced cost) runs after the main phase. Plain `emd`
+  had the second defect too (one far pair: up to 2 % above the optimum on
+  n = 200 instances) and gets the same final phase. A diagonal cost or an
+  essential gap that overflows at order `q` is refused with
+  `OtError::InvalidCost`. Tests: `W_q(X, X) = 0` on every fixture diagram for
+  q ∈ {1, 2, 3, 5}, p ∈ {1, 2, ∞}; a far outlier added to every GUDHI + POT
+  fixture case; brute force with far outliers; the plain-emd decomposition.
+- Harness: POT's default `ot.sinkhorn` (Sinkhorn–Knopp) added to the
+  comparison; the GPU matrix product gets float32 host arrays, as the torch
+  rows do.
+
 Performance branch (2026-10-04). Public API and result shapes unchanged
 except for the additions marked **new**; MSRV stays 1.85.
 

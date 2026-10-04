@@ -1,0 +1,271 @@
+{
+ "source": "benchmarks/python_comparison at b425cbd (2026-10-05, 5 alternating rounds, load average 20-159)",
+ "ours_ms": {
+  "pc_1000": {
+   "pairwiseCost(sqeuclidean)": [
+    2.1653,
+    2.7323
+   ]
+  },
+  "pc_4000": {
+   "pairwiseCost(sqeuclidean)": [
+    33.7856,
+    42.8793
+   ]
+  },
+  "sk_1024_0.01": {
+   "sinkhorn": [
+    67.9433,
+    76.0499
+   ],
+   "sinkhorn + sinkhornPlan": [
+    78.1056,
+    86.6978
+   ]
+  },
+  "sk_1024_0.05": {
+   "sinkhorn": [
+    26.3813,
+    29.687
+   ],
+   "sinkhorn + sinkhornPlan": [
+    36.4753,
+    40.8343
+   ]
+  },
+  "sk_2048_0.01": {
+   "sinkhorn": [
+    355.116,
+    393.2641
+   ],
+   "sinkhorn + sinkhornPlan": [
+    405.4714,
+    471.3442
+   ]
+  },
+  "sk_2048_0.05": {
+   "sinkhorn": [
+    133.0651,
+    144.2045
+   ],
+   "sinkhorn + sinkhornPlan": [
+    178.3945,
+    191.3194
+   ]
+  },
+  "plan_1024": {
+   "sinkhornPlan": [
+    9.7872,
+    10.7366
+   ]
+  },
+  "plan_2048": {
+   "sinkhornPlan": [
+    38.2203,
+    42.5253
+   ]
+  },
+  "div_256": {
+   "sinkhornDivergence": [
+    4.6562,
+    4.9376
+   ],
+   "3× pairwiseCost + sinkhornDivergence": [
+    5.1188,
+    5.487
+   ]
+  },
+  "div_1024": {
+   "sinkhornDivergence": [
+    74.4254,
+    80.3859
+   ],
+   "3× pairwiseCost + sinkhornDivergence": [
+    77.5602,
+    89.4815
+   ]
+  },
+  "emd_1024": {
+   "emd": [
+    21.6083,
+    23.8055
+   ]
+  },
+  "verify_1024": {
+   "emdVerify": [
+    8.2084,
+    9.3547
+   ]
+  },
+  "emd_2048": {
+   "emd": [
+    96.8237,
+    109.0802
+   ]
+  },
+  "verify_2048": {
+   "emdVerify": [
+    40.7789,
+    48.0728
+   ]
+  },
+  "w1_10000": {
+   "wasserstein1d(p=1)": [
+    0.6148,
+    0.7659
+   ],
+   "wasserstein1d(p=2)": [
+    0.623,
+    0.7917
+   ]
+  },
+  "w1_1000000": {
+   "wasserstein1d(p=1)": [
+    155.4448,
+    201.9569
+   ],
+   "wasserstein1d(p=2)": [
+    157.0332,
+    198.6082
+   ]
+  },
+  "sl_2048": {
+   "slicedWasserstein": [
+    50.9749,
+    53.8151
+   ]
+  },
+  "sl_20000": {
+   "slicedWasserstein": [
+    116.2222,
+    122.1065
+   ]
+  },
+  "rd_500": {
+   "randomDirections": [
+    0.2666,
+    0.4151
+   ]
+  },
+  "rd_100000": {
+   "randomDirections": [
+    69.1517,
+    74.2087
+   ]
+  },
+  "unb_1024": {
+   "sinkhornUnbalanced": [
+    58.8542,
+    63.6057
+   ]
+  },
+  "unb_2048": {
+   "sinkhornUnbalanced": [
+    325.1637,
+    333.3145
+   ]
+  },
+  "bary_256": {
+   "barycenter": [
+    190.976,
+    199.9235
+   ]
+  },
+  "bary_512": {
+   "barycenter": [
+    677.4213,
+    723.8257
+   ]
+  },
+  "gw_128": {
+   "gromovWasserstein": [
+    80.3772,
+    82.5385
+   ]
+  },
+  "gw_256": {
+   "gromovWasserstein": [
+    805.0207,
+    924.7059
+   ]
+  },
+  "pdw_200": {
+   "diagramWasserstein(order=2)": [
+    0.4685,
+    0.6808
+   ],
+   "diagramWasserstein(order=1)": [
+    0.3754,
+    0.4014
+   ]
+  },
+  "pdb_200": {
+   "diagramBottleneck": [
+    0.2818,
+    0.4271
+   ]
+  },
+  "pdw_1000": {
+   "diagramWasserstein(order=2)": [
+    16.603,
+    19.2407
+   ],
+   "diagramWasserstein(order=1)": [
+    15.3567,
+    17.2696
+   ]
+  },
+  "pdb_1000": {
+   "diagramBottleneck": [
+    4.2631,
+    4.5356
+   ]
+  },
+  "pdw_i1000": {
+   "diagramWasserstein(order=2)": [
+    20.1782,
+    21.2499
+   ],
+   "diagramWasserstein(order=1)": [
+    17.7074,
+    19.2613
+   ]
+  },
+  "pdb_i1000": {
+   "diagramBottleneck": [
+    0.355,
+    0.3819
+   ]
+  },
+  "load": {
+   "initOt (fresh node process, import + init)": [
+    16.3591,
+    19.9294
+   ]
+  },
+  "gpu_2048": {
+   "GpuSinkhorn.solve": [
+    8.3,
+    12.3
+   ]
+  },
+  "gpu_8192": {
+   "GpuSinkhorn.solve": [
+    98.1,
+    121.55
+   ]
+  },
+  "mm_256": {
+   "GpuMatmul.multiply": [
+    0.6,
+    0.9
+   ]
+  },
+  "mm_1024": {
+   "GpuMatmul.multiply": [
+    4.6,
+    5.4
+   ]
+  }
+ }
+}
