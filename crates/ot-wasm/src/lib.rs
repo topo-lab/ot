@@ -255,3 +255,24 @@ pub fn gromov_solve(
 ) -> Result<Vec<f64>, JsValue> {
     api::gromov_solve(d1, p, d2, q, reg, max_iter, tol).map_err(err)
 }
+
+/// Exact Wasserstein distance `W_q` between persistence diagrams (flat
+/// `[birth, death, ...]`, `±Infinity` for essential points) with ground
+/// metric `L_p` (`internal_p` ≥ 1 or `Infinity`). Returns
+/// `[distance, i0, j0, i1, j1, ...]`, `-1` standing for the diagonal.
+#[wasm_bindgen]
+pub fn persistence_wasserstein(
+    dgm1: &[f64],
+    dgm2: &[f64],
+    order: f64,
+    internal_p: f64,
+) -> Result<Vec<f64>, JsValue> {
+    api::persistence_wasserstein_solve(dgm1, dgm2, order, internal_p).map_err(err)
+}
+
+/// Exact bottleneck distance between persistence diagrams. Returns
+/// `[distance, i0, j0, i1, j1, ...]`, `-1` standing for the diagonal.
+#[wasm_bindgen]
+pub fn persistence_bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, JsValue> {
+    api::persistence_bottleneck_solve(dgm1, dgm2).map_err(err)
+}

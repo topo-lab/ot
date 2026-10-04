@@ -100,6 +100,30 @@ test("gromov fixtures (POT entropic GW)", async () => {
   }
 });
 
+test("persistence fixtures (GUDHI/POT Wasserstein, GUDHI and Hera bottleneck, brute force)", async () => {
+  const num = (v) => (v === "inf" ? Infinity : v === "-inf" ? -Infinity : v);
+  const close = (a, b, rel) => (a === Infinity && b === Infinity) || Math.abs(a - b) <= rel * Math.max(1, Math.abs(b));
+  for (const c of await fx("persistence")) {
+    const x = c.x.map(num), y = c.y.map(num);
+    for (const [key, w] of Object.entries(c.wasserstein)) {
+      const [q, p] = key.split(",");
+      const r = api.diagramWasserstein(x, y, { order: +q, internalP: p === "inf" ? Infinity : +p });
+      assert.ok(close(r.distance, num(w), 1e-12), `${c.kind} (${key}): ${r.distance} vs ${num(w)}`);
+      if (Number.isFinite(r.distance)) assert.equal(r.matching.length % 2, 0);
+    }
+    const b = api.diagramBottleneck(x, y);
+    assert.ok(close(b.distance, num(c.bottleneck_gudhi), 4 * Number.EPSILON) && close(b.distance, num(c.bottleneck_hera), 4 * Number.EPSILON));
+    if (Number.isFinite(b.distance)) {
+      // every point of both diagrams appears exactly once
+      const sx = new Int32Array(x.length / 2), sy = new Int32Array(y.length / 2);
+      for (let k = 0; k < b.matching.length; k += 2) { if (b.matching[k] >= 0) sx[b.matching[k]]++; if (b.matching[k + 1] >= 0) sy[b.matching[k + 1]]++; }
+      assert.ok(sx.every((v) => v === 1) && sy.every((v) => v === 1));
+    }
+  }
+  // defaults: order 1, internal L∞ (GUDHI's)
+  assert.equal(api.diagramWasserstein([0, 2], [0, 4]).distance, 2);
+});
+
 test("errors surface as JS Errors from every export", () => {
   const H = [0.5, 0.5], C = [0, 1, 1, 0];
   assert.throws(() => api.pairwiseCost([1], [1], 0), /invalid parameter d/);
@@ -112,6 +136,9 @@ test("errors surface as JS Errors from every export", () => {
   assert.throws(() => api.sinkhornUnbalanced(H, H, C, { reg: 1, regM: 0 }), /reg_m/);
   assert.throws(() => api.barycenter([1], 2, C, [1], { reg: 1 }), /hists/);
   assert.throws(() => api.gromovWasserstein(C, H, C, H, { reg: 0 }), /reg/);
+  assert.throws(() => api.diagramWasserstein([2, 1], []), /dgm1: diagram points/);
+  assert.throws(() => api.diagramWasserstein([], [], { order: 0.5 }), /order/);
+  assert.throws(() => api.diagramBottleneck([], [0]), /dgm2: expected length/);
   assert.match(api.version(), /^\d+\.\d+\.\d+/);
   // number[] inputs are accepted everywhere (f64 conversion path)
   assert.ok(Math.abs(api.wasserstein1d([0], [3], [1], [1], 2) - 9) < 1e-14);

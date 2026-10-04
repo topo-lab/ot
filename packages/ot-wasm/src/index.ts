@@ -191,5 +191,29 @@ export function gromovWasserstein(d1: Vec, p: Vec, d2: Vec, q: Vec, opts: { reg:
   return { gwDist: out[0], iterations: out[1], converged: out[2] === 1, plan: out.slice(3) };
 }
 
+export interface DiagramMatching {
+  /** The distance; `Infinity` when the essential parts cannot be matched. */
+  distance: number;
+  /** Matched pairs as `[i0, j0, i1, j1, ...]` (indices into the two diagrams), `-1` for the diagonal. Empty when `distance` is `Infinity`. */
+  matching: Int32Array;
+}
+
+const unpackMatching = (out: Float64Array): DiagramMatching => ({ distance: out[0], matching: Int32Array.from(out.subarray(1)) });
+
+/**
+ * Exact Wasserstein distance `W_q` between two persistence diagrams, flat `[birth, death, ...]`.
+ * Essential points (`death = Infinity`, `birth = -Infinity`) are matched among their own kind by
+ * their finite coordinate; differing counts give `Infinity` (GUDHI/Hera convention).
+ * Defaults follow GUDHI: `order` 1, ground metric `internalP` = `Infinity` (L∞).
+ */
+export function diagramWasserstein(dgm1: Vec, dgm2: Vec, opts: { order?: number; internalP?: number } = {}): DiagramMatching {
+  return unpackMatching(raw.persistence_wasserstein(f64(dgm1), f64(dgm2), opts.order ?? 1, opts.internalP ?? Infinity));
+}
+
+/** Exact bottleneck distance between two persistence diagrams (L∞ ground metric), with an optimal matching. */
+export function diagramBottleneck(dgm1: Vec, dgm2: Vec): DiagramMatching {
+  return unpackMatching(raw.persistence_bottleneck(f64(dgm1), f64(dgm2)));
+}
+
 export { GpuSinkhorn } from "../gpu/sinkhorn.js";
 export type { GpuSinkhornOptions, GpuSinkhornProblem, GpuSinkhornResult } from "../gpu/sinkhorn.js";

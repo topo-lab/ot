@@ -92,4 +92,14 @@ fn every_export_runs_and_errors_are_js_errors() {
     let g = gromov_solve(&d1, &w, &d1, &w, 0.05, 100, 1e-9).unwrap();
     assert_eq!(g.len(), 12);
     assert!(gromov_solve(&d1, &w, &d1, &w, 0.0, 100, 1e-9).is_err());
+
+    let pw = persistence_wasserstein(&[0.0, 2.0], &[0.0, 4.0], 1.0, f64::INFINITY).unwrap();
+    assert_eq!(pw, vec![2.0, 0.0, 0.0]);
+    let e = persistence_wasserstein(&[2.0, 1.0], &[], 1.0, 2.0)
+        .err()
+        .unwrap();
+    assert!(String::from(js_sys::Error::from(e).message()).contains("dgm1"));
+    let pb = persistence_bottleneck(&[0.0, 2.0, 1.0, 5.0], &[]).unwrap();
+    assert_eq!(pb, vec![2.0, 0.0, -1.0, 1.0, -1.0]);
+    assert!(persistence_bottleneck(&[0.0], &[]).is_err());
 }

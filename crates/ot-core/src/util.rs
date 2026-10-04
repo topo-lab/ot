@@ -47,6 +47,13 @@ pub fn check_balanced(sum_a: f64, sum_b: f64) -> Result<(), OtError> {
     Ok(())
 }
 
+/// Sorts `(key, index)` pairs by key, ties by index (so the order equals a
+/// stable sort of the indices by key). One shared instantiation keeps the
+/// wasm small.
+pub(crate) fn sort_pairs(v: &mut [(f64, usize)]) {
+    v.sort_unstable_by(|p, q| p.0.total_cmp(&q.0).then(p.1.cmp(&q.1)));
+}
+
 /// `ln(x)` with `ln(0) = -inf` (no NaN for zero weights).
 #[inline]
 pub fn safe_ln(x: f64) -> f64 {
@@ -105,5 +112,8 @@ mod tests {
         assert_eq!(safe_ln(0.0), f64::NEG_INFINITY);
         assert_eq!(max_abs(&[]), 0.0);
         assert_eq!(max_abs(&[-3.0, 2.0]), 3.0);
+        let mut v = [(2.0, 0), (1.0, 3), (2.0, 1), (-0.0, 2), (0.0, 4)];
+        sort_pairs(&mut v);
+        assert_eq!(v, [(-0.0, 2), (0.0, 4), (1.0, 3), (2.0, 0), (2.0, 1)]);
     }
 }

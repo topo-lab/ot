@@ -151,3 +151,39 @@ fn unbalanced_barycenter_gromov_paths() {
     assert!(out[0].is_finite() && out[0] >= -1e-12);
     assert!(gromov_solve(&d1, &w, &d1, &w, 0.0, 100, 1e-9).is_err());
 }
+
+#[test]
+fn persistence_paths() {
+    let inf = f64::INFINITY;
+    // (0,2) vs (0,4): matched directly, W_1 = 2 (L∞); the diagonal would cost 1 + 2
+    let w = persistence_wasserstein_solve(&[0.0, 2.0], &[0.0, 4.0], 1.0, inf).unwrap();
+    assert_eq!(w, vec![2.0, 0.0, 0.0]);
+    // bottleneck 2 either way (pair, or both to the diagonal: max(1, 2))
+    let b = persistence_bottleneck_solve(&[0.0, 2.0], &[0.0, 4.0]).unwrap();
+    assert_eq!(b[0], 2.0);
+    // against the empty diagram everything goes to the diagonal (-1)
+    let w = persistence_wasserstein_solve(&[0.0, 2.0, 1.0, 5.0], &[], 2.0, 2.0).unwrap();
+    assert!((w[0] - 10f64.sqrt()).abs() < 1e-15);
+    assert_eq!(&w[1..], &[0.0, -1.0, 1.0, -1.0]);
+    // essential points: matched by birth; differing counts give +inf, no pairs
+    let w = persistence_wasserstein_solve(&[0.0, inf, 1.0, 2.0], &[3.0, inf, 1.0, 2.0], 1.0, inf)
+        .unwrap();
+    assert_eq!(w[0], 3.0);
+    assert_eq!(
+        persistence_bottleneck_solve(&[0.0, inf], &[]).unwrap(),
+        vec![inf]
+    );
+    // errors
+    assert!(matches!(
+        persistence_wasserstein_solve(&[0.0], &[], 1.0, 2.0),
+        Err(OtError::Shape { what: "dgm1", .. })
+    ));
+    assert_eq!(
+        persistence_bottleneck_solve(&[], &[2.0, 1.0]).unwrap_err(),
+        OtError::InvalidDiagram("dgm2")
+    );
+    assert_eq!(
+        persistence_wasserstein_solve(&[], &[], 0.5, 2.0).unwrap_err(),
+        OtError::InvalidParameter("order", 0.5)
+    );
+}

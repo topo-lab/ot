@@ -47,6 +47,7 @@
 //! feasible matchings.
 
 use crate::emd::diagonal_matching;
+use crate::util::sort_pairs;
 use crate::OtError;
 
 /// A matched pair `(i, j)` of point indices into the two diagrams; `None` is
@@ -124,8 +125,8 @@ fn essential(x: &Split, y: &Split) -> Option<(Vec<f64>, Vec<Pair>)> {
     let mut pairs = Vec::new();
     for (u, v) in [(&x.births, &y.births), (&x.deaths, &y.deaths)] {
         let (mut u, mut v) = (u.clone(), v.clone());
-        u.sort_by(|p, q| p.0.total_cmp(&q.0));
-        v.sort_by(|p, q| p.0.total_cmp(&q.0));
+        sort_pairs(&mut u);
+        sort_pairs(&mut v);
         for (p, q) in u.iter().zip(&v) {
             gaps.push((p.0 - q.0).abs());
             pairs.push((Some(p.1), Some(q.1)));
@@ -639,10 +640,15 @@ impl<'a> Bottleneck<'a> {
             .collect();
         // A pair's distance is |Δb| or |Δd|: sweep each coordinate.
         for axis in 0..2 {
-            let mut keys: Vec<f64> = self.b.iter().map(|p| p[axis]).collect();
-            let mut order: Vec<usize> = (0..self.b.len()).collect();
-            order.sort_by(|&p, &q| keys[p].total_cmp(&keys[q]));
-            keys.sort_by(f64::total_cmp);
+            let mut sorted: Vec<(f64, usize)> = self
+                .b
+                .iter()
+                .enumerate()
+                .map(|(j, p)| (p[axis], j))
+                .collect();
+            sort_pairs(&mut sorted);
+            let keys: Vec<f64> = sorted.iter().map(|p| p.0).collect();
+            let order: Vec<usize> = sorted.iter().map(|p| p.1).collect();
             for &u in self.a {
                 let x = u[axis];
                 // generous slack for rounding; the exact test is below
@@ -660,7 +666,9 @@ impl<'a> Bottleneck<'a> {
                 }
             }
         }
-        out.sort_by(f64::total_cmp);
+        let mut keyed: Vec<(f64, usize)> = out.into_iter().map(|d| (d, 0)).collect();
+        sort_pairs(&mut keyed);
+        let mut out: Vec<f64> = keyed.into_iter().map(|p| p.0).collect();
         out.dedup();
         out
     }

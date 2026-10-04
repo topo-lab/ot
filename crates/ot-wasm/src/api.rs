@@ -7,6 +7,7 @@ use ot_core::cost::{pairwise, Metric};
 use ot_core::emd::{emd, EmdOptions, EmdResult};
 use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
+use ot_core::persistence::{bottleneck, wasserstein, DiagramMatching};
 use ot_core::sinkhorn::{sinkhorn, sinkhorn_divergence, Method, SinkhornOptions, SinkhornResult};
 use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use ot_core::OtError;
@@ -271,4 +272,34 @@ pub fn gromov_solve(
     out.push(if r.converged { 1.0 } else { 0.0 });
     out.extend_from_slice(&r.plan);
     Ok(out)
+}
+
+/// `[distance, i0, j0, i1, j1, ...]` with `-1` for the diagonal (no pairs
+/// when the distance is `+∞`).
+fn pack_matching(r: DiagramMatching) -> Vec<f64> {
+    let idx = |k: Option<usize>| k.map_or(-1.0, |k| k as f64);
+    let mut out = Vec::with_capacity(1 + 2 * r.matching.len());
+    out.push(r.distance);
+    for (i, j) in r.matching {
+        out.push(idx(i));
+        out.push(idx(j));
+    }
+    out
+}
+
+/// Exact `W_q` between persistence diagrams (flat `[b, d, ...]`), packed as
+/// `[distance, i0, j0, ...]`.
+pub fn persistence_wasserstein_solve(
+    dgm1: &[f64],
+    dgm2: &[f64],
+    order: f64,
+    internal_p: f64,
+) -> Result<Vec<f64>, OtError> {
+    wasserstein(dgm1, dgm2, order, internal_p).map(pack_matching)
+}
+
+/// Exact bottleneck distance between persistence diagrams, packed as
+/// `[distance, i0, j0, ...]`.
+pub fn persistence_bottleneck_solve(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, OtError> {
+    bottleneck(dgm1, dgm2).map(pack_matching)
 }
