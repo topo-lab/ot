@@ -17,7 +17,9 @@ crate-type = ["rlib"]
 
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# float_roundtrip: fixtures parse to the exact doubles they were written from
+# (the default parser can be one ulp off).
+serde_json = { version = "1", features = ["float_roundtrip"] }
 criterion = { version = "0.5", default-features = false }
 rand = "0.8"
 

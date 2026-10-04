@@ -969,57 +969,130 @@ fn segment_min_exact(price: &[f64], pi_i: f64, pit: &[f64]) -> f64 {
     out
 }
 
-/// Certify an [`EmdResult`] by LP duality: the plan must be primal feasible
-/// (marginals `a` and `b` up to `tol`, non-negative), the potentials dual
-/// feasible (`u_i + v_j ≤ C_ij`), and the two objectives equal. Returns a
-/// description of the first violated condition. This is an independent check
-/// of optimality that does not trust the solver.
+/// Certify an [`EmdResult`] by LP duality, with tolerances scaled by the
+/// costs that plans actually move, never by the largest entry of `cost`.
+/// Returns a description of the first violated condition. This is an
+/// independent check of optimality that does not trust the solver.
+///
+/// **Rule.** Write `b'_j = b_j · Σa / Σb` (the targets the solver balanced
+/// to), `r_i = Σ_j P_ij` and `c_j = Σ_i P_ij` (the plan's marginals),
+/// `R_ij = C_ij − u_i − v_j` (reduced costs), `S = Σ_ij P_ij |C_ij|`,
+/// `G = Σ_ij P_ij |R_ij|` (complementary slackness) and
+/// `V = Σ_ij min(r_i, c_j) · max(0, −R_ij − tol · |C_ij|)` (dual
+/// infeasibility beyond `tol` times each arc's own cost, weighted by the most
+/// mass a plan with these marginals can put on the arc). The result is
+/// accepted if and only if
+///
+/// 1. the shapes match and every `C_ij`, `u_i`, `v_j` is finite;
+/// 2. `|r_i − a_i| < tol` for every `i` and `|c_j − b'_j| < tol` for every
+///    `j` (masses, absolute);
+/// 3. `P_ij ≥ 0` for every `(i, j)`;
+/// 4. `|⟨P, C⟩ − cost| ≤ tol · S`;
+/// 5. `G + V ≤ tol · S`.
+///
+/// Every comparison fails on `NaN`. Then every plan `Q ≥ 0` with the
+/// marginals of `P` has `⟨P, C⟩ ≤ ⟨Q, C⟩ + tol · (S + ⟨Q, |C|⟩)`: the
+/// potentials cancel (`Σ_ij (P_ij − Q_ij)(u_i + v_j) = 0`), so
+/// `⟨P, C⟩ − ⟨Q, C⟩ = ⟨P, R⟩ − ⟨Q, R⟩ ≤ G + V + tol · ⟨Q, |C|⟩`, using
+/// `Q_ij ≤ min(r_i, c_j)`. `R_ij` is evaluated with error-free sums
+/// (TwoSum), within `2⁻⁵³ |R_ij| + 2⁻¹⁰⁴ (|C_ij| + |u_i| + |v_j|)`
+/// of its exact value, so large potentials cannot round a violation away;
+/// `S`, `G`, `V` and `⟨P, C⟩` are plain sums in row-major order. Potentials
+/// computed in floating point carry rounding of order `2⁻⁵³ |u_i|`,
+/// `2⁻⁵³ |v_j|`, which enters `G` and `V`: when the potentials are so much
+/// larger than the costs that this exceeds `tol · S`, the result is rejected
+/// even if the plan is optimal.
+///
+/// Until 2026-10-05 conditions 4 and 5 were `|⟨P, C⟩ − cost| < tol · max(1,
+/// max |C|)`, `u_i + v_j ≤ C_ij + tol · max(1, max |C|)` and
+/// `|Σ a_i u_i + Σ b'_j v_j − ⟨P, C⟩| < tol · max(1, max |C|)`: one far pair
+/// (`|C| = 10¹⁸`, a cost no plan uses) let plans up to 1.9 % above the
+/// optimum, with `u = v = 0`, be certified.
 pub fn verify(a: &[f64], b: &[f64], cost: &[f64], r: &EmdResult, tol: f64) -> Result<(), String> {
     let n = a.len();
     let m = b.len();
     if r.plan.len() != n * m || r.u.len() != n || r.v.len() != m || cost.len() != n * m {
         return Err("shape mismatch".into());
     }
-    let sa: f64 = a.iter().sum();
-    let sb: f64 = b.iter().sum();
-    let scale = sa / sb;
-    let cmax = cost.iter().fold(1.0_f64, |x, &y| x.max(y.abs()));
+    if !cost.iter().chain(&r.u).chain(&r.v).all(|x| x.is_finite()) {
+        return Err("non-finite cost or potential".into());
+    }
+    let scale = a.iter().sum::<f64>() / b.iter().sum::<f64>();
+    let mut rows = vec![0.0; n];
+    let mut cols = vec![0.0; m];
     for i in 0..n {
-        let rs: f64 = r.plan[i * m..(i + 1) * m].iter().sum();
-        if (rs - a[i]).abs() >= tol {
-            return Err(format!("row marginal {i}: {rs} vs {}", a[i]));
+        for j in 0..m {
+            rows[i] += r.plan[i * m + j];
+            cols[j] += r.plan[i * m + j];
+        }
+    }
+    for i in 0..n {
+        if !((rows[i] - a[i]).abs() < tol) {
+            return Err(format!("row marginal {i}: {} vs {}", rows[i], a[i]));
         }
     }
     for j in 0..m {
-        let cs: f64 = (0..n).map(|i| r.plan[i * m + j]).sum();
-        let expected = b[j] * scale;
-        if (cs - expected).abs() >= tol {
-            return Err(format!("column marginal {j}: {cs} vs {expected}"));
+        let target = b[j] * scale;
+        if !((cols[j] - target).abs() < tol) {
+            return Err(format!("column marginal {j}: {} vs {target}", cols[j]));
         }
     }
+    let (mut primal, mut s, mut g, mut viol) = (0.0, 0.0, 0.0, 0.0);
+    let (mut worst, mut at, mut at_rc) = (0.0, (0, 0), 0.0);
     for i in 0..n {
         for j in 0..m {
-            if r.plan[i * m + j] < 0.0 {
+            let (p, c) = (r.plan[i * m + j], cost[i * m + j]);
+            if !(p >= 0.0) {
                 return Err(format!("negative plan entry at ({i},{j})"));
             }
-            if r.u[i] + r.v[j] > cost[i * m + j] + tol * cmax {
-                return Err(format!("dual infeasible at ({i},{j})"));
+            let rc = reduced_cost(c, r.u[i], r.v[j]);
+            primal += p * c;
+            s += p * c.abs();
+            g += p * rc.abs();
+            let w = rows[i].min(cols[j]) * (-rc - tol * c.abs());
+            if w > 0.0 {
+                viol += w;
+                if w > worst {
+                    (worst, at, at_rc) = (w, (i, j), rc);
+                }
             }
         }
     }
-    let primal: f64 = r.plan.iter().zip(cost).map(|(p, c)| p * c).sum();
-    if (primal - r.cost).abs() >= tol * cmax {
+    if !((primal - r.cost).abs() <= tol * s) {
         return Err(format!(
             "reported cost {} differs from ⟨P, C⟩ = {primal}",
             r.cost
         ));
     }
-    let dual: f64 = a.iter().zip(&r.u).map(|(x, y)| x * y).sum::<f64>()
-        + b.iter().zip(&r.v).map(|(x, y)| x * scale * y).sum::<f64>();
-    if (dual - primal).abs() >= tol * cmax {
-        return Err(format!("duality gap: dual={dual} primal={primal}"));
+    if !(g + viol <= tol * s) {
+        let (i, j) = at;
+        let sums = format!(
+            "slackness {g:e} + violations {viol:e} > tol · S = {:e}",
+            tol * s
+        );
+        return Err(if viol > g {
+            format!("dual infeasible at ({i},{j}): C − u − v = {at_rc:e}; {sums}")
+        } else {
+            format!("duality gap: {sums}")
+        });
     }
     Ok(())
+}
+
+/// `c − u − v` as `s₂ + (e₁ + e₂)` from two error-free sums (Knuth's TwoSum:
+/// `s + e` is exactly `x + y`): within `2⁻⁵³ |R| + 2⁻¹⁰⁴ (|c| + |u| + |v|)` of
+/// the exact value `R`, where the rounding of the plain expression grows with
+/// `|u| + |v|`.
+#[inline]
+fn reduced_cost(c: f64, u: f64, v: f64) -> f64 {
+    let two_sum = |x: f64, y: f64| {
+        let s = x + y;
+        let t = s - x;
+        (s, (x - (s - t)) + (y - t))
+    };
+    let (s1, e1) = two_sum(c, -u);
+    let (s2, e2) = two_sum(s1, -v);
+    s2 + (e1 + e2)
 }
 
 #[cfg(test)]
@@ -1203,6 +1276,84 @@ mod tests {
             verify(&a, &b, &c, &bad, 1e-12).unwrap_err(),
             "shape mismatch"
         );
+        let mut bad = r.clone();
+        bad.v[1] = f64::NAN;
+        assert_eq!(
+            verify(&a, &b, &c, &bad, 1e-12).unwrap_err(),
+            "non-finite cost or potential"
+        );
+    }
+
+    #[test]
+    fn verify_tolerances_follow_the_costs_plans_move() {
+        // Two near pairs and a far pair: a plan that swaps the near pairs costs
+        // 4/3 instead of 2/3. With u = v = 0 the old rule's tolerances,
+        // tol · max |C| = 10⁻⁹ · 10¹⁸, certified it; now G = S = 4/3 > tol · S.
+        let a = [1.0 / 3.0; 3];
+        let c = [1.0, 2.0, 1e18, 2.0, 1.0, 1e18, 1e18, 1e18, 0.0];
+        let swapped = EmdResult {
+            plan: vec![0.0, a[0], 0.0, a[0], 0.0, 0.0, 0.0, 0.0, a[0]],
+            cost: 4.0 / 3.0,
+            u: vec![0.0; 3],
+            v: vec![0.0; 3],
+            pivots: 0,
+        };
+        assert!(verify(&a, &a, &c, &swapped, 1e-9)
+            .unwrap_err()
+            .starts_with("duality gap"));
+        let r = emd(&a, &a, &c, &EmdOptions::default()).unwrap();
+        assert!((r.cost - 2.0 / 3.0).abs() < 1e-15);
+        certify(&a, &a, &c, &r, 1e-12);
+    }
+
+    #[test]
+    fn verify_evaluates_reduced_costs_exactly() {
+        // The swap costs 1, the identity 0. With u = 2⁶⁰, v = −2⁶⁰ the plain
+        // expression (1 − 2⁶⁰) + 2⁶⁰ rounds to 0 on every arc, so the swap
+        // would look complementary; the exact reduced cost is 1.
+        let a = [0.5, 0.5];
+        let c = [0.0, 1.0, 1.0, 0.0];
+        let k = (1u64 << 60) as f64;
+        assert_eq!((1.0 - k) + k, 0.0);
+        let swapped = EmdResult {
+            plan: vec![0.0, 0.5, 0.5, 0.0],
+            cost: 1.0,
+            u: vec![k; 2],
+            v: vec![-k; 2],
+            pivots: 0,
+        };
+        assert!(verify(&a, &a, &c, &swapped, 1e-9)
+            .unwrap_err()
+            .starts_with("duality gap"));
+        let identity = EmdResult {
+            plan: vec![0.5, 0.0, 0.0, 0.5],
+            cost: 0.0,
+            ..swapped
+        };
+        certify(&a, &a, &c, &identity, 1e-12);
+    }
+
+    #[test]
+    fn verify_ignores_dual_constraints_no_plan_can_use() {
+        // Row 2 has no mass, so no plan with these marginals puts flow on its
+        // arcs; its potential may violate them. The same violation on a row
+        // with mass is rejected.
+        let a = [0.5, 0.5, 0.0];
+        let b = [0.5, 0.5];
+        let c = [0.0, 1.0, 1.0, 0.0, 1.0, 1.0];
+        let r = EmdResult {
+            plan: vec![0.5, 0.0, 0.0, 0.5, 0.0, 0.0],
+            cost: 0.0,
+            u: vec![0.0, 0.0, 100.0],
+            v: vec![0.0, 0.0],
+            pivots: 0,
+        };
+        certify(&a, &b, &c, &r, 1e-12);
+        let mut bad = r.clone();
+        bad.u[0] = 100.0;
+        assert!(verify(&a, &b, &c, &bad, 1e-12)
+            .unwrap_err()
+            .starts_with("dual infeasible at (0,0)"));
     }
 
     #[test]

@@ -178,8 +178,9 @@ pub fn emd_solve(
         .map_err(err)
 }
 
-/// Verify an exact solution by LP duality. Returns an empty string when the
-/// certificate holds, else the first violated condition.
+/// Verify an exact solution by LP duality (the rule of
+/// `ot_core::emd::verify`). Returns an empty string when the certificate
+/// holds, else the first violated condition.
 #[wasm_bindgen]
 pub fn emd_verify(a: &[f64], b: &[f64], cost: &[f64], r: &EmdOutput, tol: f64) -> String {
     ot_core::emd::verify(a, b, cost, &r.inner, tol)

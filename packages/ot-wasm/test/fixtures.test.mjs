@@ -74,6 +74,64 @@ test("sliced fixtures (POT, explicit projections)", async () => {
 const PINNED_D3 = [-0.1996962609486792, -0.11390860397087181, -0.9732143819860679, 0.6330405512809658, -0.022372974650269432, -0.7737952639033074];
 const PINNED_D5 = [-0.12326962381536645, -0.07031413955432797, 0.423147783636387, -0.014954926058777485, 0.8947529407682003];
 
+test("emdVerify rejects the suboptimal v0.1.1 far-pair plans and accepts the optimal ones", async () => {
+  // v0.1.1 returned these plans (0.19-1.9 % above the optimum) with u = v = 0 and certified them.
+  const cases = await fx("emd_far_pair");
+  assert.equal(cases.length, 8);
+  for (const c of cases) {
+    const n = c.n, cost = new Float64Array(n * n);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const dx = c.x[2 * i] - c.y[2 * j], dy = c.x[2 * i + 1] - c.y[2 * j + 1];
+      const d = Math.sqrt(dx * dx + dy * dy);
+      cost[i * n + j] = d * d * d;
+    }
+    const a = new Float64Array(n).fill(1 / n);
+    const result = (s) => {
+      const plan = new Float64Array(n * n);
+      s.assignment.forEach((j, i) => { plan[i * n + j] = a[i]; });
+      return { plan, cost: s.cost, u: Float64Array.from(s.u), v: Float64Array.from(s.v), pivots: 0 };
+    };
+    const old = result(c.v0_1_1), optimal = result(c.e310372), ours = api.emd(a, a, cost);
+    assert.ok(Math.abs(ours.cost - c.optimum_scipy) <= 1e-12 * c.optimum_scipy);
+    assert.ok(old.cost > (1 + 1e-3) * c.optimum_scipy);
+    for (const tol of [1e-9, 1e-12]) {
+      assert.match(api.emdVerify(a, a, cost, old, tol), /^duality gap/, `n=${n} tol=${tol}`);
+      assert.equal(api.emdVerify(a, a, cost, optimal, tol), "", `n=${n} tol=${tol}`);
+      assert.equal(api.emdVerify(a, a, cost, ours, tol), "", `n=${n} tol=${tol}`);
+    }
+    assert.match(api.emdVerify(a, a, cost, old), /^duality gap/);
+  }
+});
+
+test("emdVerify: each condition, as in the Rust verify tests", () => {
+  const a = [0.4, 0.6], b = [0.5, 0.5], c = [1, 3, 2, 1];
+  const r = api.emd(a, b, c);
+  const tamper = (f) => { const t = { ...r, plan: Float64Array.from(r.plan), u: Float64Array.from(r.u), v: Float64Array.from(r.v) }; f(t); return t; };
+  assert.equal(api.emdVerify(a, b, c, r, 1e-12), "");
+  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.plan[0] += 0.1; }), 1e-12), /^row marginal 0/);
+  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.plan[0] += 0.1; t.plan[1] -= 0.1; }), 1e-12), /^column marginal/);
+  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.u[0] += 10; }), 1e-12), /^dual infeasible at/);
+  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.cost += 1; }), 1e-12), /^reported cost/);
+  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.u.fill(-100); }), 1e-12), /^duality gap/);
+  assert.equal(api.emdVerify(a, b, c, tamper((t) => { t.v[1] = NaN; }), 1e-12), "non-finite cost or potential");
+  const neg = { plan: [0.6, -0.1, -0.1, 0.6], cost: 0, u: [0, 0], v: [0, 0], pivots: 0 };
+  assert.match(api.emdVerify([0.5, 0.5], [0.5, 0.5], [0, 1, 1, 0], neg, 1e-12), /^negative plan entry at \(0,1\)/);
+  // tolerances follow the costs plans move, not a far pair's 1e18
+  const w3 = [1 / 3, 1 / 3, 1 / 3], c3 = [1, 2, 1e18, 2, 1, 1e18, 1e18, 1e18, 0];
+  const swapped3 = { plan: [0, w3[0], 0, w3[0], 0, 0, 0, 0, w3[0]], cost: 4 / 3, u: [0, 0, 0], v: [0, 0, 0], pivots: 0 };
+  assert.match(api.emdVerify(w3, w3, c3, swapped3), /^duality gap/);
+  assert.equal(api.emdVerify(w3, w3, c3, api.emd(w3, w3, c3), 1e-12), "");
+  // reduced costs are evaluated exactly: (1 − 2⁶⁰) + 2⁶⁰ rounds to 0, the exact value is 1
+  const k = 2 ** 60, h = [0.5, 0.5], c2 = [0, 1, 1, 0];
+  assert.equal((1 - k) + k, 0);
+  assert.match(api.emdVerify(h, h, c2, { plan: [0, 0.5, 0.5, 0], cost: 1, u: [k, k], v: [-k, -k], pivots: 0 }), /^duality gap/);
+  assert.equal(api.emdVerify(h, h, c2, { plan: [0.5, 0, 0, 0.5], cost: 0, u: [k, k], v: [-k, -k], pivots: 0 }, 1e-12), "");
+  // a row without mass: no plan can use its arcs, so its dual constraints do not count
+  const az = [0.5, 0.5, 0], cz = [0, 1, 1, 0, 1, 1], pz = [0.5, 0, 0, 0.5, 0, 0];
+  assert.equal(api.emdVerify(az, h, cz, { plan: pz, cost: 0, u: [0, 0, 100], v: [0, 0], pivots: 0 }, 1e-12), "");
+  assert.match(api.emdVerify(az, h, cz, { plan: pz, cost: 0, u: [100, 0, 0], v: [0, 0], pivots: 0 }, 1e-12), /^dual infeasible at \(0,0\)/);
+});
+
 test("randomDirections: unit vectors, isotropic, pinned stream", () => {
   for (let d = 1; d <= 6; d++) {
     const L = 20000, D = api.randomDirections(L, d, 3);

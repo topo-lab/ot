@@ -415,6 +415,68 @@ fn emd_matches_scipy_highs_lp_with_zero_weights() {
 }
 
 #[derive(Deserialize)]
+struct Assignment {
+    cost: f64,
+    assignment: Vec<usize>,
+    u: Vec<f64>,
+    v: Vec<f64>,
+}
+
+#[derive(Deserialize)]
+struct FarPairCase {
+    n: usize,
+    x: Vec<f64>,
+    y: Vec<f64>,
+    optimum_scipy: f64,
+    v0_1_1: Assignment,
+    e310372: Assignment,
+}
+
+#[test]
+fn verify_rejects_the_suboptimal_v0_1_1_far_pair_plans_and_accepts_the_optimal_ones() {
+    // ot-wasm v0.1.1 returned these plans (0.19-1.9 % above the optimum) with
+    // u = v = 0, and its verify certified them: its tolerances were scaled by
+    // max |C| = 2.8e18, a cost no plan uses.
+    let fx: Fixture<FarPairCase> = load("emd_far_pair");
+    assert_eq!(fx.cases.len(), 8);
+    for c in &fx.cases {
+        let n = c.n;
+        let mut cost = vec![0.0; n * n];
+        for i in 0..n {
+            for j in 0..n {
+                let (dx, dy) = (c.x[2 * i] - c.y[2 * j], c.x[2 * i + 1] - c.y[2 * j + 1]);
+                let d = (dx * dx + dy * dy).sqrt();
+                cost[i * n + j] = d * d * d;
+            }
+        }
+        let a = vec![1.0 / n as f64; n];
+        let result = |s: &Assignment| {
+            let mut plan = vec![0.0; n * n];
+            for (i, &j) in s.assignment.iter().enumerate() {
+                plan[i * n + j] = a[i];
+            }
+            ot_core::emd::EmdResult {
+                plan,
+                cost: s.cost,
+                u: s.u.clone(),
+                v: s.v.clone(),
+                pivots: 0,
+            }
+        };
+        let (old, optimal) = (result(&c.v0_1_1), result(&c.e310372));
+        let ours = emd(&a, &a, &cost, &EmdOptions::default()).unwrap();
+        assert!((ours.cost - c.optimum_scipy).abs() <= 1e-12 * c.optimum_scipy);
+        assert!(old.cost > (1.0 + 1e-3) * c.optimum_scipy);
+        for tol in [1e-9, 1e-12] {
+            let e = ot_core::emd::verify(&a, &a, &cost, &old, tol).unwrap_err();
+            assert!(e.starts_with("duality gap"), "n={n} tol={tol}: {e}");
+            assert_eq!(ot_core::emd::verify(&a, &a, &cost, &optimal, tol), Ok(()));
+            assert_eq!(ot_core::emd::verify(&a, &a, &cost, &ours, tol), Ok(()));
+        }
+    }
+}
+
+#[derive(Deserialize)]
 struct GaussCase {
     x: Vec<f64>,
     y: Vec<f64>,

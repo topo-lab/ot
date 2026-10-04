@@ -7,7 +7,7 @@ Second speed pass (2026-10-05), against the Python counterparts measured by
 its `RESULTS.md`): ot-wasm is now faster in 89 of 92 pairings (was 69 of 84);
 the three others are `GpuMatmul` against Apple's MPS through torch. Backward compatibility was not kept: defaults, iteration
 paths, one wasm method code and one random stream change, as listed. MSRV
-stays 1.85; wasm 228 KB (was 198 KB).
+stays 1.85; wasm 230 KB (was 198 KB).
 
 - **Over-relaxed scaling** (ADR-009, new module `relax`): balanced Sinkhorn
   (`Method::Log`), KL-unbalanced Sinkhorn and IBP barycenters take
@@ -67,6 +67,26 @@ stays 1.85; wasm 228 KB (was 198 KB).
   `OtError::InvalidCost`. Tests: `W_q(X, X) = 0` on every fixture diagram for
   q ∈ {1, 2, 3, 5}, p ∈ {1, 2, ∞}; a far outlier added to every GUDHI + POT
   fixture case; brute force with far outliers; the plain-emd decomposition.
+- **Fix (`emd::verify` and TypeScript `emdVerify` certified suboptimal
+  plans).** Their cost and duality conditions allowed `tol · max(1, max |C|)`:
+  one far pair (`|C| = 10¹⁸`, a cost no plan uses) widened them to 10⁹, and
+  v0.1.1's plans on the far-pair inputs above, 0.19–1.9 % over the optimum
+  with `u = v = 0`, passed at tol 1e-9. The tolerances now follow the costs
+  plans move. With `b' = b · Σa/Σb`, the plan's marginals `r` and `c`,
+  `R = C − u − v` (evaluated with error-free sums), `S = Σ P_ij |C_ij|`,
+  `G = Σ P_ij |R_ij|` and `V = Σ min(r_i, c_j) · max(0, −R_ij − tol · |C_ij|)`,
+  a result is accepted if and only if the shapes match, `C`, `u` and `v` are
+  finite, `|r_i − a_i| < tol`, `|c_j − b'_j| < tol`, `P ≥ 0`,
+  `|⟨P, C⟩ − cost| ≤ tol · S` and `G + V ≤ tol · S`; then
+  `⟨P, C⟩ ≤ ⟨Q, C⟩ + tol · (S + ⟨Q, |C|⟩)` for every plan `Q` with the
+  marginals of `P`. Also: dual constraints on arcs that no such plan can use
+  (a zero-mass row or column) no longer count; NaN potentials, which passed,
+  are refused; potentials so much larger than the costs that their rounding
+  exceeds `tol · S` are refused even when the plan is optimal. Tests first:
+  new fixture `emd_far_pair.json` (the eight v0.1.1 plans, now rejected, and
+  the e310372 optima, accepted) in Rust and Node, and unit tests for each
+  condition. The Rust fixture loader parses floats exactly (`serde_json`
+  feature `float_roundtrip`; the default parser can be one ulp off).
 - Harness: POT's default `ot.sinkhorn` (Sinkhorn–Knopp) added to the
   comparison; the GPU matrix product gets float32 host arrays, as the torch
   rows do.

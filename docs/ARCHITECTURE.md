@@ -58,9 +58,12 @@ ot-wasm/
   supplied by the caller, `randomDirections` in TS is a seeded generator,
   xoshiro128** since 2026-10-05).
 - The exact solver's output is certified in tests by LP duality
-  (`emd::tests::certify`): primal feasible, dual feasible, zero gap. The
-  persistence-diagram variant (diagonal start, pruned arcs) is checked
-  against the certified full LP, pivot-by-pivot tree invariants included.
+  (`emd::tests::certify`, which calls `emd::verify`): primal feasible, and
+  complementary slackness plus the dual infeasibility a plan could exploit
+  within `tol` times the cost the plan moves (the rule is in `verify`'s doc
+  comment). The persistence-diagram variant (diagonal start, pruned arcs) is
+  checked against the certified full LP, pivot-by-pivot tree invariants
+  included.
 - Hot loops sum in a source-fixed order (fixed lanes, register tiles), so
   the vectorised `exp`, the reductions and the matrix product give the same
   bits natively and in wasm; only the platform `ln` may differ in the last bit.

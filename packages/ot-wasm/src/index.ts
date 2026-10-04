@@ -98,7 +98,16 @@ export function emd(a: Vec, b: Vec, cost: Vec, maxPivots = 0): EmdResult {
   }
 }
 
-/** LP-duality certificate for an `emd` result: empty string when optimal, else the violated condition. */
+/**
+ * LP-duality certificate for an `emd` result: empty string when it holds, else the first violated condition.
+ * Same rule as `ot_core::emd::verify`, restated in TypeScript so the check does not run the solver's code. With
+ * `b' = b · Σa/Σb`, the plan's marginals `r`, `c`, reduced costs `R_ij = C_ij − u_i − v_j` (evaluated with
+ * error-free sums), `S = Σ P_ij |C_ij|`, `G = Σ P_ij |R_ij|` and `V = Σ min(r_i, c_j) · max(0, −R_ij − tol·|C_ij|)`,
+ * it requires: shapes match and `C`, `u`, `v` finite; `|r_i − a_i| < tol`, `|c_j − b'_j| < tol`; `P ≥ 0`;
+ * `|⟨P, C⟩ − cost| ≤ tol·S`; `G + V ≤ tol·S`. Then every plan `Q` with the marginals of `P` has
+ * `⟨P, C⟩ ≤ ⟨Q, C⟩ + tol·(S + ⟨Q, |C|⟩)`. Until 2026-10-05 the cost and duality tolerances were
+ * `tol · max(1, max |C|)`, which one far pair made useless.
+ */
 export function emdVerify(a: Vec, b: Vec, cost: Vec, r: EmdResult, tol = 1e-9): string {
   return verifyImpl(a, b, cost, r, tol);
 }
@@ -108,25 +117,42 @@ function verifyImpl(a: Vec, b: Vec, cost: Vec, r: EmdResult, tol: number): strin
   // does not depend on the solver's own code path.
   const n = a.length, m = b.length;
   if (r.plan.length !== n * m || r.u.length !== n || r.v.length !== m || cost.length !== n * m) return "shape mismatch";
+  for (let e = 0; e < n * m; e++) if (!Number.isFinite(cost[e])) return "non-finite cost or potential";
+  for (let i = 0; i < n; i++) if (!Number.isFinite(r.u[i])) return "non-finite cost or potential";
+  for (let j = 0; j < m; j++) if (!Number.isFinite(r.v[j])) return "non-finite cost or potential";
   let sa = 0, sb = 0;
   for (let i = 0; i < n; i++) sa += a[i];
   for (let j = 0; j < m; j++) sb += b[j];
   const scale = sa / sb;
-  let cmax = 1;
-  for (let e = 0; e < n * m; e++) cmax = Math.max(cmax, Math.abs(cost[e]));
-  for (let i = 0; i < n; i++) { let rs = 0; for (let j = 0; j < m; j++) rs += r.plan[i * m + j]; if (Math.abs(rs - a[i]) >= tol) return `row marginal ${i}: ${rs} vs ${a[i]}`; }
-  for (let j = 0; j < m; j++) { let cs = 0; for (let i = 0; i < n; i++) cs += r.plan[i * m + j]; if (Math.abs(cs - b[j] * scale) >= tol) return `column marginal ${j}: ${cs} vs ${b[j] * scale}`; }
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
-    if (r.plan[i * m + j] < 0) return `negative plan entry at (${i},${j})`;
-    if (r.u[i] + r.v[j] > cost[i * m + j] + tol * cmax) return `dual infeasible at (${i},${j})`;
+  const rows = new Float64Array(n), cols = new Float64Array(m);
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { rows[i] += r.plan[i * m + j]; cols[j] += r.plan[i * m + j]; }
+  for (let i = 0; i < n; i++) if (!(Math.abs(rows[i] - a[i]) < tol)) return `row marginal ${i}: ${rows[i]} vs ${a[i]}`;
+  for (let j = 0; j < m; j++) {
+    const target = b[j] * scale;
+    if (!(Math.abs(cols[j] - target) < tol)) return `column marginal ${j}: ${cols[j]} vs ${target}`;
   }
-  let primal = 0;
-  for (let e = 0; e < n * m; e++) primal += r.plan[e] * cost[e];
-  if (Math.abs(primal - r.cost) >= tol * cmax) return `reported cost ${r.cost} differs from <P,C> = ${primal}`;
-  let dual = 0;
-  for (let i = 0; i < n; i++) dual += a[i] * r.u[i];
-  for (let j = 0; j < m; j++) dual += b[j] * scale * r.v[j];
-  if (Math.abs(dual - primal) >= tol * cmax) return `duality gap: dual=${dual} primal=${primal}`;
+  let primal = 0, s = 0, g = 0, viol = 0, worst = 0, wi = 0, wj = 0, wrc = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+    const p = r.plan[i * m + j], c = cost[i * m + j];
+    if (!(p >= 0)) return `negative plan entry at (${i},${j})`;
+    // C − u − v as s2 + (e1 + e2) from two error-free sums (TwoSum)
+    const s1 = c - r.u[i], t1 = s1 - c, e1 = (c - (s1 - t1)) + (-r.u[i] - t1);
+    const s2 = s1 - r.v[j], t2 = s2 - s1, e2 = (s1 - (s2 - t2)) + (-r.v[j] - t2);
+    const rc = s2 + (e1 + e2);
+    primal += p * c;
+    s += p * Math.abs(c);
+    g += p * Math.abs(rc);
+    const w = Math.min(rows[i], cols[j]) * (-rc - tol * Math.abs(c));
+    if (w > 0) {
+      viol += w;
+      if (w > worst) { worst = w; wi = i; wj = j; wrc = rc; }
+    }
+  }
+  if (!(Math.abs(primal - r.cost) <= tol * s)) return `reported cost ${r.cost} differs from <P,C> = ${primal}`;
+  if (!(g + viol <= tol * s)) {
+    const sums = `slackness ${g.toExponential()} + violations ${viol.toExponential()} > tol·S = ${(tol * s).toExponential()}`;
+    return viol > g ? `dual infeasible at (${wi},${wj}): C − u − v = ${wrc.toExponential()}; ${sums}` : `duality gap: ${sums}`;
+  }
   return "";
 }
 
