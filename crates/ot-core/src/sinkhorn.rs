@@ -42,6 +42,7 @@
 
 use crate::fastmath::{self, ExpK};
 use crate::kernel::{self, Kernel};
+use crate::relax::{self, Relax};
 use crate::util::{check_balanced, check_cost, check_weights, safe_ln};
 use crate::OtError;
 
@@ -74,6 +75,10 @@ pub struct SinkhornOptions {
     /// [`Method::Dense`]: check convergence every `check_every` sweeps (the
     /// check costs a mat-vec). [`Method::Log`] checks every sweep for free.
     pub check_every: usize,
+    /// [`Method::Log`]: over-relax the scaling updates at the target ε with a
+    /// monotone safeguard and an adaptive ω (see [`crate::relax`]). Same fixed
+    /// point and stopping rule; fewer sweeps. Default `true`.
+    pub overrelaxation: bool,
 }
 
 impl Default for SinkhornOptions {
@@ -85,6 +90,7 @@ impl Default for SinkhornOptions {
             method: Method::Log,
             epsilon_scaling: Some(0.5),
             check_every: 10,
+            overrelaxation: true,
         }
     }
 }
@@ -111,21 +117,37 @@ pub struct SinkhornResult {
 impl SinkhornResult {
     /// Materialise the dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)`.
     pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Vec<f64> {
-        let n = a.len();
-        let m = b.len();
-        let inv = 1.0 / reg;
-        let ek = ExpK::new();
-        let mut p = vec![0.0; n * m];
-        for i in 0..n {
-            let row = &cost[i * m..(i + 1) * m];
-            let out = &mut p[i * m..(i + 1) * m];
-            let (ai, fi) = (a[i], self.f[i]);
-            for (((o, &c), &bj), &gj) in out.iter_mut().zip(row).zip(b).zip(&self.g) {
-                *o = ai * bj * ek.exp((fi + gj - c) * inv);
-            }
-        }
-        p
+        plan_from_potentials(a, b, cost, &self.f, &self.g, reg)
     }
+}
+
+/// The dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)` defined by
+/// potentials `f` (n), `g` (m) in the convention of every solver here, with
+/// the vectorised `exp` ([`crate::fastmath`]). Shapes: `a`, `f` have length
+/// n, `b`, `g` length m, `cost` n×m (the caller checks them).
+pub fn plan_from_potentials(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    f: &[f64],
+    g: &[f64],
+    reg: f64,
+) -> Vec<f64> {
+    let m = b.len();
+    let inv = 1.0 / reg;
+    let ek = ExpK::new();
+    let mut p = vec![0.0; a.len() * m];
+    for (((out, row), &ai), &fi) in p
+        .chunks_exact_mut(m)
+        .zip(cost.chunks_exact(m))
+        .zip(a)
+        .zip(f)
+    {
+        for (((o, &c), &bj), &gj) in out.iter_mut().zip(row).zip(b).zip(g) {
+            *o = ai * bj * ek.exp((fi + gj - c) * inv);
+        }
+    }
+    p
 }
 
 /// `reg` must be positive and finite; an ε-scaling ratio must lie in (0, 1).
@@ -164,7 +186,10 @@ pub fn sinkhorn(
         return symmetric_sinkhorn(a, cost, opts);
     }
     let state = LogState::new(a, b, cost);
-    let schedule = kernel::schedule(cost, opts.reg, opts.epsilon_scaling);
+    // With over-relaxed sweeps, ε-scaling's warm starts only pay off when the
+    // cost spread is large against ε (see `kernel::SCALING_SPREAD`).
+    let relaxed = opts.method == Method::Log && opts.overrelaxation;
+    let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, relaxed);
     let mut f = vec![0.0; n];
     let mut g = vec![0.0; m];
     // `converged` reports whether the stopping rule fired. `marginal_error`
@@ -426,15 +451,17 @@ impl<'s, 'a> Scaling<'s, 'a> {
         }
     }
 
-    /// One fused sweep: `unew = 1/(K̂ (b∘v))`, `t = K̂ᵀ (a∘unew)`. Returns the
-    /// row-marginal error of the incoming iterate `(u, v)` and whether every
-    /// row and column sum was positive and finite.
-    fn sweep(&mut self) -> (f64, bool) {
+    /// One fused sweep: `unew = 1/(K̂ (b∘v))` (relaxed by `omega`, see
+    /// [`crate::relax`]), `t = K̂ᵀ (a∘unew)`. Returns the row-marginal error of
+    /// the incoming iterate `(u, v)` and whether every row and column sum was
+    /// positive and finite.
+    fn sweep(&mut self, omega: f64) -> (f64, bool) {
         self.set_bv();
         let a = self.p.a;
         let u = &self.u;
         let unew = &mut self.unew;
         let mut err = 0.0;
+        let ek = ExpK::new();
         let rows_ok = self.k.fused(&self.bv, &mut self.t, |i, s| {
             if !(s > 0.0 && s.is_finite()) {
                 return None;
@@ -442,7 +469,7 @@ impl<'s, 'a> Scaling<'s, 'a> {
             if a[i] > 0.0 {
                 err += a[i] * (u[i] * s - 1.0).abs();
             }
-            let un = 1.0 / s;
+            let un = relax::step(u[i], s, omega, &ek);
             unew[i] = un;
             Some(a[i] * un)
         });
@@ -450,16 +477,25 @@ impl<'s, 'a> Scaling<'s, 'a> {
         (err, ok)
     }
 
-    /// Accept the sweep: `u ← unew`, `v ← 1/t`; returns `max_j |v_new/v − 1|`.
-    fn accept(&mut self) -> f64 {
+    /// Accept the sweep: `u ← unew`, `v ← 1/t` (relaxed by `omega`). Returns
+    /// `max_j |v_new/v − 1|` and the column-marginal error
+    /// `Σ_j b_j |v_new,j t_j − 1|` of the new iterate (zero up to rounding
+    /// for plain steps).
+    fn accept(&mut self, omega: f64) -> (f64, f64) {
         self.u.copy_from_slice(&self.unew);
+        let b = self.p.b;
+        let ek = ExpK::new();
         let mut delta = 0.0_f64;
-        for (v, &t) in self.v.iter_mut().zip(&self.t) {
-            let nv = 1.0 / t;
+        let mut col_err = 0.0;
+        for ((v, &t), &bj) in self.v.iter_mut().zip(&self.t).zip(b) {
+            let nv = relax::step(*v, t, omega, &ek);
             delta = delta.max((nv / *v - 1.0).abs());
+            if bj > 0.0 {
+                col_err += bj * (nv * t - 1.0).abs();
+            }
             *v = nv;
         }
-        delta
+        (delta, col_err)
     }
 
     /// A kernel row or column vanished: absorb, do this sweep in the log
@@ -505,19 +541,36 @@ impl<'s, 'a> Scaling<'s, 'a> {
             prev = eps;
             let mut it = 0;
             let mut hit = false;
+            // Over-relaxation at the target level only; coarse levels are
+            // warm starts of a few sweeps each.
+            let mut relax = opts.overrelaxation.then(Relax::new);
+            // Column error of the current iterate: unknown at a level start,
+            // exact (zero) after a log-domain sweep, else from `accept`.
+            let mut col_err = f64::INFINITY;
             while it < budget {
-                let (err, ok) = self.sweep();
+                let omega = relax.as_ref().map_or(1.0, Relax::omega);
+                let (row_err, ok) = self.sweep(omega);
+                let err = row_err + col_err;
                 if last && it > 0 && ok && err <= opts.tol {
                     hit = true;
                     break;
                 }
+                if let Some(r) = relax.as_mut() {
+                    r.observe(err);
+                }
+                // A coarse level's first sweep knows only the row error (the
+                // kernel changed with ε); that is the warm-start test there.
+                let coarse = ok && (if it == 0 { row_err } else { err }) <= coarse_tol;
                 let delta = if ok {
-                    self.accept()
+                    let (d, ce) = self.accept(omega);
+                    col_err = ce;
+                    d
                 } else {
+                    col_err = 0.0;
                     self.log_sweep(f, g, eps)
                 };
                 it += 1;
-                if !last && ((ok && err <= coarse_tol) || delta < 1e-9) {
+                if !last && (coarse || delta < 1e-9) {
                     break;
                 }
                 if kernel::out_of_range(&self.u) || kernel::out_of_range(&self.v) {
@@ -530,7 +583,7 @@ impl<'s, 'a> Scaling<'s, 'a> {
                 // Budget exhausted: the same criterion on the final iterate.
                 converged = hit || {
                     self.set_bv();
-                    row_error(&self.k, self.p.a, &self.u, &self.bv) <= opts.tol
+                    row_error(&self.k, self.p.a, &self.u, &self.bv) + col_err <= opts.tol
                 };
             }
         }
@@ -1148,6 +1201,71 @@ mod tests {
         )
         .unwrap();
         assert_eq!(short.iterations, 1);
+    }
+
+    /// Two non-uniform histograms on a line, shifted and squeezed (n = 64).
+    fn line_problem() -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+        let n = 64;
+        let x = |i: usize| i as f64 / (n - 1) as f64;
+        let mut a: Vec<f64> = (0..n).map(|i| 1.0 + (i as f64 * 0.3).sin().abs()).collect();
+        let mut b: Vec<f64> = (0..n)
+            .map(|j| 1.0 + (j as f64 * 0.17).cos().abs())
+            .collect();
+        let (sa, sb): (f64, f64) = (a.iter().sum(), b.iter().sum());
+        a.iter_mut().for_each(|v| *v /= sa);
+        b.iter_mut().for_each(|v| *v /= sb);
+        let c = (0..n * n)
+            .map(|e| (x(e / n) - 0.8 * x(e % n) - 0.1).powi(2))
+            .collect();
+        (a, b, c)
+    }
+
+    #[test]
+    fn overrelaxation_reaches_the_same_fixed_point_in_fewer_sweeps() {
+        let (a, b, c) = line_problem();
+        // spread/ε ≈ 200 (single level when relaxed) and ≈ 2000 (ε-scaling kept)
+        for reg in [4e-3, 4e-4] {
+            let plain = SinkhornOptions {
+                reg,
+                tol: 1e-11,
+                max_iter: 100_000,
+                overrelaxation: false,
+                ..Default::default()
+            };
+            let relaxed = SinkhornOptions {
+                overrelaxation: true,
+                ..plain.clone()
+            };
+            let r0 = sinkhorn(&a, &b, &c, &plain).unwrap();
+            let r1 = sinkhorn(&a, &b, &c, &relaxed).unwrap();
+            assert!(r0.converged && r1.converged);
+            assert!(r1.marginal_error <= 1e-11, "{}", r1.marginal_error);
+            assert!(
+                r1.iterations * 3 < r0.iterations * 2,
+                "ε {reg}: {} relaxed vs {} plain sweeps",
+                r1.iterations,
+                r0.iterations
+            );
+            let (p0, p1) = (r0.plan(&a, &b, &c, reg), r1.plan(&a, &b, &c, reg));
+            let dp = p0
+                .iter()
+                .zip(&p1)
+                .fold(0.0_f64, |m, (x, y)| m.max((x - y).abs()));
+            assert!(dp < 1e-11, "ε {reg}: plan diff {dp}");
+            assert!((r0.transport_cost - r1.transport_cost).abs() < 1e-12);
+            // relaxed solves skip the ε-scaling warm starts for a small spread/ε
+            let r2 = sinkhorn(
+                &a,
+                &b,
+                &c,
+                &SinkhornOptions {
+                    epsilon_scaling: None,
+                    ..relaxed.clone()
+                },
+            )
+            .unwrap();
+            assert_eq!(r1.f == r2.f, reg == 4e-3, "ε {reg}");
+        }
     }
 
     #[test]

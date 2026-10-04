@@ -438,6 +438,7 @@ fn unbalanced_validation() {
             max_iter: 1,
             tol: 1e-15,
             epsilon_scaling: None,
+            overrelaxation: true,
         },
     )
     .unwrap();

@@ -8,7 +8,9 @@ use ot_core::emd::{emd, EmdOptions, EmdResult};
 use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
 use ot_core::persistence::{bottleneck, wasserstein, DiagramMatching};
-use ot_core::sinkhorn::{sinkhorn, sinkhorn_divergence, Method, SinkhornOptions, SinkhornResult};
+use ot_core::sinkhorn::{
+    plan_from_potentials, sinkhorn, sinkhorn_divergence, Method, SinkhornOptions, SinkhornResult,
+};
 use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use ot_core::OtError;
 
@@ -54,6 +56,8 @@ fn sinkhorn_options(
             None
         },
         check_every: 10,
+        // method 2: the stabilised iteration without over-relaxation
+        overrelaxation: method != 2,
     }
 }
 
@@ -111,13 +115,7 @@ pub fn sinkhorn_plan(
     if !(reg > 0.0) {
         return Err(OtError::InvalidParameter("reg", reg));
     }
-    let mut p = vec![0.0; n * m];
-    for i in 0..n {
-        for j in 0..m {
-            p[i * m + j] = a[i] * b[j] * ((f[i] + g[j] - cost[i * m + j]) / reg).exp();
-        }
-    }
-    Ok(p)
+    Ok(plan_from_potentials(a, b, cost, f, g, reg))
 }
 
 /// Sinkhorn divergence: `[S, OT_xy, OT_xx, OT_yy]`.
@@ -206,6 +204,7 @@ pub fn unbalanced_solve(
         } else {
             None
         },
+        overrelaxation: true,
     };
     let r = sinkhorn_unbalanced(a, b, cost, &opts)?;
     let mut out = Vec::with_capacity(4 + r.f.len() + r.g.len());
@@ -239,6 +238,7 @@ pub fn barycenter_solve(
             max_iter,
             tol,
             debiased,
+            overrelaxation: true,
         },
     )?
     .barycenter)
@@ -264,6 +264,7 @@ pub fn gromov_solve(
             max_iter,
             tol,
             inner_max_iter: 1000,
+            mixed_precision: true,
         },
     )?;
     let mut out = Vec::with_capacity(3 + r.plan.len());

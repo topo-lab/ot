@@ -70,9 +70,30 @@ pub fn max_abs(v: &[f64]) -> f64 {
     v.iter().fold(0.0_f64, |m, &x| m.max(x.abs()))
 }
 
+/// `max(v) − min(v)` (0 for an empty slice).
+pub fn spread(v: &[f64]) -> f64 {
+    let (lo, hi) = v
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &x| {
+            (lo.min(x), hi.max(x))
+        });
+    if hi >= lo {
+        hi - lo
+    } else {
+        0.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spread_of_values() {
+        assert_eq!(spread(&[]), 0.0);
+        assert_eq!(spread(&[3.0]), 0.0);
+        assert_eq!(spread(&[-1.0, 4.0, 2.0]), 5.0);
+    }
 
     #[test]
     fn weight_and_cost_checks() {

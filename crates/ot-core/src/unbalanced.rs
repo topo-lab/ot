@@ -42,6 +42,7 @@
 //! per level instead of converging each level to `tol`.
 
 use crate::kernel::{self, Kernel};
+use crate::relax::{self, Relax};
 use crate::sinkhorn::{plan_stats, LogState};
 use crate::util::{check_cost, check_weights};
 use crate::OtError;
@@ -59,6 +60,9 @@ pub struct UnbalancedOptions {
     pub tol: f64,
     /// ε-scaling ratio (see [`crate::sinkhorn::SinkhornOptions`]); `None` disables.
     pub epsilon_scaling: Option<f64>,
+    /// Over-relax the damped updates at the target ε (monotone safeguard,
+    /// adaptive ω; see [`crate::relax`]). Same fixed point and stopping rule.
+    pub overrelaxation: bool,
 }
 
 impl Default for UnbalancedOptions {
@@ -69,6 +73,7 @@ impl Default for UnbalancedOptions {
             max_iter: 10_000,
             tol: 1e-10,
             epsilon_scaling: Some(0.5),
+            overrelaxation: true,
         }
     }
 }
@@ -129,7 +134,7 @@ pub fn sinkhorn_unbalanced(
             return Err(OtError::InvalidParameter("epsilon_scaling", r));
         }
     }
-    let schedule = kernel::schedule(cost, opts.reg, opts.epsilon_scaling);
+    let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, opts.overrelaxation);
     let state = LogState::new(a, b, cost);
     let mut f = vec![0.0; n];
     let mut g = vec![0.0; m];
@@ -191,23 +196,43 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
         self.k.build(self.p.cost, f, g, eps, &mut self.bv);
     }
 
-    /// One damped sweep on the kernel; returns `max |Δf|, |Δg|` or `None`
-    /// if a kernel row or column sum vanished.
-    fn sweep(&mut self, f: &[f64], g: &[f64], eps: f64, d: f64) -> Option<f64> {
+    /// `ε/ρ` (0 for `ρ = ∞`), the parameter of [`relax::gain_kl`].
+    fn kappa(&self, eps: f64) -> f64 {
+        if self.rho.is_finite() {
+            eps / self.rho
+        } else {
+            0.0
+        }
+    }
+
+    /// One damped sweep on the kernel, relaxed by `omega`; returns the
+    /// fixed-point residual `max |f* − f|, |g* − g|` of the plain update, or
+    /// `None` if a kernel row or column sum vanished.
+    fn sweep(&mut self, f: &[f64], g: &[f64], eps: f64, d: f64, omega: f64) -> Option<f64> {
         let a = self.p.a;
         for ((x, &bj), &vj) in self.bv.iter_mut().zip(self.p.b).zip(&self.v) {
             *x = bj * vj;
         }
+        let kappa = self.kappa(eps);
+        // f_old = f̂ + ε ln u, f* = d (f̂ − ε ln s), f_new = f_old + ω (f* − f_old)
+        // when that does not lower the dual term, u_new = e^{(f_new − f̂)/ε}.
+        let relaxed = |old: f64, star: f64| -> f64 {
+            if omega != 1.0 && relax::gain_kl((star - old) / eps, omega, kappa) {
+                old + omega * (star - old)
+            } else {
+                star
+            }
+        };
         let u = &mut self.u;
         let mut delta = 0.0_f64;
         let rows_ok = self.k.fused(&self.bv, &mut self.t, |i, s| {
             if !(s > 0.0 && s.is_finite()) {
                 return None;
             }
-            // f_old = f̂ + ε ln u, f_new = d (f̂ − ε ln s), u_new = e^{(f_new − f̂)/ε}
-            let f_new = d * (f[i] - eps * s.ln());
-            delta = delta.max((f_new - (f[i] + eps * u[i].ln())).abs());
-            u[i] = ((f_new - f[i]) / eps).exp();
+            let f_old = f[i] + eps * u[i].ln();
+            let f_star = d * (f[i] - eps * s.ln());
+            delta = delta.max((f_star - f_old).abs());
+            u[i] = ((relaxed(f_old, f_star) - f[i]) / eps).exp();
             Some(a[i] * u[i])
         });
         if !rows_ok {
@@ -217,9 +242,10 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
             if !(t > 0.0 && t.is_finite()) {
                 return None;
             }
-            let g_new = d * (gj - eps * t.ln());
-            delta = delta.max((g_new - (gj + eps * v.ln())).abs());
-            *v = ((g_new - gj) / eps).exp();
+            let g_old = gj + eps * v.ln();
+            let g_star = d * (gj - eps * t.ln());
+            delta = delta.max((g_star - g_old).abs());
+            *v = ((relaxed(g_old, g_star) - gj) / eps).exp();
         }
         Some(delta)
     }
@@ -272,11 +298,16 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
             // Coarse levels are warm starts: they stop once the potentials
             // move by less than ε/10 per sweep (see the module notes).
             let lvl_tol = if last { opts.tol } else { opts.tol.max(0.1) };
+            let mut relax = (last && opts.overrelaxation).then(Relax::new);
             for _ in 0..budget {
-                let delta = match self.sweep(f, g, eps, d) {
+                let omega = relax.as_ref().map_or(1.0, Relax::omega);
+                let delta = match self.sweep(f, g, eps, d, omega) {
                     Some(x) => x,
                     None => self.log_sweep(f, g, eps, d),
                 };
+                if let Some(r) = relax.as_mut() {
+                    r.observe(delta);
+                }
                 iters += 1;
                 if delta <= lvl_tol * eps {
                     if last {
@@ -393,6 +424,59 @@ mod tests {
         .unwrap();
         assert!(inf.converged && (inf.mass - 1.0).abs() < 1e-12);
         assert!((inf.transport_cost - bal.transport_cost).abs() < 1e-12);
+    }
+
+    #[test]
+    fn overrelaxation_reaches_the_same_fixed_point_in_fewer_sweeps() {
+        let n = 48;
+        let a: Vec<f64> = (0..n)
+            .map(|i| 0.02 + 0.01 * (i as f64 * 0.4).sin().abs())
+            .collect();
+        let b: Vec<f64> = (0..n)
+            .map(|j| 0.015 + 0.01 * (j as f64 * 0.23).cos().abs())
+            .collect();
+        let c: Vec<f64> = (0..n * n)
+            .map(|e| ((e / n) as f64 / n as f64 - 0.9 * (e % n) as f64 / n as f64 - 0.05).powi(2))
+            .collect();
+        // equal masses for the balanced case (ρ = ∞)
+        let sb: f64 = b.iter().sum::<f64>() / a.iter().sum::<f64>();
+        let b_eq: Vec<f64> = b.iter().map(|x| x / sb).collect();
+        for (reg, reg_m) in [(0.02, 1.0), (0.01, 10.0), (0.05, f64::INFINITY)] {
+            let b = if reg_m == f64::INFINITY { &b_eq } else { &b };
+            let plain = UnbalancedOptions {
+                reg,
+                reg_m,
+                tol: 1e-12,
+                max_iter: 100_000,
+                overrelaxation: false,
+                ..Default::default()
+            };
+            let r0 = sinkhorn_unbalanced(&a, b, &c, &plain).unwrap();
+            let r1 = sinkhorn_unbalanced(
+                &a,
+                b,
+                &c,
+                &UnbalancedOptions {
+                    overrelaxation: true,
+                    ..plain.clone()
+                },
+            )
+            .unwrap();
+            assert!(r0.converged && r1.converged, "ρ {reg_m}");
+            assert!(
+                r1.iterations < r0.iterations,
+                "ρ {reg_m}: {} vs {}",
+                r1.iterations,
+                r0.iterations
+            );
+            let (p0, p1) = (r0.plan(&a, b, &c, reg), r1.plan(&a, b, &c, reg));
+            let dp = p0
+                .iter()
+                .zip(&p1)
+                .fold(0.0_f64, |m, (x, y)| m.max((x - y).abs()));
+            assert!(dp < 1e-11, "ρ {reg_m}: plan diff {dp}");
+            assert!((r0.mass - r1.mass).abs() < 1e-11);
+        }
     }
 
     #[test]

@@ -81,7 +81,8 @@ impl SinkhornOutput {
 }
 
 /// Entropic OT (log-domain Sinkhorn with ε-scaling). `cost` is n×m row-major.
-/// `epsilon_scaling` ≤ 0 disables scaling; `method` 0 = log, 1 = dense.
+/// `epsilon_scaling` ≤ 0 disables scaling; `method` 0 = log (stabilised, over-relaxed),
+/// 1 = dense, 2 = log without over-relaxation.
 #[wasm_bindgen]
 pub fn sinkhorn_solve(
     a: &[f64],

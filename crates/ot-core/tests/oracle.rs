@@ -304,6 +304,7 @@ fn barycenter_matches_pot() {
                 tol: 1e-12,
                 max_iter: 100_000,
                 debiased: false,
+                overrelaxation: true,
             },
         )
         .unwrap();

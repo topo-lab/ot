@@ -172,6 +172,26 @@ pub(crate) fn out_of_range(scale: &[f64]) -> bool {
     scale.iter().any(|&s| !(s < TAU && s > 1.0 / TAU))
 }
 
+/// With over-relaxed sweeps ([`crate::relax`]), ε-scaling's warm starts only
+/// pay off when the cost spread is large against ε: [`schedule_for`] skips
+/// them when `max C − min C ≤ SCALING_SPREAD · ε`. Measured on the comparison
+/// inputs (uniform weights, squared distances in the unit square,
+/// n = 1024–2048, tol 1e-6), relaxed sweeps from zero against the scaled
+/// schedule: balanced 39 vs 81 sweeps at spread/ε ≈ 190, 98 vs 164 at 940,
+/// 195 vs 191 at 1880, 445 vs 306 at 3760; KL-unbalanced (ρ = 1) 34–40 vs 45
+/// at 38.
+pub(crate) const SCALING_SPREAD: f64 = 1500.0;
+
+/// [`schedule`] for a solver whose iterations are over-relaxed (`relaxed`):
+/// a single level at `reg` when the spread rule above applies.
+pub(crate) fn schedule_for(cost: &[f64], reg: f64, ratio: Option<f64>, relaxed: bool) -> Vec<f64> {
+    if relaxed && crate::util::spread(cost) <= SCALING_SPREAD * reg {
+        vec![reg]
+    } else {
+        schedule(cost, reg, ratio)
+    }
+}
+
 /// The ε schedule shared by the scaling solvers: `max |C|` (or `reg` if
 /// larger) decreasing geometrically by `ratio`, then `reg` itself.
 pub(crate) fn schedule(cost: &[f64], reg: f64, ratio: Option<f64>) -> Vec<f64> {
@@ -253,5 +273,16 @@ mod tests {
         );
         assert_eq!(schedule(&[4.0], 1.0, None), vec![1.0]);
         assert_eq!(schedule(&[0.5], 1.0, Some(0.5)), vec![1.0]);
+        // over-relaxed solvers skip the warm starts unless the spread is large
+        let c = [1.0, 1.0 + 3000.0 * 1e-3];
+        assert_eq!(schedule_for(&c, 2e-3, Some(0.5), true), vec![2e-3]);
+        assert_eq!(
+            schedule_for(&c, 2e-3, Some(0.5), false),
+            schedule(&c, 2e-3, Some(0.5))
+        );
+        assert_eq!(
+            schedule_for(&c, 1e-3, Some(0.5), true),
+            schedule(&c, 1e-3, Some(0.5))
+        );
     }
 }

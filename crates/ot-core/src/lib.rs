@@ -38,6 +38,7 @@ pub(crate) mod kernel;
 pub(crate) mod linalg;
 pub mod one_d;
 pub mod persistence;
+pub(crate) mod relax;
 pub mod sinkhorn;
 pub mod unbalanced;
 pub(crate) mod util;
