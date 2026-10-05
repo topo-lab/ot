@@ -13,7 +13,10 @@
 //! costing two matrix products instead of `O(n²m²)`. Each outer step solves
 //! entropic OT with cost `∇ = 2 (L ⊗ P)` (Sinkhorn, Cuturi 2013), starting from
 //! `P⁰ = p qᵀ`; the products are register-tiled ([`crate::linalg`]) and each
-//! inner Sinkhorn is warm-started from the previous step's potentials. This is a non-convex problem: the result is a stationary point
+//! inner Sinkhorn is warm-started from the previous step's potentials and
+//! runs to an L¹ marginal error of a tenth of the previous outer step
+//! (`1e-4` at most, `1e-12` at least): an inner solve far more accurate than
+//! the step it feeds only costs sweeps (6–36 % of the time at n = 64–512). This is a non-convex problem: the result is a stationary point
 //! that depends on the initialisation, and agreement with other implementations
 //! is expected only up to that caveat.
 //!
@@ -22,11 +25,20 @@
 //! the early steps need not be exact: until the plan moves by less than
 //! `1e-7` per step (`‖P_new − P‖_F`), the two `n³` products run in f32
 //! (twice the SIMD lanes in wasm; relative error `√n · 2⁻²⁴` of the largest
-//! entry, which alone would stall the step near 2e-8), then in f64 to the
-//! tolerance. If the f32 steps stop reaching new minima for 50 steps, f64
-//! takes over early. On the comparison inputs (n = 128, 256, ε = 0.05, tol
-//! 1e-9 and 3e-10) the outer iteration counts are unchanged and the plan
-//! moves by ≤ 3e-9 in L1 against the all-f64 run.
+//! entry, which alone would stall the step near 2e-8). Then the product
+//! `D P D'ᵀ` is computed once in f64 and kept up to date with f32 products
+//! of the plan's change, `D (P − P_prev) D'ᵀ`, added in f64: the change is
+//! small, so the f32 error of each addition is `√n · 2⁻²⁴` of a small
+//! quantity, and all of them together stay near `2⁻²⁴ √n Σ ‖P_t − P_{t−1}‖`
+//! times `‖D‖ ‖D'‖`, far below what moves the plan by the tolerance. When the
+//! step reaches the tolerance, or a phase stops reaching new minima for 50
+//! steps, full f64 products take over, and only an f64 step ends the
+//! iteration, so the result is a fixed point of the exact iteration to the
+//! tolerance. On the size-sweep inputs (n = 64 to 512, ε = 0.05, tol 3e-9
+//! to 3e-10) the run takes one outer step more than the all-f64 run (the
+//! closing f64 step), its plan is within 1.2e-7 in L1 of that run's (each is
+//! within the tolerance of the fixed point, not of the other) and the
+//! objective within 2e-10; at n = 512 it is 1.8× faster natively.
 
 use crate::linalg::{matmul, matmul_f32, transpose};
 use crate::sinkhorn::{scaling_plan_warm, Method, SinkhornOptions};
@@ -45,8 +57,10 @@ pub struct GromovOptions {
     /// Inner Sinkhorn sweeps per outer step.
     pub inner_max_iter: usize,
     /// Compute the gradient products in f32 until the plan moves by less
-    /// than 1e-7 per outer step, then in f64 (see the module notes). Same
-    /// fixed point; about 1.3× faster in wasm. Default `true`.
+    /// than 1e-7 per outer step, then update an f64 product with f32
+    /// products of the plan's change, and finish with f64 products (see the
+    /// module notes). Same fixed point; about 1.8× faster at n = 512.
+    /// Default `true`.
     pub mixed_precision: bool,
 }
 
@@ -120,10 +134,10 @@ pub fn entropic_gromov_wasserstein(
     let mut plan: Vec<f64> = (0..n * m).map(|e| p[e / m] * q[e % m]).collect();
     let mut tens = vec![0.0; n * m];
     let mut tmp = vec![0.0; n * m]; // D P
-    let sk_opts = SinkhornOptions {
+    let mut sk_opts = SinkhornOptions {
         reg: opts.reg,
         max_iter: opts.inner_max_iter,
-        tol: 1e-12,
+        tol: 1e-4,
         method: Method::Log,
         epsilon_scaling: None,
         check_every: 10,
@@ -140,13 +154,16 @@ pub fn entropic_gromov_wasserstein(
     // outer step, f64 from then on (see the module notes).
     let mut lo = Lo32::new(d1, &d2t, n, m);
     let mut phase = Precision::new(opts.mixed_precision);
+    let mut last_step = f64::INFINITY;
     for _ in 0..opts.max_iter {
-        if phase.f32 {
-            lo.gradient_tensor(&plan, &const_c, &mut tens);
-        } else {
-            gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut tmp, &mut tens);
+        match phase.now {
+            Phase::F32 => lo.gradient_tensor(&plan, &const_c, &mut tens),
+            Phase::Increment => lo.increment(d1, &d2t, &plan, &const_c, &mut tmp, &mut tens),
+            Phase::F64 => gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut tmp, &mut tens),
         }
         check_cost(&tens, n, m)?;
+        // the inner solve to a tenth of the last outer step (1e-12 at least)
+        sk_opts.tol = (0.1 * last_step).clamp(1e-12, 1e-4);
         scaling_plan_warm(p, q, &tens, &sk_opts, &mut fp, &mut gp, &mut new_plan);
         let mut delta = 0.0;
         for e in 0..n * m {
@@ -155,11 +172,11 @@ pub fn entropic_gromov_wasserstein(
         }
         std::mem::swap(&mut plan, &mut new_plan);
         iters += 1;
-        if delta.sqrt() <= opts.tol {
+        last_step = delta.sqrt();
+        if phase.observe(delta.sqrt(), opts.tol) {
             converged = true;
             break;
         }
-        phase.observe(delta.sqrt());
     }
     gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut tmp, &mut tens);
     // ⟨L ⊗ P, P⟩ = Σ_ijkl L(D_ik, D'_jl) P_ij P_kl  (tens holds the gradient 2·L⊗P)
@@ -172,14 +189,26 @@ pub fn entropic_gromov_wasserstein(
     })
 }
 
-/// Below this outer step `‖P_new − P‖_F` the gradient products switch from
-/// f32 to f64 (see the module notes). f32 products alone stall the outer
-/// step near 2e-8 (measured with the GPU product, `CHANGELOG.md`).
+/// Below this outer step `‖P_new − P‖_F` the f32 products of the whole
+/// plan give way to f32 products of its change (see the module notes). f32
+/// products alone stall the outer step near 2e-8 (measured with the GPU
+/// product, `CHANGELOG.md`).
 const F32_SWITCH: f64 = 1e-7;
 
-/// Which precision the next gradient products use.
+/// How the next gradient is computed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Phase {
+    /// f32 products of the whole plan.
+    F32,
+    /// The f64 product `D P D'ᵀ` updated with f32 products of the plan's change.
+    Increment,
+    /// f64 products of the whole plan.
+    F64,
+}
+
+/// The phase of the next outer step.
 struct Precision {
-    f32: bool,
+    now: Phase,
     best: f64,
     since_best: usize,
 }
@@ -187,29 +216,44 @@ struct Precision {
 impl Precision {
     fn new(mixed: bool) -> Self {
         Self {
-            f32: mixed,
+            now: if mixed { Phase::F32 } else { Phase::F64 },
             best: f64::INFINITY,
             since_best: 0,
         }
     }
 
-    /// Record an outer step `‖P_new − P‖_F`: f64 from here on once it is
-    /// below `F32_SWITCH`, or once it has not reached a new minimum for 50
-    /// steps (f32 rounding then dominates it).
-    fn observe(&mut self, step: f64) {
+    /// Record an outer step `‖P_new − P‖_F`; `true` when it ends the
+    /// iteration (an f64 step within `tol`). The f32 phase ends at
+    /// `F32_SWITCH`, the increment phase at `tol`, either one after 50 steps
+    /// without a new minimum (its rounding then dominates the step).
+    fn observe(&mut self, step: f64, tol: f64) -> bool {
+        if self.now == Phase::F64 {
+            return step <= tol;
+        }
         if step < self.best {
             self.best = step;
             self.since_best = 0;
         } else {
             self.since_best += 1;
         }
-        if step <= F32_SWITCH || self.since_best >= 50 {
-            self.f32 = false;
+        let end = if self.now == Phase::F32 {
+            F32_SWITCH.max(tol)
+        } else {
+            tol
+        };
+        if step <= end || self.since_best >= 50 {
+            self.now = if self.now == Phase::F32 {
+                Phase::Increment
+            } else {
+                Phase::F64
+            };
+            (self.best, self.since_best) = (f64::INFINITY, 0);
         }
+        false
     }
 }
 
-/// The f32 copies and scratch of the early outer steps.
+/// The f32 copies and scratch of the mixed-precision phases.
 struct Lo32 {
     d1: Vec<f32>,
     d2t: Vec<f32>,
@@ -218,6 +262,9 @@ struct Lo32 {
     tens: Vec<f32>,
     n: usize,
     m: usize,
+    /// Increment phase: `D P D'ᵀ` in f64 at the plan `prev` (empty before).
+    base: Vec<f64>,
+    prev: Vec<f64>,
 }
 
 impl Lo32 {
@@ -231,6 +278,40 @@ impl Lo32 {
             tens: vec![0.0; n * m],
             n,
             m,
+            base: Vec::new(),
+            prev: Vec::new(),
+        }
+    }
+
+    /// The gradient from `D P D'ᵀ` updated by the f32 product of the plan's
+    /// change since the last call (computed in f64 on the first call).
+    fn increment(
+        &mut self,
+        d1: &[f64],
+        d2t: &[f64],
+        plan: &[f64],
+        const_c: &[f64],
+        tmp: &mut [f64],
+        tens: &mut [f64],
+    ) {
+        let (n, m) = (self.n, self.m);
+        if self.prev.is_empty() {
+            self.base = vec![0.0; n * m];
+            matmul(d1, plan, tmp, n, n, m);
+            matmul(tmp, d2t, &mut self.base, n, m, m);
+        } else {
+            for ((x, &y), &z) in self.plan.iter_mut().zip(plan).zip(&self.prev) {
+                *x = (y - z) as f32;
+            }
+            matmul_f32(&self.d1, &self.plan, &mut self.tmp, n, n, m);
+            matmul_f32(&self.tmp, &self.d2t, &mut self.tens, n, m, m);
+            for (b, &x) in self.base.iter_mut().zip(&self.tens) {
+                *b += x as f64;
+            }
+        }
+        self.prev = plan.to_vec();
+        for ((t, &c), &b) in tens.iter_mut().zip(const_c).zip(&self.base) {
+            *t = 2.0 * (c - 2.0 * b);
         }
     }
 
@@ -279,21 +360,32 @@ mod tests {
 
     #[test]
     fn precision_switches_on_a_small_or_stalled_step() {
+        let tol = 1e-9;
         let mut s = Precision::new(true);
-        s.observe(1e-3);
-        s.observe(2e-3);
-        assert!(s.f32);
-        s.observe(F32_SWITCH);
-        assert!(!s.f32);
+        assert!(!s.observe(1e-3, tol) && !s.observe(2e-3, tol));
+        assert_eq!(s.now, Phase::F32);
+        // only an f64 step ends the iteration, however small the others are
+        assert!(!s.observe(F32_SWITCH, tol));
+        assert_eq!(s.now, Phase::Increment);
+        assert!(!s.observe(1e-8, tol) && !s.observe(tol, tol));
+        assert_eq!(s.now, Phase::F64);
+        assert!(!s.observe(2.0 * tol, tol) && s.observe(tol, tol));
+        // a tolerance above the f32 switch ends the f32 phase there
         let mut s = Precision::new(true);
-        s.observe(1e-3);
-        for _ in 0..49 {
-            s.observe(1e-3);
+        assert!(!s.observe(1e-6, 1e-5));
+        assert_eq!(s.now, Phase::Increment);
+        // 50 steps without a new minimum end a phase
+        let mut s = Precision::new(true);
+        for phase in [Phase::F32, Phase::Increment] {
+            s.observe(1e-3, tol);
+            for _ in 0..49 {
+                s.observe(1e-3, tol);
+            }
+            assert_eq!(s.now, phase);
+            s.observe(1e-3, tol);
         }
-        assert!(s.f32);
-        s.observe(1e-3);
-        assert!(!s.f32, "50 steps without a new minimum");
-        assert!(!Precision::new(false).f32);
+        assert_eq!(s.now, Phase::F64, "50 steps without a new minimum");
+        assert_eq!(Precision::new(false).now, Phase::F64);
     }
 
     #[test]

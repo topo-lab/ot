@@ -44,7 +44,10 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
             return Err(OtError::InvalidParameter("p", p));
         }
     }
-    let mut c = vec![0.0; n * m];
+    // Each row is computed in a buffer that stays in cache and appended, so
+    // the n·m output is written once (no zero-fill pass first).
+    let mut c = Vec::with_capacity(n * m);
+    let mut row = vec![0.0; m];
     // y in structure-of-arrays form, `yt[k*m + j] = y_j[k]`: every row is
     // then a sweep over contiguous columns, which vectorises over `j`
     // (f64x2 on wasm). The coordinates are summed in order k = 0, 1, …, so
@@ -55,7 +58,8 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
             yt[k * m + j] = v;
         }
     }
-    for (xi, row) in x.chunks_exact(d).zip(c.chunks_exact_mut(m)) {
+    for xi in x.chunks_exact(d) {
+        let row = &mut row[..];
         match metric {
             Metric::SqEuclidean | Metric::Euclidean => {
                 sq_dist_row(xi, &yt, row);
@@ -75,6 +79,7 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
                 }
             }
         }
+        c.extend_from_slice(row);
     }
     Ok(c)
 }

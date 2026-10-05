@@ -34,6 +34,23 @@ ot-wasm was not faster were worked on.
   1.30 → 0.60 µs, `sinkhorn` 0.98 → 0.80 µs.
 - The finiteness check of cost matrices runs in four independent lanes (it
   vectorises; the short-circuiting scan did not).
+- **Results leave wasm memory through the `Float64Array` copy constructor**
+  (`scripts/build_wasm.sh` rewrites the wasm-bindgen glue's
+  `getArrayF64FromWasm0(…).slice()`, and fails if the pattern is missing):
+  it allocates without zero-filling, 3.9 instead of 5.6 µs for 128 KB and
+  0.6 instead of 1.4 µs for 8 KB in Node 24. **`pairwiseCost`** builds each
+  row in a cached buffer and appends it, so the `n · m` output is written
+  once (no zero-fill first): 128 × 128, d = 3, 24.6 → 16.5 µs (SciPy `cdist`
+  20.7 µs).
+- **Gromov–Wasserstein, mixed precision (ADR-011 amended):** after the f32
+  phase, `D P D'ᵀ` is computed once in f64 and then updated with f32
+  products of the plan's change, added in f64; full f64 products only
+  close the iteration (only an f64 step ends it, so the fixed point is the
+  exact iteration's). The inner Sinkhorn now runs to a tenth of the last
+  outer step (`1e-12` to `1e-4`) instead of always `1e-12`. Outer iteration
+  counts unchanged (one closing f64 step more); plan within 1.2e-7 in L1 of
+  the all-f64 run on the sweep inputs. wasm, sweep inputs: n = 128 62.6 →
+  44.7 ms, 256 262 → 205 ms, 512 3243 → 2559 ms (POT 147, 405, 2997 ms).
 
 Second speed pass (2026-10-05), against the Python counterparts measured by
 `benchmarks/python_comparison` (matched accuracy, single-threaded Python; see
