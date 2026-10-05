@@ -32,4 +32,8 @@ The network simplex follows the textbook spanning-tree index scheme (Kennington
 & Helgason 1980; Orlin 1997) with block-search pivoting (Grigoriadis 1986), the
 same design the LEMON library (Boost Software License 1.0) and N. Bonneel's
 OT-specialised variant use. Our implementation is written from that design, not
-from their source. All other algorithms cite their papers in the module docs.
+from their source. The assignment path of `emd` (`emd/assignment.rs`) follows
+the shortest-augmenting-path method of Jonker & Volgenant (1987) and sums its
+exact signs with Shewchuk's expansion arithmetic (1997), both written from the
+papers; no assignment solver's code (SciPy's, LAPJV implementations) was read
+or ported. All other algorithms cite their papers in the module docs.

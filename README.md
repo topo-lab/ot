@@ -13,7 +13,7 @@ with a WebGPU kernel for large entropic problems. Private (topo-lab), MIT.
 |---|---|---|---|
 | Pairwise costs (sq-Euclidean, Euclidean, Minkowski-p) | `ot-core::cost` | stable | hand-computed |
 | Entropic OT: stabilised kernel scaling with absorption (Schmitzer 2019) and safeguarded over-relaxation (Thibault et al. 2021) by default, log-domain fallback, ε-scaling for large cost spread / ε, dense method, Sinkhorn divergence `S_ε` | `ot-core::sinkhorn` | stable | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms |
-| Exact OT (transportation LP) by network simplex | `ot-core::emd` | stable | POT `emd`; LP-duality certificate on random instances |
+| Exact OT (transportation LP) by network simplex; square problems with equal masses (n ≤ 512) first as assignments (Jonker–Volgenant shortest augmenting paths), returned with an exact optimality certificate | `ot-core::emd` | stable | POT `emd`; LP-duality certificate on random instances; brute force and exact integer optima |
 | 1-D closed form (`W_p^p`) and sliced Wasserstein | `ot-core::one_d` | stable | POT `wasserstein_1d`, `sliced_wasserstein_distance`; exact EMD on 1-D inputs |
 | KL-unbalanced Sinkhorn (same stabilised kernel, over-relaxed) | `ot-core::unbalanced` | stable | POT `sinkhorn_unbalanced` |
 | Fixed-support entropic barycenters (IBP on stabilised kernels, over-relaxed); debiased variant (Janati et al. 2020, log domain) | `ot-core::barycenter` | stable (plain IBP) / **experimental** (`debiased=true`) | POT `bregman.barycenter` for plain IBP; log-domain IBP; symmetry tests; debiased is not under the 1e-7 POT claim |
@@ -68,13 +68,14 @@ through torch.
 Every function is also measured at 6–7 sizes from n = 8, where the fixed
 cost of a call dominates, to the sizes below or beyond
 (`benchmarks/python_comparison/SWEEP.md`, medians of three alternating
-rounds after a 50 ms warm-up): ot-wasm is faster at 243 of the 257
-(function, counterpart, size) points. The 14 others are exact EMD against
-SciPy's `linear_sum_assignment` at n = 8 and 32 (1.2 against 0.87 µs, 9.4
-against 6.8 µs; SciPy returns the permutation, `emd` the plan, its duals
-and the simplex's optimality test) and `GpuMatmul` against NumPy's CPU
-product below n = 512 and against torch on MPS (device tensors at every
-size, host arrays from n = 512).
+rounds after a 50 ms warm-up, five for `emd`): ot-wasm is faster at 245 of
+the 257 (function, counterpart, size) points. The 12 others are
+`GpuMatmul` against NumPy's CPU product below n = 512 and against torch on
+MPS (device tensors at every size, host arrays from n = 512). Exact EMD is
+faster than SciPy's `linear_sum_assignment` at every size, 1.86× at n = 8
+and 1.56× at n = 32 (0.47 against 0.87 µs, 4.5 against 7.0 µs), while it
+returns the plan, its duals and an exact certificate of optimality where
+SciPy returns the permutation.
 
 | Problem | Python (native) | ot-wasm (wasm) |
 |---|---|---|
@@ -120,7 +121,7 @@ import { initOt, emd, sinkhorn, pairwiseCost, diagramWasserstein, diagramBottlen
 
 await initOt();
 const C = pairwiseCost(x, y, 2);                       // n×m squared Euclidean
-const exact = emd(a, b, C);                            // { plan, cost, u, v, pivots }
+const exact = emd(a, b, C);                            // { cost, support, mass, plan, u, v, pivots }
 const ent = sinkhorn(a, b, C, { reg: 0.05 });          // { f, g, transportCost, ... }
 
 const gpu = await GpuSinkhorn.create();                // WebGPU, no n×m memory

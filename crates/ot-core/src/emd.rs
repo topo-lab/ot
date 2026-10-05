@@ -281,11 +281,13 @@ fn weights(w: &[f64], what: &'static str) -> Result<(f64, bool), OtError> {
 }
 
 /// Largest `n` for which square problems with equal masses are solved as
-/// assignments first (the `assignment` module). Measured in wasm against the
-/// simplex on squared distances between random points in the plane and in
-/// space: 1.4–3.8× faster up to n = 512 (1.36–2.32× there), from 0.66× to
-/// 2× at n = 768–1024 depending on the points; on uniform random and on
-/// integer costs it stays faster up to at least n = 1024.
+/// assignments first (the `assignment` module). Measured in wasm (Node 24)
+/// against the simplex on squared distances between random points in the
+/// plane and in space, three point sets of each: 1.3–6.8× faster from n = 16
+/// to 512, 1.3–2.2× at n = 768, then 0.64–1.7× at n = 1024–2048 depending on
+/// the points (0.89× and 0.67× on the size sweep's points at 1024 and 2048).
+/// On uniform random and on integer costs (0–999) it is 3.4–6.4× faster at
+/// n = 1024–2048.
 const ASSIGNMENT_MAX: usize = 512;
 
 /// Exact optimal matching with the diagonal as one extra node on each side

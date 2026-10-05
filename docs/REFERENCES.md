@@ -28,6 +28,11 @@ appear only as test oracles (`scripts/gen_fixtures.py`), and so do GUDHI and Her
 - Bonneel, N., van de Panne, M., Paris, S., Heidrich, W. (2011). Displacement interpolation using Lagrangian mass transport. *ACM Trans. Graph.* 30(6), SIGGRAPH Asia. doi:10.1145/2070781.2024192. (network simplex for OT; also displacement interpolation)
 - The same design is implemented by the LEMON graph library (Boost Software License 1.0); our code was written from the design, not from that source.
 
+### `emd/assignment.rs` — square problems with equal masses
+- Jonker, R., Volgenant, A. (1987). A shortest augmenting path algorithm for dense and sparse linear assignment problems. *Computing* 38. doi:10.1007/BF02278710. (column reduction, Dijkstra augmentation; the paper's reduction transfer and augmenting row reduction are left out, measured in the module docs)
+- Shewchuk, J. R. (1997). Adaptive precision floating-point arithmetic and fast robust geometric predicates. *Discrete Comput. Geom.* 18. doi:10.1007/PL00009321. (Grow-Expansion, for the exact signs of the certificate)
+- Knuth, D. E. (1997). *The Art of Computer Programming* 2, 3rd ed., §4.2.2. Addison-Wesley. (TwoSum, the error-free sum)
+
 ### `one_d.rs` — one-dimensional and sliced transport
 - Villani, C. (2003). *Topics in Optimal Transportation*. AMS, Graduate Studies in Mathematics 58. Theorem 2.18 (monotone coupling on the line).
 - Rabin, J., Peyré, G., Delon, J., Bernot, M. (2011). Wasserstein barycenter and its application to texture mixing. *SSVM*, LNCS 6667. doi:10.1007/978-3-642-24785-9_37.

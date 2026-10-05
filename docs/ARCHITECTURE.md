@@ -11,7 +11,8 @@ ot-wasm/
 │   │   ├── src/relax.rs        # over-relaxed scaling steps: dual-ascent safeguard, adaptive ω (Young's relation)
 │   │   ├── src/fastmath.rs     # vectorisable exp, fixed-lane reductions (no algebraic_*, MSRV 1.85)
 │   │   ├── src/linalg.rs       # register-tiled matrix products, f64 and f32 (bit-identical to the naive loops)
-│   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots certified by exact cycle sums; small square equal-mass problems first by shortest augmenting paths (Jonker–Volgenant), kept when the simplex's optimality test holds; plans as non-zero entries (`emd_sparse`)
+│   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots certified by exact cycle sums; plans as non-zero entries (`emd_sparse`); `EmdSolver` keeps buffers between solves
+│   │   ├── src/emd/assignment.rs # square equal-mass problems (n ≤ 512) first: Jonker–Volgenant shortest augmenting paths (wasm SIMD kernels with scalar twins), kept only with an exact LP certificate (per-arc screen, exact signs, ADR-013)
 │   │   ├── src/persistence.rs  # persistence diagrams: exact W_q (diagonal-augmented simplex) and bottleneck (k-d tree matching)
 │   │   ├── src/one_d.rs        # 1-D closed form (quantile merge), sliced Wasserstein
 │   │   ├── src/unbalanced.rs   # KL-unbalanced Sinkhorn on the stabilised kernel
@@ -41,10 +42,15 @@ ot-wasm/
 2. CPU path: `src/index.ts` → wasm-bindgen → `ot-core` (f64). Every export
    returns plain numbers or one flat `Float64Array` (no wasm-bindgen
    classes, so no handles to free); multi-part results are packed
-   (`emd_solve`: `[cost, pivots, k, support, mass, u, v]`, the plan's
-   non-zero entries only; `sinkhorn_solve`: `[transportCost, dualValue,
-   marginalError, iterations, converged, f, g]`) and the wrapper unpacks
-   them into the typed results, building the dense EMD plan in JS.
+   (`sinkhorn_solve`: `[transportCost, dualValue, marginalError,
+   iterations, converged, f, g]`) and the wrapper unpacks them into the
+   typed results. `emd` instead works in a scratch region of wasm memory
+   that the module keeps (`emd_reserve`): the wrapper writes `a`, `b` and
+   the costs there through a cached `Float64Array` view (rebuilt when memory
+   growth detaches it, ADR-004), `emd_run` writes `[cost, pivots, k,
+   support, mass, u, v]` after them (the plan's non-zero entries only), and
+   the wrapper copies that out once; the dense plan is built in JS on first
+   access.
 3. GPU path: `GpuSinkhorn.solve` uploads points (padded to `vec4<f32>`), log
    weights and zeroed potentials; runs `levelSweeps` sweeps per coarse ε
    level and checks the target level every `checkEvery` sweeps (one compute
