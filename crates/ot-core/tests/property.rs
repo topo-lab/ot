@@ -1,15 +1,30 @@
 //! Property-based tests (proptest). The oracles are mathematical invariants,
 //! not another implementation: LP duality for the exact solver, marginal
-//! feasibility and the primal bound for Sinkhorn, closed forms for 1-D.
+//! feasibility and the primal bound for Sinkhorn, the optimality conditions
+//! and derived mass bounds for unbalanced OT, closed forms for 1-D. Every
+//! assertion is a theorem for every input the strategies generate: an
+//! iterative solve may stop on its iteration budget, and then only what holds
+//! for any iterate is checked.
 
 use ot_core::cost::{pairwise, Metric};
 use ot_core::emd::{emd, verify, EmdOptions};
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
-use ot_core::sinkhorn::{sinkhorn, sinkhorn_divergence, SinkhornOptions};
+use ot_core::sinkhorn::{
+    sinkhorn, sinkhorn_divergence, sinkhorn_divergence_dual, symmetric_sinkhorn, SinkhornOptions,
+};
 use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestCaseError;
+
+/// Cases per property: `default`, or `PROPTEST_CASES` when it is set (an
+/// explicit `cases` in a config would otherwise ignore the variable).
+fn cases(default: u32) -> u32 {
+    std::env::var("PROPTEST_CASES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
 
 fn weights(n: usize) -> impl Strategy<Value = Vec<f64>> {
     // includes exact zeros; normalised in the test
@@ -32,7 +47,7 @@ fn costs(n: usize, m: usize) -> impl Strategy<Value = Vec<f64>> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 400, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: cases(400), ..ProptestConfig::default() })]
 
     #[test]
     fn network_simplex_is_certified_optimal((n, m) in (1usize..14, 1usize..14), seed in any::<u64>()) {
@@ -131,10 +146,25 @@ proptest! {
         let cxx = pairwise(&x, &x, 2, Metric::SqEuclidean).unwrap();
         let cyy = pairwise(&y, &y, 2, Metric::SqEuclidean).unwrap();
         let opts = SinkhornOptions { reg: 0.1, tol: 1e-11, max_iter: 50_000, ..Default::default() };
-        let (s, _, _, _) = sinkhorn_divergence(&a, &b, &cxy, &cxx, &cyy, &opts).unwrap();
-        prop_assert!(s >= -1e-7, "S={s} a={a:?} b={b:?} x={x:?} y={y:?}");
+        // Feydy, Séjourné, Vialard, Amari, Trouvé, Peyré 2019 (AISTATS), Theorem 1:
+        // with OT_ε the regularised optimum (the dual value) and a positive
+        // universal kernel e^{−C/ε} (Gaussian here: squared Euclidean cost),
+        // S_ε(α, β) = OT_ε(α, β) − ½ OT_ε(α, α) − ½ OT_ε(β, β) ≥ 0. A statement
+        // about optima, checked when the three solves converged (the dual value of
+        // a converged solve errs by ~ε · 1e-11). The transport-cost form has no
+        // such theorem; both forms vanish on the diagonal.
+        let xy = sinkhorn(&a, &b, &cxy, &opts).unwrap();
+        let xx = symmetric_sinkhorn(&a, &cxx, &opts).unwrap();
+        let yy = symmetric_sinkhorn(&b, &cyy, &opts).unwrap();
+        let s = sinkhorn_divergence_dual(&a, &b, &cxy, &cxx, &cyy, &opts).unwrap();
+        prop_assert_eq!(s, xy.dual_value - 0.5 * (xx.dual_value + yy.dual_value));
+        if xy.converged && xx.converged && yy.converged {
+            prop_assert!(s >= -1e-9, "S={s} a={a:?} b={b:?} x={x:?} y={y:?}");
+        }
         let (s0, _, _, _) = sinkhorn_divergence(&a, &a, &cxx, &cxx, &cxx, &opts).unwrap();
-        prop_assert!(s0.abs() <= 1e-7, "S(a,a)={s0} a={a:?} x={x:?}");
+        prop_assert!(s0.abs() <= 1e-12, "S(a,a)={s0} a={a:?} x={x:?}");
+        let s0 = sinkhorn_divergence_dual(&a, &a, &cxx, &cxx, &cxx, &opts).unwrap();
+        prop_assert!(s0.abs() <= 1e-12, "dual S(a,a)={s0} a={a:?} x={x:?}");
     }
 
     #[test]
@@ -159,22 +189,23 @@ proptest! {
     }
 
     #[test]
-    fn unbalanced_mass_is_between_zero_and_min_marginal_mass(n in 1usize..7, m in 1usize..7, rho in prop_oneof![Just(0.01), Just(1.0), Just(100.0)], seed in any::<u64>()) {
-        let mut runner = proptest::test_runner::TestRunner::new_with_rng(
-            ProptestConfig::default(), proptest::test_runner::TestRng::from_seed(proptest::test_runner::RngAlgorithm::ChaCha, &seed.to_le_bytes().repeat(4)));
-        let a = weights(n).new_tree(&mut runner).unwrap().current();
-        let b: Vec<f64> = weights(m).new_tree(&mut runner).unwrap().current().iter().map(|x| x * 3.0).collect();
-        let c = prop::collection::vec(0.0f64..2.0, n * m).new_tree(&mut runner).unwrap().current();
-        let r = sinkhorn_unbalanced(&a, &b, &c, &UnbalancedOptions { reg: 0.1, reg_m: rho, tol: 1e-12, ..Default::default() }).unwrap();
-        let ma: f64 = a.iter().sum();
-        let mb: f64 = b.iter().sum();
-        // KL penalties never create mass beyond the geometric mean bound; check the loose invariant
-        prop_assert!(r.mass >= 0.0 && r.mass <= ma.max(mb) + 1e-9, "mass {} a {ma} b {mb}", r.mass);
-        prop_assert!(r.transport_cost >= -1e-12);
+    fn unbalanced_plan_meets_the_optimality_conditions(n in 1usize..7, m in 1usize..7, rho in prop_oneof![Just(0.01), Just(1.0), Just(100.0)], seed in any::<u64>()) {
+        check_unbalanced_case(n, m, rho, seed)?;
     }
 }
 
 /// Body of the Sinkhorn property, callable with a fixed seed for regressions.
+///
+/// Every assertion holds for any input. The solve may stop on its iteration
+/// budget: the Sinkhorn map contracts at worst by `tanh²(Δ/4)` per sweep, `Δ`
+/// the largest `(C_il + C_kj − C_ij − C_kl)/ε` (Franklin & Lorenz 1989, *On
+/// the scaling of multidimensional matrices*, LAA 114), which can be
+/// `1 − 10⁻¹¹` at ε = 0.05 with costs up to 3. Then the statements that hold
+/// for any plan are checked: the reported numbers are the plan's, and
+/// `EMD(a, b) ≤ ⟨P, C⟩ + δ max C` with `δ = ‖P1 − a‖₁ + ‖Pᵀ1 − b‖₁` (scale the
+/// rows of `P`, then its columns, down to `a` and `b`, which only lowers the
+/// cost since `C ≥ 0`; the mass `μ ≤ δ` still missing goes to the outer product
+/// of the deficits over `μ`, which costs at most `μ max C`).
 fn check_sinkhorn_case(n: usize, m: usize, reg: f64, seed: u64) -> Result<(), TestCaseError> {
     let mut runner = proptest::test_runner::TestRunner::new_with_rng(
         ProptestConfig::default(),
@@ -196,17 +227,6 @@ fn check_sinkhorn_case(n: usize, m: usize, reg: f64, seed: u64) -> Result<(), Te
         ..Default::default()
     };
     let r = sinkhorn(&a, &b, &c, &opts).unwrap();
-    prop_assert!(
-        r.converged,
-        "marginal error {} after {} sweeps",
-        r.marginal_error,
-        r.iterations
-    );
-    prop_assert!(
-        r.marginal_error <= 10.0 * opts.tol,
-        "reported error {} far above tol",
-        r.marginal_error
-    );
     let p = r.plan(&a, &b, &c, reg);
     prop_assert!(p.iter().all(|&x| x >= 0.0 && x.is_finite()));
     for i in 0..n {
@@ -214,14 +234,165 @@ fn check_sinkhorn_case(n: usize, m: usize, reg: f64, seed: u64) -> Result<(), Te
             prop_assert!(p[i * m..(i + 1) * m].iter().all(|&x| x == 0.0));
         }
     }
-    let exact = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+    // the reported error and cost are those of the plan the potentials define
+    let (rows, cols) = marginals(&p, n, m);
+    let err: f64 = rows.iter().zip(&a).map(|(r, a)| (r - a).abs()).sum::<f64>()
+        + cols.iter().zip(&b).map(|(c, b)| (c - b).abs()).sum::<f64>();
     prop_assert!(
-        r.transport_cost >= exact.cost - 1e-8,
-        "entropic {} < exact {}",
+        (err - r.marginal_error).abs() <= 1e-13 + 1e-9 * err,
+        "reported error {} for a plan with {err}",
+        r.marginal_error
+    );
+    let tc: f64 = p.iter().zip(&c).map(|(p, c)| p * c).sum();
+    prop_assert!((tc - r.transport_cost).abs() <= 1e-13 * (1.0 + tc));
+    let exact = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+    let cmax = c.iter().fold(0.0, |x: f64, &y| x.max(y));
+    prop_assert!(
+        exact.cost <= r.transport_cost + r.marginal_error * cmax + 1e-12,
+        "entropic {} + error {} · {cmax} < exact {}",
         r.transport_cost,
+        r.marginal_error,
         exact.cost
     );
+    if r.converged {
+        prop_assert!(
+            r.marginal_error <= 10.0 * opts.tol,
+            "reported error {} far above tol",
+            r.marginal_error
+        );
+    } else {
+        // not converged: the budget was spent, nothing stopped the solve early
+        prop_assert!(
+            r.iterations >= opts.max_iter,
+            "stopped after {} sweeps",
+            r.iterations
+        );
+    }
     prop_assert!(r.dual_value.is_finite());
+    Ok(())
+}
+
+/// Row and column sums of an n×m plan.
+fn marginals(p: &[f64], n: usize, m: usize) -> (Vec<f64>, Vec<f64>) {
+    let (mut rows, mut cols) = (vec![0.0; n], vec![0.0; m]);
+    for i in 0..n {
+        for j in 0..m {
+            rows[i] += p[i * m + j];
+            cols[j] += p[i * m + j];
+        }
+    }
+    (rows, cols)
+}
+
+/// Body of the unbalanced property, callable with a fixed seed for regressions.
+///
+/// The problem (`ot_core::unbalanced`; Chizat, Peyré, Schmitzer, Vialard 2018,
+/// *Scaling algorithms for unbalanced optimal transport problems*, Math. Comp.
+/// 87, with KL marginal penalties) is
+///
+/// `F(P) = ⟨C, P⟩ + ε KL(P | a ⊗ b) + ρ KL(P1 | a) + ρ KL(Pᵀ1 | b)`,
+/// `KL(x | y) = Σ x ln(x/y) − x + y`,
+///
+/// strictly convex on the support of `a ⊗ b`, with
+/// `∂F/∂P_ij = C_ij + ε ln(P_ij/a_i b_j) + ρ ln(r_i/a_i) + ρ ln(c_j/b_j)`
+/// (`r = P1`, `c = Pᵀ1`). For the solver's plan `P_ij = a_i b_j e^{(f_i + g_j −
+/// C_ij)/ε}` this is `ρ (η_i + ζ_j)`, `η_i = ln(r_i/a_i) + f_i/ρ`,
+/// `ζ_j = ln(c_j/b_j) + g_j/ρ`: the plan is the minimiser exactly when
+/// `r = a e^{−f/ρ}` and `c = b e^{−g/ρ}`. The solver stops when one damped,
+/// possibly over-relaxed sweep moves no potential by more than `tol · ε`,
+/// which bounds `|η|`, `|ζ|` by `tol (3 + ε/ρ)` (the relaxed step is at most
+/// 1.9 times the plain one); twice that is asserted.
+///
+/// **Mass.** With `M₀ = (Σa Σb)^{(ε+ρ)/(ε+2ρ)}`, `κ₀ ≤ C_ij ≤ κ₁` on the
+/// support and `τ ≥ |∂F/∂P_ij|` there,
+/// `M₀ e^{−(κ₁ + τ)/(ε+2ρ)} ≤ Σ P ≤ M₀ e^{−(κ₀ − τ)/(ε+2ρ)}`.
+/// Upper: `d/ds F(sP)` at `s = 1` is `Σ P_ij ∂F/∂P_ij ≤ τ m` (`m = Σ P`);
+/// expanded, it is `⟨C, P⟩ + ε Σ P ln(P/ab) + ρ Σ r ln(r/a) + ρ Σ c ln(c/b)`,
+/// and the log-sum inequality `Σ x ln(x/y) ≥ (Σx) ln(Σx/Σy)` on each term gives
+/// `κ₀ + (ε + 2ρ) ln m − (ε + ρ) ln(Σa Σb) ≤ τ`. Lower: `P_ij = a_i b_j
+/// e^{(∂F/∂P_ij − C_ij)/ε} (r_i/a_i)^{−ρ/ε} (c_j/b_j)^{−ρ/ε}`; bound the first
+/// exponential below by `e^{−(κ₁+τ)/ε}`, sum over `j`, solve for `r_i`, sum over
+/// `i` and use Jensen, `Σ b_j (c_j/b_j)^{−ρ/ε} ≥ Σb (m/Σb)^{−ρ/ε}`. Both bounds
+/// are attained by constant costs at the optimum. So the mass is not bounded
+/// by `min` or `max(Σa, Σb)`: zero costs give `M₀`, above both masses when
+/// `ρ ≪ ε` and both exceed 1 (the property this replaced asserted
+/// `Σ P ≤ max(Σa, Σb)` and failed on such a case).
+fn check_unbalanced_case(n: usize, m: usize, rho: f64, seed: u64) -> Result<(), TestCaseError> {
+    let mut runner = proptest::test_runner::TestRunner::new_with_rng(
+        ProptestConfig::default(),
+        proptest::test_runner::TestRng::from_seed(
+            proptest::test_runner::RngAlgorithm::ChaCha,
+            &seed.to_le_bytes().repeat(4),
+        ),
+    );
+    let a = weights(n).new_tree(&mut runner).unwrap().current();
+    let b: Vec<f64> = weights(m)
+        .new_tree(&mut runner)
+        .unwrap()
+        .current()
+        .iter()
+        .map(|x| x * 3.0)
+        .collect();
+    let c = prop::collection::vec(0.0f64..2.0, n * m)
+        .new_tree(&mut runner)
+        .unwrap()
+        .current();
+    let (eps, tol) = (0.1, 1e-12);
+    let opts = UnbalancedOptions {
+        reg: eps,
+        reg_m: rho,
+        tol,
+        ..Default::default()
+    };
+    let r = sinkhorn_unbalanced(&a, &b, &c, &opts).unwrap();
+    let p = r.plan(&a, &b, &c, eps);
+    prop_assert!(p.iter().all(|&x| x >= 0.0 && x.is_finite()));
+    let mass: f64 = p.iter().sum();
+    prop_assert!(
+        (mass - r.mass).abs() <= 1e-12 * mass,
+        "reported mass {} for {mass}",
+        r.mass
+    );
+    let tc: f64 = p.iter().zip(&c).map(|(p, c)| p * c).sum();
+    prop_assert!((tc - r.transport_cost).abs() <= 1e-12 * (1.0 + tc));
+    prop_assert!(r.transport_cost >= 0.0);
+    if !r.converged {
+        prop_assert!(
+            r.iterations >= opts.max_iter,
+            "stopped after {} sweeps",
+            r.iterations
+        );
+        return Ok(());
+    }
+    let (rows, cols) = marginals(&p, n, m);
+    let eta = (0..n)
+        .filter(|&i| a[i] > 0.0)
+        .map(|i| ((rows[i] / a[i]).ln() + r.f[i] / rho).abs())
+        .fold(0.0, f64::max);
+    let zeta = (0..m)
+        .filter(|&j| b[j] > 0.0)
+        .map(|j| ((cols[j] / b[j]).ln() + r.g[j] / rho).abs())
+        .fold(0.0, f64::max);
+    let bound = 2.0 * tol * (3.0 + eps / rho) + 1e-13;
+    prop_assert!(
+        eta <= bound && zeta <= bound,
+        "optimality residuals {eta:e}, {zeta:e} > {bound:e}"
+    );
+    let (sa, sb) = (a.iter().sum::<f64>(), b.iter().sum::<f64>());
+    let support = |e: &usize| a[e / m] > 0.0 && b[e % m] > 0.0;
+    let k0 = (0..n * m)
+        .filter(support)
+        .map(|e| c[e])
+        .fold(f64::INFINITY, f64::min);
+    let k1 = (0..n * m).filter(support).map(|e| c[e]).fold(0.0, f64::max);
+    let tau = rho * (eta + zeta);
+    let m0 = (sa * sb).powf((eps + rho) / (eps + 2.0 * rho));
+    let lo = m0 * (-(k1 + tau) / (eps + 2.0 * rho)).exp();
+    let hi = m0 * (-(k0 - tau) / (eps + 2.0 * rho)).exp();
+    prop_assert!(
+        lo * (1.0 - 1e-12) <= mass && mass <= hi * (1.0 + 1e-12),
+        "mass {mass} outside [{lo}, {hi}] (Σa {sa}, Σb {sb}, C in [{k0}, {k1}])"
+    );
     Ok(())
 }
 
@@ -230,6 +401,77 @@ fn check_sinkhorn_case(n: usize, m: usize, reg: f64, seed: u64) -> Result<(), Te
 #[test]
 fn regression_converged_flag_at_tolerance_boundary() {
     check_sinkhorn_case(3, 8, 0.05, 1434324933232990874).unwrap();
+}
+
+/// Seed found on 2026-10-05 (n = m = 4, ε = 0.05, costs up to 2.6, one target
+/// mass 0): `Δ = 53`, so a sweep contracts by at worst `1 − 1.2e-11`; after
+/// the 50 000 sweeps of the budget the L¹ marginal error is 1.3e-8 (plain
+/// sweeps: 2.0e-5; POT's `ot.sinkhorn`: 2.4e-5, and 1.2e-10 after 500 000).
+/// The property used to require convergence and failed here.
+#[test]
+fn regression_sinkhorn_budget_spent_on_an_ill_conditioned_problem() {
+    check_sinkhorn_case(4, 4, 0.05, 7885466844562863041).unwrap();
+}
+
+/// Seed found by CI on 2026-10-05: ρ = 0.01 against ε = 0.1, costs 0.016 and
+/// 0.065, Σa = 1.78, Σb = 1.60. The optimal mass is 1.918, above both, so the
+/// property it broke (`Σ P ≤ max(Σa, Σb)`) was false. With one column the
+/// optimum is explicit: stationarity gives `P_i = a_i [b e^{−C_i/ε}]^{ε/(ε+ρ)}
+/// (s/b)^{−ρ/(ε+ρ)}`, and summing over `i`, `s = [b Σ_i a_i e^{−C_i/(ε+ρ)}]^{(ε+ρ)/(ε+2ρ)}`.
+/// POT's `sinkhorn_unbalanced` (same reference `a bᵀ`) and a 50-digit Newton
+/// solve of `F` give the same mass, 1.917726280025783942; so did the solver at
+/// e10e65f and on main (175a977).
+#[test]
+fn regression_unbalanced_mass_above_both_marginals() {
+    check_unbalanced_case(2, 1, 0.01, 460523800180694701).unwrap();
+    let a = [0.9311886767073474, 0.8507610497501902];
+    let (b, c) = (
+        1.5974485995094825,
+        [0.016233240337295847, 0.06520978834469414],
+    );
+    let (eps, rho) = (0.1, 0.01);
+    let opts = UnbalancedOptions {
+        reg: eps,
+        reg_m: rho,
+        tol: 1e-12,
+        ..Default::default()
+    };
+    let r = sinkhorn_unbalanced(&a, &[b], &c, &opts).unwrap();
+    let s = (b * (a[0] * (-c[0] / (eps + rho)).exp() + a[1] * (-c[1] / (eps + rho)).exp()))
+        .powf((eps + rho) / (eps + 2.0 * rho));
+    assert!((r.mass - s).abs() <= 1e-14 * s, "{} vs {s}", r.mass);
+    assert!((r.mass - 1.917_726_280_025_784).abs() <= 1e-14);
+    assert!(r.mass > (a[0] + a[1]).max(b));
+}
+
+/// Constant costs attain both mass bounds of [`check_unbalanced_case`]:
+/// the optimum is then `t a ⊗ b` with `(ε + 2ρ) ln t = −ρ ln(Σa Σb) − κ`, so
+/// `Σ P = (Σa Σb)^{(ε+ρ)/(ε+2ρ)} e^{−κ/(ε+2ρ)}`.
+#[test]
+fn unbalanced_mass_with_constant_costs_is_the_closed_form() {
+    let (a, b) = ([0.3, 0.9, 0.0, 0.45], [1.2, 0.4, 2.1]);
+    let (sa, sb) = (a.iter().sum::<f64>(), b.iter().sum::<f64>());
+    for (eps, rho, kappa) in [
+        (0.1, 0.01, 0.0),
+        (0.1, 1.0, 0.5),
+        (0.5, 100.0, 1.0),
+        (0.05, 0.2, 0.3),
+    ] {
+        let opts = UnbalancedOptions {
+            reg: eps,
+            reg_m: rho,
+            tol: 1e-12,
+            ..Default::default()
+        };
+        let r = sinkhorn_unbalanced(&a, &b, &[kappa; 12], &opts).unwrap();
+        let want =
+            (sa * sb).powf((eps + rho) / (eps + 2.0 * rho)) * (-kappa / (eps + 2.0 * rho)).exp();
+        assert!(
+            r.converged && (r.mass - want).abs() <= 1e-11 * want,
+            "ε {eps} ρ {rho} κ {kappa}: {} vs {want}",
+            r.mass
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -368,7 +610,7 @@ fn diagram_points(n: usize) -> impl Strategy<Value = Vec<[f64; 2]>> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 300, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: cases(300), ..ProptestConfig::default() })]
 
     #[test]
     fn persistence_distances_match_brute_force_and_metric_axioms(

@@ -48,6 +48,37 @@ tensors at every size, host arrays from 512).
   1.30 → 0.60 µs, `sinkhorn` 0.98 → 0.80 µs.
 - The finiteness check of cost matrices runs in four independent lanes (it
   vectorises; the short-circuiting scan did not).
+- **Property tests that could fail on valid inputs (tests only; the solvers
+  were right).** `unbalanced_mass_is_between_zero_and_min_marginal_mass`
+  asserted `Σ P ≤ max(Σa, Σb)`, which KL-unbalanced entropic OT does not
+  satisfy: the optimal mass lies in `[M₀ e^{−max C/(ε+2ρ)}, M₀ e^{−min
+  C/(ε+2ρ)}]`, `M₀ = (Σa Σb)^{(ε+ρ)/(ε+2ρ)}` (derived in the test, attained
+  by constant costs), so with `ρ ≪ ε` and both masses above 1 it exceeds
+  both. On the CI case (Σa 1.78, Σb 1.60, ρ = 0.01, ε = 0.1) the mass is
+  1.918: POT's `sinkhorn_unbalanced`, a closed form and a 50-digit Newton
+  solve give 1.917726280025783942, and the solver gives the same at
+  e10e65f, on main (175a977) and now. It is replaced by
+  `unbalanced_plan_meets_the_optimality_conditions`: the plan's marginals
+  satisfy `P1 = a e^{−f/ρ}`, `Pᵀ1 = b e^{−g/ρ}` to `2 tol (3 + ε/ρ)` (the
+  stopping rule's bound, doubled), its mass lies in those bounds widened by
+  the measured residual, and the reported mass and cost are the plan's.
+  `sinkhorn_plan_is_feasible_and_bounds_emd_from_above` required convergence
+  in 50 000 sweeps, which an ill-conditioned problem can miss (a sweep
+  contracts by `1 − 1.2e-11` at worst on the case found; POT's plain
+  Sinkhorn is still at 2.4e-5 after 50 000 iterations); it now checks what
+  holds for any plan (the reported error and cost are the plan's,
+  `EMD(a, b) ≤ ⟨P, C⟩ + δ max C` with `δ` the L¹ marginal error, an
+  unconverged solve spent its budget) and the tolerance when converged. The
+  divergence property asserts Feydy et al.'s theorem (`S_ε ≥ 0` for the
+  dual form, checked when the solves converged); the transport-cost form,
+  which has no such theorem, is only checked to vanish on the diagonal.
+  `PROPTEST_CASES` now overrides the explicit case counts. Measured with
+  4 000 cases per property per run: before, 15 of 100 runs failed (14
+  unbalanced, 1 Sinkhorn) plus 4 of 25 instrumented runs, about 1.5 % of
+  suite runs at the default 400 cases, so about 4.5 % of CI pushes, which
+  run the suite three times; after, none of 125 runs (500 000 cases per
+  property), none of 10 runs of the CI coverage step and none of the 19
+  inputs that had failed.
 - **Results leave wasm memory through the `Float64Array` copy constructor**
   (`scripts/build_wasm.sh` rewrites the wasm-bindgen glue's
   `getArrayF64FromWasm0(…).slice()`, and fails if the pattern is missing):

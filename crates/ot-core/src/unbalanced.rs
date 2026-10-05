@@ -21,6 +21,13 @@
 //! exp((f_i + g_j − C_ij)/ε)`; this is the same plan as POT's
 //! `sinkhorn_unbalanced` with `reg_m = ρ` (POT's `u, v` absorb `a, b`).
 //!
+//! **Transported mass.** At the optimum, with `M₀ = (Σa Σb)^{(ε+ρ)/(ε+2ρ)}`
+//! and the costs on the support of `a ⊗ b` in `[κ₀, κ₁]`,
+//! `M₀ e^{−κ₁/(ε+2ρ)} ≤ Σ_ij P_ij ≤ M₀ e^{−κ₀/(ε+2ρ)}`, with equality for
+//! constant costs (derivation in `tests/property.rs`, `check_unbalanced_case`).
+//! The mass is therefore not capped by `Σa` or `Σb`: zero costs give `M₀`,
+//! which exceeds both when `ρ ≪ ε` and both masses exceed 1.
+//!
 //! **Iterations.** As in [`crate::sinkhorn`], the updates run on the
 //! stabilised kernel `K̂_ij = exp((f̂_i + ĝ_j − C_ij)/ε)` with `f = f̂ + ε ln u`
 //! (Schmitzer 2019, arXiv:1610.06519, with Chizat et al.'s proxdiv): writing
