@@ -362,7 +362,9 @@ the others are listed under "Where ot-wasm is slower".
   `common.py`. POT's `ot.sinkhorn` returns the plan; `sinkhorn` returns potentials and the transport
   cost, so its row pairs ot-wasm's solve (and `sinkhorn + sinkhornPlan`, which also builds the plan) with
   the same POT call.
-- **Calls.** One untimed call first (its result is the one checked), then timed samples: 30 when a sample
+- **Calls.** One untimed call first (its result is the one checked), then untimed calls until 50 ms have
+  passed (V8 compiles wasm and JS in tiers; a short call is fully optimised only after thousands of calls),
+  then timed samples: 30 when a sample
   takes under 33 ms, down to 3 at 0.33 s, 2 above 1 s, 1 above 5 s, in each round. A call under 1 ms is timed
   in batches of k calls (k times the fastest of three single calls ≥ 1 ms) and a sample is the batch time ÷ k,
   on both sides alike; each GPU call completes before the next (ot-wasm awaits it, torch synchronizes).

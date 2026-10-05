@@ -67,18 +67,30 @@ function saveResult(caseId, label, obj) {
 
 // ---------------------------------------------------------------- timing
 let sink = 0;
-// One untimed call, then samples: a call under 1 ms is timed in batches of k
-// calls (k·t ≥ 1 ms, t the fastest of three single calls), one sample per
-// batch, per-call time = batch time / k; 30 samples under 33 ms a sample,
-// down to 3 at 0.33 s, 2 above 1 s, 1 above 5 s. A first call over the cap
-// is the only sample (`over: true`).
+// One untimed call, then untimed calls until WARM_MS have passed (V8 runs
+// wasm and JS in tiers: a short call reaches the optimised tier only after
+// thousands of calls; emd at n = 8 takes 9 µs cold and 1.2 µs after 10k
+// calls), then samples: a call under 1 ms is timed in batches of k calls
+// (k·t ≥ 1 ms, t the fastest of three single calls), one sample per batch,
+// per-call time = batch time / k; 30 samples under 33 ms a sample, down to
+// 3 at 0.33 s, 2 above 1 s, 1 above 5 s. A first call over the cap is the
+// only sample (`over: true`).
+const WARM_MS = 50;
 function bench(call) {
   let t0 = performance.now();
   const res = call();
   const first = performance.now() - t0;
   if (first > CAP_MS) return { res, ts: [first], over: true };
   let one = first;
-  if (first < 1) {
+  if (first < WARM_MS) {
+    const tw = performance.now();
+    while (performance.now() - tw < WARM_MS) {
+      t0 = performance.now();
+      call();
+      one = performance.now() - t0;
+    }
+  }
+  if (one < 1) {
     for (let i = 0; i < 3; i++) {
       t0 = performance.now();
       call();

@@ -65,6 +65,7 @@ if args.gpu:
 MAN = cm.manifest()
 CAL = MAN["protocol"]["calibration"]
 CAP_S = MAN["protocol"].get("cap_s", float("inf"))
+WARM_S = 0.05  # untimed calls before the samples, as in js_bench.mjs
 PARAMS = cm.params()
 SIDE = "py-mps" if args.gpu else "py"
 cm.OUT.mkdir(exist_ok=True)
@@ -80,11 +81,12 @@ def sync():
 
 
 def bench(call, mps):
-    """Untimed call (result returned for checks), then samples as in js_bench.mjs:
-    a call under 1 ms is timed in batches of k calls (k·t ≥ 1 ms, t the fastest
-    of three single calls), per-call time = batch time / k. On MPS every call
-    is synchronized before the next starts, as the GPU side of ot-wasm awaits
-    each call. Over the cap: the first call is the only sample."""
+    """Untimed call (result returned for checks), untimed calls until WARM_S
+    have passed, then samples as in js_bench.mjs: a call under 1 ms is timed in
+    batches of k calls (k·t ≥ 1 ms, t the fastest of three single calls),
+    per-call time = batch time / k. On MPS every call is synchronized before
+    the next starts, as the GPU side of ot-wasm awaits each call. Over the
+    cap: the first call is the only sample."""
     s = sync if mps else (lambda: None)
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
@@ -99,7 +101,15 @@ def bench(call, mps):
     one = first
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        if first < 1e-3:
+        if first < WARM_S:
+            tw = time.perf_counter()
+            while time.perf_counter() - tw < WARM_S:
+                s()
+                t0 = time.perf_counter()
+                call()
+                s()
+                one = time.perf_counter() - t0
+        if one < 1e-3:
             for _ in range(3):
                 s()
                 t0 = time.perf_counter()

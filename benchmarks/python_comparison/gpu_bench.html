@@ -22,13 +22,22 @@ const uniform = (n) => new Float64Array(n).fill(1 / n);
 const pack = (r) => ({ f: Array.from(r.f), g: Array.from(r.g), transportCost: r.transportCost, mass: r.mass, marginalError: r.marginalError, iterations: r.iterations, converged: r.converged, timeMs: r.timeMs });
 
 let CAP_MS = Infinity;
+// Untimed call, untimed calls until 50 ms have passed (JS tiers, as in js_bench.mjs), then samples.
 async function bench(call) {
   let t0 = performance.now();
   const res = await call();
   const first = performance.now() - t0;
   if (first > CAP_MS) return { res, ts: [first], over: true, batch: 1 };
   let one = first;
-  if (first < 1) {
+  if (first < 50) {
+    const tw = performance.now();
+    while (performance.now() - tw < 50) {
+      t0 = performance.now();
+      await call();
+      one = performance.now() - t0;
+    }
+  }
+  if (one < 1) {
     for (let i = 0; i < 3; i++) {
       t0 = performance.now();
       await call();
