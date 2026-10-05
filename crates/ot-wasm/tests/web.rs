@@ -124,4 +124,10 @@ fn every_export_runs_and_errors_are_js_errors() {
     let pb = persistence_bottleneck(&[0.0, 2.0, 1.0, 5.0], &[]).unwrap();
     assert_eq!(pb, vec![2.0, 0.0, -1.0, 1.0, -1.0]);
     assert!(persistence_bottleneck(&[0.0], &[]).is_err());
+
+    // f32 product: [[1, 2], [3, 4]] · [[5, 6], [7, 8]]
+    let c = matmul_f32(&[1.0, 2.0, 3.0, 4.0], &[5.0, 6.0, 7.0, 8.0], 2, 2, 2).unwrap();
+    assert_eq!(c, vec![19.0f32, 22.0, 43.0, 50.0]);
+    let e = matmul_f32(&[1.0, 2.0], &[1.0], 2, 1, 2).err().unwrap();
+    assert!(String::from(js_sys::Error::from(e).message()).contains("b: expected length 2"));
 }

@@ -9,6 +9,12 @@ parameters, and where the ratio crosses 1.
 
     OTB_SET=sweep python report_sweep.py
     OTB_SET=sweep OTB_BEFORE=results/sweep_e10e65f.json python report_sweep.py   # adds an earlier build's medians
+
+A partial re-run (run_sweep.sh with ONLY=...) keeps the other points of an
+earlier report: OTB_KEEP=<earlier sweep.json> copies every point this run did
+not time, with its "then" (OTB_KEEP_BEFORE names that earlier comparison's
+build when the file does not record it), and the report says which rows come
+from which run.
 """
 import datetime
 import json
@@ -54,6 +60,21 @@ def build_label():
 
 BUILD = build_label()
 BEFORE = json.loads((cm.HERE / os.environ["OTB_BEFORE"]).read_text()) if os.environ.get("OTB_BEFORE") else None
+KEEP = json.loads((cm.HERE / os.environ["OTB_KEEP"]).read_text()) if os.environ.get("OTB_KEEP") else None
+KEEP_BEFORE = (KEEP or {}).get("before") or os.environ.get("OTB_KEEP_BEFORE")
+
+
+def kept_point(fn, series, our, py, case):
+    """The same point in the OTB_KEEP report, for a point this run did not time."""
+    for s in (KEEP or {}).get("series", []):
+        if (s["function"], s["series"], s["ours"], s["python"]) == (fn, series, our, py):
+            for pt in s["points"]:
+                if pt["case"] == case:
+                    pt = dict(pt, kept=True)
+                    if pt.get("before"):
+                        pt["before"] = dict(pt["before"], build=pt["before"].get("build") or KEEP_BEFORE)
+                    return pt
+    return None
 
 
 def before_point(fn, series, our, py, case):
@@ -106,6 +127,11 @@ def build():
                 continue
             g = groups.setdefault(series_key(case), {}).setdefault((our, py), [])
             o, p = stats(case, our, True), stats(case, py, False)
+            if o["median_ms"] is None and p["median_ms"] is None and not p["over_cap"] and KEEP:
+                k = kept_point(case["fn"], case.get("series", ""), our, py, case["id"])
+                if k is not None:
+                    g.append(k)
+                    continue
             ratio = p["median_ms"] / o["median_ms"] if o["median_ms"] and p["median_ms"] and not p["over_cap"] else None
             rmin = p["min_ms"] / o["min_ms"] if o["min_ms"] and p["min_ms"] and not p["over_cap"] else None
             pt = {"case": case["id"], "size": case["size"], "n": case.get("n"), "ours": o, "python": p,
@@ -114,7 +140,7 @@ def build():
             b = before_point(case["fn"], case.get("series", ""), our, py, case["id"])
             if b is not None:
                 pt["before"] = {"ours_median_ms": b["ours"]["median_ms"], "python_median_ms": b["python"]["median_ms"],
-                                "ratio_median": b["ratio_median"]}
+                                "ratio_median": b["ratio_median"], "build": BEFORE["build"]}
             g.append(pt)
     out = []
     for (fn, series), pairs in groups.items():
@@ -156,22 +182,37 @@ def ratio_cell(r, over):
     return f"**{s}**" if r < 1 else s
 
 
-def env_lines():
+def env_lines(env=None, loads=None, build=None):
+    env = ENV if env is None else env
+    loads = LOADS if loads is None else loads
+    build = BUILD if build is None else build
     out = []
-    js, py, mps, gpu = ENV.get("js"), ENV.get("py"), ENV.get("py-mps"), ENV.get("gpu-js")
+    js, py, mps, gpu = env.get("js"), env.get("py"), env.get("py-mps"), env.get("gpu-js")
     if js:
-        out.append(f"- ot-wasm {js['otWasm']} built from {BUILD} (release wasm), Node {js['node']} (V8 {js['v8']}), single thread")
+        out.append(f"- ot-wasm {js['otWasm']} built from {build} (release wasm), Node {js['node']} (V8 {js['v8']}), single thread")
     if gpu:
-        out.append(f"- GPU: headless Chrome, WebGPU adapter \"{gpu.get('gpu', '?')}\", WGSL f32")
+        out.append(f"- GPU: headless Chrome ({chrome(gpu)}), WebGPU adapter \"{gpu.get('gpu', '?')}\", WGSL f32"
+                   + ("" if js else f"; ot-wasm built from {build}"))
     if py:
         out.append(f"- Python {py['python']}: NumPy {py['numpy']}, SciPy {py['scipy']}, POT {py['pot']}, GUDHI {py['gudhi']}, "
                    f"persim {py['persim']}; numeric threads = {py['threads']}")
     if mps:
         out.append(f"- torch {mps['torch']} with the MPS backend (float32)")
-    if LOADS:
-        out.append(f"- 1-minute load average when each result was recorded: {min(LOADS):.0f} to {max(LOADS):.0f}, "
-                   f"median {float(np.median(LOADS)):.0f}, on 24 cores (other jobs were running)")
+    if loads:
+        lo, med, hi = (loads["min"], loads["median"], loads["max"]) if isinstance(loads, dict) else \
+            (min(loads), float(np.median(loads)), max(loads))
+        out.append(f"- 1-minute load average when each result was recorded: {lo:.0f} to {hi:.0f}, "
+                   f"median {med:.0f}, on 24 cores (other jobs were running)")
     return "\n".join(out)
+
+
+def chrome(gpu_env):
+    ua = gpu_env.get("userAgent", "")
+    return ua[ua.index("Chrome/"):].split()[0].replace("/", " ") if "Chrome/" in ua else "version unknown"
+
+
+def measured_functions(data):
+    return sorted({s["function"] for s in data for pt in s["points"] if not pt.get("kept")})
 
 
 def markdown(data):
@@ -187,7 +228,10 @@ def markdown(data):
         f"Every function of the comparison in `RESULTS.md` at six or more roughly log-spaced sizes, from 8 "
         f"(where the fixed cost of a call dominates) up to the sizes of `RESULTS.md` or beyond. Generated by "
         f"`report_sweep.py` on {datetime.date.today().isoformat()} from {len(ROUNDS)} alternating rounds; the "
-        f"numbers are also in `results/sweep.json`.",
+        f"numbers are also in `results/sweep.json`." + (
+            f" Only the rows of {', '.join(f'`{f}`' for f in measured_functions(data))} were measured in this "
+            f"run (build {BUILD}); every other row is that of the run of {KEEP['generated']} on {KEEP['build']}, "
+            f"not re-measured." if KEEP else ""),
         "",
         f"**ratio** = Python median ÷ ot-wasm median per call (above 1, ot-wasm is faster; bold below 1). "
         f"ot-wasm is faster in {pairs - len(losses)} of the {pairs} timed (function, counterpart, size) points.",
@@ -196,6 +240,9 @@ def markdown(data):
         "",
         "- Apple M2 Ultra, macOS; CPU timings single-threaded on both sides",
         env_lines(),
+        *([f"- The rows from the run of {KEEP['generated']} ({KEEP['build']}):",
+           "  " + env_lines(KEEP.get("env") or {}, KEEP.get("load_average"), KEEP["build"]).replace("\n", "\n  ")]
+          if KEEP else []),
         "",
         "## Protocol",
         "",
@@ -226,13 +273,17 @@ def markdown(data):
     if over:
         lines += ["", "Python counterparts over the cap (not timed): " +
                   "; ".join(f"`{s['python']}` at {pt['size']}" for s, pt in over)]
-    if BEFORE:
-        was = [(s, pt) for s in data for pt in s["points"]
-               if pt.get("before") and pt["before"]["ratio_median"] is not None and pt["before"]["ratio_median"] < 1]
-        lines += ["", f"## Since {BEFORE['build']}", "",
-                  f"The points where ot-wasm was not faster on {BEFORE['build']} ({BEFORE['generated']}, "
-                  f"`{os.environ['OTB_BEFORE']}`), then and now (ratio = Python median ÷ ot-wasm median; "
-                  f"both runs measure both sides):", "",
+    befores = sorted({pt["before"]["build"] for s in data for pt in s["points"] if pt.get("before") and pt["before"].get("build")})
+    for build in befores:
+        was = [(s, pt) for s in data for pt in s["points"] if pt.get("before") and pt["before"].get("build") == build
+               and pt["before"]["ratio_median"] is not None and pt["before"]["ratio_median"] < 1]
+        if BEFORE and build == BEFORE["build"]:
+            what = f"{BEFORE['build']} ({BEFORE['generated']}, `{os.environ['OTB_BEFORE']}`)"
+        else:
+            what = f"{build} (the comparison in the run of {KEEP['generated']})"
+        lines += ["", f"## Since {build}", "",
+                  f"The points where ot-wasm was not faster on {what}, then and now (ratio = Python median ÷ "
+                  f"ot-wasm median; both runs measure both sides):", "",
                   "| function | counterpart | size | ot-wasm then | ot-wasm now | ratio then | ratio now |", "|---|---|---|---|---|---|---|"]
         for s, pt in sorted(was, key=lambda x: (x[0]["function"], x[0]["python"], x[1]["n"] or 0)):
             b = pt["before"]
@@ -241,15 +292,17 @@ def markdown(data):
                          f"{ratio_cell(pt['ratio_median'], pt['python'].get('over_cap'))} |")
     lines += ["", "## Results by function", "",
               "Medians per call in milliseconds; ratio = Python median ÷ ot-wasm median." +
-              (f" \"then\" is the ot-wasm median of the {BEFORE['build']} run." if BEFORE else ""), ""]
+              (" \"then\" is the ot-wasm median of the build named in the column, measured with both sides "
+               "in that earlier run." if befores else ""), ""]
     for (fn, series), group in by_fn.items():
         title = f"### {fn}" + (f" ({series})" if series else "")
         lines += [title, ""]
         ours_labels = list(dict.fromkeys(s["ours"] for s in group))
         for our in ours_labels:
             sub = [s for s in group if s["ours"] == our]
-            then = BEFORE and any(pt.get("before") for pt in sub[0]["points"])
-            head = ["size", f"`{our}`"] + ([f"then ({BEFORE['build']})"] if then else []) + \
+            builds = sorted({pt["before"]["build"] for pt in sub[0]["points"] if pt.get("before") and pt["before"].get("build")})
+            then = bool(builds)
+            head = ["size", f"`{our}`"] + ([f"then ({', '.join(builds)})"] if then else []) + \
                 [h for s in sub for h in (f"`{s['python']}`", "ratio")]
             lines.append("| " + " | ".join(h.replace("|", "\\|") for h in head) + " |")
             lines.append("|" + "---|" * len(head))
@@ -271,6 +324,8 @@ def markdown(data):
               "cd benchmarks/python_comparison",
               "PY=~/anaconda3/envs/AI/bin/python ROUNDS=3 ./run_sweep.sh   # gen_sweep → calibrate → rounds → report_sweep",
               "OTB_SET=sweep OTB_BEFORE=results/sweep_e10e65f.json $PY report_sweep.py   # with an earlier run's medians",
+              "# a partial re-run (ONLY=...) merged into the full report:",
+              "# OTB_SET=sweep OTB_BEFORE=<that build's sweep json> OTB_KEEP=<earlier sweep.json> $PY report_sweep.py",
               "```", "",
               "Inputs and raw outputs go to `data_sweep/` and `out_sweep/` (git-ignored); this file and "
               "`results/sweep.json` are regenerated by `report_sweep.py`. `results/sweep_e10e65f.json` is the same "
@@ -283,6 +338,8 @@ def main():
     RESULTS.mkdir(exist_ok=True)
     doc = {"generated": datetime.date.today().isoformat(), "build": BUILD, "rounds": len(ROUNDS), "env": ENV,
            "load_average": {"min": min(LOADS), "median": float(np.median(LOADS)), "max": max(LOADS)} if LOADS else None,
+           "before": BEFORE["build"] if BEFORE else None,
+           "kept": {k: KEEP.get(k) for k in ("generated", "build", "rounds", "env", "load_average")} if KEEP else None,
            "protocol": {"cap_s": PROTO["cap_s"], "calibration": PROTO["calibration"], "reference_tol": PROTO["reference_tol"],
                         "sizes": PROTO["sizes"]},
            "series": data}

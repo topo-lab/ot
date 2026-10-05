@@ -225,3 +225,16 @@ fn persistence_paths() {
         OtError::InvalidParameter("order", 0.5)
     );
 }
+
+#[test]
+fn matmul_f32_product_and_errors() {
+    // [[1, 2], [3, 4]] · [[5, 6], [7, 8]]
+    assert_eq!(
+        matmul_f32(&[1.0, 2.0, 3.0, 4.0], &[5.0, 6.0, 7.0, 8.0], 2, 2, 2).unwrap(),
+        vec![19.0, 22.0, 43.0, 50.0]
+    );
+    assert_eq!(
+        matmul_f32(&[1.0], &[1.0], 1, 1, 0),
+        Err(OtError::Empty("matrix"))
+    );
+}

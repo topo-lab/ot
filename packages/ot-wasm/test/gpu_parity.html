@@ -62,29 +62,78 @@ try {
     const cpuZero = sinkhorn(az, pr.b, C, { reg: 0.02, tol: 1e-10, maxIter: 20000 });
     results.push({ kind: "budget-and-zero", shortConverged: short.converged, shortIters: short.iterations, zeroRelErr: Math.abs(zero.transportCost - cpuZero.transportCost) / cpuZero.transportCost, zeroF3: zero.f[3], available: GpuSinkhorn.available });
   }
-  // Experimental f32 matrix product (GW gradient building block) vs the f64 product
+  // Experimental f32 matrix product (GW gradient building block) vs the f64 product:
+  // the wasm path (default below the crossover), the GPU path (forced with cpuMaxFlops: 0)
+  // and the device-resident API.
   {
     const mm = await GpuMatmul.create(gpu.device);
+    const mmGpu = await GpuMatmul.create(gpu.device, { cpuMaxFlops: 0 });
     const r = lcg(31);
     const rand = (len) => new Float64Array(len).map(() => r() - 0.25);
     const ref = (a, b, n, k, m) => { const c = new Float64Array(n * m); for (let i = 0; i < n; i++) for (let kk = 0; kk < k; kk++) { const x = a[i * k + kk]; for (let j = 0; j < m; j++) c[i * m + j] += x * b[kk * m + j]; } return c; };
-    const relErr = (g, c) => { let e = 0, s = 0; for (let i = 0; i < c.length; i++) { e = Math.max(e, Math.abs(g[i] - c[i])); s = Math.max(s, Math.abs(c[i])); } return e / s; };
-    for (const [n, k, m] of [[64, 80, 96], [300, 257, 129], [1, 1, 1], [256, 256, 256]]) {
+    const relErr = (g, c) => { if (g.length !== c.length) return Infinity; let e = 0, s = 0; for (let i = 0; i < c.length; i++) { e = Math.max(e, Math.abs(g[i] - c[i])); s = Math.max(s, Math.abs(c[i])); } return e / s; };
+    // [n, k, m, input kind]: wasm below 2·180³ flops, GPU above; k or m not multiples of 4 exercise the padded rows
+    for (const [n, k, m, kind] of [[64, 80, 96, "f32"], [1, 1, 1, "f32"], [37, 61, 23, "array"], [300, 257, 129, "f64"], [256, 256, 256, "f32"], [513, 70, 130, "f32"]]) {
       const a = rand(n * k), b = rand(k * m);
+      const conv = (x) => (kind === "f32" ? Float32Array.from(x) : kind === "array" ? Array.from(x) : x);
+      const exact = ref(a, b, n, k, m);
       const t0 = performance.now();
-      const g = await mm.multiply(a, b, n, k, m);
-      results.push({ kind: "matmul", n, k, m, relErr: relErr(g, ref(a, b, n, k, m)), gpuMs: +(performance.now() - t0).toFixed(2) });
+      const g = await mm.multiply(conv(a), conv(b), n, k, m);
+      const ms = performance.now() - t0;
+      const gg = await mmGpu.multiply(conv(a), conv(b), n, k, m);
+      results.push({ kind: "matmul", n, k, m, input: kind, path: 2 * n * k * m <= 2 * 180 ** 3 ? "wasm" : "gpu", relErr: relErr(g, exact), gpuRelErr: relErr(gg, exact), ms: +ms.toFixed(2) });
     }
-    // the GW chain D1 · P · D2ᵀ on GW-like data (distance matrices, a coupling)
+    // the GW chain D1 · P · D2ᵀ on GW-like data (distance matrices, a coupling), on the GPU and in wasm
     const n = 256, pts = (d) => new Float64Array(n * d).map(() => r());
     const x = pts(2), y = pts(3);
     const D1 = pairwiseCost(x, x, 2, "euclidean"), D2 = pairwiseCost(y, y, 3, "euclidean");
     const P = new Float64Array(n * n).map(() => r() / (n * n));
+    const exactChain = ref(ref(D1, P, n, n, n), D2, n, n, n);
     await mm.chain([D1, P, D2], [[n, n], [n, n], [n, n]]);
     const t0 = performance.now();
     const g = await mm.chain([D1, P, D2], [[n, n], [n, n], [n, n]]);
     const gpuMs = performance.now() - t0;
-    results.push({ kind: "matmul-chain", n, relErr: relErr(g, ref(ref(D1, P, n, n, n), D2, n, n, n)), gpuMs: +gpuMs.toFixed(2) });
+    const small = 24, Ds = D1.subarray(0, small * small);
+    const gs = await mm.chain([Ds, Ds, Ds], [[small, small], [small, small], [small, small]]);
+    results.push({ kind: "matmul-chain", n, relErr: Math.max(relErr(g, exactChain), relErr(gs, ref(ref(Ds, Ds, small, small, small), Ds, small, small, small))), gpuMs: +gpuMs.toFixed(2) });
+    // staging buffer reuse: a smaller call after a larger one, then a larger one again
+    {
+      let worst = 0;
+      for (const [n2, k2, m2] of [[200, 300, 250], [190, 7, 210], [260, 301, 255]]) {
+        const a = rand(n2 * k2), b = rand(k2 * m2);
+        worst = Math.max(worst, relErr(await mmGpu.multiply(a, b, n2, k2, m2), ref(a, b, n2, k2, m2)));
+      }
+      results.push({ kind: "matmul", n: "staging reuse", relErr: worst });
+    }
+    // device-resident: upload once, products on the GPU (into a reused out), read once
+    {
+      const [n2, k2, m2] = [130, 67, 45];
+      const a = rand(n2 * k2), b = rand(k2 * m2), c = rand(m2 * 9);
+      const A = mm.upload(a, n2, k2), B = mm.upload(Float32Array.from(b), k2, m2), Cm = mm.upload(Array.from(c), m2, 9);
+      const AB = mm.product(A, B);
+      const ABC = mm.product(AB, Cm);
+      const out = mm.product(A, B);
+      mm.product(A, B, out);
+      await mm.sync();
+      const exactAB = ref(a, b, n2, k2, m2);
+      const err = Math.max(relErr(await mm.read(AB), exactAB), relErr(await mm.read(out), exactAB), relErr(await mm.read(ABC), ref(exactAB, c, n2, m2, 9)), relErr(await mm.read(A), a));
+      results.push({ kind: "matmul-device", rows: n2, relErr: err });
+      const errs = [];
+      const other = mmGpu.upload(c, m2, 9);
+      const S = mm.upload(c.subarray(0, 25), 5, 5);
+      const tries = [() => mm.product(A, A), () => mm.product(A, other), () => mm.product(A, B, A), () => mm.product(A, B, Cm), () => mm.product(S, S, S), () => mm.upload(a, n2, k2 + 1), () => mm.upload(a, 0, 1)];
+      for (const t of tries) { try { t(); errs.push("no-throw"); } catch (e) { errs.push(String(e.message).slice(0, 40)); } }
+      AB.destroy();
+      try { mm.product(AB, Cm); errs.push("no-throw"); } catch (e) { errs.push(String(e.message).slice(0, 40)); }
+      errs.push(await mm.read(AB).then(() => "no-throw", (e) => String(e.message).slice(0, 40)));
+      for (const p of [mm.multiply(a, b, n2, k2 + 1, m2), mm.multiply(a, b, n2, 0, m2), mmGpu.multiply(a, b, n2, k2 + 1, m2), mm.chain([a], [[n2, k2]]), mm.chain([a, b], [[n2, k2], [k2 + 1, m2]])]) {
+        errs.push(await p.then(() => "no-throw", (e) => String(e.message).slice(0, 40)));
+      }
+      results.push({ kind: "matmul-errors", errs, allThrew: errs.every((e) => e !== "no-throw") });
+      for (const m of [A, B, Cm, ABC, out, other, S]) m.destroy();
+      mm.release();
+      results.push({ kind: "matmul", n: "after release", relErr: relErr(await mm.multiply(a, b, n2, k2, m2), exactAB) });
+    }
   }
   // Scaling: GPU only at sizes where dense CPU is slow
   for (const [n, reg] of [[2048, 0.01], [4096, 0.01], [8192, 0.01]]) {

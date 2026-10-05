@@ -37,8 +37,11 @@ SIZES = {
     "diagramWasserstein": [8, 32, 128, 512, 1024, 2048],
     "diagramBottleneck": [8, 32, 128, 512, 1024, 2048],
     "GpuSinkhorn.solve": [8, 32, 128, 512, 2048, 8192],
-    "GpuMatmul.multiply": [8, 32, 128, 512, 1024, 2048],
+    "GpuMatmul.multiply": [8, 32, 128, 256, 512, 1024, 2048, 4096],
 }
+# 256 and 4096 were added to the GpuMatmul sizes later; their inputs are drawn after the others,
+# so every array of the earlier sweep keeps its bytes.
+MM_DRAW_ORDER = [8, 32, 128, 512, 1024, 2048, 256, 4096]
 SLICED_L = 100  # directions for slicedWasserstein at every size
 
 
@@ -113,7 +116,7 @@ for n in SIZES["diagramWasserstein"]:
 for n in SIZES["GpuSinkhorn.solve"]:
     save(f"gpu_x_{n}", rng.random((n, 2)))
     save(f"gpu_y_{n}", rng.random((n, 2)))
-for n in SIZES["GpuMatmul.multiply"]:
+for n in MM_DRAW_ORDER:
     save(f"mm_a_{n}", rng.random((n, n)) - 0.5)
     save(f"mm_b_{n}", rng.random((n, n)) - 0.5)
 # Potentials (P = a·b·exp((f+g−C)/ε)) for sinkhornPlan, from POT's plain
@@ -187,9 +190,12 @@ for n in SIZES["GpuSinkhorn.solve"]:
     gpu_py = ["ot.sinkhorn(method=sinkhorn_log) torch MPS f32", "ot.sinkhorn(method=sinkhorn_stabilized) torch MPS f32"]
     case("GpuSinkhorn.solve", f"gpu_{n}", f"n={n}, d=2, ε=0.01, f32", ["GpuSinkhorn.solve"], gpu_py,
          rows=[["GpuSinkhorn.solve", p] for p in gpu_py], n=n, reg=0.01, gpu=True)
+MM_PY = ["numpy.matmul (f64)", "torch.matmul MPS f32 (device tensors)", "torch.matmul MPS f32 (host arrays in and out)"]
 for n in SIZES["GpuMatmul.multiply"]:
-    case("GpuMatmul.multiply", f"mm_{n}", f"{n}×{n}·{n}×{n}", ["GpuMatmul.multiply"],
-         ["numpy.matmul (f64)", "torch.matmul MPS f32 (device tensors)", "torch.matmul MPS f32 (host arrays in and out)"],
+    # multiply: host arrays in and out (wasm below the GPU crossover); product: matrices resident on the
+    # GPU, the like-for-like counterpart of torch's device tensors
+    case("GpuMatmul.multiply", f"mm_{n}", f"{n}×{n}·{n}×{n}", ["GpuMatmul.multiply", "GpuMatmul.product (device buffers)"],
+         MM_PY, rows=[["GpuMatmul.multiply", p] for p in MM_PY] + [["GpuMatmul.product (device buffers)", MM_PY[1]]],
          n=n, gpu=True)
 
 

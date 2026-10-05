@@ -40,7 +40,7 @@
 //! within the tolerance of the fixed point, not of the other) and the
 //! objective within 2e-10; at n = 512 it is 1.8× faster natively.
 
-use crate::linalg::{matmul, matmul_f32, transpose};
+use crate::linalg::{matmul, matmul_f32_into, transpose};
 use crate::sinkhorn::{scaling_plan_warm, Method, SinkhornOptions};
 use crate::util::{check_cost, check_weights};
 use crate::OtError;
@@ -303,8 +303,8 @@ impl Lo32 {
             for ((x, &y), &z) in self.plan.iter_mut().zip(plan).zip(&self.prev) {
                 *x = (y - z) as f32;
             }
-            matmul_f32(&self.d1, &self.plan, &mut self.tmp, n, n, m);
-            matmul_f32(&self.tmp, &self.d2t, &mut self.tens, n, m, m);
+            matmul_f32_into(&self.d1, &self.plan, &mut self.tmp, n, n, m);
+            matmul_f32_into(&self.tmp, &self.d2t, &mut self.tens, n, m, m);
             for (b, &x) in self.base.iter_mut().zip(&self.tens) {
                 *b += x as f64;
             }
@@ -321,8 +321,8 @@ impl Lo32 {
         for (x, &y) in self.plan.iter_mut().zip(plan) {
             *x = y as f32;
         }
-        matmul_f32(&self.d1, &self.plan, &mut self.tmp, n, n, m);
-        matmul_f32(&self.tmp, &self.d2t, &mut self.tens, n, m, m);
+        matmul_f32_into(&self.d1, &self.plan, &mut self.tmp, n, n, m);
+        matmul_f32_into(&self.tmp, &self.d2t, &mut self.tens, n, m, m);
         for ((t, &c), &x) in tens.iter_mut().zip(const_c).zip(&self.tens) {
             *t = 2.0 * (c - 2.0 * x as f64);
         }

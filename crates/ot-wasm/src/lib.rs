@@ -207,3 +207,11 @@ pub fn persistence_wasserstein(
 pub fn persistence_bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, JsValue> {
     api::persistence_bottleneck_solve(dgm1, dgm2).map_err(err)
 }
+
+/// `A · B` in f32 for row-major `a` (n×k) and `b` (k×m), returned n×m:
+/// the CPU path of `GpuMatmul` for products too small to repay a GPU round
+/// trip (bit-identical to the naive f32 triple loop).
+#[wasm_bindgen]
+pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<Vec<f32>, JsValue> {
+    api::matmul_f32(a, b, n, k, m).map_err(err)
+}

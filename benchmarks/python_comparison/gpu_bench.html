@@ -88,12 +88,31 @@ try {
     } else if (c.fn === "GpuMatmul.multiply" && MODE === "round") {
       // float32 host arrays, converted outside the timer (as the torch rows get them)
       const A = Float32Array.from(await load(`mm_a_${c.n}`)), B = Float32Array.from(await load(`mm_b_${c.n}`));
-      const { res, ts, over, batch } = await bench(() => mm.multiply(A, B, c.n, c.n, c.n));
-      if (SAVE) {
-        await post(`/bin?path=gpu/${c.id}__C.bin`, res);
-        await post(`/json?path=gpu/${c.id}.json`, JSON.stringify({ "GpuMatmul.multiply": { C: { bin: `${c.id}__C.bin`, dtype: "<f4" } } }));
+      const saved = {};
+      for (const label of c.ours) {
+        let r;
+        if (label === "GpuMatmul.multiply") {
+          r = await bench(() => mm.multiply(A, B, c.n, c.n, c.n));
+          saved[label] = r.res;
+        } else {
+          // matrices resident on the GPU (uploaded outside the timer, as the torch device tensors):
+          // one product into a reused output, timed until the GPU has run it (torch: matmul + synchronize)
+          const Ad = mm.upload(A, c.n, c.n), Bd = mm.upload(B, c.n, c.n), Cd = mm.product(Ad, Bd);
+          r = await bench(() => { mm.product(Ad, Bd, Cd); return mm.sync(); });
+          saved[label] = await mm.read(Cd);
+          for (const m of [Ad, Bd, Cd]) m.destroy();
+        }
+        await result({ side: "gpu-js", round: ROUND, case: c.id, label, param: null, times_ms: r.ts, batch: r.batch, over: r.over, env });
       }
-      await result({ side: "gpu-js", round: ROUND, case: c.id, label: "GpuMatmul.multiply", param: null, times_ms: ts, batch, over, env });
+      if (SAVE) {
+        const meta = {};
+        for (const [label, C] of Object.entries(saved)) {
+          const bin = `${c.id}__${label.startsWith("GpuMatmul.multiply") ? "C" : "C_device"}.bin`;
+          await post(`/bin?path=gpu/${bin}`, C);
+          meta[label] = { C: { bin, dtype: "<f4" } };
+        }
+        await post(`/json?path=gpu/${c.id}.json`, JSON.stringify(meta));
+      }
     }
   }
   await result({ done: true });

@@ -6,6 +6,7 @@ use ot_core::barycenter::{barycenter, BarycenterOptions};
 use ot_core::cost::{pairwise, Metric};
 use ot_core::emd::{emd_sparse, verify, EmdOptions, EmdResult};
 use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
+use ot_core::linalg;
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
 use ot_core::persistence::{bottleneck, wasserstein, DiagramMatching};
 use ot_core::sinkhorn::{
@@ -340,4 +341,9 @@ pub fn persistence_wasserstein_solve(
 /// `[distance, i0, j0, ...]`.
 pub fn persistence_bottleneck_solve(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, OtError> {
     bottleneck(dgm1, dgm2).map(pack_matching)
+}
+
+/// `A · B` in f32 (`a` n×k, `b` k×m, row-major): `GpuMatmul`'s CPU path.
+pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<Vec<f32>, OtError> {
+    linalg::matmul_f32(a, b, n, k, m)
 }
