@@ -362,8 +362,10 @@ the others are listed under "Where ot-wasm is slower".
   `common.py`. POT's `ot.sinkhorn` returns the plan; `sinkhorn` returns potentials and the transport
   cost, so its row pairs ot-wasm's solve (and `sinkhorn + sinkhornPlan`, which also builds the plan) with
   the same POT call.
-- **Calls.** One untimed call first (its result is the one checked), then timed calls: 30 when a call
-  takes under 33 ms, down to 3 at 0.33 s, 2 above 1 s, 1 above 5 s, in each round.
+- **Calls.** One untimed call first (its result is the one checked), then timed samples: 30 when a sample
+  takes under 33 ms, down to 3 at 0.33 s, 2 above 1 s, 1 above 5 s, in each round. A call under 1 ms is timed
+  in batches of k calls (k times the fastest of three single calls ≥ 1 ms) and a sample is the batch time ÷ k,
+  on both sides alike; each GPU call completes before the next (ot-wasm awaits it, torch synchronizes).
 - **Threads.** Python sets OMP/OpenBLAS/MKL/vecLib/NumExpr to one thread before NumPy loads and
   `torch.set_num_threads(1)`; ot-wasm runs on Node's main thread (the wasm has no threads).
 - **Rounds.** `run.sh` alternates ot-wasm CPU, ot-wasm GPU, Python CPU and Python MPS `ROUNDS` times

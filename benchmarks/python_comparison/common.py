@@ -6,13 +6,16 @@ ot-wasm potentials/plans in calibrate.py and report.py. Nothing here runs
 inside a timer.
 """
 import json
+import os
 import pathlib
 
 import numpy as np
 
 HERE = pathlib.Path(__file__).resolve().parent
-DATA = HERE / "data"
-OUT = HERE / "out"
+# OTB_SET=sweep selects the size sweep (gen_sweep.py, run_sweep.sh): data_sweep/ and out_sweep/.
+SET = os.environ.get("OTB_SET", "")
+DATA = HERE / (f"data_{SET}" if SET else "data")
+OUT = HERE / (f"out_{SET}" if SET else "out")
 
 
 def manifest():
@@ -35,11 +38,14 @@ def uniform(n):
 
 # ------------------------------------------------------------------ out/
 def decode(meta, d):
-    """Replace {"bin": file, "dtype": ...} entries (large arrays the runners wrote) by arrays."""
+    """Replace {"bin": file, "dtype": ...} entries (large arrays the runners wrote) and numeric
+    lists (small arrays, written inline) by arrays."""
     out = dict(meta)
     for k, v in meta.items():
         if isinstance(v, dict) and "bin" in v:
             out[k] = np.fromfile(d / v["bin"], dtype=v["dtype"])
+        elif isinstance(v, list) and v and all(isinstance(x, (int, float)) for x in v):
+            out[k] = np.asarray(v, dtype=np.float64)
     return out
 
 

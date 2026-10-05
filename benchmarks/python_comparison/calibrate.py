@@ -86,7 +86,8 @@ def main():
             grid = [r["param"] for r in rs]
             errs = [r["check"].get(measure) for r in rs]
             choice, met = cm.choose(grid, errs, target)
-            params[case["id"]][label] = choice
+            if met or not any(r.get("over") for r in rs):
+                params[case["id"]][label] = choice  # (size sweep: a grid cut by the cap before the target is not timed)
             table.append({"case": case["id"], "side": side, "label": label, "measure": measure, "target": target,
                           "grid": grid, "errors": errs, "ms": [r["ms"] for r in rs], "capped": [r["capped"] for r in rs],
                           "choice": choice, "met": met, "error_at_choice": errs[grid.index(choice)]})

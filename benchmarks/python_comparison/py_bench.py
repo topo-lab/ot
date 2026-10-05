@@ -10,9 +10,14 @@
 
 Protocol: one thread for every numeric library (set before NumPy loads), one
 untimed call first (its result is the one checked), then timed calls of the
-library function alone; the checks run after the timer, in float64. For MPS
-the timer includes torch.mps.synchronize() so queued GPU work is counted.
-Timings append to out/timings.jsonl.
+library function alone, each sample a batch of calls when one call takes
+under 1 ms (per-call time = batch time / batch size), exactly as js_bench.mjs;
+the checks run after the timer, in float64. For MPS the timer includes
+torch.mps.synchronize() so queued GPU work is counted. A first call over the
+protocol's cap (`cap_s`, size sweep only) is recorded once and not repeated;
+a calibration grid stops at its first value that meets the target (the value
+the protocol picks) or that runs over the cap. Timings append to
+out/timings.jsonl (out_sweep/ with OTB_SET=sweep).
 """
 import os
 
@@ -59,6 +64,7 @@ if args.gpu:
 
 MAN = cm.manifest()
 CAL = MAN["protocol"]["calibration"]
+CAP_S = MAN["protocol"].get("cap_s", float("inf"))
 PARAMS = cm.params()
 SIDE = "py-mps" if args.gpu else "py"
 cm.OUT.mkdir(exist_ok=True)
@@ -74,7 +80,11 @@ def sync():
 
 
 def bench(call, mps):
-    """Untimed call (result returned for checks), then adaptive timed calls."""
+    """Untimed call (result returned for checks), then samples as in js_bench.mjs:
+    a call under 1 ms is timed in batches of k calls (k·t ≥ 1 ms, t the fastest
+    of three single calls), per-call time = batch time / k. On MPS every call
+    is synchronized before the next starts, as the GPU side of ot-wasm awaits
+    each call. Over the cap: the first call is the only sample."""
     s = sync if mps else (lambda: None)
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
@@ -84,17 +94,30 @@ def bench(call, mps):
         s()
         first = time.perf_counter() - t0
     notes = sorted({str(x.message)[:120] for x in w})
-    runs = 1 if first > 5 else 2 if first > 1 else int(min(30, max(3, 1.0 / max(first, 1e-4))))
-    ts = []
+    if first > CAP_S:
+        return res, [first * 1e3], notes, 1, True
+    one = first
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
+        if first < 1e-3:
+            for _ in range(3):
+                s()
+                t0 = time.perf_counter()
+                call()
+                s()
+                one = min(one, time.perf_counter() - t0)
+        k = min(100000, int(np.ceil(1e-3 / max(one, 1e-7)))) if one < 1e-3 else 1
+        unit = one * k
+        runs = 1 if unit > 5 else 2 if unit > 1 else int(min(30, max(3, 1.0 / max(unit, 1e-4))))
+        ts = []
         for _ in range(runs):
             s()
             t0 = time.perf_counter()
-            call()
-            s()
-            ts.append((time.perf_counter() - t0) * 1e3)
-    return res, ts, notes
+            for _ in range(k):
+                call()
+                s()
+            ts.append((time.perf_counter() - t0) * 1e3 / k)
+    return res, ts, notes, k, False
 
 
 def not_converged(notes):
@@ -341,9 +364,14 @@ def calibrate():
                     ms = (time.perf_counter() - t0) * 1e3
                 notes = sorted({str(x.message)[:120] for x in w})
                 chk = check(res)
+                over = ms > CAP_S * 1e3
                 out["runs"].append({"case": case["id"], "label": label, "param": thr, "ms": ms, "check": chk,
-                                    "capped": not_converged(notes), "warnings": notes})
+                                    "capped": not_converged(notes), "warnings": notes, "over": over})
                 print(f"cal {case['id']:<10} {label[:58]:<58} {thr:<8.0e} {ms:9.1f} ms  {spec['measure']}={chk.get(spec['measure'])}", flush=True)
+                err = chk.get(spec["measure"])
+                # in the sweep, stop at the value the protocol picks (the first that meets the target) or at the cap
+                if "cap_s" in MAN["protocol"] and ((err is not None and err <= spec["target"]) or over):
+                    break
     # merge: an --only/--label run replaces just the (case, label) pairs it ran
     path = cm.OUT / "cal" / f"{SIDE}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -354,24 +382,40 @@ def calibrate():
 
 
 def timed_round():
-    with open(cm.OUT / "timings.jsonl", "a") as fh:
+    path = cm.OUT / "timings.jsonl"
+    over = set()
+    if path.exists():
+        for line in path.read_text().splitlines():
+            r = json.loads(line)
+            if r["side"] == SIDE and r.get("over"):
+                over.add((r["case"], r["label"]))
+    with open(path, "a") as fh:
         for case, label in selected():
+            if (case["id"], label) in over:
+                continue
             thr = param(case, label)
             if case["fn"] in CAL and not label.startswith("ot.dist") and thr is None:
+                if "cap_s" in MAN["protocol"]:
+                    # the calibration ran over the cap before meeting the target: not timed
+                    rec = {"side": SIDE, "round": args.round, "case": case["id"], "label": label, "param": None,
+                           "times_ms": [], "over": True, "env": env_info(), "load": os.getloadavg()}
+                    fh.write(json.dumps(rec) + "\n")
+                    continue
                 sys.exit(f"no calibrated parameter for {case['id']} / {label}: run calibrate.py first")
+            k, is_over = 1, False
             if case["fn"] == "initOt":
                 ts, chk, notes = cold_import(), {}, []
             else:
                 call, check = build(case, label, thr)
-                res, ts, notes = bench(call, is_mps(label))
+                res, ts, notes, k, is_over = bench(call, is_mps(label))
                 chk = check(res)
                 chk["capped"] = not_converged(notes)
             rec = {"side": SIDE, "round": args.round, "case": case["id"], "label": label, "param": thr, "times_ms": ts,
-                   "check": chk, "warnings": notes, "env": env_info(), "load": os.getloadavg()}
-            fh.write(json.dumps(rec) + "\n")
+                   "batch": k, "over": is_over, "check": chk, "warnings": notes, "env": env_info(), "load": os.getloadavg()}
+            fh.write(json.dumps(rec, default=float) + "\n")
             fh.flush()
-            print(f"{case['id']:<10} {label[:62]:<62} min {min(ts):10.2f}  med {float(np.median(ts)):10.2f} ms  "
-                  f"{json.dumps(chk)[:110]}", flush=True)
+            print(f"{case['id']:<10} {label[:62]:<62} min {min(ts):10.4g}  med {float(np.median(ts)):10.4g} ms  "
+                  f"{json.dumps(chk, default=float)[:110]}{'  (over the cap)' if is_over else ''}", flush=True)
 
 
 if args.calibrate:

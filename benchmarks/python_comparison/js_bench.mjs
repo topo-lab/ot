@@ -8,8 +8,11 @@
 //   --only <text>                          cases whose id contains <text>
 //
 // Protocol: one untimed call (its result is the one saved and checked), then
-// timed calls of the API function alone. The GPU classes run in the browser
-// (gpu_bench.mjs).
+// timed calls of the API function alone, each sample a batch of calls when one
+// call takes under 1 ms (per-call time = batch time / batch size). A first
+// call over the protocol's cap (`cap_s`, size sweep only) is recorded once and
+// not repeated. The GPU classes run in the browser (gpu_bench.mjs).
+// OTB_SET=sweep reads data_sweep/ and writes out_sweep/ (run_sweep.sh).
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { loadavg } from "node:os";
@@ -26,12 +29,15 @@ const argv = process.argv.slice(2);
 const flag = (k) => argv.includes(k);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const ROUND = +opt("--round", 0), ONLY = opt("--only", ""), SAVE = flag("--save"), CAL = flag("--calibrate");
-const MAN = JSON.parse(readFileSync(`${HERE}data/manifest.json`, "utf8"));
+const SET = process.env.OTB_SET ?? "";
+const DATA = `${HERE}${SET ? `data_${SET}` : "data"}/`, OUTD = `${HERE}${SET ? `out_${SET}` : "out"}/`;
+const MAN = JSON.parse(readFileSync(`${DATA}manifest.json`, "utf8"));
 const PROTO = MAN.protocol;
-const PARAMS = existsSync(`${HERE}out/params.json`) ? JSON.parse(readFileSync(`${HERE}out/params.json`, "utf8")) : {};
+const CAP_MS = (PROTO.cap_s ?? Infinity) * 1e3;
+const PARAMS = existsSync(`${OUTD}params.json`) ? JSON.parse(readFileSync(`${OUTD}params.json`, "utf8")) : {};
 const ENV = { node: process.version, otWasm: api.version(), v8: process.versions.v8 };
 
-const load = (name) => { const b = readFileSync(`${HERE}data/${name}.bin`); return new Float64Array(b.buffer, b.byteOffset, b.byteLength / 8); };
+const load = (name) => { const b = readFileSync(`${DATA}${name}.bin`); return new Float64Array(b.buffer, b.byteOffset, b.byteLength / 8); };
 const uniform = (n) => new Float64Array(n).fill(1 / n);
 
 // ---------------------------------------------------------------- output
@@ -51,7 +57,7 @@ function encode(obj, dir, stem) {
 }
 const safe = (s) => s.replace(/[^A-Za-z0-9=._-]+/g, "_");
 function saveResult(caseId, label, obj) {
-  const dir = `${HERE}out/js`;
+  const dir = `${OUTD}js`;
   mkdirSync(dir, { recursive: true });
   const path = `${dir}/${caseId}.json`;
   const all = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
@@ -61,19 +67,37 @@ function saveResult(caseId, label, obj) {
 
 // ---------------------------------------------------------------- timing
 let sink = 0;
+// One untimed call, then samples: a call under 1 ms is timed in batches of k
+// calls (k·t ≥ 1 ms, t the fastest of three single calls), one sample per
+// batch, per-call time = batch time / k; 30 samples under 33 ms a sample,
+// down to 3 at 0.33 s, 2 above 1 s, 1 above 5 s. A first call over the cap
+// is the only sample (`over: true`).
 function bench(call) {
   let t0 = performance.now();
   const res = call();
   const first = performance.now() - t0;
-  const runs = first > 5000 ? 1 : first > 1000 ? 2 : Math.trunc(Math.min(30, Math.max(3, 1000 / Math.max(first, 0.1))));
+  if (first > CAP_MS) return { res, ts: [first], over: true };
+  let one = first;
+  if (first < 1) {
+    for (let i = 0; i < 3; i++) {
+      t0 = performance.now();
+      call();
+      one = Math.min(one, performance.now() - t0);
+    }
+  }
+  const k = one < 1 ? Math.min(100000, Math.ceil(1 / Math.max(one, 1e-4))) : 1;
+  const unit = one * k;
+  const runs = unit > 5000 ? 1 : unit > 1000 ? 2 : Math.trunc(Math.min(30, Math.max(3, 1000 / Math.max(unit, 0.1))));
   const ts = [];
   for (let i = 0; i < runs; i++) {
     t0 = performance.now();
-    const r = call();
-    ts.push(performance.now() - t0);
-    sink += r === undefined ? 0 : 1;
+    for (let j = 0; j < k; j++) {
+      const r = call();
+      sink += r === undefined ? 0 : 1;
+    }
+    ts.push((performance.now() - t0) / k);
   }
-  return { res, ts };
+  return { res, ts, batch: k };
 }
 
 // ---------------------------------------------------------------- cases
@@ -167,7 +191,7 @@ console.log(performance.now() - t0);`;
 
 // ---------------------------------------------------------------- modes
 function calibrate() {
-  const dir = `${HERE}out/cal/js`;
+  const dir = `${OUTD}cal/js`;
   mkdirSync(dir, { recursive: true });
   for (const c of MAN.cases) {
     if (ONLY && !c.id.includes(ONLY)) continue;
@@ -190,6 +214,7 @@ function calibrate() {
         const ms = performance.now() - t0;
         out.runs.push({ param: tol, ms, result: encode(keep(res), dir, `${c.id}__${tol}`) });
         console.log(`cal ${c.id.padEnd(12)} ${label.padEnd(24)} ${String(tol).padEnd(8)} ${ms.toFixed(1).padStart(9)} ms`);
+        if (ms > CAP_MS) break; // tighter values take longer still
       }
       const rt = PROTO.reference_tol[c.fn];
       if (rt !== undefined) {
@@ -205,25 +230,31 @@ function calibrate() {
 }
 
 function timedRound() {
-  mkdirSync(`${HERE}out`, { recursive: true });
+  mkdirSync(OUTD, { recursive: true });
+  // (case, label) pairs a previous round recorded over the cap are not repeated
+  const over = new Set();
+  if (existsSync(`${OUTD}timings.jsonl`))
+    for (const line of readFileSync(`${OUTD}timings.jsonl`, "utf8").split("\n"))
+      if (line) { const r = JSON.parse(line); if (r.side === "js" && r.over) over.add(`${r.case}|${r.label}`); }
   for (const c of MAN.cases) {
     if (c.gpu || (ONLY && !c.id.includes(ONLY))) continue;
     for (const label of c.ours) {
-      let ts;
+      if (over.has(`${c.id}|${label}`)) continue;
+      let ts, b = {};
       const spec = PROTO.calibration[c.fn];
       const tol = spec ? PARAMS[c.id]?.[c.ours[0]] : undefined;
       if (spec && tol === undefined) throw new Error(`no calibrated tolerance for ${c.id}: run calibrate.py first`);
       if (c.fn === "initOt") ts = coldInit();
       else {
         const { call, keep } = build(c, label, tol);
-        const b = bench(call);
+        b = bench(call);
         ts = b.ts;
         if (SAVE) saveResult(c.id, label, keep(b.res));
       }
-      const rec = { side: "js", round: ROUND, case: c.id, label, param: tol ?? null, times_ms: ts, env: ENV, load: loadavg() };
-      appendFileSync(`${HERE}out/timings.jsonl`, JSON.stringify(rec) + "\n");
+      const rec = { side: "js", round: ROUND, case: c.id, label, param: tol ?? null, times_ms: ts, batch: b.batch ?? 1, over: b.over ?? false, env: ENV, load: loadavg() };
+      appendFileSync(`${OUTD}timings.jsonl`, JSON.stringify(rec) + "\n");
       const s = [...ts].sort((p, q) => p - q);
-      console.log(`${c.id.padEnd(12)} ${label.slice(0, 44).padEnd(44)} min ${s[0].toFixed(2).padStart(10)}  med ${s[s.length >> 1].toFixed(2).padStart(10)} ms`);
+      console.log(`${c.id.padEnd(12)} ${label.slice(0, 44).padEnd(44)} min ${s[0].toPrecision(4).padStart(10)}  med ${s[s.length >> 1].toPrecision(4).padStart(10)} ms${b.over ? "  (over the cap)" : ""}`);
     }
   }
 }

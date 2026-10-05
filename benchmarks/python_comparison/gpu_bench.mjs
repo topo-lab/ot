@@ -16,11 +16,13 @@ import { fileURLToPath } from "node:url";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const OUT = join(HERE, "out");
+const SET = process.env.OTB_SET ?? "";
+const OUT = join(HERE, SET ? `out_${SET}` : "out"); // OTB_SET=sweep: data_sweep/, out_sweep/
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const mode = argv.includes("--calibrate") ? "calibrate" : "round";
-const query = new URLSearchParams({ mode, round: opt("--round", "0"), save: argv.includes("--save") ? "1" : "0", only: opt("--only", "") });
+const query = new URLSearchParams({ mode, round: opt("--round", "0"), save: argv.includes("--save") ? "1" : "0", only: opt("--only", ""),
+  data: SET ? `data_${SET}` : "data", out: SET ? `out_${SET}` : "out" });
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json" };
 let finish;
@@ -46,7 +48,7 @@ const server = createServer(async (req, res) => {
           r.load = loadavg();
           await appendFile(join(OUT, "timings.jsonl"), JSON.stringify(r) + "\n");
           const s = [...r.times_ms].sort((p, q) => p - q);
-          console.log(`${r.case.padEnd(12)} ${r.label.padEnd(44)} min ${s[0].toFixed(2).padStart(10)}  med ${s[s.length >> 1].toFixed(2).padStart(10)} ms`);
+          console.log(`${r.case.padEnd(12)} ${r.label.padEnd(44)} min ${s[0].toPrecision(4).padStart(10)}  med ${s[s.length >> 1].toPrecision(4).padStart(10)} ms${r.over ? "  (over the cap)" : ""}`);
         }
       } else {
         const p = outPath(req.url);
@@ -59,7 +61,9 @@ const server = createServer(async (req, res) => {
     }
     const p = join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
     const body = await readFile(p);
-    res.writeHead(200, { "content-type": types[extname(p)] ?? "application/octet-stream" });
+    // cross-origin isolated: performance.now() resolves 5 µs instead of 100 µs
+    res.writeHead(200, { "content-type": types[extname(p)] ?? "application/octet-stream",
+      "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" });
     res.end(body);
   } catch (e) {
     res.writeHead(404);

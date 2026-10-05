@@ -3,42 +3,57 @@
 <title>ot-wasm GPU comparison</title>
 <pre id="out"></pre>
 <script type="module">
-// GpuSinkhorn and GpuMatmul on the inputs of data/manifest.json, driven by
+// GpuSinkhorn and GpuMatmul on the inputs of <data>/manifest.json, driven by
 // gpu_bench.mjs. ?mode=calibrate runs the tolerance grid; ?mode=round times one
-// round with out/params.json. Same protocol as js_bench.mjs: one untimed call
-// (saved with &save=1), then timed calls of the API method alone. Device setup
-// (GpuSinkhorn.create, GpuMatmul.create) is outside every timer.
+// round with <out>/params.json. Same protocol as js_bench.mjs: one untimed call
+// (saved with &save=1), then timed calls of the API method alone, batched when
+// a call takes under 1 ms, a first call over the cap recorded once. Device
+// setup (GpuSinkhorn.create, GpuMatmul.create) is outside every timer.
 import { GpuSinkhorn, GpuMatmul } from "../../packages/ot-wasm/dist/src/index.js";
 
 const q = new URLSearchParams(location.search);
 const MODE = q.get("mode"), ROUND = +(q.get("round") ?? 0), SAVE = q.get("save") === "1", ONLY = q.get("only") ?? "";
+const DATA = q.get("data") ?? "data", OUTD = q.get("out") ?? "out";
 const show = (o) => { document.getElementById("out").textContent += JSON.stringify(o).slice(0, 300) + "\n"; };
 const post = (path, body) => fetch(path, { method: "POST", body });
 const result = (o) => { show(o); return post("/result", JSON.stringify(o)); };
-const load = async (name) => new Float64Array(await (await fetch(`data/${name}.bin`)).arrayBuffer());
+const load = async (name) => new Float64Array(await (await fetch(`${DATA}/${name}.bin`)).arrayBuffer());
 const uniform = (n) => new Float64Array(n).fill(1 / n);
 const pack = (r) => ({ f: Array.from(r.f), g: Array.from(r.g), transportCost: r.transportCost, mass: r.mass, marginalError: r.marginalError, iterations: r.iterations, converged: r.converged, timeMs: r.timeMs });
 
+let CAP_MS = Infinity;
 async function bench(call) {
   let t0 = performance.now();
   const res = await call();
   const first = performance.now() - t0;
-  const runs = first > 5000 ? 1 : first > 1000 ? 2 : Math.trunc(Math.min(30, Math.max(3, 1000 / Math.max(first, 0.1))));
+  if (first > CAP_MS) return { res, ts: [first], over: true, batch: 1 };
+  let one = first;
+  if (first < 1) {
+    for (let i = 0; i < 3; i++) {
+      t0 = performance.now();
+      await call();
+      one = Math.min(one, performance.now() - t0);
+    }
+  }
+  const k = one < 1 ? Math.min(100000, Math.ceil(1 / Math.max(one, 1e-4))) : 1;
+  const unit = one * k;
+  const runs = unit > 5000 ? 1 : unit > 1000 ? 2 : Math.trunc(Math.min(30, Math.max(3, 1000 / Math.max(unit, 0.1))));
   const ts = [];
   for (let i = 0; i < runs; i++) {
     t0 = performance.now();
-    await call();
-    ts.push(performance.now() - t0);
+    for (let j = 0; j < k; j++) await call();
+    ts.push((performance.now() - t0) / k);
   }
-  return { res, ts };
+  return { res, ts, over: false, batch: k };
 }
 
 try {
-  const man = await (await fetch("data/manifest.json")).json();
-  const params = MODE === "round" ? await (await fetch("out/params.json")).json() : {};
+  const man = await (await fetch(`${DATA}/manifest.json`)).json();
+  CAP_MS = (man.protocol.cap_s ?? Infinity) * 1e3;
+  const params = MODE === "round" ? await (await fetch(`${OUTD}/params.json`)).json() : {};
   const adapter = await navigator.gpu.requestAdapter();
   const info = adapter.info ?? {};
-  const env = { userAgent: navigator.userAgent, gpu: [info.vendor, info.architecture, info.description].filter(Boolean).join(" "), precision: "f32 (WGSL)" };
+  const env = { userAgent: navigator.userAgent, gpu: [info.vendor, info.architecture, info.description].filter(Boolean).join(" "), precision: "f32 (WGSL)", isolated: self.crossOriginIsolated };
   const sk = await GpuSinkhorn.create();
   const mm = await GpuMatmul.create();
   for (const c of man.cases) {
@@ -57,19 +72,19 @@ try {
         await post(`/json?path=cal/gpu/${c.id}.json`, JSON.stringify({ env, runs }));
       } else {
         const tol = params[c.id]["GpuSinkhorn.solve"];
-        const { res, ts } = await bench(() => sk.solve(prob, { reg: c.reg, tol, maxIter: 20000 }));
+        const { res, ts, over, batch } = await bench(() => sk.solve(prob, { reg: c.reg, tol, maxIter: 20000 }));
         if (SAVE) await post(`/json?path=gpu/${c.id}.json`, JSON.stringify({ "GpuSinkhorn.solve": pack(res) }));
-        await result({ side: "gpu-js", round: ROUND, case: c.id, label: "GpuSinkhorn.solve", param: tol, times_ms: ts, env });
+        await result({ side: "gpu-js", round: ROUND, case: c.id, label: "GpuSinkhorn.solve", param: tol, times_ms: ts, batch, over, env });
       }
     } else if (c.fn === "GpuMatmul.multiply" && MODE === "round") {
       // float32 host arrays, converted outside the timer (as the torch rows get them)
       const A = Float32Array.from(await load(`mm_a_${c.n}`)), B = Float32Array.from(await load(`mm_b_${c.n}`));
-      const { res, ts } = await bench(() => mm.multiply(A, B, c.n, c.n, c.n));
+      const { res, ts, over, batch } = await bench(() => mm.multiply(A, B, c.n, c.n, c.n));
       if (SAVE) {
         await post(`/bin?path=gpu/${c.id}__C.bin`, res);
         await post(`/json?path=gpu/${c.id}.json`, JSON.stringify({ "GpuMatmul.multiply": { C: { bin: `${c.id}__C.bin`, dtype: "<f4" } } }));
       }
-      await result({ side: "gpu-js", round: ROUND, case: c.id, label: "GpuMatmul.multiply", param: null, times_ms: ts, env });
+      await result({ side: "gpu-js", round: ROUND, case: c.id, label: "GpuMatmul.multiply", param: null, times_ms: ts, batch, over, env });
     }
   }
   await result({ done: true });
