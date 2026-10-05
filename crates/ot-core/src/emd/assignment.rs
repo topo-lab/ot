@@ -30,13 +30,15 @@ use super::{down, two_sum, EmdSparse, NONE};
 
 /// `2⁻⁵³`, the unit roundoff of `f64`.
 const EPS: f64 = 1.0 / (1u64 << 53) as f64;
+/// `16ε`, the screen's bound relative to a magnitude (see [`Work::certify`]).
+const K: f64 = 16.0 * EPS;
 /// `2⁻¹⁰⁷²`, four units of the subnormal grid (see [`Work::certify`]).
 const TINY: f64 = f64::from_bits(4);
 /// `2¹⁰²⁰`: the certificate takes costs and potentials below it in
 /// magnitude, so no sum it forms (at most four such terms) overflows.
 const LIMIT: f64 = f64::from_bits((1023 + 1020) << 52);
 /// `2⁻³⁰`: the largest drop of a row potential, relative to the row's
-/// largest cost plus its potential, that [`Work::shift`] applies.
+/// largest cost plus its potential, that [`Work::lower`] applies.
 const SHIFT_MAX: f64 = 1.0 / (1u64 << 30) as f64;
 
 /// What [`Work::solve`] found.
@@ -85,11 +87,13 @@ pub(crate) struct Work {
     /// path, or, for a column free after column reduction, the row of its
     /// minimum (which kept another column).
     tight: Vec<usize>,
-    /// `M_i = max_j |C_ij|` per row.
+    /// `M_i = max_j |C_ij|` per row (finite costs, magnitudes below
+    /// [`LIMIT`], integer costs below `2⁵¹`, the scale of a row's drop).
     row_max: Vec<f64>,
     /// Row potentials `u_i` of the certificate.
     u: Vec<f64>,
-    /// The screen's bound `b_i` per row (from the current `u_i`).
+    /// The screen's bound `b_i = 16ε |u_i| + 2⁻¹⁰⁷²` per row (from the
+    /// current `u_i`), 0 with integer costs.
     b: Vec<f64>,
     /// Column potentials of the certificate, `v'_j = C_{y_j j} − u_{y_j} =
     /// hi_j + lo_j` exactly (an error-free sum).
@@ -97,7 +101,7 @@ pub(crate) struct Work {
     lo: Vec<f64>,
     /// `hi_j + (16ε |hi_j| + 2 |lo_j|)`, rounded: the column's term of the screen.
     q: Vec<f64>,
-    /// [`Work::shift`]: each row's parent (the row of the tight arc into its
+    /// [`Work::heights`]: each row's parent (the row of the tight arc into its
     /// column), number of children still unsettled, and drop.
     parent: Vec<usize>,
     children: Vec<usize>,
@@ -330,7 +334,7 @@ impl Work {
         for (((row, &j), &mx), (ui, bi)) in rows.zip(u.iter_mut().zip(b.iter_mut())) {
             *ui = row[j] - v[j];
             ok &= ui.abs() < LIMIT && mx < LIMIT;
-            *bi = bound(mx, *ui);
+            *bi = bound(*ui);
         }
         ok
     }
@@ -347,26 +351,30 @@ impl Work {
     /// sum. With masses `w`, the plan `w ·` permutation is an optimal
     /// transport plan, certified by `(w u, w v')`. Any float `u` will do for
     /// the argument; it starts as `C_{i x_i} − v_{x_i}` from the search's
-    /// prices and is shifted ([`Work::shift`]) so that the arcs the search
-    /// left tight pass the screen.
+    /// prices and is lowered ([`Work::heights`], [`Work::lower`]) so that the
+    /// arcs the search left tight pass the screen.
     ///
     /// **Screen.** Every arc is screened in floating point:
-    /// `t = (C_ij − u_i) − q_j ≥ b_i` with `q_j = hi_j + (16ε |hi_j| + 2 |lo_j|)`
-    /// and `b_i = 16ε (M_i + |u_i|) + 2⁻¹⁰⁷²` (`ε = 2⁻⁵³`, `M_i = max_j
-    /// |C_ij|`, each operation rounded) implies `R_ij ≥ 0`. Proof: with the
-    /// standard model (`fl(a ± b) = (a ± b)(1 + δ)`, `|δ| ≤ ε`, exact when the
-    /// result is subnormal; a product may also lose `η ≤ 2⁻¹⁰⁷⁵` to
-    /// underflow), write `A = C_ij − u_i`, `a = fl(A)`, `P` the rounded `16ε
-    /// |hi_j| + 2 |lo_j|`, `q = fl(hi_j + P)`. Then `A − hi_j = (a − q) + P − A
-    /// δ₁ + (hi_j + P) δ₃`, so `R_ij = A − hi_j − lo_j ≥ (a − q) − ε |A| + (P
-    /// (1 − ε) − ε |hi_j| − |lo_j|)`. The last term is at least `15ε |hi_j| +
-    /// 0.9 |lo_j| − 2⁻¹⁰⁷⁵ ≥ −2⁻¹⁰⁷⁵`; `a − q ≥ (1 − ε) t ≥ (1 − ε) b_i`; and
-    /// `ε |A| ≤ ε (M_i + |u_i|) ≤ (1 + 4ε) b_i / 16`. So `R_ij ≥ 0.93 b_i −
-    /// 2⁻¹⁰⁷⁵ > 0`, as `b_i ≥ 8 · 2⁻¹⁰⁷⁵`. Every magnitude stays below
-    /// [`LIMIT`] (checked), so nothing overflows, and every `t` is finite. A
-    /// row's own pair always fails the screen (`t ≤ 0`), so a row passes when
-    /// no other arc fails (counted in lanes, it vectorises), and is otherwise
-    /// read arc by arc.
+    /// `t = (C_ij − u_i) − q_j ≥ b_i + 16ε |C_ij|` with `q_j = hi_j + (16ε
+    /// |hi_j| + 2 |lo_j|)` and `b_i = 16ε |u_i| + 2⁻¹⁰⁷²` (`ε = 2⁻⁵³`, each
+    /// operation rounded) implies `R_ij > 0`. Proof: with the standard model
+    /// (`fl(a ± b) = (a ± b)(1 + δ)`, `|δ| ≤ ε`, exact when the result is
+    /// subnormal; a product may also lose `η ≤ 2⁻¹⁰⁷⁵` to underflow), write
+    /// `A = C_ij − u_i`, `a = fl(A)`, `P` the rounded `16ε |hi_j| + 2 |lo_j|`,
+    /// `q = fl(hi_j + P)`. Then `A − hi_j = (a − q) + P − A δ₁ + (hi_j + P)
+    /// δ₃`, so `R_ij = A − hi_j − lo_j ≥ (a − q) − ε |A| + (P (1 − ε) − ε
+    /// |hi_j| − |lo_j|)`. The last term is at least `15ε |hi_j| + 0.9 |lo_j| −
+    /// 2⁻¹⁰⁷⁵ ≥ −2⁻¹⁰⁷⁵`, and `a − q ≥ (1 − ε) t`. The rounded right side `T`
+    /// is at least `(1 − ε)² 16ε (|C_ij| + |u_i|) + (1 − ε)² 6 · 2⁻¹⁰⁷⁵`
+    /// (`16ε` times a float is exact but for underflow), and `ε |A|` is at
+    /// most `ε (|C_ij| + |u_i|)`. So `R_ij ≥ (1 − ε) T − ε |A| − 2⁻¹⁰⁷⁵`,
+    /// which is at least `14ε (|C_ij| + |u_i|) + 4 · 2⁻¹⁰⁷⁵ > 0`. The bound
+    /// follows each arc's own magnitude: one far pair in a row does not
+    /// loosen it for the others. Every magnitude stays below [`LIMIT`]
+    /// (checked), so nothing overflows, and every `t` is finite. A row's own
+    /// pair always fails the screen (`t ≤ 0`), so a row passes when no other
+    /// arc fails (counted in lanes, it vectorises), and is otherwise read arc
+    /// by arc.
     ///
     /// **Exact check.** An arc that fails the screen has the sign of `C_ij −
     /// u_i − C_{y_j j} + u_{y_j}` taken exactly ([`sign4`]). If it is negative,
@@ -377,15 +385,20 @@ impl Work {
     /// duals: after `4n + 8` corrections the caller runs the simplex instead.
     fn certify(&mut self, n: usize, c: &[f64]) -> bool {
         let mut ok = self.duals(n, c);
-        let exact = ok && self.shift(n, c) && self.integral(n, c);
+        // mostly exact ties among the tight arcs and integer costs: the exact
+        // bounds, and no drop (see `heights`)
+        let exact = ok && self.heights(n, c) && self.integral(n, c);
+        if ok && !exact {
+            self.lower(n);
+        }
         ok = ok && self.columns(n, c, exact);
-        if ok && self.screened(n, c, usize::from(!exact)) {
+        if ok && self.screened(n, c, exact) {
             return true;
         }
         if exact {
             // back to the rounding bounds before arcs are read one by one
             for i in 0..n {
-                self.b[i] = bound(self.row_max[i], self.u[i]);
+                self.b[i] = bound(self.u[i]);
             }
             ok = self.columns(n, c, false);
         }
@@ -396,11 +409,11 @@ impl Work {
         let mut budget = 4 * n + 8;
         for i in 0..n {
             let (row, xi) = (&c[i * n..(i + 1) * n], self.x[i]);
-            if !ok || count_failing(row, &self.q, self.u[i], self.b[i]) <= 1 {
+            if !ok || count_failing(row, &self.q, self.u[i], self.b[i], K) <= 1 {
                 continue;
             }
             for j in 0..n {
-                let fails = !((row[j] - self.u[i]) - self.q[j] >= self.b[i]);
+                let fails = !((row[j] - self.u[i]) - self.q[j] >= self.b[i] + K * row[j].abs());
                 ok = ok && (j == xi || !fails || self.check(n, c, i, j, &mut budget));
             }
         }
@@ -413,24 +426,33 @@ impl Work {
         ok
     }
 
-    /// Whether every row has at most `limit` arcs failing the screen, from
-    /// their total: every row has at least `limit` (its own pair fails the
-    /// screen with the rounding bounds, and `limit` is 0 with the exact ones).
-    fn screened(&self, n: usize, c: &[f64], limit: usize) -> bool {
+    /// Whether no row has an arc besides its own pair failing the screen
+    /// (with the exact bounds of integer costs, none at all), from the total
+    /// over all rows: each has at least one with the rounding bounds.
+    fn screened(&self, n: usize, c: &[f64], exact: bool) -> bool {
+        let k = if exact { 0.0 } else { K };
         let (mut lanes, mut tail) = ([0.0f64; 4], 0.0);
         for ((row, &ui), &bi) in c.chunks_exact(n).zip(&self.u).zip(&self.b) {
             let mut rc = row.chunks_exact(4);
             let mut qc = self.q[..n].chunks_exact(4);
             for (r, s) in (&mut rc).zip(&mut qc) {
                 for l in 0..4 {
-                    lanes[l] += if (r[l] - ui) - s[l] >= bi { 0.0 } else { 1.0 };
+                    lanes[l] += if (r[l] - ui) - s[l] >= bi + k * r[l].abs() {
+                        0.0
+                    } else {
+                        1.0
+                    };
                 }
             }
             for (&r, &s) in rc.remainder().iter().zip(qc.remainder()) {
-                tail += if (r - ui) - s >= bi { 0.0 } else { 1.0 };
+                tail += if (r - ui) - s >= bi + k * r.abs() {
+                    0.0
+                } else {
+                    1.0
+                };
             }
         }
-        (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]) + tail <= (n * limit) as f64
+        (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]) + tail <= (n * usize::from(!exact)) as f64
     }
 
     /// Integer costs and row potentials below `2⁵¹` in magnitude: then every
@@ -466,32 +488,31 @@ impl Work {
             *qj = if exact {
                 h
             } else {
-                h + (16.0 * EPS * h.abs() + 2.0 * l.abs())
+                h + (K * h.abs() + 2.0 * l.abs())
             };
             ok &= h.abs() < LIMIT;
         }
         ok
     }
 
-    /// Lowers the row potentials so that the arcs the search left tight get
-    /// some room. The tight arc into row `k`'s column `x_k`, from row `i =
-    /// tight[x_k]`, if still within `4 (b_i + b_k)` of tight, makes `i` the
-    /// parent of `k`; row `i` should drop at least `4 (b_i + b_k)` more than
-    /// row `k` (whose drop raises `v'_{x_k}`). Every row has at most one
-    /// parent, so the drops are heights in a forest, settled from the leaves
-    /// up (rows on a cycle, if any, keep what their settled children give).
-    /// Then each such arc gains about four times what the screen asks of it,
-    /// while an arc with more room than the largest drop keeps its sign. Not
-    /// applied when some drop exceeds `2⁻³⁰ (M_i + |u_i|)` (costs of very
-    /// different scales): the exact checks handle those problems. A
-    /// heuristic only: the certificate checks every arc whatever `u` is.
-    /// Returns whether most of those arcs are ties in exact arithmetic
-    /// (integer costs, say; then nothing is shifted).
-    fn shift(&mut self, n: usize, c: &[f64]) -> bool {
+    /// Drops for the row potentials that give the arcs the search left tight
+    /// some room ([`Work::lower`] applies them). The tight arc `(i, j)` into
+    /// row `k`'s column `j = x_k`, from row `i = tight[j]`, if still within
+    /// its gap `g_k = 4 (b_i + b_k + 16ε (|C_ij| + |C_kj|))` of tight, makes
+    /// `i` the parent of `k`: row `i` should drop at least `g_k` more than
+    /// row `k` (whose drop raises `v'_j`). Every row has at most one parent,
+    /// so the drops are heights in a forest, settled from the leaves up (rows
+    /// on a cycle, if any, keep what their settled children give). Each such
+    /// arc then gains about four times what the screen asks of it, while an
+    /// arc with more room than the largest drop keeps its sign. A heuristic
+    /// only: the certificate checks every arc whatever `u` is. Returns
+    /// whether most of those arcs are ties in exact arithmetic (integer
+    /// costs, say: then exact ties are many more than the recorded arcs, and
+    /// dropping would take their room).
+    fn heights(&mut self, n: usize, c: &[f64]) -> bool {
         let Self {
             x,
             tight,
-            row_max,
             u,
             b,
             parent,
@@ -499,9 +520,11 @@ impl Work {
             delta,
             ..
         } = self;
-        let (x, tight, row_max) = (&x[..n], &tight[..n], &row_max[..n]);
-        let (u, b, parent) = (&mut u[..n], &mut b[..n], &mut parent[..n]);
-        let (children, delta) = (&mut children[..n], &mut delta[..n]);
+        let (x, tight, u, b) = (&x[..n], &tight[..n], &u[..n], &b[..n]);
+        let (parent, children, delta) = (&mut parent[..n], &mut children[..n], &mut delta[..n]);
+        let gap = |i: usize, k: usize, j: usize| {
+            4.0 * (b[i] + b[k] + K * (c[i * n + j].abs() + c[k * n + j].abs()))
+        };
         children.fill(0);
         let (mut near, mut ties) = (0, 0);
         for (k, (&j, pk)) in x.iter().zip(parent.iter_mut()).enumerate() {
@@ -512,7 +535,7 @@ impl Work {
             }
             // still near tight (a later search may have moved it away)
             let (s, t) = (c[i * n + j] - u[i], c[k * n + j] - u[k]);
-            let close = s - t < 4.0 * (b[i] + b[k]);
+            let close = s - t < gap(i, k, j);
             *pk = if close { i } else { NONE };
             children[i] += usize::from(close);
             near += usize::from(close);
@@ -532,7 +555,7 @@ impl Work {
                 if i == NONE {
                     break;
                 }
-                let through = delta[k] + 4.0 * (b[i] + b[k]);
+                let through = delta[k] + gap(i, k, x[k]);
                 delta[i] = if through > delta[i] {
                     through
                 } else {
@@ -542,21 +565,31 @@ impl Work {
                 k = i;
             }
         }
-        // mostly exact ties (integer costs, say): the arcs tight in exact
-        // arithmetic are then many more than the recorded ones, and shifting
-        // would take their room; they pass the exact check as they are
-        let ties = ties >= 8 && 2 * ties > near;
-        let mut fits = !ties;
+        2 * ties > near
+    }
+
+    /// Lowers each `u_i` by its drop from [`Work::heights`], unless some drop
+    /// exceeds `2⁻³⁰ (M_i + |u_i|)` (costs of very different scales): the
+    /// exact checks handle those problems.
+    fn lower(&mut self, n: usize) {
+        let Self {
+            row_max,
+            u,
+            b,
+            delta,
+            ..
+        } = self;
+        let (row_max, u, b, delta) = (&row_max[..n], &mut u[..n], &mut b[..n], &delta[..n]);
+        let mut fits = true;
         for i in 0..n {
             fits &= delta[i] <= SHIFT_MAX * (row_max[i] + u[i].abs());
         }
         if fits {
             for i in 0..n {
                 u[i] -= delta[i];
-                b[i] = bound(row_max[i], u[i]);
+                b[i] = bound(u[i]);
             }
         }
-        ties
     }
 
     /// `hi_j`, `lo_j`, `q_j` of column `j` from the current `u` of its row;
@@ -566,7 +599,7 @@ impl Work {
         let (h, l) = two_sum(c[i * n + j], -self.u[i]);
         self.hi[j] = h;
         self.lo[j] = l;
-        self.q[j] = h + (16.0 * EPS * h.abs() + 2.0 * l.abs());
+        self.q[j] = h + (K * h.abs() + 2.0 * l.abs());
         h.abs() < LIMIT
     }
 
@@ -581,7 +614,7 @@ impl Work {
         let (s1, e1) = two_sum(cij, -self.u[i]);
         let (s2, e2) = two_sum(s1, -self.hi[j]);
         let exact = e1 == 0.0 && e2 == 0.0 && self.lo[j] == 0.0;
-        if (cij - self.u[i]) - self.q[j] >= self.b[i]
+        if (cij - self.u[i]) - self.q[j] >= self.b[i] + K * cij.abs()
             || (exact && s2 >= 0.0)
             || (!exact && sign4([cij, -self.u[i], -ckj, uk]) >= 0.0)
         {
@@ -601,7 +634,7 @@ impl Work {
         }
         *budget -= 1;
         self.u[i] = u;
-        self.b[i] = bound(self.row_max[i], u);
+        self.b[i] = bound(u);
         let jx = self.x[i];
         if !self.flag[jx] {
             self.flag[jx] = true;
@@ -618,10 +651,11 @@ fn fit<T: Copy>(buf: &mut Vec<T>, n: usize, x: T) {
     buf.resize(n, x);
 }
 
-/// `b_i = 16ε (M_i + |u_i|) + 2⁻¹⁰⁷²`, the screen's bound for a row.
+/// `b_i = 16ε |u_i| + 2⁻¹⁰⁷²`, the screen's bound for a row (an arc adds
+/// `16ε |C_ij|`).
 #[inline]
-fn bound(row_max: f64, u: f64) -> f64 {
-    16.0 * EPS * (row_max + u.abs()) + TINY
+fn bound(u: f64) -> f64 {
+    K * u.abs() + TINY
 }
 
 /// `Σ |x − trunc x|` in four lanes (vectorises): 0 exactly when every
@@ -641,20 +675,28 @@ fn fraction(x: &[f64]) -> f64 {
     (z[0] + z[1]) + (z[2] + z[3]) + tail
 }
 
-/// How many `j` fail the screen `(row_j − u) − q_j ≥ b` (NaN fails), in
-/// four lanes (vectorises).
-fn count_failing(row: &[f64], q: &[f64], u: f64, b: f64) -> usize {
+/// How many `j` fail the screen `(row_j − u) − q_j ≥ b + k |row_j|` (NaN
+/// fails), in four lanes (vectorises).
+fn count_failing(row: &[f64], q: &[f64], u: f64, b: f64, k: f64) -> usize {
     let mut cnt = [0.0f64; 4];
     let mut rc = row.chunks_exact(4);
     let mut qc = q.chunks_exact(4);
     for (r, s) in (&mut rc).zip(&mut qc) {
         for l in 0..4 {
-            cnt[l] += if (r[l] - u) - s[l] >= b { 0.0 } else { 1.0 };
+            cnt[l] += if (r[l] - u) - s[l] >= b + k * r[l].abs() {
+                0.0
+            } else {
+                1.0
+            };
         }
     }
     let mut total = (cnt[0] + cnt[1]) + (cnt[2] + cnt[3]);
     for (&r, &s) in rc.remainder().iter().zip(qc.remainder()) {
-        total += if (r - u) - s >= b { 0.0 } else { 1.0 };
+        total += if (r - u) - s >= b + k * r.abs() {
+            0.0
+        } else {
+            1.0
+        };
     }
     total as usize
 }
@@ -1012,6 +1054,87 @@ mod tests {
         }
     }
 
+    /// Costs whose magnitudes differ by many orders within a row: two
+    /// clusters 10⁶ apart (squared distances), or uniform values scaled by
+    /// 10^e with e from −9 to 9 per entry.
+    fn mixed(n: usize, kind: usize, seed: u64) -> Vec<f64> {
+        let mut next = rng(seed);
+        if kind == 0 {
+            let far = |i: usize, first: bool| if (i < n / 2) == first { 0.0 } else { 1e6 };
+            let p: Vec<[f64; 4]> = (0..n).map(|_| [next(), next(), next(), next()]).collect();
+            let sq = |a: f64, b: f64| (a - b) * (a - b);
+            let cost = |i: usize, j: usize| {
+                sq(p[i][0] + far(i, true), p[j][2] + far(j, false)) + sq(p[i][1], p[j][3])
+            };
+            (0..n * n).map(|e| cost(e / n, e % n)).collect()
+        } else {
+            (0..n * n)
+                .map(|_| next() * 10f64.powi((next() * 19.0) as i32 - 9))
+                .collect()
+        }
+    }
+
+    #[test]
+    fn mixed_magnitudes_are_certified_and_no_wrong_trade_is() {
+        // The screen's bound follows each arc's own magnitude, so a far pair
+        // does not leave the near ones to the exact checks: certified, and the
+        // LP certificate holds (the simplex's own test-time check of its
+        // potentials does not take costs from 1e-9 to 1e9). And every trade of
+        // columns between two rows that costs more, by however little, is
+        // refused.
+        for kind in [0, 1] {
+            for n in [6usize, 13, 20, 64] {
+                let c = mixed(n, kind, n as u64 * 31 + kind as u64);
+                let mut w = Work::new();
+                let mut out = EmdSparse::default();
+                assert_eq!(
+                    w.solve(n, &c, 1.0, &mut out),
+                    Outcome::Solved,
+                    "n={n} kind={kind}"
+                );
+                if kind == 0 {
+                    assert_eq!(out.cost, simplex_cost(n, &c), "n={n}");
+                }
+                let a = vec![1.0; n];
+                let r = EmdResult::from(out);
+                assert_eq!(super::super::verify(&a, &a, &c, &r, 1e-12), Ok(()), "n={n}");
+                if n > 20 {
+                    continue;
+                }
+                let before: f64 = (0..n).map(|i| c[i * n + w.x[i]]).sum();
+                let trade = |w: &mut Work, p: usize, q: usize| {
+                    let (xp, xq) = (w.x[p], w.x[q]);
+                    (w.x[p], w.x[q], w.y[xp], w.y[xq]) = (xq, xp, q, p);
+                };
+                for p in 0..n {
+                    for q in p + 1..n {
+                        trade(&mut w, p, q);
+                        let after: f64 = (0..n).map(|i| c[i * n + w.x[i]]).sum();
+                        assert!(
+                            !(after > before) || !w.certify(n, &c),
+                            "n={n} kind={kind} {p} {q}"
+                        );
+                        trade(&mut w, p, q);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_drop_out_of_scale_is_not_applied() {
+        // Row 0's costs are 1e-12, row 1's 1e6: the arc into row 1's column
+        // from row 0 asks row 0 to drop by about 64ε · 1e6, far beyond
+        // 2⁻³⁰ of row 0's own scale. Nothing drops; the exact checks certify.
+        let c = [1e-12, 2e-12, 1e6, 1e6 + 1.0];
+        let mut w = Work::new();
+        let mut out = EmdSparse::default();
+        assert_eq!(w.solve(2, &c, 1.0, &mut out), Outcome::Solved);
+        assert_eq!((w.x[0], w.x[1]), (1, 0));
+        assert!(w.delta[0] > SHIFT_MAX * (w.row_max[0] + w.u[0].abs()));
+        assert_eq!(w.u[0], c[1] - w.v[1]);
+    }
+
     #[test]
     fn prices_that_overflow_decline() {
         // Finite costs whose reduced costs overflow: the search finds no
@@ -1064,6 +1187,53 @@ mod tests {
                 (fresh.support, fresh.cost, fresh.u, fresh.v)
             );
         }
+    }
+
+    #[test]
+    fn the_screen_never_passes_a_negative_arc() {
+        // An arc (i, j) whose column belongs to row k: the screen's test as
+        // `certify` makes it, against the exact sign of C_ij − u_i − C_kj +
+        // u_k. Arcs tight, an ulp either side, around the screen's threshold
+        // (both sides), or anywhere; magnitudes from 2⁻¹⁰⁶⁰ to 2¹⁰⁰⁰, the
+        // potentials apart from the costs' scale or equal to each other.
+        let mut next = rng(2026);
+        let mut passed = [0; 6];
+        for trial in 0..600_000 {
+            let r: [f64; 10] = core::array::from_fn(|_| next());
+            let mag = |t: usize| {
+                let m = 2f64.powi(-1060 + (r[t] * 2060.0) as i32) * r[t + 1];
+                if r[t + 2] < 0.5 {
+                    m
+                } else {
+                    -m
+                }
+            };
+            let (ckj, uk) = (mag(0), mag(3));
+            let ui = if trial % 7 == 0 { uk } else { mag(6) };
+            let (hi, lo) = two_sum(ckj, -uk);
+            let base = ui + hi;
+            let edge = (bound(ui) + K * (base.abs() + hi.abs())) * 2.0 * r[9];
+            let case = trial % 6;
+            let cij = match case {
+                0 => base,
+                1 => down(base),
+                2 => -down(-base),
+                3 => base + edge,
+                4 => base - edge,
+                _ => mag(1),
+            };
+            // every magnitude below 2¹⁰⁰², far from LIMIT
+            let q = hi + (K * hi.abs() + 2.0 * lo.abs());
+            if (cij - ui) - q >= bound(ui) + K * cij.abs() {
+                passed[case] += 1;
+                assert!(
+                    sign4([cij, -ui, -ckj, uk]) > 0.0,
+                    "{cij:e} {ui:e} {ckj:e} {uk:e}"
+                );
+            }
+        }
+        // the edge and the far arcs pass often enough to have been tried
+        assert!(passed[3] > 10_000 && passed[5] > 10_000, "{passed:?}");
     }
 
     #[test]
