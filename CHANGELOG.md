@@ -4,8 +4,21 @@
 
 Size sweeps (2026-10-05): every comparison in `benchmarks/python_comparison`
 now also runs at 6–7 roughly log-spaced sizes from n = 8 up
-(`run_sweep.sh`, `SWEEP.md`, `results/sweep.json`), and the points where
-ot-wasm was not faster were worked on.
+(`run_sweep.sh`, `SWEEP.md`, `results/sweep.json`;
+`results/sweep_e10e65f.json` is the same sweep on e10e65f), and the points
+where ot-wasm was not faster were worked on. The runners now make untimed
+calls for 50 ms before timing: V8 compiles wasm and JS in tiers, and a call
+of a few microseconds is fully optimised only after thousands of calls (a
+first sweep without this measured `emd` at n = 8 at 8.8 µs instead of 3.5).
+On e10e65f ot-wasm was faster at 243 of the 257 (function, counterpart,
+size) points, `pairwiseCost` 128 × 128 against SciPy `cdist` (1.06×) and
+GW n = 512 against POT (1.00×) only just; now at 243 again, those two by
+1.69× and 1.30×. Still slower: `emd` against SciPy's
+`linear_sum_assignment` at n = 8 (1.19 against 0.87 µs; was 3.51) and n = 32
+(9.4 against 6.8 µs; was 23.5), where SciPy returns the permutation and
+`emd` the plan, its duals and the simplex's optimality test; and `GpuMatmul`
+against NumPy's CPU product below n = 512 and against torch on MPS (device
+tensors at every size, host arrays from 512).
 
 - **`emd`: square problems with equal masses (n ≤ 64) are solved as
   assignments first.** Shortest augmenting paths (Jonker & Volgenant 1987:
@@ -18,7 +31,8 @@ ot-wasm was not faster were worked on.
   they separate, the simplex solves the problem as before. `pivots` is 0 on
   that path. Exact as before (tests: brute force over all permutations for
   n ≤ 8 on continuous, integer and negative costs, clusters 10⁴ apart at
-  q = 3, a property test on n < 120 at scales 10^±6 and 10^±150).
+  q = 3, a property test on n < 120 at scales 10^±6 and 10^±150). Sweep
+  (Node): n = 8 3.51 → 1.19 µs, n = 32 23.5 → 9.4 µs; the simplex above.
 - **new** `ot_core::emd::emd_sparse` / `EmdSparse`: the plan as its non-zero
   entries (`support`, `mass`); `emd` builds the dense plan from it. The
   simplex reads the flows off its tree arcs (`O(n + m)`) instead of scanning
@@ -40,8 +54,8 @@ ot-wasm was not faster were worked on.
   it allocates without zero-filling, 3.9 instead of 5.6 µs for 128 KB and
   0.6 instead of 1.4 µs for 8 KB in Node 24. **`pairwiseCost`** builds each
   row in a cached buffer and appends it, so the `n · m` output is written
-  once (no zero-fill first): 128 × 128, d = 3, 24.6 → 16.5 µs (SciPy `cdist`
-  20.7 µs).
+  once (no zero-fill first): 128 × 128, d = 3, 20.1 → 12.5 µs in the sweep
+  (SciPy `cdist` 21.2 µs).
 - **Gromov–Wasserstein, mixed precision (ADR-011 amended):** after the f32
   phase, `D P D'ᵀ` is computed once in f64 and then updated with f32
   products of the plan's change, added in f64; full f64 products only
@@ -49,8 +63,9 @@ ot-wasm was not faster were worked on.
   exact iteration's). The inner Sinkhorn now runs to a tenth of the last
   outer step (`1e-12` to `1e-4`) instead of always `1e-12`. Outer iteration
   counts unchanged (one closing f64 step more); plan within 1.2e-7 in L1 of
-  the all-f64 run on the sweep inputs. wasm, sweep inputs: n = 128 62.6 →
-  44.7 ms, 256 262 → 205 ms, 512 3243 → 2559 ms (POT 147, 405, 2997 ms).
+  the all-f64 run on the sweep inputs. Sweep: n = 8 1.55 → 0.155 ms, 128
+  61.8 → 44.2 ms, 256 264 → 204 ms, 512 3232 → 2532 ms (POT 143, 136, 377,
+  3288 ms).
 
 Second speed pass (2026-10-05), against the Python counterparts measured by
 `benchmarks/python_comparison` (matched accuracy, single-threaded Python; see

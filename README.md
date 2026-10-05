@@ -65,6 +65,17 @@ Every export, every counterpart, the accuracies and the protocol are in
 pairings there, and the three others are `GpuMatmul` against Apple's MPS
 through torch.
 
+Every function is also measured at 6–7 sizes from n = 8, where the fixed
+cost of a call dominates, to the sizes below or beyond
+(`benchmarks/python_comparison/SWEEP.md`, medians of three alternating
+rounds after a 50 ms warm-up): ot-wasm is faster at 243 of the 257
+(function, counterpart, size) points. The 14 others are exact EMD against
+SciPy's `linear_sum_assignment` at n = 8 and 32 (1.2 against 0.87 µs, 9.4
+against 6.8 µs; SciPy returns the permutation, `emd` the plan, its duals
+and the simplex's optimality test) and `GpuMatmul` against NumPy's CPU
+product below n = 512 and against torch on MPS (device tensors at every
+size, host arrays from n = 512).
+
 | Problem | Python (native) | ot-wasm (wasm) |
 |---|---|---|
 | Sinkhorn n = m = 1024, ε = 0.01 / 0.05 | POT `ot.sinkhorn` (Sinkhorn–Knopp) 105 / 25 ms, stabilized 186 / 51 ms | 21 / 15 ms |

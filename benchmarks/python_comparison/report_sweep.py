@@ -8,6 +8,7 @@ minimum per-call time on each side over all rounds, the ratio of the medians
 parameters, and where the ratio crosses 1.
 
     OTB_SET=sweep python report_sweep.py
+    OTB_SET=sweep OTB_BEFORE=results/sweep_e10e65f.json python report_sweep.py   # adds an earlier build's medians
 """
 import datetime
 import json
@@ -52,6 +53,19 @@ def build_label():
 
 
 BUILD = build_label()
+BEFORE = json.loads((cm.HERE / os.environ["OTB_BEFORE"]).read_text()) if os.environ.get("OTB_BEFORE") else None
+
+
+def before_point(fn, series, our, py, case):
+    """The same (function, counterpart, size) point in the OTB_BEFORE run, if any."""
+    for s in (BEFORE or {}).get("series", []):
+        if (s["function"], s["series"], s["ours"], s["python"]) == (fn, series, our, py):
+            for pt in s["points"]:
+                if pt["case"] == case:
+                    return pt
+    return None
+
+
 TIMES, OVER, ENV, LOADS, ROUNDS = read_timings()
 CAL = {}
 if (cm.OUT / "calibration.json").exists():
@@ -94,9 +108,14 @@ def build():
             o, p = stats(case, our, True), stats(case, py, False)
             ratio = p["median_ms"] / o["median_ms"] if o["median_ms"] and p["median_ms"] and not p["over_cap"] else None
             rmin = p["min_ms"] / o["min_ms"] if o["min_ms"] and p["min_ms"] and not p["over_cap"] else None
-            g.append({"case": case["id"], "size": case["size"], "n": case.get("n"), "ours": o, "python": p,
-                      "ratio_median": ratio, "ratio_min": rmin,
-                      "ours_param": param(case, case["ours"][0]), "python_param": param(case, py)})
+            pt = {"case": case["id"], "size": case["size"], "n": case.get("n"), "ours": o, "python": p,
+                  "ratio_median": ratio, "ratio_min": rmin,
+                  "ours_param": param(case, case["ours"][0]), "python_param": param(case, py)}
+            b = before_point(case["fn"], case.get("series", ""), our, py, case["id"])
+            if b is not None:
+                pt["before"] = {"ours_median_ms": b["ours"]["median_ms"], "python_median_ms": b["python"]["median_ms"],
+                                "ratio_median": b["ratio_median"]}
+            g.append(pt)
     out = []
     for (fn, series), pairs in groups.items():
         for (our, py), points in pairs.items():
@@ -182,7 +201,9 @@ def markdown(data):
         "",
         "- Inputs from `gen_sweep.py` (float64, seed 20261006), read by both sides; uniform weights unless stated.",
         "- The protocol of `RESULTS.md`, at every size: only the library call is timed, through the public TypeScript "
-        "API and the listed Python function; one untimed call first; then 30 samples when a sample takes under 33 ms, "
+        "API and the listed Python function; one untimed call first, then untimed calls until 50 ms have passed (V8 "
+        "compiles wasm and JS in tiers, and a short call reaches the optimised tier only after thousands of calls: "
+        "`emd` at n = 8 takes 9 µs cold and 1.2 µs warm); then 30 samples when a sample takes under 33 ms, "
         "down to 3 at 0.33 s, 2 above 1 s, 1 above 5 s. A call under 1 ms is timed in batches of k calls (k times the "
         "fastest of three single calls ≥ 1 ms) and a sample is the batch time ÷ k, on both sides alike; each GPU call "
         "completes before the next (ot-wasm awaits it, torch synchronizes the MPS stream).",
@@ -205,19 +226,37 @@ def markdown(data):
     if over:
         lines += ["", "Python counterparts over the cap (not timed): " +
                   "; ".join(f"`{s['python']}` at {pt['size']}" for s, pt in over)]
+    if BEFORE:
+        was = [(s, pt) for s in data for pt in s["points"]
+               if pt.get("before") and pt["before"]["ratio_median"] is not None and pt["before"]["ratio_median"] < 1]
+        lines += ["", f"## Since {BEFORE['build']}", "",
+                  f"The points where ot-wasm was not faster on {BEFORE['build']} ({BEFORE['generated']}, "
+                  f"`{os.environ['OTB_BEFORE']}`), then and now (ratio = Python median ÷ ot-wasm median; "
+                  f"both runs measure both sides):", "",
+                  "| function | counterpart | size | ot-wasm then | ot-wasm now | ratio then | ratio now |", "|---|---|---|---|---|---|---|"]
+        for s, pt in sorted(was, key=lambda x: (x[0]["function"], x[0]["python"], x[1]["n"] or 0)):
+            b = pt["before"]
+            lines.append(f"| `{s['ours']}` | `{s['python']}` | {pt['size']} | {fmt(b['ours_median_ms'])} | "
+                         f"{fmt(pt['ours']['median_ms'])} | {b['ratio_median']:.3g} | "
+                         f"{ratio_cell(pt['ratio_median'], pt['python'].get('over_cap'))} |")
     lines += ["", "## Results by function", "",
-              "Medians per call in milliseconds; ratio = Python median ÷ ot-wasm median.", ""]
+              "Medians per call in milliseconds; ratio = Python median ÷ ot-wasm median." +
+              (f" \"then\" is the ot-wasm median of the {BEFORE['build']} run." if BEFORE else ""), ""]
     for (fn, series), group in by_fn.items():
         title = f"### {fn}" + (f" ({series})" if series else "")
         lines += [title, ""]
         ours_labels = list(dict.fromkeys(s["ours"] for s in group))
         for our in ours_labels:
             sub = [s for s in group if s["ours"] == our]
-            head = ["size", f"`{our}`"] + [h for s in sub for h in (f"`{s['python']}`", "ratio")]
+            then = BEFORE and any(pt.get("before") for pt in sub[0]["points"])
+            head = ["size", f"`{our}`"] + ([f"then ({BEFORE['build']})"] if then else []) + \
+                [h for s in sub for h in (f"`{s['python']}`", "ratio")]
             lines.append("| " + " | ".join(h.replace("|", "\\|") for h in head) + " |")
             lines.append("|" + "---|" * len(head))
             for k, pt in enumerate(sub[0]["points"]):
                 row = [pt["size"], fmt(pt["ours"]["median_ms"])]
+                if then:
+                    row.append(fmt(pt["before"]["ours_median_ms"]) if pt.get("before") else "—")
                 for s in sub:
                     q = s["points"][k]
                     row += [fmt(q["python"]["median_ms"]) if not q["python"].get("over_cap") else "> cap",
@@ -231,9 +270,11 @@ def markdown(data):
               "scripts/build_wasm.sh && (cd packages/ot-wasm && npm ci && npm run build:ts)",
               "cd benchmarks/python_comparison",
               "PY=~/anaconda3/envs/AI/bin/python ROUNDS=3 ./run_sweep.sh   # gen_sweep → calibrate → rounds → report_sweep",
+              "OTB_SET=sweep OTB_BEFORE=results/sweep_e10e65f.json $PY report_sweep.py   # with an earlier run's medians",
               "```", "",
               "Inputs and raw outputs go to `data_sweep/` and `out_sweep/` (git-ignored); this file and "
-              "`results/sweep.json` are regenerated by `report_sweep.py`."]
+              "`results/sweep.json` are regenerated by `report_sweep.py`. `results/sweep_e10e65f.json` is the same "
+              "sweep on e10e65f (the solvers before the size-sweep work), run with this protocol."]
     return "\n".join(lines) + "\n"
 
 

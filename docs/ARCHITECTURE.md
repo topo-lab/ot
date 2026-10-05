@@ -11,12 +11,12 @@ ot-wasm/
 │   │   ├── src/relax.rs        # over-relaxed scaling steps: dual-ascent safeguard, adaptive ω (Young's relation)
 │   │   ├── src/fastmath.rs     # vectorisable exp, fixed-lane reductions (no algebraic_*, MSRV 1.85)
 │   │   ├── src/linalg.rs       # register-tiled matrix products, f64 and f32 (bit-identical to the naive loops)
-│   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots certified by exact cycle sums
+│   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots certified by exact cycle sums; small square equal-mass problems first by shortest augmenting paths (Jonker–Volgenant), kept when the simplex's optimality test holds; plans as non-zero entries (`emd_sparse`)
 │   │   ├── src/persistence.rs  # persistence diagrams: exact W_q (diagonal-augmented simplex) and bottleneck (k-d tree matching)
 │   │   ├── src/one_d.rs        # 1-D closed form (quantile merge), sliced Wasserstein
 │   │   ├── src/unbalanced.rs   # KL-unbalanced Sinkhorn on the stabilised kernel
 │   │   ├── src/barycenter.rs   # fixed-support IBP barycenters on stabilised kernels (log-domain fallback), Janati debiasing
-│   │   ├── src/gromov.rs       # entropic Gromov–Wasserstein (experimental; f32 products early, f64 to the tolerance)
+│   │   ├── src/gromov.rs       # entropic Gromov–Wasserstein (experimental; f32 products early, then an f64 product updated by f32 products of the plan's change, f64 to close)
 │   │   ├── tests/oracle.rs     # POT / SciPy / GUDHI / Hera fixture comparisons
 │   │   └── benches/solvers.rs  # criterion
 │   └── ot-wasm/                # wasm-bindgen surface (flat Float64Array in/out)
@@ -27,7 +27,7 @@ ot-wasm/
 │   ├── gpu/sinkhorn.ts         # GPU driver (buffers, ε schedule, readbacks)
 │   └── test/                   # node smoke/fixture tests + headless-Chrome GPU parity and bench pages
 ├── scripts/
-│   ├── build_wasm.sh           # cargo → wasm-bindgen → wasm-opt
+│   ├── build_wasm.sh           # cargo → wasm-bindgen (result copies rewritten to the Float64Array copy constructor) → wasm-opt
 │   ├── gen_fixtures.py         # POT oracle fixtures → test/fixtures/*.json
 │   └── gen_exact_fixtures.py   # exact optima (integer min-cost flow) → test/fixtures/emd_exact.json
 ├── test/fixtures/              # oracle JSON (committed)
@@ -38,9 +38,13 @@ ot-wasm/
 ## Data flow
 
 1. Caller supplies flat `Float64Array` points/weights/costs.
-2. CPU path: `src/index.ts` → wasm-bindgen → `ot-core` (f64). Results come back as
-   fresh `Float64Array`s; there are no handles to free in the public API
-   (the wrapper frees wasm-bindgen structs in `finally`).
+2. CPU path: `src/index.ts` → wasm-bindgen → `ot-core` (f64). Every export
+   returns plain numbers or one flat `Float64Array` (no wasm-bindgen
+   classes, so no handles to free); multi-part results are packed
+   (`emd_solve`: `[cost, pivots, k, support, mass, u, v]`, the plan's
+   non-zero entries only; `sinkhorn_solve`: `[transportCost, dualValue,
+   marginalError, iterations, converged, f, g]`) and the wrapper unpacks
+   them into the typed results, building the dense EMD plan in JS.
 3. GPU path: `GpuSinkhorn.solve` uploads points (padded to `vec4<f32>`), log
    weights and zeroed potentials; runs `levelSweeps` sweeps per coarse ε
    level and checks the target level every `checkEvery` sweeps (one compute
