@@ -4,7 +4,7 @@
 
 use ot_core::barycenter::{barycenter, BarycenterOptions};
 use ot_core::cost::{pairwise, Metric};
-use ot_core::emd::{emd_sparse, verify, EmdOptions, EmdResult};
+use ot_core::emd::{EmdOptions, EmdSolver};
 use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
 use ot_core::linalg;
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
@@ -154,47 +154,92 @@ pub fn sinkhorn_divergence_solve(
     Ok(vec![s, xy, xx, yy])
 }
 
-/// Exact OT, packed: `[cost, pivots, k, support (k), mass (k), u (n), v (m)]`,
-/// `support` the flat indices `i*m + j` of the plan's `k` non-zero entries
-/// (increasing) and `mass` their values. `max_pivots` 0 = automatic.
-pub fn emd_solve(
-    a: &[f64],
-    b: &[f64],
-    cost: &[f64],
-    max_pivots: usize,
-) -> Result<Vec<f64>, OtError> {
-    let r = emd_sparse(a, b, cost, &EmdOptions { max_pivots })?;
-    let k = r.support.len();
-    let mut out = Vec::with_capacity(3 + 2 * k + r.u.len() + r.v.len());
-    out.extend_from_slice(&[r.cost, r.pivots as f64, k as f64]);
-    out.extend(r.support.iter().map(|&e| e as f64));
-    out.extend_from_slice(&r.mass);
-    out.extend_from_slice(&r.u);
-    out.extend_from_slice(&r.v);
-    Ok(out)
+/// Exact OT through one buffer the caller keeps (the fast calling
+/// convention of `emd`): the inputs are written into the buffer, the result
+/// is read from it, and the solver keeps its own buffers too, so a repeated
+/// solve of the same size allocates nothing and copies nothing more than the
+/// inputs in and the result out.
+///
+/// Layout: `a` (n), `b` (m), `cost` (`len` values, `n · m` for a valid
+/// problem), then the result `[cost, pivots, k, support (k), mass (k), u (n),
+/// v (m)]`: the plan's `k` non-zero entries as flat indices `i*m + j`
+/// (increasing) and their values, then the dual potentials. The buffer
+/// needs `n + m + len + 3 (n + m) + 1` slots.
+#[derive(Clone, Debug, Default)]
+pub struct EmdScratch {
+    buf: Vec<f64>,
+    solver: EmdSolver,
+    error: String,
 }
 
-/// LP-duality certificate of an exact solution given by its dense plan, cost
-/// and potentials (the rule of `ot_core::emd::verify`): empty when it holds,
-/// else the first violated condition.
-pub fn emd_verify(
-    a: &[f64],
-    b: &[f64],
-    cost: &[f64],
-    plan: &[f64],
-    total: f64,
-    u: &[f64],
-    v: &[f64],
-    tol: f64,
-) -> String {
-    let r = EmdResult {
-        plan: plan.to_vec(),
-        cost: total,
-        u: u.to_vec(),
-        v: v.to_vec(),
-        pivots: 0,
-    };
-    verify(a, b, cost, &r, tol).err().unwrap_or_default()
+impl EmdScratch {
+    /// An empty scratch (no buffer yet).
+    pub const fn new() -> Self {
+        Self {
+            buf: Vec::new(),
+            solver: EmdSolver::new(),
+            error: String::new(),
+        }
+    }
+
+    /// Make the buffer at least `len` slots long (`len = 0` releases it) and
+    /// return its address, which stays valid until the buffer grows or is
+    /// released. In wasm it is a byte offset into linear memory: the caller
+    /// writes and reads the buffer through a view of that memory.
+    pub fn reserve(&mut self, len: usize) -> usize {
+        if len == 0 {
+            self.buf = Vec::new();
+        } else if self.buf.len() < len {
+            self.buf.resize(len, 0.0);
+        }
+        self.buf.as_mut_ptr() as usize
+    }
+
+    /// The buffer, for callers that hold the scratch itself.
+    pub fn buffer(&mut self) -> &mut [f64] {
+        &mut self.buf
+    }
+
+    /// Solve the problem in the buffer and write the result after it.
+    /// Returns `k` (the plan's number of non-zero entries), or `-1` with the
+    /// message in [`Self::error`].
+    pub fn run(&mut self, n: usize, m: usize, len: usize, max_pivots: usize) -> i32 {
+        let start = n + m + len;
+        if self.buf.len() < start + 3 * (n + m) + 1 {
+            self.error = format!(
+                "emd scratch holds {} values, needs {}",
+                self.buf.len(),
+                start + 3 * (n + m) + 1
+            );
+            return -1;
+        }
+        let (input, output) = self.buf.split_at_mut(start);
+        let (a, rest) = input.split_at(n);
+        let (b, cost) = rest.split_at(m);
+        match self.solver.solve(a, b, cost, &EmdOptions { max_pivots }) {
+            Ok(r) => {
+                let k = r.support.len();
+                output[..3].copy_from_slice(&[r.cost, r.pivots as f64, k as f64]);
+                for (o, &e) in output[3..3 + k].iter_mut().zip(&r.support) {
+                    *o = e as f64;
+                }
+                let tail = &mut output[3 + k..];
+                tail[..k].copy_from_slice(&r.mass);
+                tail[k..k + n].copy_from_slice(&r.u);
+                tail[k + n..k + n + m].copy_from_slice(&r.v);
+                k as i32
+            }
+            Err(e) => {
+                self.error = e.to_string();
+                -1
+            }
+        }
+    }
+
+    /// The message of the last failed [`Self::run`].
+    pub fn error(&self) -> String {
+        self.error.clone()
+    }
 }
 
 /// `W_p^p` on the line.

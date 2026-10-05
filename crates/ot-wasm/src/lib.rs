@@ -10,7 +10,13 @@
 
 pub mod api;
 
+use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
+
+thread_local! {
+    /// The fast calling convention of `emd` (see [`api::EmdScratch`]).
+    static EMD: RefCell<api::EmdScratch> = const { RefCell::new(api::EmdScratch::new()) };
+}
 
 fn err(e: ot_core::OtError) -> JsValue {
     JsValue::from(js_sys::Error::new(&e.to_string()))
@@ -85,36 +91,29 @@ pub fn sinkhorn_divergence_solve(
         .map_err(err)
 }
 
-/// Exact OT (assignment search for small square problems with equal masses,
-/// else network simplex). `max_pivots` 0 = automatic. Returns `[cost,
-/// pivots, k, support (k), mass (k), u (n), v (m)]`: the plan's `k` non-zero
-/// entries as flat indices `i*m + j` (increasing) and values, then the dual
-/// potentials; no `n × m` array crosses the boundary.
+/// Reserve at least `len` f64 slots of the exact solver's scratch buffer
+/// (`len = 0` releases it) and return its byte address in wasm memory. The
+/// address stays valid until the next `emd_reserve`; memory growth only
+/// replaces the `ArrayBuffer` that views of it are built on.
 #[wasm_bindgen]
-pub fn emd_solve(
-    a: &[f64],
-    b: &[f64],
-    cost: &[f64],
-    max_pivots: usize,
-) -> Result<Vec<f64>, JsValue> {
-    api::emd_solve(a, b, cost, max_pivots).map_err(err)
+pub fn emd_reserve(len: usize) -> usize {
+    EMD.with(|e| e.borrow_mut().reserve(len))
 }
 
-/// Verify an exact solution, given by its dense plan, cost and potentials, by
-/// LP duality (the rule of `ot_core::emd::verify`). Returns an empty string
-/// when the certificate holds, else the first violated condition.
+/// Exact OT on the scratch buffer: `a` (n), `b` (m), `cost` (`len`), then the
+/// result `[cost, pivots, k, support (k), mass (k), u (n), v (m)]` is written
+/// after them. Returns `k`, or `-1` (message from `emd_error`). No
+/// allocation and no copy beyond the caller's own when the solver's buffers
+/// already have the size.
 #[wasm_bindgen]
-pub fn emd_verify(
-    a: &[f64],
-    b: &[f64],
-    cost: &[f64],
-    plan: &[f64],
-    total: f64,
-    u: &[f64],
-    v: &[f64],
-    tol: f64,
-) -> String {
-    api::emd_verify(a, b, cost, plan, total, u, v, tol)
+pub fn emd_run(n: usize, m: usize, len: usize, max_pivots: usize) -> i32 {
+    EMD.with(|e| e.borrow_mut().run(n, m, len, max_pivots))
+}
+
+/// Message of the last `emd_run` that returned `-1`.
+#[wasm_bindgen]
+pub fn emd_error() -> String {
+    EMD.with(|e| e.borrow().error())
 }
 
 /// `W_p^p` on the line (weights normalised internally).

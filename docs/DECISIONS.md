@@ -49,6 +49,8 @@ Decision. tda-wasm (C++/Emscripten) and ot-wasm (Rust/wasm-bindgen) are separate
 
 Reasoning. One `memcpy`-class copy per call is negligible against an `O(n² log n)` solver. Sharing an imported `WebAssembly.Memory` is technically possible but the two allocators would fight over one heap. Typed-array views into wasm memory are invalidated by memory growth in both toolchains, so the TypeScript wrapper builds short-lived views per call and never caches them.
 
+Amended (2026-10-06). `emd` is the exception: the module keeps a scratch region (`emd_reserve`), and the wrapper keeps one `Float64Array` view of the whole memory, writes `a`, `b` and the costs into the region through it, calls `emd_run`, and copies the output out once. Memory growth detaches the view's buffer (its length drops to 0); the wrapper checks that before writing and again after the solve, which may grow the memory, and builds the view again. With the other changes of the same series, a 1 × 1 `emd` call went from 0.52 to 0.14 µs (Node 24); at n = 8 the whole call is 0.47 µs, where per-call views and wasm-bindgen's argument copies were a large share. The two-module rule (no shared memory between tda-wasm and ot-wasm) is unchanged.
+
 Consequence for semi-discrete OT (roadmap M2). Regular triangulations come out of tda-wasm's Geogram PSM as flat index arrays; ot-wasm consumes them.
 
 ## ADR-005 Precision: f64 on CPU, f32 on GPU with a documented floor
@@ -123,6 +125,14 @@ Reopen if. Chrome or Safari ship subgroup matrices without a flag (a kernel exis
 
 Export (2026-10-06). Kept, as an experimental API: `GpuMatmul`, `GpuMatrix` and `GpuMatmulOptions` are exported from `ot-wasm/experimental` only, not from the package root.
 
+## ADR-014 Square problems with equal masses: shortest augmenting paths, then an exact certificate (2026-10-06)
+
+Decision. `emd` solves an `n × n` problem whose masses are all equal (`n ≤ 512`) as an assignment first: Jonker–Volgenant shortest augmenting paths (column reduction, then Dijkstra from each free row) on rounded prices, then an exact LP certificate of the assignment found; without one, the network simplex (ADR-012) runs as before. The certificate takes float row potentials, lowered along the arcs the search left tight so that those arcs pass the screen, and column potentials held exactly as TwoSum pairs; it screens every arc in floating point against a per-arc bound proven sufficient (`emd/assignment.rs`, `Work::certify`) and settles each arc it does not pass by its exact sign (Shewchuk's expansions), lowering a row potential where one is negative, at most `4n + 8` times. Integer costs below 2⁵¹ are screened exactly. In wasm the search's two loops use `core::arch::wasm32` SIMD; each has a scalar twin that makes the same operations, so native tests see the bits wasm computes.
+
+Reasoning. SciPy's `linear_sum_assignment` was faster than `emd` at n = 8 and 32 (`emd` at 0.73× and 0.72× on d56320f): the simplex starts from a feasible tree and needs dozens of pivots at n = 16 (27–44 on random points), each pricing a block of arcs and updating the tree, where the assignment search scans a few rows per free row. Rounded prices make the search fast but prove nothing; the certificate makes the answer exact without trusting them, and an assignment that is not optimal has no certificate, so a wrong turn of the search costs time, never exactness. The screen's bound follows each arc's own magnitude: with the row's largest cost in it, one far pair (clusters 10⁶ apart) made the bound larger than the near costs' gaps, and from n = 64 the corrections ran out (0.25× SciPy, the simplex answering after the search). Lowering the potentials along the tight arcs spares continuous costs the exact checks (Euclidean distances in 3-D, n = 32: from up to 431 exact checks and 14 corrections to none). Measured in wasm (Node 24): against the simplex, 1.3–6.8× faster from n = 16 to 512 on squared distances between random points, 0.64–1.7× at n = 1024–2048 depending on the points, hence `n ≤ 512`; against SciPy, at least 1.31× on each of 168 instances from n = 2 to 512 (squared distances in the unit square, the size sweep's costs) and at least 1.09× on 320 instances of squared and plain Euclidean distances, uniform, integer and far-apart-cluster costs at n = 4 to 128.
+
+Reopen if. Geometric costs at `n ≤ 512` show the long augmenting paths they show at `n ≥ 1024`, a cheaper exact certificate appears (the certificate takes about 15 % of a solve at n = 16), or relaxed SIMD changes the balance between the search's latency and its arithmetic.
+
 ## Recommended stack (versions as of 2026-09-14)
 
 | Component | Choice |
@@ -143,7 +153,7 @@ Export (2026-10-06). Kept, as an experimental API: `GpuMatmul`, `GpuMatrix` and 
 | Safari lacks relaxed-simd; relaxed FMA nondeterministic | Dual build selected in JS; exact ops in pivoting; documented tolerance for Sinkhorn |
 | wgpu does not expose subgroups on web | Not applicable once GPU is TS+WGSL; if wgpu is ever needed, treat subgroups as unavailable |
 | Firefox WebGPU incomplete (Linux 2026, Intel Macs) | CPU path is always present; GPU is an accelerator, never required |
-| Memory growth invalidates typed-array views | Never cache views; wrapper re-derives from `memory.buffer` per call; reserve capacity up front in hot loops |
+| Memory growth invalidates typed-array views | Never cache views, except `emd`'s view of its scratch region, rebuilt whenever its buffer is detached (checked before writing and after the solve; ADR-004 amended); otherwise re-derive from `memory.buffer` per call; reserve capacity up front in hot loops |
 | Own network simplex correctness | LP-duality certificate on random instances, structural invariant checker in tests, POT fixtures to 1e-9 |
 | Two-module data marshalling cost | One copy per call, measured in CI; pass diagrams as flat `Float64Array` |
 | wasm-bindgen/CLI version skew | Exact pin in `Cargo.lock` and installer; CI fails on mismatch |

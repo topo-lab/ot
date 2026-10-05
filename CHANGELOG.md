@@ -55,40 +55,65 @@ of a few microseconds is fully optimised only after thousands of calls (a
 first sweep without this measured `emd` at n = 8 at 8.8 µs instead of 3.5).
 On e10e65f ot-wasm was faster at 243 of the 257 (function, counterpart,
 size) points, `pairwiseCost` 128 × 128 against SciPy `cdist` (1.06×) and
-GW n = 512 against POT (1.00×) only just; now at 243 again, those two by
-1.69× and 1.30×. Still slower: `emd` against SciPy's
-`linear_sum_assignment` at n = 8 (1.19 against 0.87 µs; was 3.51) and n = 32
-(9.4 against 6.8 µs; was 23.5), where SciPy returns the permutation and
-`emd` the plan, its duals and the simplex's optimality test; and `GpuMatmul`
-against NumPy's CPU product below n = 512 and against torch on MPS (device
-tensors at every size, host arrays from 512).
+GW n = 512 against POT (1.00×) only just. The sweep now has 271 points
+(the `GpuMatmul` rows re-run on eeae969, the `emd` rows on be03053, every
+other row from d56320f), and ot-wasm is faster at 254 of them: those two by
+1.69× and 1.30×, and `emd` against SciPy's `linear_sum_assignment` at every
+size (1.86× at n = 8, 1.56× at n = 32, 2.8–4.3× from n = 128 to 4096; it
+was 0.73× and 0.72× at n = 8 and 32 on d56320f), while returning the plan
+and an exact certificate of its optimality where SciPy returns the
+permutation. Still slower: 17 `GpuMatmul` points (its entry above).
 
-- **`emd`: square problems with equal masses (n ≤ 64) are solved as
-  assignments first.** Shortest augmenting paths (Jonker & Volgenant 1987:
-  column reduction, then Dijkstra from each free row) find the assignment;
-  it is returned only when the simplex's own optimality test holds on the
-  basis of its `n` pairs (every arc screened, doubtful arcs summed with
-  error-free sums; an arc that the rounded prices leave a few units in the
-  last place negative lowers its row potential, Bellman–Ford over the
-  doubtful arcs). Otherwise, or when the prices are too coarse for the costs
-  they separate, the simplex solves the problem as before. `pivots` is 0 on
-  that path. Exact as before (tests: brute force over all permutations for
-  n ≤ 8 on continuous, integer and negative costs, clusters 10⁴ apart at
-  q = 3, a property test on n < 120 at scales 10^±6 and 10^±150). Sweep
-  (Node): n = 8 3.51 → 1.19 µs, n = 32 23.5 → 9.4 µs; the simplex above.
+- **`emd`: square problems with equal masses (n ≤ 512) are solved as
+  assignments first, with an exact certificate.** Shortest augmenting paths
+  (Jonker & Volgenant 1987: column reduction, then Dijkstra from each free
+  row; wasm SIMD kernels with scalar twins that give the same bits) find
+  the assignment, and it is returned only with an exact LP certificate:
+  float row potentials, column potentials held exactly as TwoSum pairs, a
+  vectorised screen `(C_ij − u_i) − q_j ≥ 16ε (|u_i| + |C_ij|) + 2⁻¹⁰⁷²`
+  proven to imply a positive reduced cost, the exact sign (Shewchuk's
+  expansions) of any arc it does not pass, with at most `4n + 8`
+  corrections of a row potential, and drops of the row potentials along
+  the arcs the search left tight so that continuous costs need no exact
+  check at all; integer costs below 2⁵¹ take exact bounds (`t ≥ 0`).
+  Anything not certified goes to the network simplex as before; `pivots`
+  is 0 on the assignment path. Exact as before (tests: brute force over all
+  permutations for n ≤ 8, the exact-optimum fixtures, scale invariance,
+  clusters far apart, a wrong assignment never certified, every costlier
+  trade of two rows refused, the screen against exact signs on 600 000
+  arcs at its threshold). Size sweep (Node 24): n = 8 3.51 → 0.47 µs,
+  n = 32 23.5 → 4.5 µs, n = 128 391 → 162 µs, n = 512 5.41 → 2.27 ms; the
+  simplex above. On eight instances per size from n = 2 to 512 (squared
+  distances between random points of the unit square, the sweep's costs)
+  every instance is at least 1.31× faster than `linear_sum_assignment`, and
+  on Euclidean, uniform, integer and far-apart-cluster costs at n = 4 to 128
+  at least 1.09×.
+- **new** `ot_core::emd::EmdSolver`: keeps its buffers between solves (no
+  allocation once it has the size) and returns the `EmdSparse` it holds.
 - **new** `ot_core::emd::emd_sparse` / `EmdSparse`: the plan as its non-zero
   entries (`support`, `mass`); `emd` builds the dense plan from it. The
   simplex reads the flows off its tree arcs (`O(n + m)`) instead of scanning
   `n · m` arcs, and the diagram distances use the sparse plan.
-- **wasm API (breaking):** `emd_solve` returns one `Float64Array`
-  `[cost, pivots, k, support (k), mass (k), u (n), v (m)]` (the plan's
-  non-zero entries; no `n × m` array crosses the boundary) and
+- **wasm API (breaking):** `emd` works in a scratch region of wasm memory
+  that the module keeps: `emd_reserve(len)` sizes it and returns its byte
+  address, the caller writes `a`, `b` and the costs there, and
+  `emd_run(n, m, len, maxPivots)` solves and writes `[cost, pivots, k,
+  support (k), mass (k), u (n), v (m)]` after them (the plan's `k` non-zero
+  entries; no `n × m` array crosses the boundary) and returns `k`, or −1
+  with the message in `emd_error()`. `emd_solve` and `emd_verify` are gone.
   `sinkhorn_solve` returns `[transportCost, dualValue, marginalError,
   iterations, converged, f (n), g (m)]`; the `EmdOutput` and
   `SinkhornOutput` classes are gone (a class with getters cost about 0.7 µs
-  a call). `emd_verify` takes the dense plan, cost and potentials. The
-  TypeScript API is unchanged. Fixed cost of a call (Node, 1 × 1): `emd`
-  1.30 → 0.60 µs, `sinkhorn` 0.98 → 0.80 µs.
+  a call). Fixed cost of a call (Node, 1 × 1): `emd` 1.30 → 0.14 µs,
+  `sinkhorn` 0.98 → 0.80 µs.
+- **TypeScript API (breaking):** `emd` returns an `EmdResult`: `cost`,
+  `pivots`, the plan's non-zero entries (`support`, flat indices `i·m + j`,
+  and `mass`), `u`, `v`, and the dense `plan`, built from them on first
+  access. The wrapper keeps one `Float64Array` view of wasm memory for
+  `emd` and builds it again when memory growth detaches it (ADR-004
+  amended); an output of up to 192 values is copied into a plain array,
+  which V8 fills faster than it allocates a typed array. `emdVerify` takes
+  any `EmdPlan` (`plan`, `cost`, `u`, `v`).
 - The finiteness check of cost matrices runs in four independent lanes (it
   vectorises; the short-circuiting scan did not).
 - **Property tests that could fail on valid inputs (tests only; the solvers

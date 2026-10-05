@@ -10,6 +10,7 @@ import * as raw from "../pkg/ot_wasm.js";
 export type Vec = Float64Array | number[];
 
 export { initOt } from "./init.js";
+import { wasmMemory } from "./init.js";
 
 /** Version of the compiled core. */
 export function version(): string {
@@ -72,28 +73,138 @@ export function sinkhornDivergence(a: Vec, b: Vec, cXY: Vec, cXX: Vec, cYY: Vec,
   return { divergence, otXY, otXX, otYY };
 }
 
+/** An exact solution: the plan as its non-zero entries, its cost and the dual potentials. */
 export interface EmdResult {
-  plan: Float64Array;
-  cost: number;
-  u: Float64Array;
-  v: Float64Array;
-  pivots: number;
+  /** Optimal cost `⟨P, C⟩`. */
+  readonly cost: number;
+  /** Network simplex pivots (0 when the assignment search solved the problem). */
+  readonly pivots: number;
+  /** Flat indices `i·m + j` of the plan's non-zero entries, increasing; at most `n + m − 1` of them. */
+  readonly support: Uint32Array;
+  /** The plan's entries at `support`. */
+  readonly mass: Float64Array;
+  /** Dual potential on sources (length n). */
+  readonly u: Float64Array;
+  /** Dual potential on targets (length m). */
+  readonly v: Float64Array;
+  /** The dense `n × m` plan, built from `support` and `mass` on first access. */
+  readonly plan: Float64Array;
 }
 
 /**
+ * The result of one `emd` call: one copy of the output out of wasm memory (`[cost, pivots, k, support (k), mass (k),
+ * u (n), v (m)]`); the arrays are views of it or built from it on first access, so a caller that reads the cost
+ * pays for no array it does not use. A short output is copied into a plain array: up to about 256 values, V8 copies
+ * them faster than it allocates a typed array (Node 24: 89 against 254 ns for 64 values, 361 against 360 ns for 256).
+ */
+class EmdSolution implements EmdResult {
+  readonly cost: number;
+  readonly pivots: number;
+  readonly #out: Float64Array | number[];
+  readonly #n: number;
+  readonly #m: number;
+  #support?: Uint32Array;
+  #mass?: Float64Array;
+  #u?: Float64Array;
+  #v?: Float64Array;
+  #plan?: Float64Array;
+
+  constructor(out: Float64Array | number[], n: number, m: number) {
+    this.cost = out[0];
+    this.pivots = out[1];
+    this.#out = out;
+    this.#n = n;
+    this.#m = m;
+  }
+
+  get support(): Uint32Array {
+    if (this.#support === undefined) {
+      const k = this.#out[2], s = new Uint32Array(k);
+      for (let t = 0; t < k; t++) s[t] = this.#out[3 + t];
+      this.#support = s;
+    }
+    return this.#support;
+  }
+
+  get mass(): Float64Array {
+    const k = this.#out[2];
+    return (this.#mass ??= this.#part(3 + k, k));
+  }
+
+  get u(): Float64Array {
+    return (this.#u ??= this.#part(3 + 2 * this.#out[2], this.#n));
+  }
+
+  get v(): Float64Array {
+    return (this.#v ??= this.#part(3 + 2 * this.#out[2] + this.#n, this.#m));
+  }
+
+  /** `len` values of the output from `start`: a view of a typed output, a copy of a plain one. */
+  #part(start: number, len: number): Float64Array {
+    const out = this.#out;
+    if (out instanceof Float64Array) return out.subarray(start, start + len);
+    const p = new Float64Array(len);
+    for (let t = 0; t < len; t++) p[t] = out[start + t];
+    return p;
+  }
+
+  get plan(): Float64Array {
+    if (this.#plan === undefined) {
+      const p = new Float64Array(this.#n * this.#m), support = this.support, mass = this.mass;
+      for (let t = 0; t < support.length; t++) p[support[t]] = mass[t];
+      this.#plan = p;
+    }
+    return this.#plan;
+  }
+}
+
+/**
+ * emd's scratch region in wasm memory: start (index of an f64) and length, reserved by `emd_reserve` and reused by
+ * every call, and the view of the memory it is written and read through. Memory growth detaches the view's buffer
+ * (its length drops to 0), and the view is then built again.
+ */
+let scratch = 0, scratchLen = 0, heap = new Float64Array(0);
+/** Scratch regions longer than this (f64 values, 512 KiB) are released after the call rather than kept. */
+const KEEP = 1 << 16;
+/** Outputs of at most this many values are copied into a plain array (see `EmdSolution`). */
+const SHORT = 192;
+
+/**
  * Exact OT (transportation LP) by network simplex, at any cost scale (see `ot_core::emd`); square problems up to
- * n = 64 with equal masses are first solved as assignments by shortest augmenting paths and kept when the
- * simplex's optimality test holds (`pivots` is then 0). The plan's marginals are the given masses when every mass is
- * a whole multiple of the smallest positive one (uniform masses), else within 2⁻⁵² Σa of them. `maxPivots`
+ * n = 512 with equal masses are first solved as assignments (Jonker–Volgenant shortest augmenting paths) and returned
+ * with an exact certificate of optimality (`pivots` is then 0). The plan's marginals are the given masses when every
+ * mass is a whole multiple of the smallest positive one (uniform masses), else within 2⁻⁵² Σa of them. `maxPivots`
  * (0 = automatic) only guards against a defect.
+ *
+ * One call writes `a`, `b` and `cost` into a scratch region of wasm memory that the module keeps (no allocation once
+ * it has the size), runs the solver there, and copies the output out once; the result's arrays are views of that
+ * copy or built from it when first read (`plan`, the dense `n × m` plan, included).
  */
 export function emd(a: Vec, b: Vec, cost: Vec, maxPivots = 0): EmdResult {
-  // [cost, pivots, k, support (k), mass (k), u (n), v (m)]: the plan's non-zero entries only
-  const r = raw.emd_solve(f64(a), f64(b), f64(cost), maxPivots);
-  const n = a.length, m = b.length, k = r[2], o = 3 + 2 * k;
-  const plan = new Float64Array(n * m);
-  for (let t = 3; t < 3 + k; t++) plan[r[t]] = r[t + k];
-  return { plan, cost: r[0], u: r.subarray(o, o + n), v: r.subarray(o + n, o + n + m), pivots: r[1] };
+  const n = a.length, m = b.length, l = cost.length, len = n + m + l + 3 * (n + m) + 1;
+  if (len > scratchLen) {
+    scratch = raw.emd_reserve(len) >>> 3;
+    scratchLen = len;
+  }
+  if (heap.length === 0) heap = new Float64Array(wasmMemory().buffer);
+  heap.set(a, scratch);
+  heap.set(b, scratch + n);
+  heap.set(cost, scratch + n + m);
+  const k = raw.emd_run(n, m, l, maxPivots);
+  if (k < 0) throw new Error(raw.emd_error());
+  // the solve may have grown the memory
+  if (heap.length === 0) heap = new Float64Array(wasmMemory().buffer);
+  const o = scratch + n + m + l, size = 3 + 2 * k + n + m;
+  let out: Float64Array | number[];
+  if (size <= SHORT) {
+    out = new Array<number>(size);
+    for (let t = 0; t < size; t++) out[t] = heap[o + t];
+  } else out = new Float64Array(heap.subarray(o, o + size));
+  if (scratchLen > KEEP) {
+    raw.emd_reserve(0);
+    scratchLen = 0;
+  }
+  return new EmdSolution(out, n, m);
 }
 
 /**
@@ -106,11 +217,19 @@ export function emd(a: Vec, b: Vec, cost: Vec, maxPivots = 0): EmdResult {
  * `⟨P, C⟩ ≤ ⟨Q, C⟩ + tol·(S + ⟨Q, |C|⟩)`. Until 2026-10-05 the cost and duality tolerances were
  * `tol · max(1, max |C|)`, which one far pair made useless.
  */
-export function emdVerify(a: Vec, b: Vec, cost: Vec, r: EmdResult, tol = 1e-9): string {
+export function emdVerify(a: Vec, b: Vec, cost: Vec, r: EmdPlan, tol = 1e-9): string {
   return verifyImpl(a, b, cost, r, tol);
 }
 
-function verifyImpl(a: Vec, b: Vec, cost: Vec, r: EmdResult, tol: number): string {
+/** What `emdVerify` reads: a dense plan, its reported cost and the potentials (an `EmdResult`, or one built by hand). */
+export interface EmdPlan {
+  readonly plan: ArrayLike<number>;
+  readonly cost: number;
+  readonly u: ArrayLike<number>;
+  readonly v: ArrayLike<number>;
+}
+
+function verifyImpl(a: Vec, b: Vec, cost: Vec, r: EmdPlan, tol: number): string {
   // Pure TypeScript re-statement of ot_core::emd::verify so the certificate
   // does not depend on the solver's own code path.
   const n = a.length, m = b.length;
