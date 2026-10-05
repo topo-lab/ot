@@ -277,6 +277,8 @@ def markdown(data):
     for build in befores:
         was = [(s, pt) for s in data for pt in s["points"] if pt.get("before") and pt["before"].get("build") == build
                and pt["before"]["ratio_median"] is not None and pt["before"]["ratio_median"] < 1]
+        if not was:  # nothing was slower on that build: no section
+            continue
         if BEFORE and build == BEFORE["build"]:
             what = f"{BEFORE['build']} ({BEFORE['generated']}, `{os.environ['OTB_BEFORE']}`)"
         else:

@@ -72,13 +72,6 @@ The points where ot-wasm was not faster on d56320f (2026-10-05, `results/sweep_d
 | `emd` | `scipy.optimize.linear_sum_assignment` | n=8, uniform | 0.00119 | 4.70e-04 | 0.727 | 1.85 |
 | `emd` | `scipy.optimize.linear_sum_assignment` | n=32, uniform | 0.00941 | 0.00456 | 0.717 | 1.47 |
 
-## Since e10e65f
-
-The points where ot-wasm was not faster on e10e65f (the comparison in the run of 2026-10-05), then and now (ratio = Python median ÷ ot-wasm median; both runs measure both sides):
-
-| function | counterpart | size | ot-wasm then | ot-wasm now | ratio then | ratio now |
-|---|---|---|---|---|---|---|
-
 ## Results by function
 
 Medians per call in milliseconds; ratio = Python median ÷ ot-wasm median. "then" is the ot-wasm median of the build named in the column, measured with both sides in that earlier run.
