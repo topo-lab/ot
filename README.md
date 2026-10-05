@@ -68,21 +68,22 @@ through torch.
 Every function is also measured at 6–8 sizes from n = 8, where the fixed
 cost of a call dominates, to the sizes below or beyond
 (`benchmarks/python_comparison/SWEEP.md`, medians of three alternating
-rounds after a 50 ms warm-up; the `GpuMatmul` rows re-measured on
-eeae969 and the `emd` rows on be03053, both on 2026-10-06, five rounds for
-`emd`): ot-wasm is faster at 254 of the 271 (function, counterpart, size)
-points. Exact EMD is faster than SciPy's `linear_sum_assignment` at every
-size, 1.86× at n = 8 and 1.56× at n = 32 (0.47 against 0.87 µs, 4.5 against
-7.0 µs), while it returns the plan, its duals and an exact certificate of
-optimality where SciPy returns the permutation. The 17 slower points are
-all `GpuMatmul`: its wasm path ties NumPy's f64 product at n = 8 and 32
-(0.98× and 0.92×; wasm SIMD has no fused multiply-add, so f32 runs at
+rounds after a 50 ms warm-up; the `emd` and `GpuMatmul` rows re-measured
+on f3cb552 on 2026-10-06, in five rounds): ot-wasm is faster at 252 of the
+271 (function, counterpart, size) points. Exact EMD is faster than SciPy's
+`linear_sum_assignment` at every size, 1.85× at n = 8 and 1.47× at n = 32
+(0.47 against 0.87 µs, 4.6 against 6.7 µs), while it returns the plan, its
+duals and an exact certificate of optimality where SciPy returns the
+permutation. The 19 slower points are all `GpuMatmul`: its wasm path is
+slower than NumPy's f64 product at n = 8 and 32 and ties it at 128 (0.82×,
+0.91× and 0.99×; wasm SIMD has no fused multiply-add, so f32 runs at
 OpenBLAS's f64 rate, and the call costs a little more), and on the GPU it
-is slower than torch on MPS with host arrays from n = 1024 (0.45–0.68×:
+is slower than torch on MPS with host arrays from n = 1024 (0.44–0.65×:
 Chrome copies every transfer between processes) and with device tensors
-(resident matrices: 0.48–0.84× from n = 32; host-array calls: 0.22–0.62×
-from n = 256), where Apple's kernel uses simdgroup matrix instructions that
-portable WGSL cannot reach (`benchmarks/gpu_matmul_2026-10-06.md`).
+(resident matrices: 0.48–0.89× at every size; host-array calls:
+0.20–0.56× from n = 256), where Apple's kernel uses simdgroup matrix
+instructions that portable WGSL cannot reach
+(`benchmarks/gpu_matmul_2026-10-06.md`).
 
 | Problem | Python (native) | ot-wasm (wasm) |
 |---|---|---|

@@ -56,13 +56,15 @@ first sweep without this measured `emd` at n = 8 at 8.8 µs instead of 3.5).
 On e10e65f ot-wasm was faster at 243 of the 257 (function, counterpart,
 size) points, `pairwiseCost` 128 × 128 against SciPy `cdist` (1.06×) and
 GW n = 512 against POT (1.00×) only just. The sweep now has 271 points
-(the `GpuMatmul` rows re-run on eeae969, the `emd` rows on be03053, every
-other row from d56320f), and ot-wasm is faster at 254 of them: those two by
-1.69× and 1.30×, and `emd` against SciPy's `linear_sum_assignment` at every
-size (1.86× at n = 8, 1.56× at n = 32, 2.8–4.3× from n = 128 to 4096; it
-was 0.73× and 0.72× at n = 8 and 32 on d56320f), while returning the plan
-and an exact certificate of its optimality where SciPy returns the
-permutation. Still slower: 17 `GpuMatmul` points (its entry above).
+(the `emd` and `GpuMatmul` rows re-run on f3cb552, every other row from
+d56320f), and ot-wasm is faster at 252 of them: those two by 1.69× and
+1.30×, and `emd` against SciPy's `linear_sum_assignment` at every size
+(1.85× at n = 8, 1.47× at n = 32, 2.7–4.2× from n = 128 to 4096; it was
+0.73× and 0.72× at n = 8 and 32 on d56320f), while returning the plan and
+an exact certificate of its optimality where SciPy returns the
+permutation. Still slower: 19 `GpuMatmul` points (its entry above; on
+f3cb552 also its wasm path at n = 128 against NumPy, 0.99×, and the
+resident product at n = 8 against torch's device tensors, 0.89×).
 
 - **`emd`: square problems with equal masses (n ≤ 512) are solved as
   assignments first, with an exact certificate.** Shortest augmenting paths
