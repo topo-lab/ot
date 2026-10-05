@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+`GpuMatmul` (2026-10-06, ADR-013, `benchmarks/gpu_matmul_2026-10-06.md`):
+products too small for a GPU round trip run in wasm, the WGSL kernel is
+about 1.5× faster, transfers are staged, and matrices can stay on the GPU.
+Size sweep, n = 8 to 4096 (the `GpuMatmul` rows of `SWEEP.md`, re-measured
+with 661bc20 in the same run): host-array `multiply` 0.338 → 0.00078 ms at
+n = 8, 0.427 → 0.111 ms at 128, 11.2 → 6.03 ms at 2048, 57.7 → 27.6 ms at
+4096. Against NumPy's f64 product: a tie at n = 8–128 (0.92–1.01×; was
+0.002–0.26), faster from 256 (1.8–98×). Against torch on MPS with host
+arrays: faster up to n = 512 (1.16× there; was 0.50), slower from 1024
+(0.45–0.68×; was 0.22–0.37). Against torch's device tensors, with the
+matrices resident (`product`): 1.12× at n = 8, 0.48–0.84× from 32.
+
+- **wasm below the GPU round trip:** `multiply` and `chain` compute
+  products of at most 2·180³ flops (`cpuMaxFlops`) with the new
+  `ot_core::linalg::matmul_f32` (wasm export `matmul_f32`), the f32 kernel
+  of the GW gradient, bit-identical to the naive f32 loop. Both paths take
+  0.36 ms at n ≈ 190.
+- **Kernel** (`gpu/matmul.wgsl`): 32×64 tile per 64-thread workgroup, 4×8
+  per thread, vec4 loads, rows padded to whole vec4: 8.0 TFLOP/s at n = 2048
+  and 8.4 at 4096 (kernel time; was 5.2 and 5.1). Subgroup shuffles, larger
+  register tiles, prefetch and double buffering measured slower; the
+  experimental `chromium-experimental-subgroup-matrix` path (only behind
+  `--enable-unsafe-webgpu`) reaches 10.6 / 12.1 TFLOP/s and is measured by
+  `benchmarks/gpu_matmul/run.mjs`, not shipped.
+- **Transfers:** inputs go through one staging buffer that is mapped again
+  as soon as a call has submitted its copies (16 MB: 1.3 instead of 2.8 ms
+  with `writeBuffer`); the result array is written once while the GPU works,
+  so its page faults are off the critical path (n = 2048: −1.1 ms).
+- **new** `GpuMatrix` and `GpuMatmul.upload` / `product` / `read` / `sync`:
+  matrices that stay on the GPU; `product(a, b, out?)` queues one dispatch.
+- `GpuMatmul.create(device?, { cpuMaxFlops })` loads the wasm module (call
+  `initOt` first for a custom location); without a device it requests the
+  adapter's largest buffer limits. `GpuMatmulOptions` is exported.
+- Bench harness: `GpuMatmul` sweep sizes 256 and 4096 (drawn after the
+  others, so the earlier inputs keep their bytes), a row for resident
+  matrices against torch's device tensors, and `report_sweep.py` merges a
+  partial re-run into the full report (`OTB_KEEP`).
+
 Size sweeps (2026-10-05): every comparison in `benchmarks/python_comparison`
 now also runs at 6–7 roughly log-spaced sizes from n = 8 up
 (`run_sweep.sh`, `SWEEP.md`, `results/sweep.json`;

@@ -113,6 +113,14 @@ Reasoning. Every rule that compared a reduced cost with a fixed or global scale 
 
 Reopen if. Weights that span more than `2⁵²` of the total mass must keep their smallest masses (the `2^-K` grid rounds masses below `2⁻⁵² Σa` away), or a double-double pricing kernel becomes cheap enough to use from the start.
 
+## ADR-013 GpuMatmul: wasm below the GPU round trip, a portable kernel, no subgroup matrices (2026-10-06)
+
+Decision. `GpuMatmul.multiply` and `chain` compute products of at most 2·180³ flops in wasm (`ot_core::linalg::matmul_f32`, the 2×16 f32 register tiles of the GW gradient) and larger ones with one portable WGSL kernel: 32×64 tile per 64-thread workgroup, 4×8 per thread, vec4 loads, rows padded with zeros to whole vec4. Inputs go through one staging buffer kept mapped between calls. `upload` / `product` / `read` keep matrices on the GPU. The kernel uses neither `subgroups` nor `chromium-experimental-subgroup-matrix`.
+
+Reasoning. A GPU call costs at least 0.25–0.3 ms in Chrome (a synchronised dispatch), which is n ≈ 190 of wasm f32 arithmetic at 40–45 GFLOP/s; the paths tie there. On the M2 Ultra the kernel runs at 8.0 TFLOP/s at n = 2048 against 5.2 for the 64×64 / 4×4 scalar kernel it replaces; 45 tile shapes, register prefetch, two workgroup buffers, an unrolled k loop, a grouped workgroup order and A shared by `subgroupShuffle` (3.2) all measured slower (`benchmarks/gpu_matmul_2026-10-06.md`), so there is no subgroup variant to fall back from. Subgroup matrices reach 10.6–12.4 TFLOP/s, still 0.7× of MPS on resident matrices, and Chrome exposes them only behind `--enable-unsafe-webgpu`, so web pages cannot use them. The staging buffer halves upload time from 1 MB up (16 MB: 1.3 against 2.8 ms with `writeBuffer`). The wasm path ties NumPy's f64 product and does not beat it: without a fused multiply-add, f32x4 in wasm does what f64x2 FMA does per instruction. Smaller tiles for m < 16 (n = 8: 0.69 → 0.45 µs) cost 2 KB of the 3 KB left under the wasm budget and were left out.
+
+Reopen if. Chrome or Safari ship subgroup matrices without a flag (a kernel exists in `benchmarks/gpu_matmul/kernels.html`); WebGPU gains shared host memory or cheaper readbacks (transfers decide host-array calls from n = 1024); relaxed SIMD ships in Safari (an FMA build of the wasm path); or the wasm budget grows (the m < 16 tiles).
+
 ## Recommended stack (versions as of 2026-09-14)
 
 | Component | Choice |

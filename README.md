@@ -20,7 +20,7 @@ with a WebGPU kernel for large entropic problems. Private (topo-lab), MIT.
 | Entropic Gromov–Wasserstein (f32 gradient products for the early outer steps, f64 to the tolerance) | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init); all-f64 run |
 | Persistence-diagram distances: exact `W_q` (`L_p` ground metric, `q ≥ 1`) and exact bottleneck, essential points matched by kind | `ot-core::persistence` | stable | GUDHI `wasserstein_distance` (POT exact) and `bottleneck_distance(e=0)`, Hera bottleneck (δ=0), brute force over partial matchings; metric axioms (proptest) |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver, `benchmarks/gpu_parity_*.md` |
-| **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block) | `packages/ot-wasm/gpu/matmul.ts` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry |
+| **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
 
 CPU solvers other than Gromov match POT to 1e-7 or better on the committed
 fixtures (`cargo test --release`); the persistence-diagram distances match
@@ -34,14 +34,14 @@ GPU kernel matches the f64 solver to ~1e-6 relative in transport cost.
 
 | Suite | Count | Oracle |
 |---|---|---|
-| Rust unit tests (`ot-core`) | 55 | closed forms, hand-solved instances, LP-duality certificate, pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks |
+| Rust unit tests (`ot-core`) | 60 | closed forms, hand-solved instances, LP-duality certificate, pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks |
 | Rust oracle tests | 23 functions, 81 fixture cases | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`linear_sum_assignment`, HiGHS LP), exact integer min-cost flow (networkx, for tiny cost scales and separated clusters), 1-D Gaussian closed form, GUDHI 3.12 and Hera (persistence diagrams; also scaled by 10^±60, and with a shifted copy 10^3 or 10^6 away whose share is solved on its own), brute force |
 | Rust property tests (proptest) | 7 properties × 300–400 cases | duality certificate, transpose symmetry, scale invariance of `emd` (k = 10^-150 … 10^150), marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds, diagram distances = brute force with metric axioms |
 | Rust validation tests | 11 | every error path of every public function |
-| Binding logic tests (`ot-wasm::api`, native) | 6 | every export and error path |
+| Binding logic tests (`ot-wasm::api`, native) | 7 | every export and error path |
 | wasm-bindgen wrapper tests (real wasm in Node) | 2 | every `#[wasm_bindgen]` export, JS `Error` mapping |
 | Node package tests | 20 | 79 of the 81 fixture cases again (all but `sinkhorn_zero_weights`) through the compiled wasm and the TypeScript API |
-| WebGPU parity (headless Chrome) | 12 checks | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths |
+| WebGPU parity (headless Chrome) | 19 checks | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths; f64 product: `GpuMatmul` on both paths (wasm, GPU) with padded shapes and non-f32 inputs, chains, resident matrices, error paths |
 
 Line coverage of the Rust workspace is **100%** (`cargo llvm-cov`, CI-gated), excluding
 the `#[wasm_bindgen]` wrappers in `crates/ot-wasm/src/lib.rs`, which cannot run
@@ -65,16 +65,23 @@ Every export, every counterpart, the accuracies and the protocol are in
 pairings there, and the three others are `GpuMatmul` against Apple's MPS
 through torch.
 
-Every function is also measured at 6–7 sizes from n = 8, where the fixed
+Every function is also measured at 6–8 sizes from n = 8, where the fixed
 cost of a call dominates, to the sizes below or beyond
 (`benchmarks/python_comparison/SWEEP.md`, medians of three alternating
-rounds after a 50 ms warm-up): ot-wasm is faster at 243 of the 257
-(function, counterpart, size) points. The 14 others are exact EMD against
-SciPy's `linear_sum_assignment` at n = 8 and 32 (1.2 against 0.87 µs, 9.4
-against 6.8 µs; SciPy returns the permutation, `emd` the plan, its duals
-and the simplex's optimality test) and `GpuMatmul` against NumPy's CPU
-product below n = 512 and against torch on MPS (device tensors at every
-size, host arrays from n = 512).
+rounds after a 50 ms warm-up; the `GpuMatmul` rows re-measured on
+2026-10-06): ot-wasm is faster at 252 of the 271 (function, counterpart,
+size) points. The 19 others are exact EMD against SciPy's
+`linear_sum_assignment` at n = 8 and 32 (1.2 against 0.87 µs, 9.4 against
+6.8 µs; SciPy returns the permutation, `emd` the plan, its duals and the
+simplex's optimality test) and 17 `GpuMatmul` points: its wasm path ties
+NumPy's f64 product at n = 8 and 32 (0.98× and 0.92×; wasm SIMD has no
+fused multiply-add, so f32 runs at OpenBLAS's f64 rate, and the call costs
+a little more), and on the GPU it is slower than torch on MPS with host
+arrays from n = 1024 (0.45–0.68×: Chrome copies every transfer between
+processes) and with device tensors (resident matrices: 0.48–0.84× from
+n = 32; host-array calls: 0.22–0.62× from n = 256), where Apple's kernel
+uses simdgroup matrix instructions that portable WGSL cannot reach
+(`benchmarks/gpu_matmul_2026-10-06.md`).
 
 | Problem | Python (native) | ot-wasm (wasm) |
 |---|---|---|

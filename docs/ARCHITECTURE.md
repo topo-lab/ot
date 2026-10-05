@@ -10,7 +10,7 @@ ot-wasm/
 │   │   ├── src/kernel.rs       # stabilised kernel K̂ = exp((f̂+ĝ−C)/ε): build, exp-free ε halving, fused row/column pass, absorption, ε schedule
 │   │   ├── src/relax.rs        # over-relaxed scaling steps: dual-ascent safeguard, adaptive ω (Young's relation)
 │   │   ├── src/fastmath.rs     # vectorisable exp, fixed-lane reductions (no algebraic_*, MSRV 1.85)
-│   │   ├── src/linalg.rs       # register-tiled matrix products, f64 and f32 (bit-identical to the naive loops)
+│   │   ├── src/linalg.rs       # register-tiled matrix products, f64 and f32 (bit-identical to the naive loops); public matmul_f32 for GpuMatmul
 │   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots certified by exact cycle sums; small square equal-mass problems first by shortest augmenting paths (Jonker–Volgenant), kept when the simplex's optimality test holds; plans as non-zero entries (`emd_sparse`)
 │   │   ├── src/persistence.rs  # persistence diagrams: exact W_q (diagonal-augmented simplex) and bottleneck (k-d tree matching)
 │   │   ├── src/one_d.rs        # 1-D closed form (quantile merge), sliced Wasserstein
@@ -23,15 +23,18 @@ ot-wasm/
 ├── packages/ot-wasm/           # npm package
 │   ├── pkg/                    # wasm-bindgen output (built, gitignored)
 │   ├── src/index.ts            # typed public API over pkg/
+│   ├── src/init.ts             # loads the wasm module once (initOt), shared with GpuMatmul
 │   ├── gpu/sinkhorn.wgsl       # WebGPU kernel: 64 threads per row, online log-sum-exp, workgroup reduction, on-the-fly cost
 │   ├── gpu/sinkhorn.ts         # GPU driver (buffers, ε schedule, readbacks)
+│   ├── gpu/matmul.wgsl         # f32 GEMM: 32×64 tile per 64 threads, 4×8 per thread, vec4 (ADR-013)
+│   ├── gpu/matmul.ts           # GpuMatmul: wasm below the GPU round trip, staged uploads, resident GpuMatrix
 │   └── test/                   # node smoke/fixture tests + headless-Chrome GPU parity and bench pages
 ├── scripts/
 │   ├── build_wasm.sh           # cargo → wasm-bindgen (result copies rewritten to the Float64Array copy constructor) → wasm-opt
 │   ├── gen_fixtures.py         # POT oracle fixtures → test/fixtures/*.json
 │   └── gen_exact_fixtures.py   # exact optima (integer min-cost flow) → test/fixtures/emd_exact.json
 ├── test/fixtures/              # oracle JSON (committed)
-├── benchmarks/                 # recorded numbers
+├── benchmarks/                 # recorded numbers; python_comparison/ (vs Python libraries), gpu_matmul/ (GEMM kernels)
 └── docs/                       # research memos, ADRs, team, roadmap
 ```
 
