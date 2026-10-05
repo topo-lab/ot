@@ -71,56 +71,75 @@ fn sinkhorn_paths() {
     assert!(sinkhorn_divergence_solve(&H, &H, &C2, &C2, &[1.0], 0.5, 10, 1e-9, 0.5).is_err());
 }
 
+/// Writes `a`, `b`, `cost` into a scratch and runs it; the output slice.
+fn emd_in(
+    s: &mut EmdScratch,
+    a: &[f64],
+    b: &[f64],
+    c: &[f64],
+    max_pivots: usize,
+) -> (i32, Vec<f64>) {
+    let (n, m) = (a.len(), b.len());
+    s.reserve(n + m + c.len() + 3 * (n + m) + 1);
+    let buf = s.buffer();
+    buf[..n].copy_from_slice(a);
+    buf[n..n + m].copy_from_slice(b);
+    buf[n + m..n + m + c.len()].copy_from_slice(c);
+    let k = s.run(n, m, c.len(), max_pivots);
+    (k, s.buffer()[n + m + c.len()..].to_vec())
+}
+
 #[test]
-fn emd_paths() {
-    // [cost, pivots, k, support (k), mass (k), u (n), v (m)]
+fn emd_scratch_paths() {
+    // [cost, pivots, k, support (k), mass (k), u (n), v (m)] after the inputs
+    let mut s = EmdScratch::new();
     let c = [1.0, 3.0, 2.0, 1.0];
-    let r = emd_solve(&[0.4, 0.6], &H, &c, 0).unwrap();
+    let (k, r) = emd_in(&mut s, &[0.4, 0.6], &H, &c, 0);
+    assert_eq!(k, 3);
     assert!((r[0] - 1.1).abs() < 1e-12);
     assert_eq!(r[1], 0.0); // the greedy start is the optimum here
-    assert_eq!(r[2], 3.0);
-    assert_eq!(&r[3..6], &[0.0, 2.0, 3.0]); // P = [[0.4, 0], [0.1, 0.5]]
+    assert_eq!(&r[2..6], &[3.0, 0.0, 2.0, 3.0]); // P = [[0.4, 0], [0.1, 0.5]]
     for (m, want) in r[6..9].iter().zip([0.4, 0.1, 0.5]) {
         assert!((m - want).abs() < 1e-15); // masses on the 2⁻ᴷ grid
     }
-    assert_eq!(r.len(), 9 + 2 + 2);
-    let (u, v) = (&r[9..11], &r[11..13]);
-    let plan = [r[6], 0.0, r[7], r[8]];
+    let plan = vec![r[6], 0.0, r[7], r[8]];
+    let res = ot_core::emd::EmdResult {
+        plan,
+        cost: r[0],
+        u: r[9..11].to_vec(),
+        v: r[11..13].to_vec(),
+        pivots: 0,
+    };
     assert_eq!(
-        emd_verify(&[0.4, 0.6], &H, &c, &plan, r[0], u, v, 1e-12),
-        ""
+        ot_core::emd::verify(&[0.4, 0.6], &H, &c, &res, 1e-12),
+        Ok(())
     );
-    assert!(!emd_verify(
-        &[0.4, 0.6],
-        &H,
-        &[1.0, 3.0, 2.0, 5.0],
-        &plan,
-        r[0],
-        u,
-        v,
-        1e-12
-    )
-    .is_empty());
-    // equal masses on a square problem: the assignment search, no pivots
-    let a = emd_solve(&H, &H, &C2, 0).unwrap();
-    assert_eq!(&a[..9], &[0.0, 0.0, 2.0, 0.0, 3.0, 0.5, 0.5, 0.0, 0.0]);
+    // equal masses on a square problem: the assignment path, no pivots
+    let (k, r) = emd_in(&mut s, &H, &H, &C2, 0);
+    assert_eq!((k, &r[..7]), (2, &[0.0, 0.0, 2.0, 0.0, 3.0, 0.5, 0.5][..]));
     // unequal masses: the simplex
     let (w4, c44) = (
         [0.1, 0.2, 0.3, 0.4],
         (0..16).map(|e| ((e * 7) % 11) as f64).collect::<Vec<_>>(),
     );
-    assert!(emd_solve(&w4, &w4, &c44, 0).unwrap()[1] > 1.0);
-    assert_eq!(
-        emd_solve(&[1.0], &[2.0], &[1.0], 0).unwrap_err(),
-        OtError::MassMismatch {
-            sum_a: 1.0,
-            sum_b: 2.0
-        }
-    );
-    assert_eq!(
-        emd_solve(&w4, &w4, &c44, 1).unwrap_err(),
-        OtError::IterationLimit
-    );
+    assert!(emd_in(&mut s, &w4, &w4, &c44, 0).1[1] > 1.0);
+    // errors leave -1 and a message
+    assert_eq!(emd_in(&mut s, &[1.0], &[2.0], &[1.0], 0).0, -1);
+    assert!(s.error().contains("equal mass"));
+    assert_eq!(emd_in(&mut s, &w4, &w4, &c44, 1).0, -1);
+    assert_eq!(s.error(), OtError::IterationLimit.to_string());
+    assert_eq!(emd_in(&mut s, &H, &H, &[0.0, f64::NAN, 1.0, 0.0], 0).0, -1);
+    assert_eq!(s.error(), OtError::InvalidCost.to_string());
+    assert_eq!(emd_in(&mut s, &H, &H, &[0.0, 1.0, 1.0], 0).0, -1);
+    assert!(s.error().contains("cost: expected length 4"));
+    // a buffer too small for the problem and its result
+    s.reserve(0);
+    assert_eq!(s.buffer().len(), 0);
+    assert_eq!(s.run(2, 2, 4, 0), -1);
+    assert_eq!(s.error(), "emd scratch holds 0 values, needs 21");
+    // reserving less keeps the buffer
+    let at = s.reserve(32);
+    assert_eq!((s.reserve(8), s.buffer().len()), (at, 32));
 }
 
 #[test]
