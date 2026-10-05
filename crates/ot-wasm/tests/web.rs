@@ -18,36 +18,58 @@ fn every_export_runs_and_errors_are_js_errors() {
     assert_eq!(pairwise_cost(&[0.0], &[3.0], 1, 0, 2.0).unwrap(), vec![9.0]);
     assert!(pairwise_cost(&[0.0], &[3.0], 0, 0, 2.0).is_err());
 
+    // [transport_cost, dual_value, marginal_error, iterations, converged, f, g]
     let s = sinkhorn_solve(&H, &H, &C2, 0.5, 1000, 1e-12, 0.5, 0).unwrap();
-    assert!(s.converged() && s.iterations() > 0 && s.marginal_error() < 1e-9);
-    assert_eq!(s.f().len(), 2);
-    assert_eq!(s.g().len(), 2);
-    assert!(s.dual_value().is_finite());
+    assert_eq!(s.len(), 9);
+    assert!(s[4] == 1.0 && s[3] > 0.0 && s[2] < 1e-9);
+    assert!(s[1].is_finite());
     let sigma = 1.0 / (1.0 + (-1.0f64 / 0.5).exp());
-    assert!((s.transport_cost() - (1.0 - sigma)).abs() < 1e-8);
+    assert!((s[0] - (1.0 - sigma)).abs() < 1e-8);
+    let (f, g) = (&s[5..7], &s[7..9]);
     let e = sinkhorn_solve(&H, &H, &C2, 0.0, 10, 1e-9, 0.5, 0)
         .err()
         .unwrap();
     let msg = js_sys::Error::from(e).message();
     assert!(String::from(msg).contains("reg"));
-    let p = sinkhorn_plan(&H, &H, &C2, &s.f(), &s.g(), 0.5).unwrap();
+    let p = sinkhorn_plan(&H, &H, &C2, f, g, 0.5).unwrap();
     assert!((p.iter().sum::<f64>() - 1.0).abs() < 1e-9);
-    assert!(sinkhorn_plan(&H, &H, &C2, &[0.0], &s.g(), 0.5).is_err());
+    assert!(sinkhorn_plan(&H, &H, &C2, &[0.0], g, 0.5).is_err());
     let d = sinkhorn_divergence_solve(&H, &H, &C2, &C2, &C2, 0.5, 1000, 1e-12, 0.5).unwrap();
     assert!(d[0].abs() < 1e-8);
     assert!(sinkhorn_divergence_solve(&H, &H, &C2, &C2, &[1.0], 0.5, 10, 1e-9, 0.5).is_err());
 
+    // [cost, pivots, k, support (k), mass (k), u (n), v (m)]
     let r = emd_solve(&[0.4, 0.6], &H, &[1.0, 3.0, 2.0, 1.0], 0).unwrap();
-    assert!((r.cost() - 1.1).abs() < 1e-12);
-    assert_eq!(r.plan().len(), 4);
-    assert_eq!(r.u().len(), 2);
-    assert_eq!(r.v().len(), 2);
-    assert_eq!(r.pivots(), 0); // the greedy start is the optimum here
+    assert!((r[0] - 1.1).abs() < 1e-12);
+    assert_eq!(&r[1..6], &[0.0, 3.0, 0.0, 2.0, 3.0]);
+    assert_eq!(r.len(), 13);
+    let plan = [r[6], 0.0, r[7], r[8]];
+    assert!((plan[0] - 0.4).abs() < 1e-15 && (plan[2] - 0.1).abs() < 1e-15);
+    let (u, v) = (&r[9..11], &r[11..13]);
     assert_eq!(
-        emd_verify(&[0.4, 0.6], &H, &[1.0, 3.0, 2.0, 1.0], &r, 1e-12),
+        emd_verify(
+            &[0.4, 0.6],
+            &H,
+            &[1.0, 3.0, 2.0, 1.0],
+            &plan,
+            r[0],
+            u,
+            v,
+            1e-12
+        ),
         ""
     );
-    assert!(!emd_verify(&[0.4, 0.6], &H, &[1.0, 3.0, 2.0, 5.0], &r, 1e-12).is_empty());
+    assert!(!emd_verify(
+        &[0.4, 0.6],
+        &H,
+        &[1.0, 3.0, 2.0, 5.0],
+        &plan,
+        r[0],
+        u,
+        v,
+        1e-12
+    )
+    .is_empty());
     assert!(emd_solve(&[1.0], &[2.0], &[1.0], 0).is_err());
 
     assert!(

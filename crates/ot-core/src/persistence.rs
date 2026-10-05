@@ -246,11 +246,10 @@ pub fn wasserstein(
         // Integer supplies: every flow the simplex produces is an integer.
         let r = diagonal_matching(n, m, &c)?;
         total += r.cost;
-        for i in 0..rows {
-            for j in 0..cols {
-                if r.plan[i * cols + j] > 0.5 && (i < n || j < m) {
-                    matching.push(((i < n).then(|| x.idx[i]), (j < m).then(|| y.idx[j])));
-                }
+        for (&e, &p) in r.support.iter().zip(&r.mass) {
+            let (i, j) = (e / cols, e % cols);
+            if p > 0.5 && (i < n || j < m) {
+                matching.push(((i < n).then(|| x.idx[i]), (j < m).then(|| y.idx[j])));
             }
         }
     }

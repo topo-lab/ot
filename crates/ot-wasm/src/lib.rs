@@ -35,54 +35,11 @@ pub fn pairwise_cost(
     api::pairwise_cost(x, y, d, metric, p).map_err(err)
 }
 
-/// Result of an entropic OT solve.
-#[wasm_bindgen]
-pub struct SinkhornOutput {
-    inner: ot_core::sinkhorn::SinkhornResult,
-}
-
-#[wasm_bindgen]
-impl SinkhornOutput {
-    /// Source potential (length n).
-    #[wasm_bindgen(getter)]
-    pub fn f(&self) -> Vec<f64> {
-        self.inner.f.clone()
-    }
-    /// Target potential (length m).
-    #[wasm_bindgen(getter)]
-    pub fn g(&self) -> Vec<f64> {
-        self.inner.g.clone()
-    }
-    /// `⟨P, C⟩`.
-    #[wasm_bindgen(getter, js_name = transportCost)]
-    pub fn transport_cost(&self) -> f64 {
-        self.inner.transport_cost
-    }
-    /// `⟨f, a⟩ + ⟨g, b⟩`.
-    #[wasm_bindgen(getter, js_name = dualValue)]
-    pub fn dual_value(&self) -> f64 {
-        self.inner.dual_value
-    }
-    /// L¹ marginal violation.
-    #[wasm_bindgen(getter, js_name = marginalError)]
-    pub fn marginal_error(&self) -> f64 {
-        self.inner.marginal_error
-    }
-    /// Sweeps performed.
-    #[wasm_bindgen(getter)]
-    pub fn iterations(&self) -> usize {
-        self.inner.iterations
-    }
-    /// Converged flag.
-    #[wasm_bindgen(getter)]
-    pub fn converged(&self) -> bool {
-        self.inner.converged
-    }
-}
-
 /// Entropic OT (log-domain Sinkhorn with ε-scaling). `cost` is n×m row-major.
 /// `epsilon_scaling` ≤ 0 disables scaling; `method` 0 = log (stabilised, over-relaxed),
-/// 1 = dense, 2 = log without over-relaxation.
+/// 1 = dense, 2 = log without over-relaxation. Returns `[transport_cost,
+/// dual_value, marginal_error, iterations, converged (1 or 0), f (n), g (m)]`
+/// (one array, so one copy out of wasm).
 #[wasm_bindgen]
 pub fn sinkhorn_solve(
     a: &[f64],
@@ -93,10 +50,8 @@ pub fn sinkhorn_solve(
     tol: f64,
     epsilon_scaling: f64,
     method: u32,
-) -> Result<SinkhornOutput, JsValue> {
-    api::sinkhorn_solve(a, b, cost, reg, max_iter, tol, epsilon_scaling, method)
-        .map(|inner| SinkhornOutput { inner })
-        .map_err(err)
+) -> Result<Vec<f64>, JsValue> {
+    api::sinkhorn_solve(a, b, cost, reg, max_iter, tol, epsilon_scaling, method).map_err(err)
 }
 
 /// Dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)` from potentials.
@@ -130,62 +85,36 @@ pub fn sinkhorn_divergence_solve(
         .map_err(err)
 }
 
-/// Exact OT output.
-#[wasm_bindgen]
-pub struct EmdOutput {
-    inner: ot_core::emd::EmdResult,
-}
-
-#[wasm_bindgen]
-impl EmdOutput {
-    /// Dense optimal plan (n×m).
-    #[wasm_bindgen(getter)]
-    pub fn plan(&self) -> Vec<f64> {
-        self.inner.plan.clone()
-    }
-    /// Optimal cost.
-    #[wasm_bindgen(getter)]
-    pub fn cost(&self) -> f64 {
-        self.inner.cost
-    }
-    /// Source dual potential.
-    #[wasm_bindgen(getter)]
-    pub fn u(&self) -> Vec<f64> {
-        self.inner.u.clone()
-    }
-    /// Target dual potential.
-    #[wasm_bindgen(getter)]
-    pub fn v(&self) -> Vec<f64> {
-        self.inner.v.clone()
-    }
-    /// Simplex pivots performed.
-    #[wasm_bindgen(getter)]
-    pub fn pivots(&self) -> usize {
-        self.inner.pivots
-    }
-}
-
-/// Exact OT by network simplex. `max_pivots` 0 = automatic.
+/// Exact OT (assignment search for small square problems with equal masses,
+/// else network simplex). `max_pivots` 0 = automatic. Returns `[cost,
+/// pivots, k, support (k), mass (k), u (n), v (m)]`: the plan's `k` non-zero
+/// entries as flat indices `i*m + j` (increasing) and values, then the dual
+/// potentials; no `n × m` array crosses the boundary.
 #[wasm_bindgen]
 pub fn emd_solve(
     a: &[f64],
     b: &[f64],
     cost: &[f64],
     max_pivots: usize,
-) -> Result<EmdOutput, JsValue> {
-    api::emd_solve(a, b, cost, max_pivots)
-        .map(|inner| EmdOutput { inner })
-        .map_err(err)
+) -> Result<Vec<f64>, JsValue> {
+    api::emd_solve(a, b, cost, max_pivots).map_err(err)
 }
 
-/// Verify an exact solution by LP duality (the rule of
-/// `ot_core::emd::verify`). Returns an empty string when the certificate
-/// holds, else the first violated condition.
+/// Verify an exact solution, given by its dense plan, cost and potentials, by
+/// LP duality (the rule of `ot_core::emd::verify`). Returns an empty string
+/// when the certificate holds, else the first violated condition.
 #[wasm_bindgen]
-pub fn emd_verify(a: &[f64], b: &[f64], cost: &[f64], r: &EmdOutput, tol: f64) -> String {
-    ot_core::emd::verify(a, b, cost, &r.inner, tol)
-        .err()
-        .unwrap_or_default()
+pub fn emd_verify(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    plan: &[f64],
+    total: f64,
+    u: &[f64],
+    v: &[f64],
+    tol: f64,
+) -> String {
+    api::emd_verify(a, b, cost, plan, total, u, v, tol)
 }
 
 /// `W_p^p` on the line (weights normalised internally).

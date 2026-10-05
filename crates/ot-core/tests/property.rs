@@ -85,6 +85,34 @@ proptest! {
     }
 
     #[test]
+    fn emd_assignments_are_optimal_and_scale_invariant(n in 1usize..120, seed in any::<u64>()) {
+        // Equal masses on a square problem: shortest augmenting paths up to
+        // n = 96, the simplex above. LP certificate, and the same plan at every
+        // scale (costs without ties).
+        let mut runner = proptest::test_runner::TestRunner::new_with_rng(
+            ProptestConfig::default(), proptest::test_runner::TestRng::from_seed(proptest::test_runner::RngAlgorithm::ChaCha, &seed.to_le_bytes().repeat(4)));
+        let c = costs(n, n).new_tree(&mut runner).unwrap().current();
+        let ties = c.iter().all(|x| x.fract() == 0.0);
+        let a = vec![1.0 / n as f64; n];
+        let r = emd(&a, &a, &c, &EmdOptions::default()).unwrap();
+        prop_assert!(verify(&a, &a, &c, &r, 1e-12).is_ok(), "{:?}", verify(&a, &a, &c, &r, 1e-12));
+        for k in [1e-150, 1e-6, 1e6, 1e150] {
+            let kc: Vec<f64> = c.iter().map(|&x| x * k).collect();
+            if !kc.iter().all(|x| *x == 0.0 || x.is_normal()) {
+                continue;
+            }
+            let rk = emd(&a, &a, &kc, &EmdOptions::default()).unwrap();
+            if ties {
+                prop_assert!(verify(&a, &a, &kc, &rk, 1e-12).is_ok());
+            } else {
+                prop_assert!(rk.plan == r.plan, "k = {:e}: the plan changed", k);
+            }
+            let s: f64 = r.plan.iter().zip(&kc).map(|(p, x)| p * x.abs()).sum();
+            prop_assert!((rk.cost - k * r.cost).abs() <= 1e-13 * s);
+        }
+    }
+
+    #[test]
     fn sinkhorn_plan_is_feasible_and_bounds_emd_from_above(
         n in 1usize..9, m in 1usize..9, reg in prop_oneof![Just(0.05), Just(0.5), Just(5.0)], seed in any::<u64>()
     ) {

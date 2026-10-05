@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+Size sweeps (2026-10-05): every comparison in `benchmarks/python_comparison`
+now also runs at 6–7 roughly log-spaced sizes from n = 8 up
+(`run_sweep.sh`, `SWEEP.md`, `results/sweep.json`), and the points where
+ot-wasm was not faster were worked on.
+
+- **`emd`: square problems with equal masses (n ≤ 64) are solved as
+  assignments first.** Shortest augmenting paths (Jonker & Volgenant 1987:
+  column reduction, then Dijkstra from each free row) find the assignment;
+  it is returned only when the simplex's own optimality test holds on the
+  basis of its `n` pairs (every arc screened, doubtful arcs summed with
+  error-free sums; an arc that the rounded prices leave a few units in the
+  last place negative lowers its row potential, Bellman–Ford over the
+  doubtful arcs). Otherwise, or when the prices are too coarse for the costs
+  they separate, the simplex solves the problem as before. `pivots` is 0 on
+  that path. Exact as before (tests: brute force over all permutations for
+  n ≤ 8 on continuous, integer and negative costs, clusters 10⁴ apart at
+  q = 3, a property test on n < 120 at scales 10^±6 and 10^±150).
+- **new** `ot_core::emd::emd_sparse` / `EmdSparse`: the plan as its non-zero
+  entries (`support`, `mass`); `emd` builds the dense plan from it. The
+  simplex reads the flows off its tree arcs (`O(n + m)`) instead of scanning
+  `n · m` arcs, and the diagram distances use the sparse plan.
+- **wasm API (breaking):** `emd_solve` returns one `Float64Array`
+  `[cost, pivots, k, support (k), mass (k), u (n), v (m)]` (the plan's
+  non-zero entries; no `n × m` array crosses the boundary) and
+  `sinkhorn_solve` returns `[transportCost, dualValue, marginalError,
+  iterations, converged, f (n), g (m)]`; the `EmdOutput` and
+  `SinkhornOutput` classes are gone (a class with getters cost about 0.7 µs
+  a call). `emd_verify` takes the dense plan, cost and potentials. The
+  TypeScript API is unchanged. Fixed cost of a call (Node, 1 × 1): `emd`
+  1.30 → 0.60 µs, `sinkhorn` 0.98 → 0.80 µs.
+- The finiteness check of cost matrices runs in four independent lanes (it
+  vectorises; the short-circuiting scan did not).
+
 Second speed pass (2026-10-05), against the Python counterparts measured by
 `benchmarks/python_comparison` (matched accuracy, single-threaded Python; see
 its `RESULTS.md`): ot-wasm is now faster in 89 of 92 pairings (was 69 of 84);

@@ -4,12 +4,12 @@
 
 use ot_core::barycenter::{barycenter, BarycenterOptions};
 use ot_core::cost::{pairwise, Metric};
-use ot_core::emd::{emd, EmdOptions, EmdResult};
+use ot_core::emd::{emd_sparse, verify, EmdOptions, EmdResult};
 use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
 use ot_core::persistence::{bottleneck, wasserstein, DiagramMatching};
 use ot_core::sinkhorn::{
-    plan_from_potentials, sinkhorn, sinkhorn_divergence, Method, SinkhornOptions, SinkhornResult,
+    plan_from_potentials, sinkhorn, sinkhorn_divergence, Method, SinkhornOptions,
 };
 use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use ot_core::OtError;
@@ -61,7 +61,8 @@ fn sinkhorn_options(
     }
 }
 
-/// Entropic OT.
+/// Entropic OT, packed: `[transport_cost, dual_value, marginal_error,
+/// iterations, converged (1 or 0), f (n), g (m)]`.
 pub fn sinkhorn_solve(
     a: &[f64],
     b: &[f64],
@@ -71,13 +72,24 @@ pub fn sinkhorn_solve(
     tol: f64,
     epsilon_scaling: f64,
     method: u32,
-) -> Result<SinkhornResult, OtError> {
-    sinkhorn(
+) -> Result<Vec<f64>, OtError> {
+    let r = sinkhorn(
         a,
         b,
         cost,
         &sinkhorn_options(reg, max_iter, tol, epsilon_scaling, method),
-    )
+    )?;
+    let mut out = Vec::with_capacity(5 + r.f.len() + r.g.len());
+    out.extend_from_slice(&[
+        r.transport_cost,
+        r.dual_value,
+        r.marginal_error,
+        r.iterations as f64,
+        f64::from(u8::from(r.converged)),
+    ]);
+    out.extend_from_slice(&r.f);
+    out.extend_from_slice(&r.g);
+    Ok(out)
 }
 
 /// Dense plan from potentials, with shape validation.
@@ -141,14 +153,47 @@ pub fn sinkhorn_divergence_solve(
     Ok(vec![s, xy, xx, yy])
 }
 
-/// Exact OT. `max_pivots` 0 = automatic.
+/// Exact OT, packed: `[cost, pivots, k, support (k), mass (k), u (n), v (m)]`,
+/// `support` the flat indices `i*m + j` of the plan's `k` non-zero entries
+/// (increasing) and `mass` their values. `max_pivots` 0 = automatic.
 pub fn emd_solve(
     a: &[f64],
     b: &[f64],
     cost: &[f64],
     max_pivots: usize,
-) -> Result<EmdResult, OtError> {
-    emd(a, b, cost, &EmdOptions { max_pivots })
+) -> Result<Vec<f64>, OtError> {
+    let r = emd_sparse(a, b, cost, &EmdOptions { max_pivots })?;
+    let k = r.support.len();
+    let mut out = Vec::with_capacity(3 + 2 * k + r.u.len() + r.v.len());
+    out.extend_from_slice(&[r.cost, r.pivots as f64, k as f64]);
+    out.extend(r.support.iter().map(|&e| e as f64));
+    out.extend_from_slice(&r.mass);
+    out.extend_from_slice(&r.u);
+    out.extend_from_slice(&r.v);
+    Ok(out)
+}
+
+/// LP-duality certificate of an exact solution given by its dense plan, cost
+/// and potentials (the rule of `ot_core::emd::verify`): empty when it holds,
+/// else the first violated condition.
+pub fn emd_verify(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    plan: &[f64],
+    total: f64,
+    u: &[f64],
+    v: &[f64],
+    tol: f64,
+) -> String {
+    let r = EmdResult {
+        plan: plan.to_vec(),
+        cost: total,
+        u: u.to_vec(),
+        v: v.to_vec(),
+        pivots: 0,
+    };
+    verify(a, b, cost, &r, tol).err().unwrap_or_default()
 }
 
 /// `W_p^p` on the line.

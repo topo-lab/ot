@@ -131,8 +131,45 @@ pub struct EmdResult {
     pub u: Vec<f64>,
     /// Dual potential on targets (length m).
     pub v: Vec<f64>,
+    /// Number of pivots performed (0 when the assignment search solved the
+    /// problem, see [`emd`]).
+    pub pivots: usize,
+}
+
+/// Exact OT solution with the plan given by its non-zero entries
+/// ([`emd_sparse`]).
+#[derive(Clone, Debug)]
+pub struct EmdSparse {
+    /// Flat indices `i*m + j` of the plan's non-zero entries, increasing; at
+    /// most `n + m − 1` of them.
+    pub support: Vec<usize>,
+    /// The plan's entries at `support` (marginals as for [`EmdResult::plan`]).
+    pub mass: Vec<f64>,
+    /// Optimal cost `⟨P, C⟩`.
+    pub cost: f64,
+    /// Dual potential on sources (length n).
+    pub u: Vec<f64>,
+    /// Dual potential on targets (length m).
+    pub v: Vec<f64>,
     /// Number of pivots performed.
     pub pivots: usize,
+}
+
+impl From<EmdSparse> for EmdResult {
+    /// The dense `n × m` plan (`n = u.len()`, `m = v.len()`).
+    fn from(s: EmdSparse) -> Self {
+        let mut plan = vec![0.0; s.u.len() * s.v.len()];
+        for (&e, &p) in s.support.iter().zip(&s.mass) {
+            plan[e] = p;
+        }
+        EmdResult {
+            plan,
+            cost: s.cost,
+            u: s.u,
+            v: s.v,
+            pivots: s.pivots,
+        }
+    }
 }
 
 const STATE_TREE: i8 = 0;
@@ -147,7 +184,22 @@ const EPS2: f64 = 1.0 / (1u128 << 105) as f64;
 ///
 /// `b` is rescaled to the mass of `a` if they differ within `MASS_TOL`;
 /// larger mismatches are an error (use the unbalanced module instead).
+/// Square problems up to `n = 64` whose masses are all equal (assignments)
+/// are first solved by shortest augmenting paths and returned when the
+/// simplex's optimality test holds for the result (`pivots` is then 0); the
+/// others, and any that test rejects, go to the network simplex.
 pub fn emd(a: &[f64], b: &[f64], cost: &[f64], opts: &EmdOptions) -> Result<EmdResult, OtError> {
+    emd_sparse(a, b, cost, opts).map(EmdResult::from)
+}
+
+/// [`emd`] with the plan given by its non-zero entries, which is all the
+/// solvers produce: no `n × m` array is built.
+pub fn emd_sparse(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    opts: &EmdOptions,
+) -> Result<EmdSparse, OtError> {
     let n = a.len();
     let m = b.len();
     let sa = check_weights(a, "a")?;
@@ -155,11 +207,295 @@ pub fn emd(a: &[f64], b: &[f64], cost: &[f64], opts: &EmdOptions) -> Result<EmdR
     check_balanced(sa, sb)?;
     check_cost(cost, n, m)?;
     let scale = sa / sb;
+    let w = a[0];
+    if n == m
+        && n <= ASSIGNMENT_MAX
+        && w > 0.0
+        && a.iter().all(|&x| x == w)
+        && b.iter().all(|&x| x * scale == w)
+    {
+        if let Some(r) = assignment(n, cost, w) {
+            return Ok(r);
+        }
+    }
     let b_scaled: Vec<f64> = b.iter().map(|&x| x * scale).collect();
     let mut ns = NetworkSimplex::new(n, m, cost, opts);
     ns.init(a, &b_scaled);
     ns.solve()?;
     Ok(ns.extract())
+}
+
+/// Largest `n` for which square problems with equal masses try
+/// [`assignment`] first (above it the simplex is faster on point clouds).
+const ASSIGNMENT_MAX: usize = 64;
+/// The screen's relative bound (see [`assignment`]).
+const REL: f64 = 1.0 / (1u64 << 50) as f64;
+
+/// Square problems with every mass `w`: an assignment found by shortest
+/// augmenting paths ([`assignment_search`]), returned only if the simplex's
+/// own optimality test holds for it; otherwise `None`, and the simplex
+/// solves the problem.
+///
+/// The basis is the `n` pairs `(i, x_i)`, each a tree anchored at its row by
+/// an artificial arc of cost `u_i`: the row's potential is `u_i`, the
+/// column's `v'_j = C_{y_j j} − u_{y_j}` (`y_j` the row of column `j`), held
+/// exactly as a double-double `hi_j + lo_j`, and every pair has reduced cost
+/// exactly 0. The reduced cost of any other arc, `C_ij − u_i + u_{y_j} −
+/// C_{y_j j}`, is its cycle sum. Every arc is screened first: `C_ij − u_i −
+/// hi_j − (2⁻⁵⁰ (M_i + |u_i| + |hi_j|) + |lo_j|) ≥ 0`, with `M_i` the largest
+/// `|C_ij|` of the row, makes that difference a lower bound on its slack.
+/// The arcs it leaves are summed with error-free sums and pass unless
+/// certainly negative (below `−16 · 2⁻¹⁰⁵` times the sum of their absolute
+/// terms), the rule the simplex ends with. The search's prices are rounded,
+/// so `u_i = C_{i x_i} − v_{x_i}` can leave an arc that is tight in exact
+/// arithmetic a few units in the last place negative: such an arc lowers
+/// `u_i` to just below the value that makes it tight, which raises
+/// `v'_{x_i}` by as much, and the arcs the screen left in that column are
+/// summed again (Bellman–Ford with a queue of columns). A column whose
+/// potential rose by more than half the least slack the screen certified in
+/// it is screened again. An assignment that is not optimal, or prices too
+/// coarse for the costs they separate (much larger than those costs),
+/// exhausts the `4n + 8` corrections allowed. No tolerance has the dimension
+/// of a cost.
+fn assignment(n: usize, c: &[f64], w: f64) -> Option<EmdSparse> {
+    // x_i: column of row i; y_j: row of column j; then the search's column
+    // order and tree, reused as the queue of columns and its flags
+    let mut idx = vec![0usize; 4 * n];
+    let (x, rest) = idx.split_at_mut(n);
+    let (y, rest) = rest.split_at_mut(n);
+    let (queue, queued) = rest.split_at_mut(n);
+    // per column: price and distance, then hi and lo
+    let mut col = vec![[0.0; 2]; n];
+    assignment_search(n, c, x, y, &mut col, queue, queued);
+    let mut u: Vec<f64> = (0..n).map(|i| c[i * n + x[i]] - col[x[i]][0]).collect();
+    // per column: hi, REL |hi| + |lo|, the rise allowed, the rise so far;
+    // per row: M_i; and one row of slacks
+    let mut fl = vec![0.0; 6 * n];
+    let (hi, rest) = fl.split_at_mut(n);
+    let (part, rest) = rest.split_at_mut(n);
+    let (margin, rest) = rest.split_at_mut(n);
+    let (rise, rest) = rest.split_at_mut(n);
+    let (row_max, slack) = rest.split_at_mut(n);
+    for j in 0..n {
+        let i = y[j];
+        let (h, l) = two_sum(c[i * n + j], -u[i]);
+        col[j] = [h, l];
+        hi[j] = h;
+        part[j] = REL * h.abs() + l.abs();
+    }
+    // margin_j: half the least slack the screen certified in column j
+    margin.fill(f64::INFINITY);
+    let mut doubtful = Vec::with_capacity(2 * n);
+    for i in 0..n {
+        let row = &c[i * n..(i + 1) * n];
+        row_max[i] = abs_max(row);
+        let (ui, xi) = (u[i], x[i]);
+        let base = REL * (row_max[i] + ui.abs());
+        // branch-free (it vectorises); comparisons, not f64::min, whose NaN
+        // rules differ from wasm's f64.min
+        for j in 0..n {
+            let s = (row[j] - ui - hi[j]) - (base + part[j]);
+            slack[j] = s;
+            let half = if s >= 0.0 { 0.5 * s } else { f64::INFINITY };
+            margin[j] = if half < margin[j] { half } else { margin[j] };
+        }
+        for j in 0..n {
+            if slack[j] < 0.0 && j != xi {
+                doubtful.push(i * n + j);
+            }
+        }
+    }
+    let mut budget = 4 * n + 8;
+    loop {
+        // the doubtful arcs by column
+        let mut start = vec![0usize; n + 1];
+        for &e in &doubtful {
+            start[e % n + 1] += 1;
+        }
+        for j in 0..n {
+            start[j + 1] += start[j];
+        }
+        let mut rows = vec![0usize; doubtful.len()];
+        let mut fill = start.clone();
+        for &e in &doubtful {
+            rows[fill[e % n]] = e / n;
+            fill[e % n] += 1;
+        }
+        // Bellman–Ford: every column with doubtful arcs, then the columns whose potential rose
+        let (mut head, mut len) = (0, 0);
+        for j in 0..n {
+            queued[j] = usize::from(start[j] < start[j + 1]);
+            if queued[j] == 1 {
+                queue[len] = j;
+                len += 1;
+            }
+        }
+        while len > 0 {
+            let j = queue[head];
+            (head, len) = ((head + 1) % n, len - 1);
+            queued[j] = 0;
+            let k = y[j];
+            let ckj = c[k * n + j];
+            for &i in &rows[start[j]..start[j + 1]] {
+                let (s, abs) = sum4([c[i * n + j], -u[i], u[k], -ckj]);
+                if s < -16.0 * EPS2 * abs {
+                    let low = down(u[i] + s);
+                    if budget == 0 || !low.is_finite() {
+                        return None;
+                    }
+                    budget -= 1;
+                    let xi = x[i];
+                    rise[xi] += u[i] - low;
+                    u[i] = low;
+                    let (h, l) = two_sum(c[i * n + xi], -low);
+                    col[xi] = [h, l];
+                    part[xi] = REL * h.abs() + l.abs();
+                    if queued[xi] == 0 && start[xi] < start[xi + 1] {
+                        queued[xi] = 1;
+                        queue[(head + len) % n] = xi;
+                        len += 1;
+                    }
+                }
+            }
+        }
+        // columns whose potential rose past their margin are screened again
+        let mut again = false;
+        for j in 0..n {
+            if rise[j] <= margin[j] {
+                continue;
+            }
+            again = true;
+            (rise[j], margin[j]) = (0.0, f64::INFINITY);
+            let k = y[j];
+            for m in (0..n).filter(|&m| m != k) {
+                let base = REL * (row_max[m] + u[m].abs());
+                let slack = (c[m * n + j] - u[m] - col[j][0]) - (base + part[j]);
+                if slack >= 0.0 {
+                    if 0.5 * slack < margin[j] {
+                        margin[j] = 0.5 * slack;
+                    }
+                } else {
+                    doubtful.push(m * n + j);
+                }
+            }
+        }
+        if !again {
+            break;
+        }
+    }
+    let support: Vec<usize> = (0..n).map(|i| i * n + x[i]).collect();
+    let cost = support.iter().fold(0.0, |t, &e| t + w * c[e]);
+    Some(EmdSparse {
+        support,
+        mass: vec![w; n],
+        cost,
+        u,
+        v: col.iter().map(|&[h, _]| h).collect(),
+        pivots: 0,
+    })
+}
+
+/// The search of [`assignment`] (Jonker & Volgenant 1987, *A shortest
+/// augmenting path algorithm for dense and sparse linear assignment
+/// problems*, Computing 38): column reduction (each column's price `v_j` is
+/// its smallest cost, which its row takes if free), then, from each row left
+/// free, Dijkstra over the columns with the reduced costs `C_ij − v_j` until
+/// a free column is the closest, keeping the closest unscanned column during
+/// each relaxation (ties to a free one); the prices of the scanned columns
+/// rise by their distance below the path's, and the assignment flips along
+/// the path. Comparisons and differences of costs only. `col[j]` holds the
+/// price and the distance of column `j`; `order` the columns, scanned first;
+/// `pred` the search tree.
+fn assignment_search(
+    n: usize,
+    c: &[f64],
+    x: &mut [usize],
+    y: &mut [usize],
+    col: &mut [[f64; 2]],
+    order: &mut [usize],
+    pred: &mut [usize],
+) {
+    for (cj, &q) in col.iter_mut().zip(&c[..n]) {
+        cj[0] = q;
+    }
+    y.fill(0);
+    for i in 1..n {
+        let row = &c[i * n..(i + 1) * n];
+        for j in 0..n {
+            if row[j] < col[j][0] {
+                col[j][0] = row[j];
+                y[j] = i;
+            }
+        }
+    }
+    x.fill(NONE);
+    for j in 0..n {
+        let i = y[j];
+        if x[i] == NONE {
+            x[i] = j;
+        } else {
+            y[j] = NONE;
+        }
+    }
+    for f in 0..n {
+        if x[f] != NONE {
+            continue;
+        }
+        let row = &c[f * n..(f + 1) * n];
+        let (mut p, mut mu) = (0, f64::INFINITY);
+        for j in 0..n {
+            let dj = row[j] - col[j][0];
+            col[j][1] = dj;
+            pred[j] = f;
+            order[j] = j;
+            if dj < mu || (dj == mu && y[j] == NONE && y[p] != NONE) {
+                (p, mu) = (j, dj);
+            }
+        }
+        // order[..scanned] are scanned; order[p] is the closest of the others
+        let mut scanned = 0;
+        let end = loop {
+            let j1 = order[p];
+            order.swap(p, scanned);
+            scanned += 1;
+            if y[j1] == NONE {
+                break j1;
+            }
+            let i = y[j1];
+            let ri = &c[i * n..(i + 1) * n];
+            let h = ri[j1] - col[j1][0] - mu;
+            let (mut best, mut bp) = (f64::INFINITY, scanned);
+            for k in scanned..n {
+                let j = order[k];
+                let cj = &mut col[j];
+                let dj = ri[j] - cj[0] - h;
+                let mut dk = cj[1];
+                if dj < dk {
+                    dk = dj;
+                    cj[1] = dj;
+                    pred[j] = i;
+                }
+                if dk < best || (dk == best && y[j] == NONE && y[order[bp]] != NONE) {
+                    (best, bp) = (dk, k);
+                }
+            }
+            (p, mu) = (bp, best);
+        };
+        for &j in &order[..scanned] {
+            col[j][0] += col[j][1] - mu;
+        }
+        let mut j = end;
+        loop {
+            let i = pred[j];
+            y[j] = i;
+            let next = x[i];
+            x[i] = j;
+            if i == f {
+                break;
+            }
+            j = next;
+        }
+    }
 }
 
 /// Exact optimal matching with the diagonal as one extra node on each side
@@ -172,7 +508,7 @@ pub fn emd(a: &[f64], b: &[f64], cost: &[f64], opts: &EmdOptions) -> Result<EmdR
 /// priced: rerouting such a pair through the two diagonals costs no more and
 /// is always feasible (the diagonal–diagonal arc carries one unit per matched
 /// pair), so some optimum avoids them.
-pub(crate) fn diagonal_matching(n: usize, m: usize, cost: &[f64]) -> Result<EmdResult, OtError> {
+pub(crate) fn diagonal_matching(n: usize, m: usize, cost: &[f64]) -> Result<EmdSparse, OtError> {
     let (rows, cols) = (n + 1, m + 1);
     let mut a = vec![1.0; rows];
     a[n] = m as f64;
@@ -998,17 +1334,24 @@ impl<'a> NetworkSimplex<'a> {
     /// The plan (flows in units of [`Unit`]), its cost and fresh potentials
     /// as duals; massless columns, then massless rows, get the largest
     /// potentials their dual constraints allow.
-    fn extract(&mut self) -> EmdResult {
+    fn extract(&mut self) -> EmdSparse {
         self.refresh_potentials();
         let (n, m, cost) = (self.n, self.m, self.cost);
-        let mut plan = vec![0.0; n * m];
-        let mut total = 0.0;
-        for e in 0..self.arc_num {
-            if self.flow[e] > 0.0 {
-                plan[e] = self.unit.mass(self.flow[e]);
-                total += plan[e] * cost[e];
-            }
-        }
+        // arcs off the tree are at their lower bound 0: the flow is on tree arcs
+        let mut support: Vec<usize> = self.pred[..self.node_num]
+            .iter()
+            .copied()
+            .filter(|&e| e < self.arc_num && self.flow[e] > 0.0)
+            .collect();
+        support.sort_unstable();
+        let mass: Vec<f64> = support
+            .iter()
+            .map(|&e| self.unit.mass(self.flow[e]))
+            .collect();
+        let total = support
+            .iter()
+            .zip(&mass)
+            .fold(0.0, |t, (&e, &p)| t + p * cost[e]);
         // Duals: reduced cost C_ij + π_i − π_j ≥ 0 ⇒ u_i = −π_i, v_j = π_j.
         let mut u: Vec<f64> = (0..n).map(|i| -self.pi[i]).collect();
         let mut v: Vec<f64> = (0..m).map(|j| self.pi[n + j]).collect();
@@ -1023,8 +1366,9 @@ impl<'a> NetworkSimplex<'a> {
                 .map(|j| cost[i * m + j] - v[j])
                 .fold(f64::INFINITY, f64::min);
         }
-        EmdResult {
-            plan,
+        EmdSparse {
+            support,
+            mass,
             cost: total,
             u,
             v,
@@ -1176,6 +1520,52 @@ fn two_sum(x: f64, y: f64) -> (f64, f64) {
     let s = x + y;
     let t = s - x;
     (s, (x - (s - t)) + (y - t))
+}
+
+/// `max_k |x_k|`, four lanes (vectorises; no `f64::max`, whose NaN rules
+/// differ from wasm's `f64.max`).
+fn abs_max(x: &[f64]) -> f64 {
+    let mut mx = [0.0f64; 4];
+    let mut ch = x.chunks_exact(4);
+    for q in &mut ch {
+        for l in 0..4 {
+            let a = q[l].abs();
+            mx[l] = if a > mx[l] { a } else { mx[l] };
+        }
+    }
+    let mut m = if mx[1] > mx[0] { mx[1] } else { mx[0] };
+    let h = if mx[3] > mx[2] { mx[3] } else { mx[2] };
+    m = if h > m { h } else { m };
+    for &q in ch.remainder() {
+        if q.abs() > m {
+            m = q.abs();
+        }
+    }
+    m
+}
+
+/// The largest float below `x`.
+fn down(x: f64) -> f64 {
+    if x > 0.0 {
+        f64::from_bits(x.to_bits() - 1)
+    } else if x < 0.0 {
+        f64::from_bits(x.to_bits() + 1)
+    } else {
+        -f64::from_bits(1)
+    }
+}
+
+/// `t₀ + t₁ + t₂ + t₃` with error-free sums (twice the working precision),
+/// and `Σ |t_k|`.
+fn sum4(t: [f64; 4]) -> (f64, f64) {
+    let (mut s, mut e, mut abs) = (t[0], 0.0, t[0].abs());
+    for &x in &t[1..] {
+        let (h, l) = two_sum(s, x);
+        s = h;
+        e += l;
+        abs += x.abs();
+    }
+    (s + e, abs)
 }
 
 /// `⌊log₂ x⌋` for a positive finite `x` (subnormals included).
@@ -1422,7 +1812,8 @@ mod tests {
             s ^= s << 17;
             (s >> 11) as f64 / (1u64 << 53) as f64
         };
-        let a = [0.1; 10];
+        // unequal masses: the simplex (equal masses on a square problem take the assignment path)
+        let a: Vec<f64> = (1..=10).map(|k| k as f64 / 55.0).collect();
         let c: Vec<f64> = (0..100).map(|_| next()).collect();
         // Enough pivots: succeeds and reports the count.
         let r = emd(&a, &a, &c, &EmdOptions { max_pivots: 1000 }).unwrap();
@@ -1431,6 +1822,150 @@ mod tests {
         // Too few: IterationLimit.
         let e = emd(&a, &a, &c, &EmdOptions { max_pivots: 1 }).unwrap_err();
         assert_eq!(e, OtError::IterationLimit);
+    }
+
+    /// Smallest `⟨P, C⟩ · n` over the permutations of `0..n` (brute force).
+    fn brute_assignment(n: usize, c: &[f64]) -> f64 {
+        fn rec(i: usize, n: usize, c: &[f64], used: &mut [bool], acc: f64, best: &mut f64) {
+            if i == n {
+                *best = best.min(acc);
+                return;
+            }
+            for j in 0..n {
+                if !used[j] {
+                    used[j] = true;
+                    rec(i + 1, n, c, used, acc + c[i * n + j], best);
+                    used[j] = false;
+                }
+            }
+        }
+        let mut best = f64::INFINITY;
+        rec(0, n, c, &mut vec![false; n], 0.0, &mut best);
+        best
+    }
+
+    #[test]
+    fn small_assignments_are_optimal() {
+        // Equal masses on a square problem up to ASSIGNMENT_MAX take the
+        // shortest-augmenting-path route: brute force over all permutations,
+        // on continuous, integer (ties) and negative costs.
+        let mut s: u64 = 0x2545F4914F6CDD1D;
+        let mut next = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        for n in 1..=7 {
+            for kind in 0..3 {
+                let c: Vec<f64> = (0..n * n)
+                    .map(|_| match kind {
+                        0 => next(),
+                        1 => (next() * 4.0).floor(),
+                        _ => next() - 0.5,
+                    })
+                    .collect();
+                let a = vec![1.0 / n as f64; n];
+                let r = emd(&a, &a, &c, &EmdOptions::default()).unwrap();
+                let want = brute_assignment(n, &c) / n as f64;
+                assert!(
+                    (r.cost - want).abs() <= 1e-14 * want.abs().max(1.0),
+                    "n={n} kind={kind}"
+                );
+                assert_eq!(r.pivots, 0);
+                certify(&a, &a, &c, &r, 1e-12);
+            }
+        }
+    }
+
+    #[test]
+    fn small_assignment_falls_back_when_its_prices_lose_precision() {
+        // Clusters 10⁶ apart at q = 3 with more x than y points near: mass must
+        // cross, the prices reach 10¹⁸ and can no longer separate the costs
+        // inside a cluster; the test on the pairs basis then fails and the
+        // simplex solves the problem, exactly.
+        let mut s: u64 = 0x1234_5678_9ABC_DEF1;
+        let mut next = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let n = 8;
+        let mut fallbacks = 0;
+        for trial in 0..20 {
+            let near = 2 + trial % 5;
+            let mut px: Vec<[f64; 2]> = (0..n).map(|_| [next(), next()]).collect();
+            let mut py: Vec<[f64; 2]> = (0..n).map(|_| [next(), next()]).collect();
+            for p in &mut px[near..] {
+                p[0] += 1e6;
+            }
+            for p in &mut py[n - near..] {
+                p[0] += 1e6;
+            }
+            let c: Vec<f64> = (0..n * n)
+                .map(|e| {
+                    let (u, v) = (px[e / n], py[e % n]);
+                    let (dx, dy) = (u[0] - v[0], u[1] - v[1]);
+                    let d = (dx * dx + dy * dy).sqrt();
+                    d * d * d
+                })
+                .collect();
+            let a = vec![1.0 / n as f64; n];
+            fallbacks += usize::from(assignment(n, &c, a[0]).is_none());
+            let r = emd(&a, &a, &c, &EmdOptions::default()).unwrap();
+            let want = brute_assignment(n, &c) / n as f64;
+            assert!((r.cost - want).abs() <= 1e-15 * want, "trial {trial}");
+        }
+        assert!(fallbacks > 10, "{fallbacks}");
+    }
+
+    #[test]
+    fn small_assignments_stay_exact_when_prices_dwarf_the_costs() {
+        // Clusters 10⁴ apart at q = 3, more x than y points in one cluster:
+        // costs up to 10¹² separate pairs 10⁻³ apart, and the search's prices
+        // round to units of 10⁻⁴. Arcs fail their sums, potentials rise past
+        // the screen's margins and whole columns are screened again (some
+        // then find new doubtful arcs); every result is the optimum.
+        let mut s: u64 = 0x1234_5678_9ABC_DEF1;
+        let mut next = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        for n in 6..=8 {
+            for trial in 0..120 {
+                let near = 1 + trial % (n - 1);
+                let mut px: Vec<[f64; 2]> = (0..n).map(|_| [next(), next()]).collect();
+                let mut py: Vec<[f64; 2]> = (0..n).map(|_| [next(), next()]).collect();
+                for p in &mut px[near..] {
+                    p[0] += 1e4;
+                }
+                for p in &mut py[n - near..] {
+                    p[0] += 1e4;
+                }
+                let c: Vec<f64> = (0..n * n)
+                    .map(|e| {
+                        let (u, v) = (px[e / n], py[e % n]);
+                        let (dx, dy) = (u[0] - v[0], u[1] - v[1]);
+                        (dx * dx + dy * dy).sqrt().powf(3.0)
+                    })
+                    .collect();
+                let a = vec![1.0 / n as f64; n];
+                let want = brute_assignment(n, &c) / n as f64;
+                let r = assignment(n, &c, a[0]).expect("certified");
+                assert!((r.cost - want).abs() <= 1e-15 * want, "n={n} trial={trial}");
+            }
+        }
+    }
+
+    #[test]
+    fn down_is_the_next_float_below() {
+        assert_eq!(down(1.0), 1.0 - f64::EPSILON / 2.0);
+        assert_eq!(down(-1.0), -1.0 - f64::EPSILON);
+        assert_eq!(down(0.0), -f64::from_bits(1));
+        assert_eq!(down(-0.0), -f64::from_bits(1));
     }
 
     #[test]
@@ -1498,7 +2033,7 @@ mod tests {
         ns.pi[2] = -1e9;
         ns.pi[3] = -1e9;
         ns.solve().unwrap();
-        let r = ns.extract();
+        let r = EmdResult::from(ns.extract());
         assert_eq!((r.cost, r.pivots), (1.5, 2));
         certify(&a, &a, &c, &r, 1e-12);
         // Improvements that are not: arcs that only look improving fail their
@@ -1737,7 +2272,7 @@ mod tests {
                 b[m] = n as f64;
                 let full = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
                 certify(&a, &b, &c, &full, 1e-9);
-                let r = diagonal_matching(n, m, &c).unwrap();
+                let r = EmdResult::from(diagonal_matching(n, m, &c).unwrap());
                 assert!((r.cost - full.cost).abs() <= 1e-12 * full.cost.max(1.0));
                 assert!(r
                     .plan

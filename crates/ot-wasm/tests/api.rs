@@ -25,33 +25,43 @@ fn metric_codes() {
 fn sinkhorn_paths() {
     // log + scaling
     let r = sinkhorn_solve(&H, &H, &C2, 0.5, 1000, 1e-12, 0.5, 0).unwrap();
-    assert!(r.converged);
+    // [transport_cost, dual_value, marginal_error, iterations, converged, f, g]
+    assert_eq!(r.len(), 5 + 2 + 2);
+    assert_eq!(r[4], 1.0);
+    assert!(r[3] >= 1.0 && r[3].fract() == 0.0);
+    assert!(r[2] <= 1e-12 && (r[0] - r[1]).abs() < 0.5);
+    let (f, g) = (&r[5..7], &r[7..9]);
     // dense, no scaling
     let d = sinkhorn_solve(&H, &H, &C2, 0.5, 1000, 1e-12, 0.0, 1).unwrap();
-    assert!((r.transport_cost - d.transport_cost).abs() < 1e-9);
+    assert!((r[0] - d[0]).abs() < 1e-9);
+    // not converged within one sweep
+    assert_eq!(
+        sinkhorn_solve(&[0.3, 0.7], &H, &C2, 0.01, 1, 1e-15, 0.0, 2).unwrap()[4],
+        0.0
+    );
     // error
     assert_eq!(
         sinkhorn_solve(&H, &H, &C2, 0.0, 10, 1e-9, 0.5, 0).unwrap_err(),
         OtError::InvalidParameter("reg", 0.0)
     );
     // plan
-    let p = sinkhorn_plan(&H, &H, &C2, &r.f, &r.g, 0.5).unwrap();
+    let p = sinkhorn_plan(&H, &H, &C2, f, g, 0.5).unwrap();
     let mass: f64 = p.iter().sum();
     assert!((mass - 1.0).abs() < 1e-9);
     assert!(matches!(
-        sinkhorn_plan(&H, &H, &C2, &[0.0], &r.g, 0.5),
+        sinkhorn_plan(&H, &H, &C2, &[0.0], g, 0.5),
         Err(OtError::Shape { what: "f", .. })
     ));
     assert!(matches!(
-        sinkhorn_plan(&H, &H, &C2, &r.f, &[0.0], 0.5),
+        sinkhorn_plan(&H, &H, &C2, f, &[0.0], 0.5),
         Err(OtError::Shape { what: "g", .. })
     ));
     assert!(matches!(
-        sinkhorn_plan(&H, &H, &[0.0], &r.f, &r.g, 0.5),
+        sinkhorn_plan(&H, &H, &[0.0], f, g, 0.5),
         Err(OtError::Shape { what: "cost", .. })
     ));
     assert_eq!(
-        sinkhorn_plan(&H, &H, &C2, &r.f, &r.g, 0.0).unwrap_err(),
+        sinkhorn_plan(&H, &H, &C2, f, g, 0.0).unwrap_err(),
         OtError::InvalidParameter("reg", 0.0)
     );
     // divergence
@@ -63,11 +73,43 @@ fn sinkhorn_paths() {
 
 #[test]
 fn emd_paths() {
-    let r = emd_solve(&[0.4, 0.6], &H, &[1.0, 3.0, 2.0, 1.0], 0).unwrap();
-    assert!((r.cost - 1.1).abs() < 1e-12);
-    assert_eq!(r.pivots, 0); // the greedy start is the optimum here
-    let c44: Vec<f64> = (0..16).map(|e| ((e * 7) % 11) as f64).collect();
-    assert!(emd_solve(&[0.25; 4], &[0.25; 4], &c44, 0).unwrap().pivots > 1);
+    // [cost, pivots, k, support (k), mass (k), u (n), v (m)]
+    let c = [1.0, 3.0, 2.0, 1.0];
+    let r = emd_solve(&[0.4, 0.6], &H, &c, 0).unwrap();
+    assert!((r[0] - 1.1).abs() < 1e-12);
+    assert_eq!(r[1], 0.0); // the greedy start is the optimum here
+    assert_eq!(r[2], 3.0);
+    assert_eq!(&r[3..6], &[0.0, 2.0, 3.0]); // P = [[0.4, 0], [0.1, 0.5]]
+    for (m, want) in r[6..9].iter().zip([0.4, 0.1, 0.5]) {
+        assert!((m - want).abs() < 1e-15); // masses on the 2⁻ᴷ grid
+    }
+    assert_eq!(r.len(), 9 + 2 + 2);
+    let (u, v) = (&r[9..11], &r[11..13]);
+    let plan = [r[6], 0.0, r[7], r[8]];
+    assert_eq!(
+        emd_verify(&[0.4, 0.6], &H, &c, &plan, r[0], u, v, 1e-12),
+        ""
+    );
+    assert!(!emd_verify(
+        &[0.4, 0.6],
+        &H,
+        &[1.0, 3.0, 2.0, 5.0],
+        &plan,
+        r[0],
+        u,
+        v,
+        1e-12
+    )
+    .is_empty());
+    // equal masses on a square problem: the assignment search, no pivots
+    let a = emd_solve(&H, &H, &C2, 0).unwrap();
+    assert_eq!(&a[..9], &[0.0, 0.0, 2.0, 0.0, 3.0, 0.5, 0.5, 0.0, 0.0]);
+    // unequal masses: the simplex
+    let (w4, c44) = (
+        [0.1, 0.2, 0.3, 0.4],
+        (0..16).map(|e| ((e * 7) % 11) as f64).collect::<Vec<_>>(),
+    );
+    assert!(emd_solve(&w4, &w4, &c44, 0).unwrap()[1] > 1.0);
     assert_eq!(
         emd_solve(&[1.0], &[2.0], &[1.0], 0).unwrap_err(),
         OtError::MassMismatch {
@@ -76,13 +118,7 @@ fn emd_paths() {
         }
     );
     assert_eq!(
-        emd_solve(
-            &[0.25; 4],
-            &[0.25; 4],
-            &(0..16).map(|e| ((e * 7) % 11) as f64).collect::<Vec<_>>(),
-            1
-        )
-        .unwrap_err(),
+        emd_solve(&w4, &w4, &c44, 1).unwrap_err(),
         OtError::IterationLimit
     );
 }

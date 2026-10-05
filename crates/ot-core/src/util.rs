@@ -29,7 +29,17 @@ pub fn check_cost(c: &[f64], n: usize, m: usize) -> Result<(), OtError> {
             what: "cost",
         });
     }
-    if c.iter().any(|x| !x.is_finite()) {
+    // x·0 is 0 for a finite x and NaN otherwise; four independent lanes
+    // vectorise (a short-circuiting scan does not)
+    let mut z = [0.0f64; 4];
+    let mut ch = c.chunks_exact(4);
+    for q in &mut ch {
+        for l in 0..4 {
+            z[l] += q[l] * 0.0;
+        }
+    }
+    let tail = ch.remainder().iter().fold(0.0, |t, &x| t + x * 0.0);
+    if (z[0] + z[1] + z[2] + z[3] + tail).is_nan() {
         return Err(OtError::InvalidCost);
     }
     Ok(())

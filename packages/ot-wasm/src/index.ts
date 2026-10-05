@@ -61,12 +61,10 @@ export interface SinkhornResult {
 /** Entropic OT between histograms `a`, `b` for cost `C` (n×m). */
 export function sinkhorn(a: Vec, b: Vec, cost: Vec, opts: SinkhornOptions): SinkhornResult {
   const method = opts.method === "dense" ? 1 : opts.overrelaxation === false ? 2 : 0;
+  // [transportCost, dualValue, marginalError, iterations, converged, f (n), g (m)]
   const r = raw.sinkhorn_solve(f64(a), f64(b), f64(cost), opts.reg, opts.maxIter ?? 10000, opts.tol ?? 1e-9, opts.epsilonScaling ?? 0.5, method);
-  try {
-    return { f: r.f, g: r.g, transportCost: r.transportCost, dualValue: r.dualValue, marginalError: r.marginalError, iterations: r.iterations, converged: r.converged };
-  } finally {
-    r.free();
-  }
+  const n = a.length;
+  return { f: r.subarray(5, 5 + n), g: r.subarray(5 + n), transportCost: r[0], dualValue: r[1], marginalError: r[2], iterations: r[3], converged: r[4] === 1 };
 }
 
 /** Dense entropic plan from potentials. */
@@ -89,17 +87,19 @@ export interface EmdResult {
 }
 
 /**
- * Exact OT (transportation LP) by network simplex, at any cost scale (see `ot_core::emd`). The plan's marginals are
- * the given masses when every mass is a whole multiple of the smallest positive one (uniform masses), else within
- * 2⁻⁵² Σa of them. `maxPivots` (0 = automatic) only guards against a defect.
+ * Exact OT (transportation LP) by network simplex, at any cost scale (see `ot_core::emd`); square problems up to
+ * n = 64 with equal masses are first solved as assignments by shortest augmenting paths and kept when the
+ * simplex's optimality test holds (`pivots` is then 0). The plan's marginals are the given masses when every mass is
+ * a whole multiple of the smallest positive one (uniform masses), else within 2⁻⁵² Σa of them. `maxPivots`
+ * (0 = automatic) only guards against a defect.
  */
 export function emd(a: Vec, b: Vec, cost: Vec, maxPivots = 0): EmdResult {
+  // [cost, pivots, k, support (k), mass (k), u (n), v (m)]: the plan's non-zero entries only
   const r = raw.emd_solve(f64(a), f64(b), f64(cost), maxPivots);
-  try {
-    return { plan: r.plan, cost: r.cost, u: r.u, v: r.v, pivots: r.pivots };
-  } finally {
-    r.free();
-  }
+  const n = a.length, m = b.length, k = r[2], o = 3 + 2 * k;
+  const plan = new Float64Array(n * m);
+  for (let t = 3; t < 3 + k; t++) plan[r[t]] = r[t + k];
+  return { plan, cost: r[0], u: r.subarray(o, o + n), v: r.subarray(o + n, o + n + m), pivots: r[1] };
 }
 
 /**
