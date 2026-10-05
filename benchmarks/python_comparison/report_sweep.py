@@ -9,6 +9,10 @@ parameters, and where the ratio crosses 1.
 
     OTB_SET=sweep python report_sweep.py
     OTB_SET=sweep OTB_BEFORE=results/sweep_e10e65f.json python report_sweep.py   # adds an earlier build's medians
+    OTB_SET=sweep OTB_KEEP=results/sweep_bcd2924.json python report_sweep.py     # functions not timed in this run keep that run's points
+
+With OTB_KEEP, the functions this run timed (any case of the function in out_sweep/timings.jsonl) are reported
+from this run and every other function keeps its points from the given earlier run, which SWEEP.md then names.
 """
 import datetime
 import json
@@ -54,6 +58,7 @@ def build_label():
 
 BUILD = build_label()
 BEFORE = json.loads((cm.HERE / os.environ["OTB_BEFORE"]).read_text()) if os.environ.get("OTB_BEFORE") else None
+KEEP = json.loads((cm.HERE / os.environ["OTB_KEEP"]).read_text()) if os.environ.get("OTB_KEEP") else None
 
 
 def before_point(fn, series, our, py, case):
@@ -67,6 +72,10 @@ def before_point(fn, series, our, py, case):
 
 
 TIMES, OVER, ENV, LOADS, ROUNDS = read_timings()
+for _side, _env in (KEEP or {}).get("env", {}).items():
+    ENV.setdefault(_side, _env)  # sides this run did not time (the GPU ones): the kept run's versions
+CASE_FN = {c["id"]: c["fn"] for c in MAN["cases"]}
+TIMED = sorted({CASE_FN[case] for (_, case, _) in TIMES if case in CASE_FN})
 CAL = {}
 if (cm.OUT / "calibration.json").exists():
     for t in json.loads((cm.OUT / "calibration.json").read_text()):
@@ -101,6 +110,8 @@ def series_key(case):
 def build():
     groups = {}
     for case in MAN["cases"]:
+        if KEEP and case["fn"] not in TIMED:
+            continue
         for our, py in case["rows"]:
             if py is None:
                 continue
@@ -122,6 +133,12 @@ def build():
             losses = [pt["size"] for pt in points if pt["ratio_median"] is not None and pt["ratio_median"] < 1]
             out.append({"function": fn, "series": series, "ours": our, "python": py, "points": points,
                         "losses": losses, "crossover": crossover(points)})
+    if KEEP:
+        # functions this run did not time: the earlier run's series, in manifest order
+        order = list(dict.fromkeys(series_key(c) for c in MAN["cases"]))
+        kept = [s for s in KEEP["series"] if s["function"] not in TIMED]
+        out += kept
+        out.sort(key=lambda s: order.index((s["function"], s["series"])) if (s["function"], s["series"]) in order else len(order))
     return out
 
 
@@ -160,7 +177,8 @@ def env_lines():
     out = []
     js, py, mps, gpu = ENV.get("js"), ENV.get("py"), ENV.get("py-mps"), ENV.get("gpu-js")
     if js:
-        out.append(f"- ot-wasm {js['otWasm']} built from {BUILD} (release wasm), Node {js['node']} (V8 {js['v8']}), single thread")
+        built = f"{BUILD} for {', '.join(f'`{f}`' for f in TIMED)} and from {KEEP['build']} for the rest" if KEEP else BUILD
+        out.append(f"- ot-wasm {js['otWasm']} built from {built} (release wasm), Node {js['node']} (V8 {js['v8']}), single thread")
     if gpu:
         out.append(f"- GPU: headless Chrome, WebGPU adapter \"{gpu.get('gpu', '?')}\", WGSL f32")
     if py:
@@ -169,7 +187,8 @@ def env_lines():
     if mps:
         out.append(f"- torch {mps['torch']} with the MPS backend (float32)")
     if LOADS:
-        out.append(f"- 1-minute load average when each result was recorded: {min(LOADS):.0f} to {max(LOADS):.0f}, "
+        which = "this run's results were" if KEEP else "each result was"
+        out.append(f"- 1-minute load average when {which} recorded: {min(LOADS):.0f} to {max(LOADS):.0f}, "
                    f"median {float(np.median(LOADS)):.0f}, on 24 cores (other jobs were running)")
     return "\n".join(out)
 
@@ -191,6 +210,12 @@ def markdown(data):
         "",
         f"**ratio** = Python median ÷ ot-wasm median per call (above 1, ot-wasm is faster; bold below 1). "
         f"ot-wasm is faster in {pairs - len(losses)} of the {pairs} timed (function, counterpart, size) points.",
+    ]
+    if KEEP:
+        lines += ["", f"This run timed {', '.join(f'`{f}`' for f in TIMED)} on {BUILD} ({len(ROUNDS)} alternating rounds); "
+                  f"every other function keeps its points from the {KEEP['build']} run of {KEEP['generated']} "
+                  f"(`{os.environ['OTB_KEEP']}`), measured with the same protocol on the same machine."]
+    lines += [
         "",
         "## Machine and versions",
         "",
@@ -271,10 +296,12 @@ def markdown(data):
               "cd benchmarks/python_comparison",
               "PY=~/anaconda3/envs/AI/bin/python ROUNDS=3 ./run_sweep.sh   # gen_sweep → calibrate → rounds → report_sweep",
               "OTB_SET=sweep OTB_BEFORE=results/sweep_e10e65f.json $PY report_sweep.py   # with an earlier run's medians",
+              "OTB_SET=sweep OTB_KEEP=results/sweep_d56320f.json $PY report_sweep.py     # after timing some functions only (--only)",
               "```", "",
               "Inputs and raw outputs go to `data_sweep/` and `out_sweep/` (git-ignored); this file and "
               "`results/sweep.json` are regenerated by `report_sweep.py`. `results/sweep_e10e65f.json` is the same "
-              "sweep on e10e65f (the solvers before the size-sweep work), run with this protocol."]
+              "sweep on e10e65f (the solvers before the size-sweep work), run with this protocol; "
+              "`results/sweep_d56320f.json` the full sweep on d56320f."]
     return "\n".join(lines) + "\n"
 
 
