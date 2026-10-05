@@ -54,24 +54,30 @@ pub(crate) enum Outcome {
 /// repeated solves of the same size allocate nothing.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Work {
+    /// The `n` the buffers below have the length of ([`Work::prepare`]).
+    size: usize,
+    /// Number of rows free after column reduction, of columns still free.
+    nf: usize,
+    nc: usize,
     /// Column of each row (`NONE`: free).
     x: Vec<usize>,
     /// Row of each column (`NONE`: free).
     y: Vec<usize>,
     /// Column prices `v_j` of the search.
     v: Vec<f64>,
-    /// Distances of the columns in a search, NaN once scanned (no comparison
-    /// with NaN holds, so a scanned column is neither relaxed nor chosen).
+    /// Distances of the columns in a search; `+∞` once scanned, when the
+    /// column's price is set to `−∞` for the rest of the search, so that it
+    /// is neither relaxed (every new distance is `+∞` or NaN) nor chosen.
     d: Vec<f64>,
-    /// Search tree: the row each column was reached from, as a float so it
-    /// moves in the lanes of `d`; in column reduction, the row of each
-    /// column's minimum.
-    pred: Vec<f64>,
-    /// Columns still free.
+    /// Search tree: the row each column was reached from (64 bits, to move
+    /// in the lanes of `d`); in column reduction, the row of each column's
+    /// minimum.
+    pred: Vec<u64>,
+    /// Columns still free (the first `nc`).
     free_cols: Vec<usize>,
-    /// Columns scanned by a search, with their distances.
-    scanned: Vec<(usize, f64)>,
-    /// Rows free after column reduction.
+    /// Columns scanned by a search, with their distances and prices.
+    scanned: Vec<(usize, f64, f64)>,
+    /// Rows free after column reduction (the first `nf`).
     free: Vec<usize>,
     /// Per column, the row of the last arc into it that the search left
     /// tight (`NONE`: none besides its pair): its predecessor in the last
@@ -106,6 +112,9 @@ impl Work {
     /// Empty buffers.
     pub(crate) const fn new() -> Self {
         Self {
+            size: 0,
+            nf: 0,
+            nc: 0,
             x: Vec::new(),
             y: Vec::new(),
             v: Vec::new(),
@@ -133,11 +142,12 @@ impl Work {
     /// pair carrying mass `w`, written to `out` when it is certified (`out`
     /// is unspecified otherwise).
     pub(crate) fn solve(&mut self, n: usize, c: &[f64], w: f64, out: &mut EmdSparse) -> Outcome {
+        self.prepare(n);
         if !self.reduce_columns(n, c) {
             return Outcome::NonFinite;
         }
         let mut ok = true;
-        for t in 0..self.free.len() {
+        for t in 0..self.nf {
             ok = ok && self.path(n, c, self.free[t]);
         }
         if !(ok && self.certify(n, c)) {
@@ -157,11 +167,40 @@ impl Work {
         Outcome::Solved
     }
 
+    /// Every buffer at the length of an `n × n` problem (kept while `n`
+    /// repeats); each step sets what it reads.
+    fn prepare(&mut self, n: usize) {
+        if self.size == n {
+            return;
+        }
+        self.size = n;
+        fit(&mut self.x, n, NONE);
+        fit(&mut self.y, n, NONE);
+        fit(&mut self.v, n, 0.0);
+        fit(&mut self.d, n, 0.0);
+        fit(&mut self.pred, n, 0);
+        fit(&mut self.free_cols, n, NONE);
+        fit(&mut self.scanned, n, (0, 0.0, 0.0));
+        fit(&mut self.free, n, NONE);
+        fit(&mut self.tight, n, NONE);
+        fit(&mut self.row_max, n, 0.0);
+        fit(&mut self.u, n, 0.0);
+        fit(&mut self.b, n, 0.0);
+        fit(&mut self.hi, n, 0.0);
+        fit(&mut self.lo, n, 0.0);
+        fit(&mut self.q, n, 0.0);
+        fit(&mut self.parent, n, NONE);
+        fit(&mut self.children, n, 0);
+        fit(&mut self.delta, n, 0.0);
+    }
+
     /// Column reduction, the row maxima `M_i` and the arcs it leaves tight.
     /// `false` if a cost is not finite (seen in the row maxima, which
     /// propagate NaN).
     fn reduce_columns(&mut self, n: usize, c: &[f64]) -> bool {
         let Self {
+            nf,
+            nc,
             x,
             y,
             v,
@@ -172,38 +211,38 @@ impl Work {
             row_max,
             ..
         } = self;
-        v.clear();
-        v.resize(n, f64::INFINITY);
-        at.resize(n, 0.0);
-        row_max.resize(n, 0.0);
+        let (x, y, v, at) = (&mut x[..n], &mut y[..n], &mut v[..n], &mut at[..n]);
+        let (free, free_cols) = (&mut free[..n], &mut free_cols[..n]);
+        let (tight, row_max) = (&mut tight[..n], &mut row_max[..n]);
+        v.fill(f64::INFINITY);
         let mut finite = true;
         for (i, (row, mx)) in c.chunks_exact(n).zip(row_max.iter_mut()).enumerate() {
-            *mx = kernels::reduce(row, v, at, i as f64);
+            *mx = kernels::reduce(row, v, at, i as u64);
             // NaN or +∞ exactly when a cost of the row is not finite
             finite &= *mx < f64::INFINITY;
         }
         if !finite {
             return false;
         }
-        x.clear();
-        x.resize(n, NONE);
-        y.clear();
-        y.resize(n, NONE);
-        tight.clear();
-        tight.resize(n, NONE);
+        x.fill(NONE);
         for j in (0..n).rev() {
+            // every cost is below the first price, +∞, so each column has
+            // the row of its minimum
             let i = at[j] as usize;
-            if x[i] == NONE {
-                x[i] = j;
-                y[j] = i;
-            } else {
-                tight[j] = i;
-            }
+            let take = x[i] == NONE;
+            x[i] = if take { j } else { x[i] };
+            y[j] = if take { i } else { NONE };
+            tight[j] = if take { NONE } else { i };
         }
-        free.clear();
-        free.extend((0..n).filter(|&i| x[i] == NONE));
-        free_cols.clear();
-        free_cols.extend((0..n).filter(|&j| y[j] == NONE));
+        // the free rows and columns, listed without branches
+        let (mut r, mut s) = (0, 0);
+        for k in 0..n {
+            free[r] = k;
+            r += usize::from(x[k] == NONE);
+            free_cols[s] = k;
+            s += usize::from(y[k] == NONE);
+        }
+        (*nf, *nc) = (r, s);
         true
     }
 
@@ -212,6 +251,7 @@ impl Work {
     /// at a distance below `+∞` (prices that overflowed).
     fn path(&mut self, n: usize, c: &[f64], f: usize) -> bool {
         let Self {
+            nc,
             x,
             y,
             v,
@@ -222,19 +262,20 @@ impl Work {
             tight,
             ..
         } = self;
-        d.clear();
-        d.resize(n, f64::INFINITY);
-        scanned.clear();
-        let (mut i, mut h) = (f, 0.0);
+        let (x, y, v, d) = (&mut x[..n], &mut y[..n], &mut v[..n], &mut d[..n]);
+        let (pred, tight, scanned) = (&mut pred[..n], &mut tight[..n], &mut scanned[..n]);
+        let free_cols = &mut free_cols[..*nc];
+        d.fill(f64::INFINITY);
+        let (mut i, mut h, mut k) = (f, 0.0, 0);
         let (end, mu) = loop {
-            let row = &c[i * n..(i + 1) * n];
-            let (mu, at, tie) = kernels::relax(row, v, h, d, pred, i as f64);
-            if at == NONE {
+            let (mu, at, tie) = kernels::relax(&c[i * n..i * n + n], v, h, d, pred, i as u64);
+            if at >= n {
                 return false;
             }
             // a free column at the least distance ends the search (looked
             // for among ties only when two lanes tie at the minimum)
-            if y[at] == NONE {
+            let next = y[at];
+            if next == NONE {
                 break (at, mu);
             }
             if tie {
@@ -242,17 +283,21 @@ impl Work {
                     break (j, mu);
                 }
             }
-            i = y[at];
-            h = (c[i * n + at] - v[at]) - mu;
-            d[at] = f64::NAN;
-            scanned.push((at, mu));
+            h = (c[next * n + at] - v[at]) - mu;
+            // at most n − 1 columns are scanned: each is assigned
+            scanned[k] = (at, mu, v[at]);
+            k += 1;
+            d[at] = f64::INFINITY;
+            v[at] = f64::NEG_INFINITY;
+            i = next;
         };
-        for &(j, dj) in scanned.iter() {
-            v[j] += dj - mu;
+        for &(j, dj, vj) in scanned[..k].iter() {
+            v[j] = vj + (dj - mu);
             tight[j] = pred[j] as usize;
         }
         let p = free_cols.iter().position(|&j| j == end).unwrap_or(0);
-        free_cols.swap_remove(p);
+        free_cols[p] = free_cols[free_cols.len() - 1];
+        *nc -= 1;
         let mut j = end;
         loop {
             let i = pred[j] as usize;
@@ -280,8 +325,6 @@ impl Work {
             row_max,
             ..
         } = self;
-        u.resize(n, 0.0);
-        b.resize(n, 0.0);
         let mut ok = true;
         let rows = c.chunks_exact(n).zip(x.iter()).zip(row_max.iter());
         for (((row, &j), &mx), (ui, bi)) in rows.zip(u.iter_mut().zip(b.iter_mut())) {
@@ -370,12 +413,24 @@ impl Work {
         ok
     }
 
-    /// Whether every row has at most `limit` arcs failing the screen (its own
-    /// pair fails it, except with the exact bounds of integer costs).
+    /// Whether every row has at most `limit` arcs failing the screen, from
+    /// their total: every row has at least `limit` (its own pair fails the
+    /// screen with the rounding bounds, and `limit` is 0 with the exact ones).
     fn screened(&self, n: usize, c: &[f64], limit: usize) -> bool {
-        let rows = c.chunks_exact(n).zip(&self.u).zip(&self.b);
-        rows.into_iter()
-            .all(|((row, &ui), &bi)| count_failing(row, &self.q, ui, bi) <= limit)
+        let (mut lanes, mut tail) = ([0.0f64; 4], 0.0);
+        for ((row, &ui), &bi) in c.chunks_exact(n).zip(&self.u).zip(&self.b) {
+            let mut rc = row.chunks_exact(4);
+            let mut qc = self.q[..n].chunks_exact(4);
+            for (r, s) in (&mut rc).zip(&mut qc) {
+                for l in 0..4 {
+                    lanes[l] += if (r[l] - ui) - s[l] >= bi { 0.0 } else { 1.0 };
+                }
+            }
+            for (&r, &s) in rc.remainder().iter().zip(qc.remainder()) {
+                tail += if (r - ui) - s >= bi { 0.0 } else { 1.0 };
+            }
+        }
+        (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]) + tail <= (n * limit) as f64
     }
 
     /// Integer costs and row potentials below `2⁵¹` in magnitude: then every
@@ -400,9 +455,6 @@ impl Work {
         let Self {
             y, u, hi, lo, q, ..
         } = self;
-        hi.resize(n, 0.0);
-        lo.resize(n, 0.0);
-        q.resize(n, 0.0);
         let mut ok = true;
         let cols = y
             .iter()
@@ -447,9 +499,10 @@ impl Work {
             delta,
             ..
         } = self;
-        parent.resize(n, NONE);
-        children.clear();
-        children.resize(n, 0);
+        let (x, tight, row_max) = (&x[..n], &tight[..n], &row_max[..n]);
+        let (u, b, parent) = (&mut u[..n], &mut b[..n], &mut parent[..n]);
+        let (children, delta) = (&mut children[..n], &mut delta[..n]);
+        children.fill(0);
         let (mut near, mut ties) = (0, 0);
         for (k, (&j, pk)) in x.iter().zip(parent.iter_mut()).enumerate() {
             let i = tight[j];
@@ -468,8 +521,7 @@ impl Work {
                 || two_sum(c[i * n + j], -u[i]).1 == 0.0 && two_sum(c[k * n + j], -u[k]).1 == 0.0;
             ties += usize::from(close && s == t && exact());
         }
-        delta.clear();
-        delta.resize(n, 0.0);
+        delta.fill(0.0);
         // from each leaf up while the parent has no unsettled child left; a
         // settled row's count becomes NONE, so it is not started from again
         for leaf in 0..n {
@@ -494,10 +546,15 @@ impl Work {
         // arithmetic are then many more than the recorded ones, and shifting
         // would take their room; they pass the exact check as they are
         let ties = ties >= 8 && 2 * ties > near;
-        let fits = !ties && (0..n).all(|i| delta[i] <= SHIFT_MAX * (row_max[i] + u[i].abs()));
-        for i in (0..n).filter(|_| fits) {
-            u[i] -= delta[i];
-            b[i] = bound(row_max[i], u[i]);
+        let mut fits = !ties;
+        for i in 0..n {
+            fits &= delta[i] <= SHIFT_MAX * (row_max[i] + u[i].abs());
+        }
+        if fits {
+            for i in 0..n {
+                u[i] -= delta[i];
+                b[i] = bound(row_max[i], u[i]);
+            }
         }
         ties
     }
@@ -554,6 +611,13 @@ impl Work {
     }
 }
 
+/// `buf` at length `n` (new slots `x`); out of line, so that the many
+/// buffers of [`Work::prepare`] share one copy of it per type.
+#[inline(never)]
+fn fit<T: Copy>(buf: &mut Vec<T>, n: usize, x: T) {
+    buf.resize(n, x);
+}
+
 /// `b_i = 16ε (M_i + |u_i|) + 2⁻¹⁰⁷²`, the screen's bound for a row.
 #[inline]
 fn bound(row_max: f64, u: f64) -> f64 {
@@ -598,7 +662,11 @@ fn count_failing(row: &[f64], q: &[f64], u: f64, b: f64) -> usize {
 /// The two loops the search spends its time in, as `core::arch::wasm32`
 /// SIMD in wasm (the vectoriser leaves loops with two selected stores
 /// scalar) and as plain loops elsewhere. Both make the same operations on
-/// every element and pick the same index, so they give the same bits.
+/// every element and pick the same column, so they give the same bits. A
+/// relaxation keeps only the least distance in each lane and finds the
+/// column afterwards, in a pass over the distances: with a column index
+/// carried in lanes beside them, `emd` took 23 to 27 % longer at n = 16 to
+/// 32 (wasm in Node 24).
 mod kernels {
     #[cfg(target_arch = "wasm32")]
     pub(super) use self::simd::{reduce, relax};
@@ -607,7 +675,7 @@ mod kernels {
     /// `at_j ← r`. Returns `max_j |row_j|`, NaN if a cost is NaN (as wasm's
     /// `f64x2.max`).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn reduce(row: &[f64], v: &mut [f64], at: &mut [f64], r: f64) -> f64 {
+    pub(super) fn reduce(row: &[f64], v: &mut [f64], at: &mut [u64], r: u64) -> f64 {
         let mut mx = 0.0f64;
         for ((vj, aj), &c) in v.iter_mut().zip(at.iter_mut()).zip(row) {
             if c < *vj {
@@ -625,21 +693,21 @@ mod kernels {
 
     /// One relaxation of Dijkstra through a row: where `(row_j − v_j) − h <
     /// d_j`, `d_j ←` that and `pred_j ← r`. Returns the least distance over
-    /// the columns not yet scanned (NaN: neither relaxed nor chosen), the
-    /// first column attaining it (`NONE` if none compares below `+∞`), and
-    /// whether another of the four lanes (columns `j mod 4` before the last
-    /// `n mod 4`) attains it too. Same lanes and order as the wasm kernel.
+    /// the columns (a scanned one, at `+∞`, is never below another), the
+    /// first column at it and its distance (`NONE` if none is below `+∞`),
+    /// and whether two of four lanes (columns `j mod 4`, but for the last `n
+    /// mod 4`) hold it. Same lanes as the wasm kernel.
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn relax(
         row: &[f64],
         v: &[f64],
         h: f64,
         d: &mut [f64],
-        pred: &mut [f64],
-        r: f64,
+        pred: &mut [u64],
+        r: u64,
     ) -> (f64, usize, bool) {
         let n = row.len();
-        let mut lanes = [(f64::INFINITY, 0usize); 4];
+        let mut lanes = [f64::INFINITY; 4];
         let cols = row.iter().zip(v).zip(d.iter_mut().zip(pred.iter_mut()));
         for (j, ((&c, &vj), (dj, pj))) in cols.enumerate() {
             let nd = (c - vj) - h;
@@ -647,24 +715,37 @@ mod kernels {
                 *dj = nd;
                 *pj = r;
             }
-            let l = &mut lanes[j % 4];
-            if j < n - n % 4 && *dj < l.0 {
-                *l = (*dj, j);
+            if j < n - n % 4 && *dj < lanes[j % 4] {
+                lanes[j % 4] = *dj;
             }
         }
-        let (mut bv, mut ba) = lanes[0];
-        for &(b, a) in &lanes[1..] {
-            if b < bv || (b == bv && a < ba) {
-                (bv, ba) = (b, a);
+        let (bv, tie) = merge(lanes);
+        let bv = d[n - n % 4..]
+            .iter()
+            .fold(bv, |b, &x| if x < b { x } else { b });
+        first(d, bv, tie)
+    }
+
+    /// The least of four lanes, and whether two of them hold it.
+    #[inline(always)]
+    fn merge(lanes: [f64; 4]) -> (f64, bool) {
+        let mut bv = lanes[0];
+        for &b in &lanes[1..] {
+            if b < bv {
+                bv = b;
             }
         }
-        let tie = lanes.iter().filter(|&&(b, _)| b == bv).count() > 1;
-        for j in n - n % 4..n {
-            if d[j] < bv {
-                (bv, ba) = (d[j], j);
-            }
+        (bv, lanes.iter().filter(|&&b| b == bv).count() > 1)
+    }
+
+    /// The first column at distance `bv`, as `relax` returns it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn first(d: &[f64], bv: f64, tie: bool) -> (f64, usize, bool) {
+        if !(bv < f64::INFINITY) {
+            return (bv, super::NONE, tie);
         }
-        (bv, if bv < f64::INFINITY { ba } else { super::NONE }, tie)
+        let at = d.iter().position(|&x| x == bv).unwrap_or(0);
+        (d[at], at, tie)
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -684,9 +765,21 @@ mod kernels {
             s[1] = f64x2_extract_lane::<1>(x);
         }
 
+        /// As `ld`, `st` for 64-bit integers.
+        #[inline(always)]
+        fn ldu(s: &[u64]) -> v128 {
+            u64x2(s[0], s[1])
+        }
+
+        #[inline(always)]
+        fn stu(s: &mut [u64], x: v128) {
+            s[0] = u64x2_extract_lane::<0>(x);
+            s[1] = u64x2_extract_lane::<1>(x);
+        }
+
         /// See the scalar `reduce`.
-        pub(in super::super) fn reduce(row: &[f64], v: &mut [f64], at: &mut [f64], r: f64) -> f64 {
-            let rr = f64x2_splat(r);
+        pub(in super::super) fn reduce(row: &[f64], v: &mut [f64], at: &mut [u64], r: u64) -> f64 {
+            let rr = u64x2_splat(r);
             let mut mx = f64x2_splat(0.0);
             let mut rc = row.chunks_exact(2);
             let mut vc = v.chunks_exact_mut(2);
@@ -695,7 +788,7 @@ mod kernels {
                 let (c, vv) = (ld(cr), ld(cv));
                 let less = f64x2_lt(c, vv);
                 st(cv, v128_bitselect(c, vv, less));
-                st(ca, v128_bitselect(rr, ld(ca), less));
+                stu(ca, v128_bitselect(rr, ldu(ca), less));
                 mx = f64x2_max(mx, f64x2_abs(c));
             }
             let (m0, m1) = (f64x2_extract_lane::<0>(mx), f64x2_extract_lane::<1>(mx));
@@ -716,22 +809,21 @@ mod kernels {
         }
 
         /// See the scalar `relax`. Four columns a step in two pairs of
-        /// lanes, each lane keeping its least distance and the first column
-        /// attaining it.
+        /// lanes, each lane keeping its least distance (`f64x2.min`: no NaN
+        /// reaches it, and the zero's sign is not looked at); the column is
+        /// found afterwards, in a pass over the distances.
         pub(in super::super) fn relax(
             row: &[f64],
             v: &[f64],
             h: f64,
             d: &mut [f64],
-            pred: &mut [f64],
-            r: f64,
+            pred: &mut [u64],
+            r: u64,
         ) -> (f64, usize, bool) {
             let n = row.len();
             let (v, d, pred) = (&v[..n], &mut d[..n], &mut pred[..n]);
-            let (hh, rr, four) = (f64x2_splat(h), f64x2_splat(r), f64x2_splat(4.0));
-            let inf = f64x2_splat(f64::INFINITY);
-            let (mut b0, mut b1, mut a0, mut a1) = (inf, inf, inf, inf);
-            let (mut i0, mut i1) = (f64x2(0.0, 1.0), f64x2(2.0, 3.0));
+            let (hh, rr) = (f64x2_splat(h), u64x2_splat(r));
+            let (mut b0, mut b1) = (f64x2_splat(f64::INFINITY), f64x2_splat(f64::INFINITY));
             let mut rc = row.chunks_exact(4);
             let mut vc = v.chunks_exact(4);
             let mut dc = d.chunks_exact_mut(4);
@@ -746,52 +838,46 @@ mod kernels {
                 let (e0, e1) = (v128_bitselect(nd0, d0, l0), v128_bitselect(nd1, d1, l1));
                 st(cd0, e0);
                 st(cd1, e1);
-                st(cp0, v128_bitselect(rr, ld(cp0), l0));
-                st(cp1, v128_bitselect(rr, ld(cp1), l1));
-                let (g0, g1) = (f64x2_lt(e0, b0), f64x2_lt(e1, b1));
-                b0 = v128_bitselect(e0, b0, g0);
-                b1 = v128_bitselect(e1, b1, g1);
-                a0 = v128_bitselect(i0, a0, g0);
-                a1 = v128_bitselect(i1, a1, g1);
-                i0 = f64x2_add(i0, four);
-                i1 = f64x2_add(i1, four);
+                stu(cp0, v128_bitselect(rr, ldu(cp0), l0));
+                stu(cp1, v128_bitselect(rr, ldu(cp1), l1));
+                b0 = f64x2_min(b0, e0);
+                b1 = f64x2_min(b1, e1);
             }
-            let lanes = [
-                (f64x2_extract_lane::<0>(b0), f64x2_extract_lane::<0>(a0)),
-                (f64x2_extract_lane::<1>(b0), f64x2_extract_lane::<1>(a0)),
-                (f64x2_extract_lane::<0>(b1), f64x2_extract_lane::<0>(a1)),
-                (f64x2_extract_lane::<1>(b1), f64x2_extract_lane::<1>(a1)),
-            ];
-            let (mut bv, mut ba) = lanes[0];
-            for &(b, a) in &lanes[1..] {
-                if b < bv || (b == bv && a < ba) {
-                    (bv, ba) = (b, a);
-                }
-            }
-            // two lanes at the least distance: a tie the caller may look into
-            let tie = lanes.iter().filter(|&&(b, _)| b == bv).count() > 1;
-            let base = n - rc.remainder().len();
+            let (bv, tie) = super::merge([
+                f64x2_extract_lane::<0>(b0),
+                f64x2_extract_lane::<1>(b0),
+                f64x2_extract_lane::<0>(b1),
+                f64x2_extract_lane::<1>(b1),
+            ]);
+            let mut bv = bv;
             let tail = rc.remainder().iter().zip(vc.remainder());
             let rest = dc.into_remainder().iter_mut().zip(pc.into_remainder());
-            for (k, ((&c, &vj), (dj, pj))) in tail.zip(rest).enumerate() {
+            for ((&c, &vj), (dj, pj)) in tail.zip(rest) {
                 let nd = (c - vj) - h;
                 if nd < *dj {
                     *dj = nd;
                     *pj = r;
                 }
                 if *dj < bv {
-                    (bv, ba) = (*dj, (base + k) as f64);
+                    bv = *dj;
                 }
             }
-            (
-                bv,
-                if bv < f64::INFINITY {
-                    ba as usize
-                } else {
-                    super::super::NONE
-                },
-                tie,
-            )
+            if !(bv < f64::INFINITY) {
+                return (bv, super::super::NONE, tie);
+            }
+            // the first column at it, four at a time
+            let bb = f64x2_splat(bv);
+            let mut chunks = d.chunks_exact(4);
+            let mut base = 0;
+            for ch in &mut chunks {
+                let e = v128_or(f64x2_eq(ld(&ch[..2]), bb), f64x2_eq(ld(&ch[2..]), bb));
+                if v128_any_true(e) {
+                    break;
+                }
+                base += 4;
+            }
+            let at = base + d[base..].iter().position(|&x| x == bv).unwrap_or(0);
+            (d[at], at, tie)
         }
     }
 }
@@ -899,8 +985,9 @@ mod tests {
                     })
                     .collect();
                 let mut w = Work::new();
+                w.prepare(n);
                 assert!(w.reduce_columns(n, &c));
-                for t in 0..w.free.len() {
+                for t in 0..w.nf {
                     assert!(w.path(n, &c, w.free[t]));
                 }
                 let before: f64 = (0..n).map(|i| c[i * n + w.x[i]]).sum();
@@ -939,9 +1026,10 @@ mod tests {
         // a potential or a column term at 2¹⁰²⁰ (costs below it): no certificate
         let half = f64::from_bits((1023 + 1019) << 52);
         let mut w = Work::new();
-        (w.x, w.y, w.v, w.row_max) = (vec![0], vec![0], vec![-half], vec![half]);
+        w.prepare(1);
+        (w.x[0], w.y[0], w.v[0], w.row_max[0]) = (0, 0, -half, half);
         assert!(!w.duals(1, &[half]));
-        (w.u, w.hi, w.lo, w.q) = (vec![-half], vec![0.0], vec![0.0], vec![0.0]);
+        (w.u[0], w.hi[0], w.lo[0], w.q[0]) = (-half, 0.0, 0.0, 0.0);
         assert!(!w.columns(1, &[half], false));
     }
 

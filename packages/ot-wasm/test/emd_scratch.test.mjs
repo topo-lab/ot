@@ -18,7 +18,8 @@ function points(n, seed) {
 }
 
 test("emd result: support, mass, duals and the dense plan agree", () => {
-  for (const [n, m, uniform] of [[8, 8, true], [5, 7, false], [33, 33, true]]) {
+  // outputs of up to 192 values are copied into a plain array, longer ones into a Float64Array
+  for (const [n, m, uniform] of [[8, 8, true], [5, 7, false], [33, 33, true], [60, 60, true]]) {
     const a = uniform ? new Float64Array(n).fill(1 / n) : Float64Array.from({ length: n }, (_, i) => (i + 1) / ((n * (n + 1)) / 2));
     const b = new Float64Array(m).fill(1 / m);
     const C = n === m ? points(n, n) : new Float64Array(n * m).map((_, e) => ((e * 7919) % 101) / 101);

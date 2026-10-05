@@ -107,12 +107,13 @@ export interface EmdResult {
 /**
  * The result of one `emd` call: one copy of the output out of wasm memory (`[cost, pivots, k, support (k), mass (k),
  * u (n), v (m)]`); the arrays are views of it or built from it on first access, so a caller that reads the cost
- * pays for no array it does not use.
+ * pays for no array it does not use. A short output is copied into a plain array: up to about 256 values, V8 copies
+ * them faster than it allocates a typed array (Node 24: 89 against 254 ns for 64 values, 361 against 360 ns for 256).
  */
 class EmdSolution implements EmdResult {
   readonly cost: number;
   readonly pivots: number;
-  readonly #out: Float64Array;
+  readonly #out: Float64Array | number[];
   readonly #n: number;
   readonly #m: number;
   #support?: Uint32Array;
@@ -121,7 +122,7 @@ class EmdSolution implements EmdResult {
   #v?: Float64Array;
   #plan?: Float64Array;
 
-  constructor(out: Float64Array, n: number, m: number) {
+  constructor(out: Float64Array | number[], n: number, m: number) {
     this.cost = out[0];
     this.pivots = out[1];
     this.#out = out;
@@ -140,17 +141,24 @@ class EmdSolution implements EmdResult {
 
   get mass(): Float64Array {
     const k = this.#out[2];
-    return (this.#mass ??= this.#out.subarray(3 + k, 3 + 2 * k));
+    return (this.#mass ??= this.#part(3 + k, k));
   }
 
   get u(): Float64Array {
-    const o = 3 + 2 * this.#out[2];
-    return (this.#u ??= this.#out.subarray(o, o + this.#n));
+    return (this.#u ??= this.#part(3 + 2 * this.#out[2], this.#n));
   }
 
   get v(): Float64Array {
-    const o = 3 + 2 * this.#out[2] + this.#n;
-    return (this.#v ??= this.#out.subarray(o, o + this.#m));
+    return (this.#v ??= this.#part(3 + 2 * this.#out[2] + this.#n, this.#m));
+  }
+
+  /** `len` values of the output from `start`: a view of a typed output, a copy of a plain one. */
+  #part(start: number, len: number): Float64Array {
+    const out = this.#out;
+    if (out instanceof Float64Array) return out.subarray(start, start + len);
+    const p = new Float64Array(len);
+    for (let t = 0; t < len; t++) p[t] = out[start + t];
+    return p;
   }
 
   get plan(): Float64Array {
@@ -171,6 +179,8 @@ class EmdSolution implements EmdResult {
 let scratch = 0, scratchLen = 0, heap = new Float64Array(0);
 /** Scratch regions longer than this (f64 values, 512 KiB) are released after the call rather than kept. */
 const KEEP = 1 << 16;
+/** Outputs of at most this many values are copied into a plain array (see `EmdSolution`). */
+const SHORT = 192;
 
 /**
  * Exact OT (transportation LP) by network simplex, at any cost scale (see `ot_core::emd`); square problems up to
@@ -197,7 +207,12 @@ export function emd(a: Vec, b: Vec, cost: Vec, maxPivots = 0): EmdResult {
   if (k < 0) throw new Error(raw.emd_error());
   // the solve may have grown the memory
   if (heap.length === 0) heap = new Float64Array(wasmMemory().buffer);
-  const o = scratch + n + m + l, out = heap.slice(o, o + 3 + 2 * k + n + m);
+  const o = scratch + n + m + l, size = 3 + 2 * k + n + m;
+  let out: Float64Array | number[];
+  if (size <= SHORT) {
+    out = new Array<number>(size);
+    for (let t = 0; t < size; t++) out[t] = heap[o + t];
+  } else out = new Float64Array(heap.subarray(o, o + size));
   if (scratchLen > KEEP) {
     raw.emd_reserve(0);
     scratchLen = 0;
