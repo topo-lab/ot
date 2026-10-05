@@ -9,7 +9,8 @@
 // (saved with &save=1), then timed calls of the API method alone, batched when
 // a call takes under 1 ms, a first call over the cap recorded once. Device
 // setup (GpuSinkhorn.create, GpuMatmul.create) is outside every timer.
-import { GpuSinkhorn, GpuMatmul } from "../../packages/ot-wasm/dist/src/index.js";
+import { GpuSinkhorn } from "../../packages/ot-wasm/dist/src/index.js";
+import { GpuMatmul } from "../../packages/ot-wasm/dist/src/experimental.js";
 
 const q = new URLSearchParams(location.search);
 const MODE = q.get("mode"), ROUND = +(q.get("round") ?? 0), SAVE = q.get("save") === "1", ONLY = q.get("only") ?? "";

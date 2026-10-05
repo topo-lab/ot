@@ -23,6 +23,7 @@ ot-wasm/
 ├── packages/ot-wasm/           # npm package
 │   ├── pkg/                    # wasm-bindgen output (built, gitignored)
 │   ├── src/index.ts            # typed public API over pkg/
+│   ├── src/experimental.ts     # ot-wasm/experimental: GpuMatmul, GpuMatrix (may change or go away)
 │   ├── src/init.ts             # loads the wasm module once (initOt), shared with GpuMatmul
 │   ├── gpu/sinkhorn.wgsl       # WebGPU kernel: 64 threads per row, online log-sum-exp, workgroup reduction, on-the-fly cost
 │   ├── gpu/sinkhorn.ts         # GPU driver (buffers, ε schedule, readbacks)

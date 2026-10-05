@@ -35,6 +35,11 @@ matrices resident (`product`): 1.12× at n = 8, 0.48–0.84× from 32.
 - `GpuMatmul.create(device?, { cpuMaxFlops })` loads the wasm module (call
   `initOt` first for a custom location); without a device it requests the
   adapter's largest buffer limits. `GpuMatmulOptions` is exported.
+- **moved** `GpuMatmul`, `GpuMatrix` and `GpuMatmulOptions` from the package
+  root to `ot-wasm/experimental` (`src/experimental.ts`): the product stays,
+  as an experimental API that may change or go away in any release; the
+  root keeps `GpuSinkhorn`. `test/exports.test.mjs` pins which entry point
+  exports what.
 - Bench harness: `GpuMatmul` sweep sizes 256 and 4096 (drawn after the
   others, so the earlier inputs keep their bytes), a row for resident
   matrices against torch's device tensors, and `report_sweep.py` merges a

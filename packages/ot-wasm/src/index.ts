@@ -327,7 +327,5 @@ export function diagramBottleneck(dgm1: Vec, dgm2: Vec): DiagramMatching {
 }
 
 export { GpuSinkhorn } from "../gpu/sinkhorn.js";
-/** Experimental f32 matrix product on WebGPU, in wasm below the GPU round trip (see gpu/matmul.ts); not used by the CPU solvers. */
-export { GpuMatmul, GpuMatrix } from "../gpu/matmul.js";
 export type { GpuSinkhornOptions, GpuSinkhornProblem, GpuSinkhornResult } from "../gpu/sinkhorn.js";
-export type { GpuMatmulOptions } from "../gpu/matmul.js";
+// GpuMatmul is experimental and exported from `ot-wasm/experimental` only (src/experimental.ts).

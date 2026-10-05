@@ -3,7 +3,8 @@
 <title>ot-wasm GPU parity</title>
 <pre id="out"></pre>
 <script type="module">
-import { initOt, sinkhorn, pairwiseCost, GpuSinkhorn, GpuMatmul } from "../dist/src/index.js";
+import { initOt, sinkhorn, pairwiseCost, GpuSinkhorn } from "../dist/src/index.js";
+import { GpuMatmul } from "../dist/src/experimental.js";
 const log = (o) => { document.getElementById("out").textContent += JSON.stringify(o) + "\n"; console.log("RESULT:" + JSON.stringify(o)); return fetch("/result", { method: "POST", body: JSON.stringify(o) }).catch(() => {}); };
 function lcg(seed) { let s = BigInt(seed); return () => { s = (s * 6364136223846793005n + 1442695040888963407n) & 0xffffffffffffffffn; return Number(s >> 11n) / 2 ** 53; }; }
 function problem(n, m, d, seed) {

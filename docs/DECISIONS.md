@@ -121,6 +121,8 @@ Reasoning. A GPU call costs at least 0.25–0.3 ms in Chrome (a synchronised dis
 
 Reopen if. Chrome or Safari ship subgroup matrices without a flag (a kernel exists in `benchmarks/gpu_matmul/kernels.html`); WebGPU gains shared host memory or cheaper readbacks (transfers decide host-array calls from n = 1024); relaxed SIMD ships in Safari (an FMA build of the wasm path); or the wasm budget grows (the m < 16 tiles).
 
+Export (2026-10-06). Kept, as an experimental API: `GpuMatmul`, `GpuMatrix` and `GpuMatmulOptions` are exported from `ot-wasm/experimental` only, not from the package root.
+
 ## Recommended stack (versions as of 2026-09-14)
 
 | Component | Choice |
