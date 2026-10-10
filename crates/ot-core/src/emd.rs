@@ -88,7 +88,7 @@
 //! The start is one (its real arcs carry positive flow, its artificial arcs
 //! point to the root), and the leaving arc is the last blocking arc met when
 //! the cycle is traversed in the direction of the flow change from its apex
-//! ([`NetworkSimplex::find_leaving_arc`]), which keeps it one. Flows are
+//! (`NetworkSimplex::find_leaving_arc`), which keeps it one. Flows are
 //! exact integers, so this holds exactly, and every entering arc has a
 //! negative reduced cost. A non-degenerate pivot lowers the cost by `δ |rc|`.
 //! A degenerate pivot only blocks at a zero-flow arc, which points to the

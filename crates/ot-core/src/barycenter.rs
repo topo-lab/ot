@@ -23,7 +23,7 @@
 //! kernel `K̂_k = exp((F̂_k,i + Ĝ_k,j − C_ij)/ε)`; the updates above hold
 //! verbatim for `u_k, v_k, K̂_k` (the stabilisers cancel in `u_i (K̂ v)_i` and
 //! `v_j (K̂ᵀu)_j`). One fused pass over `K̂_k` per problem computes `K̂_k v_k`,
-//! the new `u_k` and `K̂_kᵀ u_k` ([`crate::kernel::Kernel::fused`]); no `exp`
+//! the new `u_k` and `K̂_kᵀ u_k` (`kernel::Kernel::fused`); no `exp`
 //! per entry. All problems share `K` until one of them needs absorption
 //! (a scaling leaves `[1/τ, τ]`): that problem then absorbs its scalings into
 //! `F̂_k, Ĝ_k` and gets its own kernel. An iteration in which a kernel row or
@@ -31,7 +31,7 @@
 //! also the debiased solver), and every problem then continues on its own
 //! rebuilt kernel. Same iterates as the log-domain form up to rounding.
 //!
-//! **Over-relaxation** (default, [`crate::relax`]): both half-steps take
+//! **Over-relaxation** (default, the private module `relax`): both half-steps take
 //! `x ← x + ω (x* − x)` in log-scalings with the monotone safeguard; for the
 //! `u`-step it is the per-row test of the balanced solver (target `b_k,i/s_i`),
 //! for the `v`-step it is per column `j`, where the dual term
@@ -90,7 +90,7 @@ pub struct BarycenterOptions {
     /// Debiased barycenter (Janati et al. 2020). **Experimental.** Off = plain IBP (POT-compatible, under the 1e-7 oracle); `true` is not under that claim.
     pub debiased: bool,
     /// Plain IBP: over-relax both half-steps (monotone safeguard, adaptive ω;
-    /// see [`crate::relax`]). Same fixed point and stopping rule. Default `true`.
+    /// see the private module `relax`). Same fixed point and stopping rule. Default `true`.
     pub overrelaxation: bool,
 }
 
