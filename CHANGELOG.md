@@ -534,7 +534,7 @@ except for the additions marked **new**; MSRV stays 1.85.
 
 ## 0.1.0 (2026-09-14)
 
-First milestone. Original Rust core, wasm bindings, WebGPU Sinkhorn.
+First milestone. Rust core, wasm bindings, WebGPU Sinkhorn.
 
 - `ot-core`: pairwise costs; log-domain Sinkhorn with ε-scaling, dense fallback,
   symmetric fixed point and Sinkhorn divergence; exact OT by primal network

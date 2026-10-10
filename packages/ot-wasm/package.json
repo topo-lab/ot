@@ -1,7 +1,7 @@
 {
   "name": "ot-wasm",
   "version": "0.1.0",
-  "description": "Optimal transport in the browser: Sinkhorn (CPU f64 + WebGPU), exact EMD (network simplex), 1-D/sliced, unbalanced, barycenters, Gromov\u2013Wasserstein. Original Rust core compiled to WebAssembly. MIT. Not published to the public registry.",
+  "description": "Optimal transport in the browser: Sinkhorn (CPU f64 + WebGPU), exact EMD (network simplex), 1-D/sliced, unbalanced, barycenters, Gromov\u2013Wasserstein. Rust core compiled to WebAssembly.",
   "type": "module",
   "private": true,
   "license": "MIT",

@@ -1,9 +1,10 @@
 [package]
 name = "ot-core"
-description = "Original, dependency-free optimal transport solvers (Sinkhorn, exact EMD via network simplex, 1-D/sliced, unbalanced, barycenters, Gromov–Wasserstein). Written from the primary papers. MIT."
+description = "Dependency-free optimal transport solvers (Sinkhorn, exact EMD via network simplex, 1-D/sliced, unbalanced, barycenters, Gromov–Wasserstein), written from the primary papers; the network simplex pivot is derived from LEMON (BSL-1.0)."
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# emd.rs holds code derived from LEMON (Boost Software License 1.0).
+license = "MIT AND BSL-1.0"
 repository.workspace = true
 authors.workspace = true
 rust-version.workspace = true

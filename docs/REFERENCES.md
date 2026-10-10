@@ -1,10 +1,13 @@
 # References and provenance
 
-Every solver in `crates/ot-core` is original Rust written from the papers below.
-No optimal-transport code was ported, transcribed or linked from another
-project. The only third-party code in the shipped WebAssembly is the Rust
-standard library and the wasm-bindgen glue (MIT OR Apache-2.0). POT and SciPy
-appear only as test oracles (`scripts/gen_fixtures.py`), and so do GUDHI and Hera for the persistence-diagram distances.
+The solvers in `crates/ot-core` are Rust written from the papers below, with
+one exception: the network simplex pivot in `emd.rs` is derived from LEMON
+1.3.1's `NetworkSimplex` (Boost Software License 1.0; the functions, the
+notice and the licence text are in `THIRD_PARTY_LICENSES.md`). Besides that,
+the shipped WebAssembly contains the Rust standard library and the
+wasm-bindgen glue (MIT OR Apache-2.0). POT and SciPy appear only as test
+oracles (`scripts/gen_fixtures.py`), and so do GUDHI and Hera for the
+persistence-diagram distances.
 
 ## Algorithms, by module
 
@@ -26,7 +29,7 @@ appear only as test oracles (`scripts/gen_fixtures.py`), and so do GUDHI and Her
 - Kennington, J. L., Helgason, R. V. (1980). *Algorithms for Network Programming*. Wiley. (spanning-tree indices: parent, thread, reverse thread)
 - Grigoriadis, M. D. (1986). An efficient implementation of the network simplex method. *Mathematical Programming Study* 26. (block-search pivoting)
 - Bonneel, N., van de Panne, M., Paris, S., Heidrich, W. (2011). Displacement interpolation using Lagrangian mass transport. *ACM Trans. Graph.* 30(6), SIGGRAPH Asia. doi:10.1145/2070781.2024192. (network simplex for OT; also displacement interpolation)
-- The same design is implemented by the LEMON graph library (Boost Software License 1.0); our code was written from the design, not from that source.
+- Dezső, B., Jüttner, A., Kovács, P. (2011). LEMON – an open source C++ graph template library. *Electron. Notes Theor. Comput. Sci.* 264(5). doi:10.1016/j.entcs.2011.06.003. The pivot code (block search, leaving arc, flow, tree and potential updates) is derived from LEMON 1.3.1, `lemon/network_simplex.h` (Boost Software License 1.0); see `THIRD_PARTY_LICENSES.md`.
 
 ### `emd/assignment.rs` — square problems with equal masses
 - Jonker, R., Volgenant, A. (1987). A shortest augmenting path algorithm for dense and sparse linear assignment problems. *Computing* 38. doi:10.1007/BF02278710. (column reduction, Dijkstra augmentation; the paper's reduction transfer and augmenting row reduction are left out, measured in the module docs)

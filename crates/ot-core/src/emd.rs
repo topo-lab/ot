@@ -15,10 +15,24 @@
 //! (Kennington & Helgason 1980, *Algorithms for Network Programming* Ch. 5)
 //! and the **block search** pivot rule (Grigoriadis 1986).
 //!
-//! The tree-index bookkeeping follows the textbook scheme also used by the
-//! LEMON graph library (Boost Software License 1.0 — permissive and
-//! commercial-friendly); this file is an original Rust implementation, not a
-//! translation, and has no external dependencies.
+//! **Derived from LEMON.** The pivot is a Rust translation of parts of
+//! `lemon/network_simplex.h` (class `NetworkSimplex`) of the LEMON graph
+//! library 1.3.1, Copyright (C) 2003-2013 Egervary Jeno Kombinatorikus
+//! Optimalizalasi Kutatocsoport (Egervary Research Group on Combinatorial
+//! Optimization, EGRES), distributed under the Boost Software License 1.0;
+//! the notice and the licence text are in `THIRD_PARTY_LICENSES.md`.
+//! `NetworkSimplex::update_tree_structure` follows `updateTreeStructure`,
+//! `find_leaving_arc` follows `findLeavingArc` (specialised to uncapacitated
+//! arcs), `change_flow` the flow update of `changeFlow`, `update_potential`
+//! `updatePotential` (its double-double branch is new), the walk to `join` in
+//! `certify` `findJoinNode`, and `find_entering_arc` the scan of
+//! `BlockSearchPivotRule::findEnteringArc` (block size `max(√arcs, 10)`,
+//! restarting at `next_arc`), with LEMON's tree arrays (`parent`, `pred`,
+//! `pred_dir`, `thread`, `rev_thread`, `succ_num`, `last_succ`,
+//! `dirty_revs`) and its state and direction constants. The feasible start,
+//! the integer masses, the cycle sums that certify pivots, the double-double
+//! potentials, the full pass, the diagonal matching and the certificate
+//! ([`verify`]) are not from LEMON. The file has no external dependencies.
 //!
 //! No constant in the solver has the dimension of a cost: costs are only
 //! compared with costs, sums of costs and their own rounding, so multiplying
