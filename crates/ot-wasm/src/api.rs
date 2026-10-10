@@ -1,6 +1,11 @@
 //! Binding logic, kept free of `JsValue` so it is unit-testable natively.
-//! `lib.rs` wraps every function here with `#[wasm_bindgen]` and maps
-//! `OtError` to a JS `Error`.
+//! `lib.rs` wraps every function here with `#[wasm_bindgen]` and turns a
+//! [`Failure`] into a JS `RangeError` (an argument out of range) or `Error`
+//! (a failure inside the engine).
+//!
+//! `ot-core` names parameters as its Rust code does (`cost`, `reg_m`,
+//! `dgm1`); each export here carries the names of the TypeScript API
+//! (`M`, `regM`, `D`) for its messages ([`Names`]).
 
 use ot_core::barycenter::{barycenter, BarycenterOptions};
 use ot_core::cost::{pairwise, Metric};
@@ -14,6 +19,106 @@ use ot_core::sinkhorn::{
 };
 use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use ot_core::OtError;
+
+/// Parameter names of one export: `(ot-core's name, the TypeScript API's)`.
+pub type Names = &'static [(&'static str, &'static str)];
+
+/// Names every export translates the same way (after its own).
+pub const COMMON: Names = &[
+    ("max_iter", "maxIter"),
+    ("epsilon_scaling", "epsilonScaling"),
+    (
+        "epsilon_scaling_schedule_exceeds_1024",
+        "epsilonScaling (ε schedule over 1024 levels)",
+    ),
+    ("reg_numerical_range", "reg (M/reg overflows)"),
+];
+/// No names of its own (the TypeScript names are `ot-core`'s).
+pub const SAME: Names = &[];
+/// Exports with one cost matrix, `M`.
+pub const TRANSPORT: Names = &[("cost", "M")];
+/// `sinkhornUnbalanced`.
+pub const UNBALANCED: Names = &[("cost", "M"), ("reg_m", "regM")];
+/// `sinkhornDivergence`, solve between `a` and `b`.
+pub const DIVERGENCE_XY: Names = &[("cost", "MXY")];
+/// `sinkhornDivergence`, solve of `a` with itself.
+pub const DIVERGENCE_XX: Names = &[("cost", "MXX")];
+/// `sinkhornDivergence`, solve of `b` with itself (`ot-core` calls its one
+/// weight vector `a`).
+pub const DIVERGENCE_YY: Names = &[("cost", "MYY"), ("a", "b")];
+/// `gromovWasserstein(C1, C2, a, b)`: `ot-core` calls the weights `p`, `q`.
+pub const GROMOV: Names = &[
+    ("p", "a"),
+    ("q", "b"),
+    ("initial_plan", "initialPlan"),
+    ("initial_plan_marginals", "initialPlan (marginal error)"),
+    (
+        "GW_requires_symmetric_structures",
+        "C1 or C2 (not symmetric)",
+    ),
+];
+/// `diagramWasserstein(D, E)` and `diagramBottleneck(D, E)`.
+pub const DIAGRAMS: Names = &[("dgm1", "D"), ("dgm2", "E"), ("internal_p", "internalP")];
+
+/// An `ot-core` error on its way to JavaScript, with the names of the
+/// export it came from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Failure {
+    /// The engine's error, with its own parameter names.
+    pub error: OtError,
+    /// The export's names for them.
+    pub names: Names,
+}
+
+impl Failure {
+    /// `true` when an argument is out of range (a JS `RangeError`); `false`
+    /// for a failure inside the engine (a JS `Error`): the exact solver's
+    /// pivot guard.
+    pub fn is_argument(&self) -> bool {
+        !matches!(self.error, OtError::IterationLimit | OtError::Infeasible)
+    }
+
+    /// `name` as the export calls it.
+    pub fn public(&self, name: &'static str) -> &'static str {
+        self.names
+            .iter()
+            .chain(COMMON)
+            .find(|(from, _)| *from == name)
+            .map_or(name, |&(_, to)| to)
+    }
+
+    /// The message, with the export's parameter names and every number
+    /// spelled by `num` (see [`OtError::message_with`]). A non-finite cost
+    /// matrix is named when the export has one cost-matrix argument.
+    pub fn message_with(&self, num: impl Fn(f64) -> String) -> String {
+        let r = |w| self.public(w);
+        let renamed = match self.error.clone() {
+            OtError::Shape {
+                expected,
+                got,
+                what,
+            } => OtError::Shape {
+                expected,
+                got,
+                what: r(what),
+            },
+            OtError::Empty(w) => OtError::Empty(r(w)),
+            OtError::InvalidWeights(w) => OtError::InvalidWeights(r(w)),
+            OtError::InvalidParameter(w, v) => OtError::InvalidParameter(r(w), v),
+            OtError::InvalidDiagram(w) => OtError::InvalidDiagram(r(w)),
+            OtError::InvalidCost if r("cost") != "cost" => {
+                return format!("{}: cost matrix must be finite", r("cost"));
+            }
+            e => e,
+        };
+        renamed.message_with(num)
+    }
+}
+
+/// Attach an export's names to `ot-core`'s errors.
+fn named(names: Names) -> impl Fn(OtError) -> Failure {
+    move |error| Failure { error, names }
+}
 
 /// `metric` code: 0 = squared Euclidean, 1 = Euclidean, 2 = Minkowski-p.
 pub fn metric_from(code: u32, p: f64) -> Metric {
@@ -31,8 +136,8 @@ pub fn pairwise_cost(
     d: usize,
     metric: u32,
     p: f64,
-) -> Result<Vec<f64>, OtError> {
-    pairwise(x, y, d, metric_from(metric, p))
+) -> Result<Vec<f64>, Failure> {
+    pairwise(x, y, d, metric_from(metric, p)).map_err(named(SAME))
 }
 
 fn sinkhorn_options(
@@ -62,8 +167,8 @@ fn sinkhorn_options(
     }
 }
 
-/// Entropic OT, packed: `[transport_cost, dual_value, marginal_error,
-/// iterations, converged (1 or 0), f (n), g (m)]`.
+/// Entropic OT, packed: `[cost, dual_value, marginal_error, iterations,
+/// converged (1 or 0), f (n), g (m)]`.
 pub fn sinkhorn_solve(
     a: &[f64],
     b: &[f64],
@@ -73,13 +178,14 @@ pub fn sinkhorn_solve(
     tol: f64,
     epsilon_scaling: f64,
     method: u32,
-) -> Result<Vec<f64>, OtError> {
+) -> Result<Vec<f64>, Failure> {
     let r = sinkhorn(
         a,
         b,
         cost,
         &sinkhorn_options(reg, max_iter, tol, epsilon_scaling, method),
-    )?;
+    )
+    .map_err(named(TRANSPORT))?;
     let mut out = Vec::with_capacity(5 + r.f.len() + r.g.len());
     out.extend_from_slice(&[
         r.transport_cost,
@@ -101,62 +207,43 @@ pub fn sinkhorn_plan(
     f: &[f64],
     g: &[f64],
     reg: f64,
-) -> Result<Vec<f64>, OtError> {
+) -> Result<Vec<f64>, Failure> {
     let n = a.len();
     let m = b.len();
+    let fail = named(TRANSPORT);
     if f.len() != n {
-        return Err(OtError::Shape {
+        return Err(fail(OtError::Shape {
             expected: n,
             got: f.len(),
             what: "f",
-        });
+        }));
     }
     if g.len() != m {
-        return Err(OtError::Shape {
+        return Err(fail(OtError::Shape {
             expected: m,
             got: g.len(),
             what: "g",
-        });
+        }));
     }
     if cost.len() != n * m {
-        return Err(OtError::Shape {
+        return Err(fail(OtError::Shape {
             expected: n * m,
             got: cost.len(),
             what: "cost",
-        });
+        }));
     }
     if !(reg > 0.0) {
-        return Err(OtError::InvalidParameter("reg", reg));
+        return Err(fail(OtError::InvalidParameter("reg", reg)));
     }
     Ok(plan_from_potentials(a, b, cost, f, g, reg))
 }
 
-/// Sinkhorn divergence: `[S, OT_xy, OT_xx, OT_yy]` (the first four values of
-/// [`sinkhorn_divergence_detailed`]).
-pub fn sinkhorn_divergence_solve(
-    a: &[f64],
-    b: &[f64],
-    c_xy: &[f64],
-    c_xx: &[f64],
-    c_yy: &[f64],
-    reg: f64,
-    max_iter: usize,
-    tol: f64,
-    epsilon_scaling: f64,
-) -> Result<Vec<f64>, OtError> {
-    let mut out =
-        sinkhorn_divergence_detailed(a, b, c_xy, c_xx, c_yy, reg, max_iter, tol, epsilon_scaling)?;
-    out.truncate(4);
-    Ok(out)
-}
-
 /// Sinkhorn divergence (transport-cost form) with the status of its three
-/// solves: `[S, OT_xy, OT_xx, OT_yy, converged, marginal_error, iterations]`,
-/// where `converged` is 1 only if all three converged, `marginal_error` is
-/// their largest and `iterations` their sum. The same solves as
-/// `ot_core::sinkhorn::sinkhorn_divergence`. Out of line (as the other
-/// `_detailed` functions), so the export with the shorter layout shares it.
-#[inline(never)]
+/// solves: `[S, cost_xy, cost_xx, cost_yy, converged, marginal_error,
+/// iterations]`, where `converged` is 1 only if all three converged,
+/// `marginal_error` is their largest and `iterations` their sum. The same
+/// solves as `ot_core::sinkhorn::sinkhorn_divergence`; each names its own
+/// cost matrix in an error.
 pub fn sinkhorn_divergence_detailed(
     a: &[f64],
     b: &[f64],
@@ -167,11 +254,11 @@ pub fn sinkhorn_divergence_detailed(
     max_iter: usize,
     tol: f64,
     epsilon_scaling: f64,
-) -> Result<Vec<f64>, OtError> {
+) -> Result<Vec<f64>, Failure> {
     let opts = sinkhorn_options(reg, max_iter, tol, epsilon_scaling, 0);
-    let xy = sinkhorn(a, b, c_xy, &opts)?;
-    let xx = symmetric_sinkhorn(a, c_xx, &opts)?;
-    let yy = symmetric_sinkhorn(b, c_yy, &opts)?;
+    let xy = sinkhorn(a, b, c_xy, &opts).map_err(named(DIVERGENCE_XY))?;
+    let xx = symmetric_sinkhorn(a, c_xx, &opts).map_err(named(DIVERGENCE_XX))?;
+    let yy = symmetric_sinkhorn(b, c_yy, &opts).map_err(named(DIVERGENCE_YY))?;
     Ok(vec![
         xy.transport_cost - 0.5 * (xx.transport_cost + yy.transport_cost),
         xy.transport_cost,
@@ -191,7 +278,7 @@ pub fn sinkhorn_divergence_detailed(
 /// solve of the same size allocates nothing and copies nothing more than the
 /// inputs in and the result out.
 ///
-/// Layout: `a` (n), `b` (m), `cost` (`len` values, `n · m` for a valid
+/// Layout: `a` (n), `b` (m), `M` (`len` values, `n · m` for a valid
 /// problem), then the result `[cost, pivots, k, support (k), mass (k), u (n),
 /// v (m)]`: the plan's `k` non-zero entries as flat indices `i*m + j`
 /// (increasing) and their values, then the dual potentials. The buffer
@@ -200,20 +287,20 @@ pub fn sinkhorn_divergence_detailed(
 pub struct EmdScratch {
     buf: Vec<f64>,
     solver: EmdSolver,
-    failure: Failure,
+    failure: ScratchFailure,
 }
 
 /// Why the last [`EmdScratch::run`] failed, kept as data so that its message
 /// can spell numbers the caller's way ([`EmdScratch::error_with`]).
 #[derive(Clone, Debug, Default)]
-enum Failure {
+enum ScratchFailure {
     #[default]
     None,
     Buffer {
         holds: usize,
         needs: usize,
     },
-    Solver(OtError),
+    Solver(Failure),
 }
 
 impl EmdScratch {
@@ -222,7 +309,7 @@ impl EmdScratch {
         Self {
             buf: Vec::new(),
             solver: EmdSolver::new(),
-            failure: Failure::None,
+            failure: ScratchFailure::None,
         }
     }
 
@@ -245,17 +332,19 @@ impl EmdScratch {
     }
 
     /// Solve the problem in the buffer and write the result after it.
-    /// Returns `k` (the plan's number of non-zero entries), or `-1` with the
-    /// message in [`Self::error`].
+    /// Returns `k` (the plan's number of non-zero entries); `-1` when an
+    /// argument is out of range (a `RangeError` in JavaScript) and `-2` for
+    /// a failure inside the solver or a buffer too small for the problem (an
+    /// `Error`), with the message in [`Self::error`].
     pub fn run(&mut self, n: usize, m: usize, len: usize, max_pivots: usize) -> i32 {
         let start = n + m + len;
         let needs = start + 3 * (n + m) + 1;
         if self.buf.len() < needs {
-            self.failure = Failure::Buffer {
+            self.failure = ScratchFailure::Buffer {
                 holds: self.buf.len(),
                 needs,
             };
-            return -1;
+            return -2;
         }
         let (input, output) = self.buf.split_at_mut(start);
         let (a, rest) = input.split_at(n);
@@ -274,8 +363,10 @@ impl EmdScratch {
                 k as i32
             }
             Err(e) => {
-                self.failure = Failure::Solver(e);
-                -1
+                let f = named(TRANSPORT)(e);
+                let code = if f.is_argument() { -1 } else { -2 };
+                self.failure = ScratchFailure::Solver(f);
+                code
             }
         }
     }
@@ -291,11 +382,11 @@ impl EmdScratch {
     /// [`OtError::message_with`]).
     pub fn error_with(&self, num: impl Fn(f64) -> String) -> String {
         match &self.failure {
-            Failure::None => String::new(),
-            Failure::Buffer { holds, needs } => {
+            ScratchFailure::None => String::new(),
+            ScratchFailure::Buffer { holds, needs } => {
                 format!("emd scratch holds {holds} values, needs {needs}")
             }
-            Failure::Solver(e) => e.message_with(num),
+            ScratchFailure::Solver(f) => f.message_with(num),
         }
     }
 }
@@ -307,8 +398,8 @@ pub fn wasserstein_1d_solve(
     a: &[f64],
     b: &[f64],
     p: f64,
-) -> Result<f64, OtError> {
-    wasserstein_1d(x, y, a, b, p)
+) -> Result<f64, Failure> {
+    wasserstein_1d(x, y, a, b, p).map_err(named(SAME))
 }
 
 /// Sliced Wasserstein.
@@ -320,11 +411,11 @@ pub fn sliced_wasserstein_solve(
     b: &[f64],
     projections: &[f64],
     p: f64,
-) -> Result<f64, OtError> {
-    sliced_wasserstein(x, y, d, a, b, projections, p)
+) -> Result<f64, Failure> {
+    sliced_wasserstein(x, y, d, a, b, projections, p).map_err(named(SAME))
 }
 
-/// Unbalanced OT packed as `[transport_cost, mass, iterations, converged, f..., g...]`.
+/// Unbalanced OT packed as `[cost, mass, iterations, converged, f..., g...]`.
 pub fn unbalanced_solve(
     a: &[f64],
     b: &[f64],
@@ -334,7 +425,7 @@ pub fn unbalanced_solve(
     max_iter: usize,
     tol: f64,
     epsilon_scaling: f64,
-) -> Result<Vec<f64>, OtError> {
+) -> Result<Vec<f64>, Failure> {
     let opts = UnbalancedOptions {
         reg,
         reg_m,
@@ -347,7 +438,7 @@ pub fn unbalanced_solve(
         },
         overrelaxation: true,
     };
-    let r = sinkhorn_unbalanced(a, b, cost, &opts)?;
+    let r = sinkhorn_unbalanced(a, b, cost, &opts).map_err(named(UNBALANCED))?;
     let mut out = Vec::with_capacity(4 + r.f.len() + r.g.len());
     out.push(r.transport_cost);
     out.push(r.mass);
@@ -358,28 +449,9 @@ pub fn unbalanced_solve(
     Ok(out)
 }
 
-/// Fixed-support barycenter packed as `[iterations, converged, barycenter...]`,
-/// so a caller can tell a solution from an exhausted budget
-/// ([`barycenter_detailed`] without `change` and `residual`).
-pub fn barycenter_solve(
-    hists: &[f64],
-    n: usize,
-    cost: &[f64],
-    weights: &[f64],
-    reg: f64,
-    max_iter: usize,
-    tol: f64,
-    debiased: bool,
-) -> Result<Vec<f64>, OtError> {
-    let mut out = barycenter_detailed(hists, n, cost, weights, reg, max_iter, tol, debiased)?;
-    out.drain(2..4);
-    Ok(out)
-}
-
 /// Fixed-support barycenter packed as `[iterations, converged, change,
 /// residual, barycenter...]` (`converged` is 1 only when both `change` and
 /// `residual` met `tol`).
-#[inline(never)]
 pub fn barycenter_detailed(
     hists: &[f64],
     n: usize,
@@ -389,7 +461,7 @@ pub fn barycenter_detailed(
     max_iter: usize,
     tol: f64,
     debiased: bool,
-) -> Result<Vec<f64>, OtError> {
+) -> Result<Vec<f64>, Failure> {
     let r = barycenter(
         hists,
         n,
@@ -402,7 +474,8 @@ pub fn barycenter_detailed(
             debiased,
             overrelaxation: true,
         },
-    )?;
+    )
+    .map_err(named(TRANSPORT))?;
     let mut out = Vec::with_capacity(4 + r.barycenter.len());
     out.extend_from_slice(&[
         r.iterations as f64,
@@ -414,43 +487,37 @@ pub fn barycenter_detailed(
     Ok(out)
 }
 
-/// Entropic GW packed as `[gw_dist, iterations, converged, plan...]`
-/// ([`gromov_detailed`] with 1000 inner sweeps, the product start, and
-/// without `change` and `marginal_error`).
-pub fn gromov_solve(
-    d1: &[f64],
-    p: &[f64],
-    d2: &[f64],
-    q: &[f64],
-    reg: f64,
-    max_iter: usize,
-    tol: f64,
-) -> Result<Vec<f64>, OtError> {
-    let mut out = gromov_detailed(d1, p, d2, q, reg, max_iter, tol, 1000, &[])?;
-    out.drain(3..5);
-    Ok(out)
-}
-
-/// Entropic GW packed as `[gw_dist, iterations, converged, change,
-/// marginal_error, plan...]`, with the inner budget and an initial coupling
-/// (empty: the product start `p qᵀ / Σp`).
-#[inline(never)]
+/// Entropic GW between `(C1, a)` and `(C2, b)` (POT's argument order),
+/// packed as `[cost, iterations, converged, change, marginal_error,
+/// plan...]`, with the inner budget and an initial coupling (empty: the
+/// product start `a bᵀ / Σa`). `ot-core` reports a structure matrix of the
+/// wrong length as `cost`, so the lengths are checked here first, by name.
 pub fn gromov_detailed(
-    d1: &[f64],
-    p: &[f64],
-    d2: &[f64],
-    q: &[f64],
+    c1: &[f64],
+    c2: &[f64],
+    a: &[f64],
+    b: &[f64],
     reg: f64,
     max_iter: usize,
     tol: f64,
     inner_max_iter: usize,
     initial_plan: &[f64],
-) -> Result<Vec<f64>, OtError> {
+) -> Result<Vec<f64>, Failure> {
+    let fail = named(GROMOV);
+    for (c, size, what) in [(c1, a.len(), "C1"), (c2, b.len(), "C2")] {
+        if c.len() != size * size {
+            return Err(fail(OtError::Shape {
+                expected: size * size,
+                got: c.len(),
+                what,
+            }));
+        }
+    }
     let r = entropic_gromov_wasserstein(
-        d1,
-        p,
-        d2,
-        q,
+        c1,
+        a,
+        c2,
+        b,
         &GromovOptions {
             reg,
             max_iter,
@@ -459,7 +526,8 @@ pub fn gromov_detailed(
             mixed_precision: true,
             initial_plan: (!initial_plan.is_empty()).then(|| initial_plan.to_vec()),
         },
-    )?;
+    )
+    .map_err(fail)?;
     let mut out = Vec::with_capacity(5 + r.plan.len());
     out.extend_from_slice(&[
         r.gw_dist,
@@ -485,24 +553,28 @@ fn pack_matching(r: DiagramMatching) -> Vec<f64> {
     out
 }
 
-/// Exact `W_q` between persistence diagrams (flat `[b, d, ...]`), packed as
-/// `[distance, i0, j0, ...]`.
+/// Exact `W_order` between persistence diagrams `D` and `E` (flat `[b, d,
+/// ...]`), packed as `[distance, i0, j0, ...]`.
 pub fn persistence_wasserstein_solve(
     dgm1: &[f64],
     dgm2: &[f64],
     order: f64,
     internal_p: f64,
-) -> Result<Vec<f64>, OtError> {
-    wasserstein(dgm1, dgm2, order, internal_p).map(pack_matching)
+) -> Result<Vec<f64>, Failure> {
+    wasserstein(dgm1, dgm2, order, internal_p)
+        .map(pack_matching)
+        .map_err(named(DIAGRAMS))
 }
 
-/// Exact bottleneck distance between persistence diagrams, packed as
-/// `[distance, i0, j0, ...]`.
-pub fn persistence_bottleneck_solve(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, OtError> {
-    bottleneck(dgm1, dgm2).map(pack_matching)
+/// Exact bottleneck distance between persistence diagrams `D` and `E`,
+/// packed as `[distance, i0, j0, ...]`.
+pub fn persistence_bottleneck_solve(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, Failure> {
+    bottleneck(dgm1, dgm2)
+        .map(pack_matching)
+        .map_err(named(DIAGRAMS))
 }
 
 /// `A · B` in f32 (`a` n×k, `b` k×m, row-major): `GpuMatmul`'s CPU path.
-pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<Vec<f32>, OtError> {
-    linalg::matmul_f32(a, b, n, k, m)
+pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<Vec<f32>, Failure> {
+    linalg::matmul_f32(a, b, n, k, m).map_err(named(SAME))
 }
