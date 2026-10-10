@@ -1,6 +1,9 @@
 // Run every committed oracle fixture (POT, SciPy, closed forms) through the
 // compiled wasm, via the public TypeScript API. Guards against wasm-specific
 // miscompiles and binding mistakes; tolerances match crates/ot-core/tests/oracle.rs.
+// POT's conventions the API keeps are checked here call for call: `wasserstein1d`
+// returns W_p^p with p = 1 by default (POT's wasserstein_1d), `slicedWasserstein`
+// returns W_p with p = 2 by default (POT's sliced_wasserstein_distance).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -8,31 +11,30 @@ import { resolve } from "node:path";
 import * as api from "../dist/src/index.js";
 
 const wasm = await readFile(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url));
-await api.initOt(wasm);
+await api.load(wasm);
 const fixturePath = (name) => process.env.OT_ORACLE_DIR ? resolve(process.env.OT_ORACLE_DIR, `${name}.json`) : new URL(`../../../test/fixtures/${name}.json`, import.meta.url);
 const fx = async (name) => JSON.parse(await readFile(fixturePath(name), "utf8")).cases;
 const maxDiff = (a, b) => { let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m; };
+const cloud = (coords, d) => ({ coords: Float64Array.from(coords), d });
 
-test("all pairwise metrics match independent SciPy cdist", async () => {
+test("all pairwise metrics match independent SciPy cdist (minkowski: the p-norm distance)", async () => {
   for (const c of await fx("pairwise_cost")) {
-    for (const [x, y] of [[c.x, c.y], [Float64Array.from(c.x), Float64Array.from(c.y)]]) {
-      const cost = api.pairwiseCost(x, y, c.d, c.metric, c.p);
-      assert.equal(cost.length, c.cost.length);
-      assert.ok(maxDiff(cost, c.cost) < 1e-11, `${c.metric} p=${c.p}`);
-    }
+    const cost = api.pairwiseCost(cloud(c.x, c.d), cloud(c.y, c.d), { metric: c.metric, p: c.p });
+    assert.equal(cost.length, c.cost.length);
+    assert.ok(maxDiff(cost, c.cost) < 1e-11, `${c.metric} p=${c.p}`);
   }
 });
 
 test("sinkhorn fixtures (POT sinkhorn_log)", async () => {
   for (const c of await fx("sinkhorn")) {
-    const C = api.pairwiseCost(c.x, c.y, c.d);
+    const C = api.pairwiseCost(cloud(c.x, c.d), cloud(c.y, c.d));
     assert.ok(maxDiff(C, c.cost) < 1e-12);
     for (const method of ["log", "dense"]) {
       const r = api.sinkhorn(c.a, c.b, C, { reg: c.reg, tol: 1e-12, maxIter: 100000, method });
       assert.ok(r.converged, `n=${c.n} ${method}`);
       const P = api.sinkhornPlan(c.a, c.b, C, r.f, r.g, c.reg);
       assert.ok(maxDiff(P, c.plan) < 1e-8, `plan diff n=${c.n}`);
-      assert.ok(Math.abs(r.transportCost - c.transport_cost) < 1e-8);
+      assert.ok(Math.abs(r.cost - c.transport_cost) < 1e-8);
     }
   }
 });
@@ -45,16 +47,16 @@ test("zero-mass Sinkhorn fixtures use the converged POT log reference", async ()
       const plan = api.sinkhornPlan(c.a,c.b,c.cost,r.f,r.g,c.reg);
       assert.equal(plan.length,c.plan.length);
       assert.ok(maxDiff(plan,c.plan)<1e-8, `${method}: plan`);
-      assert.ok(Math.abs(r.transportCost-c.transport_cost)<1e-8);
+      assert.ok(Math.abs(r.cost-c.transport_cost)<1e-8);
     }
   }
 });
 
 test("sinkhorn divergence fixtures", async () => {
   for (const c of await fx("sinkhorn_divergence")) {
-    const cxy = api.pairwiseCost(c.x, c.y, c.d), cxx = api.pairwiseCost(c.x, c.x, c.d), cyy = api.pairwiseCost(c.y, c.y, c.d);
-    const r = api.sinkhornDivergence(c.a, c.b, cxy, cxx, cyy, { reg: c.reg, tol: 1e-12, maxIter: 100000 });
-    assert.ok(Math.abs(r.otXY - c.ot_xy) < 1e-8 && Math.abs(r.otXX - c.ot_xx) < 1e-8 && Math.abs(r.otYY - c.ot_yy) < 1e-8);
+    const x = cloud(c.x, c.d), y = cloud(c.y, c.d);
+    const r = api.sinkhornDivergence(c.a, c.b, api.pairwiseCost(x, y), api.pairwiseCost(x, x), api.pairwiseCost(y, y), { reg: c.reg, tol: 1e-12, maxIter: 100000 });
+    assert.ok(Math.abs(r.costXY - c.ot_xy) < 1e-8 && Math.abs(r.costXX - c.ot_xx) < 1e-8 && Math.abs(r.costYY - c.ot_yy) < 1e-8);
     assert.ok(Math.abs(r.divergence - c.divergence_transport_cost) < 1e-8 && r.divergence >= -1e-10);
   }
 });
@@ -63,7 +65,7 @@ test("emd fixtures (POT network simplex) and verification", async () => {
   for (const c of await fx("emd")) {
     const r = api.emd(c.a, c.b, c.cost);
     assert.ok(Math.abs(r.cost - c.emd) < 1e-9 * Math.max(1, Math.abs(c.emd)), `n=${c.n} ${r.cost} vs ${c.emd}`);
-    assert.equal(api.emdVerify(c.a, c.b, c.cost, r, 1e-9), "");
+    assert.deepEqual(api.emdVerify(c.a, c.b, c.cost, r, { tol: 1e-9 }), { ok: true, reason: "" });
   }
 });
 
@@ -80,20 +82,31 @@ test("emd fixtures (SciPy HiGHS LP, zero weights) and assignment (SciPy LAPJV)",
 });
 
 test("1-D fixtures (POT, unnormalised, Gaussian closed form)", async () => {
-  for (const c of await fx("one_d")) assert.ok(Math.abs(api.wasserstein1d(c.x, c.y, c.a, c.b, c.p) - c.wp_p) < 1e-10);
-  for (const c of await fx("one_d_unnormalised")) assert.ok(Math.abs(api.wasserstein1d(c.x, c.y, c.a, c.b, c.p) - c.wp_p) < 1e-10);
-  for (const c of await fx("gaussian_1d")) {
-    const w = new Float64Array(c.x.length).fill(1 / c.x.length);
-    assert.ok(Math.abs(api.wasserstein1d(c.x, c.y, w, w, 2) - c.w2_sq_exact) < 2e-3 * Math.max(1, c.w2_sq_exact));
+  for (const c of await fx("one_d")) {
+    assert.ok(Math.abs(api.wasserstein1d(c.x, c.y, { a: c.a, b: c.b, p: c.p }) - c.wp_p) < 1e-10);
+    // POT's default exponent is 1
+    if (c.p === 1) assert.equal(api.wasserstein1d(c.x, c.y, { a: c.a, b: c.b }), api.wasserstein1d(c.x, c.y, { a: c.a, b: c.b, p: 1 }));
   }
+  for (const c of await fx("one_d_unnormalised")) assert.ok(Math.abs(api.wasserstein1d(c.x, c.y, { a: c.a, b: c.b, p: c.p }) - c.wp_p) < 1e-10);
+  for (const c of await fx("gaussian_1d")) {
+    // uniform weights by default
+    assert.ok(Math.abs(api.wasserstein1d(c.x, c.y, { p: 2 }) - c.w2_sq_exact) < 2e-3 * Math.max(1, c.w2_sq_exact));
+  }
+  assert.ok((await fx("one_d")).some((c) => c.p === 1), "a p = 1 case pins the default");
 });
 
 test("sliced fixtures (POT, explicit projections)", async () => {
-  for (const c of await fx("sliced")) assert.ok(Math.abs(api.slicedWasserstein(c.x, c.y, c.d, c.a, c.b, c.projections, c.p) - c.sliced_wp) < 1e-10);
+  for (const c of await fx("sliced")) {
+    const x = cloud(c.x, c.d), y = cloud(c.y, c.d);
+    assert.ok(Math.abs(api.slicedWasserstein(x, y, { a: c.a, b: c.b, projections: c.projections, p: c.p }) - c.sliced_wp) < 1e-10);
+    // POT's default exponent is 2
+    if (c.p === 2) assert.equal(api.slicedWasserstein(x, y, { a: c.a, b: c.b, projections: c.projections }), api.slicedWasserstein(x, y, { a: c.a, b: c.b, projections: c.projections, p: 2 }));
+  }
+  assert.ok((await fx("sliced")).some((c) => c.p === 2), "a p = 2 case pins the default");
   // seeded directions are unit vectors and reproducible
-  const d1 = api.randomDirections(5, 3, 7), d2 = api.randomDirections(5, 3, 7);
+  const d1 = api.randomDirections(5, 3, { seed: 7 }), d2 = api.randomDirections(5, 3, { seed: 7 });
   assert.deepEqual(Array.from(d1), Array.from(d2));
-  assert.notDeepEqual(Array.from(api.randomDirections(5, 3, 8)), Array.from(d1));
+  assert.notDeepEqual(Array.from(api.randomDirections(5, 3, { seed: 8 })), Array.from(d1));
 });
 
 const PINNED_D3 = [-0.1996962609486792, -0.11390860397087181, -0.9732143819860679, 0.6330405512809658, -0.022372974650269432, -0.7737952639033074];
@@ -120,11 +133,13 @@ test("emdVerify rejects the suboptimal v0.1.1 far-pair plans and accepts the opt
     assert.ok(Math.abs(ours.cost - c.optimum_scipy) <= 1e-12 * c.optimum_scipy);
     assert.ok(old.cost > (1 + 1e-3) * c.optimum_scipy);
     for (const tol of [1e-9, 1e-12]) {
-      assert.match(api.emdVerify(a, a, cost, old, tol), /^duality gap/, `n=${n} tol=${tol}`);
-      assert.equal(api.emdVerify(a, a, cost, optimal, tol), "", `n=${n} tol=${tol}`);
-      assert.equal(api.emdVerify(a, a, cost, ours, tol), "", `n=${n} tol=${tol}`);
+      const verdict = api.emdVerify(a, a, cost, old, { tol });
+      assert.equal(verdict.ok, false);
+      assert.match(verdict.reason, /^duality gap/, `n=${n} tol=${tol}`);
+      assert.deepEqual(api.emdVerify(a, a, cost, optimal, { tol }), { ok: true, reason: "" }, `n=${n} tol=${tol}`);
+      assert.deepEqual(api.emdVerify(a, a, cost, ours, { tol }), { ok: true, reason: "" }, `n=${n} tol=${tol}`);
     }
-    assert.match(api.emdVerify(a, a, cost, old), /^duality gap/);
+    assert.match(api.emdVerify(a, a, cost, old).reason, /^duality gap/);
   }
 });
 
@@ -142,42 +157,44 @@ test("emd is exact at any cost scale and cluster placement (exact integer min-co
     const r = api.emd(a, b, cost);
     assert.ok(Math.abs(r.cost - c.optimum) <= 1e-12 * c.optimum, `${c.name}: ${r.cost} vs ${c.optimum}`);
     if (c.assignment) c.assignment.forEach((j, i) => assert.ok(r.plan[i * m + j] > 0, `${c.name}: row ${i}`));
-    assert.equal(api.emdVerify(a, b, cost, r), "", c.name);
+    assert.deepEqual(api.emdVerify(a, b, cost, r), { ok: true, reason: "" }, c.name);
   }
 });
 
 test("emdVerify: each condition, as in the Rust verify tests", () => {
   const a = [0.4, 0.6], b = [0.5, 0.5], c = [1, 3, 2, 1];
   const r = api.emd(a, b, c);
+  // the result is plain data: a spread keeps every array, and copies are tampered with
   const tamper = (f) => { const t = { ...r, plan: Float64Array.from(r.plan), u: Float64Array.from(r.u), v: Float64Array.from(r.v) }; f(t); return t; };
-  assert.equal(api.emdVerify(a, b, c, r, 1e-12), "");
-  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.plan[0] += 0.1; }), 1e-12), /^row marginal 0/);
-  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.plan[0] += 0.1; t.plan[1] -= 0.1; }), 1e-12), /^column marginal/);
-  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.u[0] += 10; }), 1e-12), /^dual infeasible at/);
-  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.cost += 1; }), 1e-12), /^reported cost/);
-  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.u.fill(-100); }), 1e-12), /^duality gap/);
-  assert.equal(api.emdVerify(a, b, c, tamper((t) => { t.v[1] = NaN; }), 1e-12), "potential v contains a non-finite entry");
-  const neg = { plan: [0.6, -0.1, -0.1, 0.6], cost: 0, u: [0, 0], v: [0, 0], pivots: 0 };
-  assert.match(api.emdVerify([0.5, 0.5], [0.5, 0.5], [0, 1, 1, 0], neg, 1e-12), /^negative plan entry at \(0,1\)/);
+  const reason = (result, tol = 1e-12) => api.emdVerify(a, b, c, result, { tol }).reason;
+  assert.equal(reason(r), "");
+  assert.match(reason(tamper((t) => { t.plan[0] += 0.1; })), /^row marginal 0/);
+  assert.match(reason(tamper((t) => { t.plan[0] += 0.1; t.plan[1] -= 0.1; })), /^column marginal/);
+  assert.match(reason(tamper((t) => { t.u[0] += 10; })), /^dual infeasible at/);
+  assert.match(reason(tamper((t) => { t.cost += 1; })), /^reported cost/);
+  assert.match(reason(tamper((t) => { t.u.fill(-100); })), /^duality gap/);
+  assert.equal(reason(tamper((t) => { t.v[1] = NaN; })), "potential v contains a non-finite entry");
+  const neg = { plan: [0.6, -0.1, -0.1, 0.6], cost: 0, u: [0, 0], v: [0, 0] };
+  assert.match(api.emdVerify([0.5, 0.5], [0.5, 0.5], [0, 1, 1, 0], neg, { tol: 1e-12 }).reason, /^negative plan entry at \(0,1\)/);
   // tolerances follow the costs plans move, not a far pair's 1e18
   const w3 = [1 / 3, 1 / 3, 1 / 3], c3 = [1, 2, 1e18, 2, 1, 1e18, 1e18, 1e18, 0];
-  const swapped3 = { plan: [0, w3[0], 0, w3[0], 0, 0, 0, 0, w3[0]], cost: 4 / 3, u: [0, 0, 0], v: [0, 0, 0], pivots: 0 };
-  assert.match(api.emdVerify(w3, w3, c3, swapped3), /^duality gap/);
-  assert.equal(api.emdVerify(w3, w3, c3, api.emd(w3, w3, c3), 1e-12), "");
+  const swapped3 = { plan: [0, w3[0], 0, w3[0], 0, 0, 0, 0, w3[0]], cost: 4 / 3, u: [0, 0, 0], v: [0, 0, 0] };
+  assert.match(api.emdVerify(w3, w3, c3, swapped3).reason, /^duality gap/);
+  assert.equal(api.emdVerify(w3, w3, c3, api.emd(w3, w3, c3), { tol: 1e-12 }).ok, true);
   // reduced costs are evaluated exactly: (1 − 2⁶⁰) + 2⁶⁰ rounds to 0, the exact value is 1
   const k = 2 ** 60, h = [0.5, 0.5], c2 = [0, 1, 1, 0];
   assert.equal((1 - k) + k, 0);
-  assert.match(api.emdVerify(h, h, c2, { plan: [0, 0.5, 0.5, 0], cost: 1, u: [k, k], v: [-k, -k], pivots: 0 }), /^duality gap/);
-  assert.equal(api.emdVerify(h, h, c2, { plan: [0.5, 0, 0, 0.5], cost: 0, u: [k, k], v: [-k, -k], pivots: 0 }, 1e-12), "");
+  assert.match(api.emdVerify(h, h, c2, { plan: [0, 0.5, 0.5, 0], cost: 1, u: [k, k], v: [-k, -k] }).reason, /^duality gap/);
+  assert.equal(api.emdVerify(h, h, c2, { plan: [0.5, 0, 0, 0.5], cost: 0, u: [k, k], v: [-k, -k] }, { tol: 1e-12 }).ok, true);
   // a row without mass: no plan can use its arcs, so its dual constraints do not count
   const az = [0.5, 0.5, 0], cz = [0, 1, 1, 0, 1, 1], pz = [0.5, 0, 0, 0.5, 0, 0];
-  assert.equal(api.emdVerify(az, h, cz, { plan: pz, cost: 0, u: [0, 0, 100], v: [0, 0], pivots: 0 }, 1e-12), "");
-  assert.match(api.emdVerify(az, h, cz, { plan: pz, cost: 0, u: [100, 0, 0], v: [0, 0], pivots: 0 }, 1e-12), /^dual infeasible at \(0,0\)/);
+  assert.equal(api.emdVerify(az, h, cz, { plan: pz, cost: 0, u: [0, 0, 100], v: [0, 0] }, { tol: 1e-12 }).ok, true);
+  assert.match(api.emdVerify(az, h, cz, { plan: pz, cost: 0, u: [100, 0, 0], v: [0, 0] }, { tol: 1e-12 }).reason, /^dual infeasible at \(0,0\)/);
 });
 
 test("randomDirections: unit vectors, isotropic, pinned stream", () => {
   for (let d = 1; d <= 6; d++) {
-    const L = 20000, D = api.randomDirections(L, d, 3);
+    const L = 20000, D = api.randomDirections(L, d, { seed: 3 });
     const mean = new Float64Array(d), second = new Float64Array(d);
     for (let k = 0; k < L; k++) {
       let n = 0;
@@ -191,10 +208,10 @@ test("randomDirections: unit vectors, isotropic, pinned stream", () => {
     }
   }
   // the stream for seed 1 (xoshiro128**, splitmix32 seeding): changing it is an API change
-  assert.deepEqual(Array.from(api.randomDirections(2, 3, 1)), PINNED_D3);
-  assert.deepEqual(Array.from(api.randomDirections(1, 5, 1)), PINNED_D5);
+  assert.deepEqual(Array.from(api.randomDirections(2, 3, { seed: 1 })), PINNED_D3);
+  assert.deepEqual(Array.from(api.randomDirections(1, 5)), PINNED_D5, "seed 1 by default");
   // d = 0 has no unit sphere: an error, not an empty array
-  assert.throws(() => api.randomDirections(3, 0, 1), /parameter d/);
+  assert.throws(() => api.randomDirections(3, 0), { name: "RangeError", message: "d must be an integer from 1 to 4294967295, got 0" });
 });
 
 test("unbalanced fixtures (POT sinkhorn_unbalanced)", async () => {
@@ -203,7 +220,7 @@ test("unbalanced fixtures (POT sinkhorn_unbalanced)", async () => {
     assert.ok(r.converged && r.f.length === c.a.length && r.g.length === c.b.length);
     const P = api.sinkhornPlan(c.a, c.b, c.cost, r.f, r.g, c.reg);
     assert.ok(maxDiff(P, c.plan) < 1e-7);
-    assert.ok(Math.abs(r.transportCost - c.transport_cost) < 1e-7);
+    assert.ok(Math.abs(r.cost - c.transport_cost) < 1e-7);
   }
 });
 
@@ -214,14 +231,15 @@ test("barycenter fixtures (POT IBP and debiased)", async () => {
     assert.ok(maxDiff(b.barycenter, c.barycenter) < 1e-7);
   }
   // debiased: no external oracle (see barycenter.rs); invariant only
-  const { barycenter: b } = api.barycenter([1, 0, 0, 0, 0, 1], 3, api.pairwiseCost([0, 1, 2], [0, 1, 2], 1), [0.5, 0.5], { reg: 0.5, tol: 1e-12, debiased: true });
+  const line = cloud([0, 1, 2], 1);
+  const { barycenter: b } = api.barycenter([1, 0, 0, 0, 0, 1], 3, api.pairwiseCost(line, line), [0.5, 0.5], { reg: 0.5, tol: 1e-12, debiased: true });
   assert.ok(Math.abs(b[0] - b[2]) < 1e-9 && Math.abs(b[0] + b[1] + b[2] - 1) < 1e-9);
 });
 
-test("gromov fixtures (POT entropic GW)", async () => {
+test("gromov fixtures (POT entropic GW, in POT's argument order C1, C2, p, q)", async () => {
   for (const c of await fx("gromov")) {
-    const r = api.gromovWasserstein(c.c1, c.p, c.c2, c.q, { reg: c.reg, tol: 1e-10, maxIter: 10000 });
-    assert.ok(Math.abs(r.gwDist - c.gw_dist) < 1e-4 * Math.max(1e-3, Math.abs(c.gw_dist)));
+    const r = api.gromovWasserstein(c.c1, c.c2, c.p, c.q, { reg: c.reg, tol: 1e-10, maxIter: 10000 });
+    assert.ok(Math.abs(r.cost - c.gw_dist) < 1e-4 * Math.max(1e-3, Math.abs(c.gw_dist)));
     assert.equal(r.plan.length, c.n * c.m);
   }
 });
@@ -236,6 +254,8 @@ test("persistence fixtures (GUDHI/POT Wasserstein, GUDHI and Hera bottleneck, br
       const r = api.diagramWasserstein(x, y, { order: +q, internalP: p === "inf" ? Infinity : +p });
       assert.ok(close(r.distance, num(w), 1e-12), `${c.kind} (${key}): ${r.distance} vs ${num(w)}`);
       if (Number.isFinite(r.distance)) assert.equal(r.matching.length % 2, 0);
+      // internalP defaults to Infinity (GUDHI's)
+      if (p === "inf") assert.equal(api.diagramWasserstein(x, y, { order: +q }).distance, r.distance);
     }
     const b = api.diagramBottleneck(x, y);
     assert.ok(close(b.distance, num(c.bottleneck_gudhi), 4 * Number.EPSILON) && close(b.distance, num(c.bottleneck_hera), 4 * Number.EPSILON));
@@ -246,38 +266,49 @@ test("persistence fixtures (GUDHI/POT Wasserstein, GUDHI and Hera bottleneck, br
       assert.ok(sx.every((v) => v === 1) && sy.every((v) => v === 1));
     }
   }
-  // defaults: order 1, internal L∞ (GUDHI's)
-  assert.equal(api.diagramWasserstein([0, 2], [0, 4]).distance, 2);
+  // the order has no default: GUDHI's is 1, Dionysus' and giotto-tda's 2
+  assert.throws(() => api.diagramWasserstein([0, 2], [0, 4]), { name: "TypeError", message: "order must be a number, got undefined" });
+  assert.throws(() => api.diagramWasserstein([0, 2], [0, 4], {}), { name: "TypeError", message: "order must be a number, got undefined" });
+  assert.equal(api.diagramWasserstein([0, 2], [0, 4], { order: 1 }).distance, 2);
 });
 
-test("errors surface as JS Errors from every export", () => {
+test("errors name the parameter: RangeError from every export", () => {
   const H = [0.5, 0.5], C = [0, 1, 1, 0];
-  assert.throws(() => api.pairwiseCost([1], [1], 0), /invalid parameter d/);
-  assert.throws(() => api.sinkhorn(H, H, C, { reg: 0 }), /reg/);
-  assert.throws(() => api.sinkhornPlan(H, H, C, [0], [0, 0], 1), /f: expected/);
-  assert.throws(() => api.sinkhornDivergence(H, H, C, C, [1], { reg: 1 }), /expected length/);
-  assert.throws(() => api.emd([1], [2], [1]), /equal mass/);
-  assert.throws(() => api.wasserstein1d([0], [1], [1], [1], 0), /invalid parameter p/);
-  assert.throws(() => api.slicedWasserstein([0], [0], 0, [1], [1], [1]), /invalid parameter d/);
-  assert.throws(() => api.sinkhornUnbalanced(H, H, C, { reg: 1, regM: 0 }), /reg_m/);
-  assert.throws(() => api.barycenter([1], 2, C, [1], { reg: 1 }), /hists/);
-  assert.throws(() => api.gromovWasserstein(C, H, C, H, { reg: 0 }), /reg/);
-  assert.throws(() => api.diagramWasserstein([2, 1], []), /dgm1: diagram points/);
-  assert.throws(() => api.diagramWasserstein([], [], { order: 0.5 }), /order/);
-  assert.throws(() => api.diagramBottleneck([], [0]), /dgm2: expected length/);
+  const range = (f, message) => assert.throws(f, (e) => e instanceof RangeError && (message instanceof RegExp ? message.test(e.message) : e.message === message), String(message));
+  range(() => api.pairwiseCost({ coords: Float64Array.of(1), d: 0 }, { coords: Float64Array.of(1), d: 1 }), "x.d must be an integer from 1 to 4294967295, got 0");
+  range(() => api.sinkhorn(H, H, C, { reg: 0 }), "invalid parameter reg=0");
+  range(() => api.sinkhornPlan(H, H, C, [0], [0, 0], 1), "f: expected length 2, got 1");
+  range(() => api.sinkhornDivergence(H, H, C, C, [1], { reg: 1 }), "MYY: expected length 4, got 1");
+  range(() => api.sinkhornDivergence(H, H, C, [1], C, { reg: 1 }), "MXX: expected length 4, got 1");
+  range(() => api.sinkhornDivergence(H, H, [1], C, C, { reg: 1 }), "MXY: expected length 4, got 1");
+  range(() => api.emd([1], [2], [1]), /^balanced OT needs equal mass/);
+  range(() => api.wasserstein1d([0], [1], { p: 0 }), "invalid parameter p=0");
+  range(() => api.wasserstein1d([0], [1], { a: [1, 1] }), "a must have one weight per value of x (1), got length 2");
+  range(() => api.slicedWasserstein({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(0, 1), d: 2 }, { projections: [1] }), "y.d must equal x.d (1), got 2");
+  range(() => api.slicedWasserstein({ coords: Float64Array.of(0, 1), d: 2 }, { coords: Float64Array.of(0, 1), d: 2 }, { projections: [1] }), "projections must hold a positive whole number of directions of 2 coordinates, got length 1");
+  range(() => api.slicedWasserstein({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(0), d: 1 }, { projections: [1], b: [1, 2] }), "b must have one weight per point of y (1), got length 2");
+  range(() => api.sinkhornUnbalanced(H, H, C, { reg: 1, regM: 0 }), "invalid parameter regM=0");
+  range(() => api.barycenter([1], 2, C, [1], { reg: 1 }), "hists: expected length 2, got 1");
+  range(() => api.gromovWasserstein(C, C, H, H, { reg: 0 }), "invalid parameter reg=0");
+  range(() => api.gromovWasserstein(C, [0], H, H, { reg: 1 }), "C2: expected length 4, got 1");
+  range(() => api.diagramWasserstein([2, 1], [], { order: 1 }), /^D: diagram points/);
+  range(() => api.diagramWasserstein([], [2, 1], { order: 1 }), /^E: diagram points/);
+  range(() => api.diagramWasserstein([], [], { order: 0.5 }), "invalid parameter order=0.5");
+  range(() => api.diagramWasserstein([], [], { order: 1, internalP: 0.5 }), "invalid parameter internalP=0.5");
+  range(() => api.diagramBottleneck([], [0]), "E: expected length 0, got 1");
   assert.match(api.version(), /^\d+\.\d+\.\d+/);
   // number[] inputs are accepted everywhere (f64 conversion path)
-  assert.ok(Math.abs(api.wasserstein1d([0], [3], [1], [1], 2) - 9) < 1e-14);
+  assert.ok(Math.abs(api.wasserstein1d([0], [3], { a: [1], b: [1], p: 2 }) - 9) < 1e-14);
   const r = api.emd([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 1]);
   assert.ok(Math.abs(r.cost - 1.1) < 1e-12 && r.pivots === 0 && r.u.length === 2 && r.v.length === 2); // greedy start optimal
-  assert.match(api.emdVerify([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 9], r, 1e-12), /differs from|duality gap|dual infeasible/);
+  assert.match(api.emdVerify([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 9], r, { tol: 1e-12 }).reason, /differs from|duality gap|dual infeasible/);
 });
 
 test("wasm errors spell numbers as JavaScript's String(x), with OtError's wording", () => {
   const H = [0.5, 0.5], C = [0, 1, 1, 0];
   // a non-finite value (Rust's spelling was `inf`)
-  assert.throws(() => api.sinkhorn(H, H, C, { reg: Infinity }), { message: "invalid parameter reg=Infinity" });
+  assert.throws(() => api.sinkhorn(H, H, C, { reg: Infinity }), { name: "RangeError", message: "invalid parameter reg=Infinity" });
   // a small value (Rust's spelling was `-0.0000001`), and the same through emd's scratch exports
-  assert.throws(() => api.sinkhorn(H, H, C, { reg: 0.1, tol: -1e-7 }), { message: "invalid parameter tol=-1e-7" });
-  assert.throws(() => api.emd([1e-7], [2e-7], [1]), { message: "balanced OT needs equal mass: sum(a)=1e-7, sum(b)=2e-7" });
+  assert.throws(() => api.sinkhorn(H, H, C, { reg: 0.1, tol: -1e-7 }), { name: "RangeError", message: "invalid parameter tol=-1e-7" });
+  assert.throws(() => api.emd([1e-7], [2e-7], [1]), { name: "RangeError", message: "balanced OT needs equal mass: sum(a)=1e-7, sum(b)=2e-7" });
 });

@@ -21,21 +21,23 @@ ot-wasm/
 │   │   ├── tests/oracle.rs     # POT / SciPy / GUDHI / Hera fixture comparisons
 │   │   ├── tests/*validation.rs, transport_regressions.rs # error paths, audit fixes, stopping certificates, initial plans
 │   │   └── benches/solvers.rs  # criterion
-│   └── ot-wasm/                # wasm-bindgen surface (flat Float64Array in/out)
-├── packages/ot-wasm/           # npm package
-│   ├── pkg/                    # wasm-bindgen output (built, gitignored)
-│   ├── src/index.ts            # typed public API over pkg/
-│   ├── src/experimental.ts     # ot-wasm/experimental: GpuMatmul, GpuMatrix (may change or go away)
-│   ├── src/init.ts             # loads the wasm module once (initOt), shared with GpuMatmul
+│   └── ot-wasm/                # wasm-bindgen surface (flat Float64Array in/out), private to the npm package; errors carry the TypeScript parameter names (api::Names)
+├── packages/ot-wasm/           # npm package @topolab/ot-wasm: entry points `.`, `./experimental`, `./ot.wasm`, `./package.json`
+│   ├── pkg/                    # wasm-bindgen output (built, gitignored; not exported except the binary, as ./ot.wasm)
+│   ├── src/index.ts            # the public API over pkg/: plain functions after load(), plain-data results
+│   ├── src/experimental.ts     # @topolab/ot-wasm/experimental: GpuMatmul, GpuMatrix (may change or go away)
+│   ├── src/load.ts             # load / unload / isLoaded: one instance per module graph, shared with GpuMatmul
+│   ├── src/check.ts            # argument checks: TypeError for a wrong type, RangeError out of range, naming the parameter
+│   ├── src/dispose_keys.ts     # the keys `using` reads (Symbol.dispose, Symbol.for("Symbol.dispose"))
 │   ├── gpu/sinkhorn.wgsl       # WebGPU kernel: 64 threads per row, online log-sum-exp, workgroup reduction, on-the-fly cost
 │   ├── gpu/sinkhorn.ts         # GPU driver (buffers, ε schedule, readbacks)
 │   ├── gpu/matmul.wgsl         # f32 GEMM: 32×64 tile per 64 threads, 4×8 per thread, vec4 (ADR-013)
 │   ├── gpu/matmul.ts           # GpuMatmul: wasm below the GPU round trip, staged uploads, resident GpuMatrix
 │   ├── scripts/link_pkg.mjs    # dist/pkg/ re-exports ../../pkg/ot_wasm.js, so the package ships the wasm once (in pkg/)
-│   ├── scripts/check_package_docs.mjs # LICENSE, THIRD_PARTY_LICENSES.md, README.md, docs/NUMERICAL_CONTRACTS.md: byte-identical copies of the repo-root files (npm test fails on drift; npm run sync:docs)
+│   ├── scripts/check_package_docs.mjs # LICENSE, THIRD_PARTY_LICENSES.md, README.md, docs/NUMERICAL_CONTRACTS.md, docs/MIGRATION-0.2.md: byte-identical copies of the repo-root files (npm test fails on drift; npm run sync:docs)
 │   └── test/                   # node smoke/fixture/validation tests + headless-Chrome GPU parity (with the safety result) and bench pages
 ├── scripts/
-│   ├── build_wasm.sh           # cargo (local path prefixes remapped) → wasm-bindgen (result copies rewritten to the Float64Array copy constructor) → wasm-opt (metadata sections stripped) → path check, staged so pkg/ is replaced whole
+│   ├── build_wasm.sh           # cargo (local path prefixes remapped) → wasm-bindgen (result copies rewritten to the Float64Array copy constructor; `__ot_unload` added for unload()) → wasm-opt (metadata sections stripped) → path check, staged so pkg/ is replaced whole
 │   ├── check_wasm_paths.mjs    # fails if a built file names a local path (home, temp, cargo or rustup directories)
 │   ├── gen_fixtures.py         # POT / SciPy / GUDHI oracle fixtures → test/fixtures/*.json (or --out-dir)
 │   ├── gen_exact_fixtures.py   # exact optima (integer min-cost flow) → test/fixtures/emd_exact.json (or --out)
@@ -49,27 +51,31 @@ ot-wasm/
 
 ## Data flow
 
-1. Caller supplies flat `Float64Array` points/weights/costs.
-2. CPU path: `src/index.ts` → wasm-bindgen → `ot-core` (f64). Every export
-   returns plain numbers or one flat `Float64Array` (no wasm-bindgen
-   classes, so no handles to free); multi-part results are packed
-   (`sinkhorn_solve`: `[transportCost, dualValue, marginalError,
-   iterations, converged, f, g]`; `barycenter_detailed`: `[iterations,
-   converged, change, residual, p]`; `gromov_detailed` and
+1. Caller supplies weights and matrices as `Float64Array`s (or arrays of
+   numbers) and point clouds as `{ coords: Float64Array, d }`, after one
+   `load()`.
+2. CPU path: `src/index.ts` → wasm-bindgen → `ot-core` (f64). The wrapper
+   checks types (`TypeError`) and integer controls (safe integers within
+   u32, `RangeError`) before they reach a `usize` parameter, which would
+   truncate or wrap them. Every export returns plain numbers or one flat
+   `Float64Array` (no wasm-bindgen classes, so no handles to free);
+   multi-part results are packed (`sinkhorn_solve`: `[cost, dualValue,
+   marginalError, iterations, converged, f, g]`; `barycenter_detailed`:
+   `[iterations, converged, change, residual, p]`; `gromov_detailed` and
    `sinkhorn_divergence_detailed` likewise lead with their status) and the
-   wrapper unpacks them into the typed results. Integer controls are
-   checked in the wrapper (safe integers within u32) before they reach a
-   `usize` parameter, which would truncate or wrap them. Errors become JS
-   `Error`s whose text is `OtError::message_with` with numbers spelled by
-   an imported `String` (JavaScript's spelling), so the wasm links no float
-   formatting (about 25 KB). `emd` instead
-   works in a scratch region of wasm memory
-   that the module keeps (`emd_reserve`): the wrapper writes `a`, `b` and
-   the costs there through a cached `Float64Array` view (rebuilt when memory
-   growth detaches it, ADR-004), `emd_run` writes `[cost, pivots, k,
-   support, mass, u, v]` after them (the plan's non-zero entries only), and
-   the wrapper copies that out once; the dense plan is built in JS on first
-   access.
+   wrapper unpacks them into plain objects. An `OtError` becomes a JS
+   `RangeError` (an argument out of range) or `Error` (a failure inside the
+   engine) whose text is `OtError::message_with` in the TypeScript API's
+   parameter names (each export's `api::Names`) with numbers spelled by an
+   imported `String` (JavaScript's spelling), so the wasm links no float
+   formatting (about 25 KB). `emd` instead works in a scratch region of
+   wasm memory that the module keeps (`emd_reserve`): the wrapper writes
+   `a`, `b` and `M` there through a cached `Float64Array` view (rebuilt
+   when memory growth detaches it, ADR-004), `emd_run` writes `[cost,
+   pivots, k, support, mass, u, v]` after them (the plan's non-zero entries
+   only) and returns `k`, `-1` (argument) or `-2` (engine), and the wrapper
+   copies the result into one buffer, `[mass | u | v | plan]` then
+   `support`, whose views are the result's own properties.
 3. GPU path: `GpuSinkhorn.solve` first validates and derives everything on the
    host (`prepare`: integer controls, f32-finite coordinates, squared diameter
    within f32, `reg` a normal f32, equal masses when balanced, an ε schedule
@@ -95,7 +101,12 @@ ot-wasm/
   the barycenter's histogram change and coupling residual, Gromov–
   Wasserstein's f64 step with a converged inner solve and a feasible plan,
   all three solves of the Sinkhorn divergence. `emd::verify` and `emdVerify`
-  fail closed: a non-finite input or tolerance is a violation, never a pass.
+  fail closed: a non-finite input or tolerance is a violation or an error,
+  never a pass.
+- Results are plain objects of typed arrays, numbers and booleans, with no
+  getters or methods, so `postMessage` and `structuredClone` keep them
+  whole (`test/plain_data.test.mjs`). `unload()` resets the wrapper's views
+  and scratch address with the instance.
 - Solvers are deterministic given inputs (no RNG; sliced directions are
   supplied by the caller, `randomDirections` in TS is a seeded generator,
   xoshiro128** since 2026-10-05).
@@ -127,9 +138,12 @@ log of a zero weight and all `exp` arguments are clamped.
 
 ## Relationship to tda-wasm
 
-`tda-wasm` (C++/Emscripten, GUDHI + Geogram + Hera) and `ot-wasm` (Rust) are
-separate wasm modules with separate linear memories. They exchange flat
-typed arrays by copy. The exact persistence-diagram distances take
-tda-wasm's diagrams as flat `[birth, death, …]` arrays (no Hera needed);
-semi-discrete OT (M2) will take Geogram regular-triangulation output as
-arrays. Neither module links the other.
+`@topolab/tda-wasm` and `@topolab/ot-wasm` are separate wasm modules with
+separate linear memories and the same module shape (`load`, `unload`,
+`isLoaded`, `version`, then plain functions). They exchange flat typed
+arrays by copy. Both packages export `diagramWasserstein(D, E, { order,
+internalP })` and `diagramBottleneck(D, E)` with the same names, options,
+defaults and results (decision u1), on one homology dimension's pairs as
+flat `[birth, death, …]` arrays; tda-wasm's Rust module is a copy of
+`ot-core::persistence`. Semi-discrete OT (M2) will take
+regular-triangulation output as arrays. Neither module links the other.

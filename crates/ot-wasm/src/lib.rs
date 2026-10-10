@@ -1,12 +1,14 @@
-//! wasm-bindgen surface for `ot-core`.
+//! wasm-bindgen surface for `ot-core`: the private layer under the
+//! `@topolab/ot-wasm` TypeScript API (the package exports none of it).
 //!
-//! Conventions (mirroring `tda-wasm`): flat `Float64Array` in, flat
-//! `Float64Array` out, row-major matrices. Every function validates its input
-//! and throws a JS `Error` carrying the `OtError` message rather than trapping.
-//! Numbers in messages are spelled by JavaScript's `String(x)` (`Infinity`,
-//! `1e-7`), so Rust's float formatting is not linked into the wasm; the
-//! wording is `OtError`'s. The logic lives in [`api`] (natively testable);
-//! this file only adapts types.
+//! Conventions: flat `Float64Array` in, flat `Float64Array` out, row-major
+//! matrices. Every function validates its input and throws rather than
+//! trapping: a JS `RangeError` for an argument out of range, a JS `Error` for
+//! a failure inside the engine, with `OtError`'s message in the TypeScript
+//! API's parameter names ([`api::Failure`]). Numbers in messages are spelled
+//! by JavaScript's `String(x)` (`Infinity`, `1e-7`), so Rust's float
+//! formatting is not linked into the wasm. The logic lives in [`api`]
+//! (natively testable); this file only adapts types.
 
 #![forbid(unsafe_code)]
 #![allow(clippy::too_many_arguments, clippy::neg_cmp_op_on_partial_ord)]
@@ -28,8 +30,13 @@ extern "C" {
     fn js_number(x: f64) -> String;
 }
 
-fn err(e: ot_core::OtError) -> JsValue {
-    JsValue::from(js_sys::Error::new(&e.message_with(js_number)))
+fn err(f: api::Failure) -> JsValue {
+    let message = f.message_with(js_number);
+    if f.is_argument() {
+        JsValue::from(js_sys::RangeError::new(&message))
+    } else {
+        JsValue::from(js_sys::Error::new(&message))
+    }
 }
 
 /// Crate version string.
@@ -39,7 +46,7 @@ pub fn version() -> String {
 }
 
 /// Dense pairwise cost matrix (n×m, row-major). `metric`: 0 = squared
-/// Euclidean, 1 = Euclidean, 2 = Minkowski-p (`|x−y|_p^p`).
+/// Euclidean, 1 = Euclidean, 2 = the Minkowski distance `|x−y|_p`.
 #[wasm_bindgen]
 pub fn pairwise_cost(
     x: &[f64],
@@ -51,11 +58,11 @@ pub fn pairwise_cost(
     api::pairwise_cost(x, y, d, metric, p).map_err(err)
 }
 
-/// Entropic OT (log-domain Sinkhorn with ε-scaling). `cost` is n×m row-major.
+/// Entropic OT (log-domain Sinkhorn with ε-scaling). `cost` (`M`) is n×m row-major.
 /// `epsilon_scaling` ≤ 0 disables scaling; `method` 0 = log (stabilised, over-relaxed),
-/// 1 = dense, 2 = log without over-relaxation. Returns `[transport_cost,
-/// dual_value, marginal_error, iterations, converged (1 or 0), f (n), g (m)]`
-/// (one array, so one copy out of wasm).
+/// 1 = dense, 2 = log without over-relaxation. Returns `[cost, dual_value,
+/// marginal_error, iterations, converged (1 or 0), f (n), g (m)]` (one array,
+/// so one copy out of wasm).
 #[wasm_bindgen]
 pub fn sinkhorn_solve(
     a: &[f64],
@@ -83,27 +90,9 @@ pub fn sinkhorn_plan(
     api::sinkhorn_plan(a, b, cost, f, g, reg).map_err(err)
 }
 
-/// Sinkhorn divergence from the three cost matrices. Returns
-/// `[S, OT_xy, OT_xx, OT_yy]` (transport-cost form).
-#[wasm_bindgen]
-pub fn sinkhorn_divergence_solve(
-    a: &[f64],
-    b: &[f64],
-    c_xy: &[f64],
-    c_xx: &[f64],
-    c_yy: &[f64],
-    reg: f64,
-    max_iter: usize,
-    tol: f64,
-    epsilon_scaling: f64,
-) -> Result<Vec<f64>, JsValue> {
-    api::sinkhorn_divergence_solve(a, b, c_xy, c_xx, c_yy, reg, max_iter, tol, epsilon_scaling)
-        .map_err(err)
-}
-
 /// Sinkhorn divergence with the status of its three solves. Returns `[S,
-/// OT_xy, OT_xx, OT_yy, converged, marginal_error, iterations]`: 1 only if all
-/// three converged, the largest marginal error, the total sweeps.
+/// cost_xy, cost_xx, cost_yy, converged, marginal_error, iterations]`: 1 only
+/// if all three converged, the largest marginal error, the total sweeps.
 #[wasm_bindgen]
 pub fn sinkhorn_divergence_detailed(
     a: &[f64],
@@ -129,17 +118,18 @@ pub fn emd_reserve(len: usize) -> usize {
     EMD.with(|e| e.borrow_mut().reserve(len))
 }
 
-/// Exact OT on the scratch buffer: `a` (n), `b` (m), `cost` (`len`), then the
+/// Exact OT on the scratch buffer: `a` (n), `b` (m), `M` (`len`), then the
 /// result `[cost, pivots, k, support (k), mass (k), u (n), v (m)]` is written
-/// after them. Returns `k`, or `-1` (message from `emd_error`). No
-/// allocation and no copy beyond the caller's own when the solver's buffers
-/// already have the size.
+/// after them. Returns `k`; `-1` for an argument out of range and `-2` for a
+/// failure inside the solver (message from `emd_error`). No allocation and
+/// no copy beyond the caller's own when the solver's buffers already have
+/// the size.
 #[wasm_bindgen]
 pub fn emd_run(n: usize, m: usize, len: usize, max_pivots: usize) -> i32 {
     EMD.with(|e| e.borrow_mut().run(n, m, len, max_pivots))
 }
 
-/// Message of the last `emd_run` that returned `-1`.
+/// Message of the last `emd_run` that returned `-1` or `-2`.
 #[wasm_bindgen]
 pub fn emd_error() -> String {
     EMD.with(|e| e.borrow().error_with(js_number))
@@ -171,7 +161,7 @@ pub fn sliced_wasserstein_solve(
     api::sliced_wasserstein_solve(x, y, d, a, b, projections, p).map_err(err)
 }
 
-/// Unbalanced entropic OT. Returns `[transport_cost, mass, iterations, converged, f..., g...]`.
+/// Unbalanced entropic OT. Returns `[cost, mass, iterations, converged, f..., g...]`.
 #[wasm_bindgen]
 pub fn unbalanced_solve(
     a: &[f64],
@@ -184,22 +174,6 @@ pub fn unbalanced_solve(
     epsilon_scaling: f64,
 ) -> Result<Vec<f64>, JsValue> {
     api::unbalanced_solve(a, b, cost, reg, reg_m, max_iter, tol, epsilon_scaling).map_err(err)
-}
-
-/// Fixed-support entropic barycenter. `hists` is `k × n` row-major. Returns
-/// `[iterations, converged, barycenter...]`.
-#[wasm_bindgen]
-pub fn barycenter_solve(
-    hists: &[f64],
-    n: usize,
-    cost: &[f64],
-    weights: &[f64],
-    reg: f64,
-    max_iter: usize,
-    tol: f64,
-    debiased: bool,
-) -> Result<Vec<f64>, JsValue> {
-    api::barycenter_solve(hists, n, cost, weights, reg, max_iter, tol, debiased).map_err(err)
 }
 
 /// Fixed-support entropic barycenter with its stopping diagnostics. Returns
@@ -218,29 +192,16 @@ pub fn barycenter_detailed(
     api::barycenter_detailed(hists, n, cost, weights, reg, max_iter, tol, debiased).map_err(err)
 }
 
-/// Entropic Gromov–Wasserstein (experimental). Returns `[gw_dist, iterations, converged, plan...]`.
-#[wasm_bindgen]
-pub fn gromov_solve(
-    d1: &[f64],
-    p: &[f64],
-    d2: &[f64],
-    q: &[f64],
-    reg: f64,
-    max_iter: usize,
-    tol: f64,
-) -> Result<Vec<f64>, JsValue> {
-    api::gromov_solve(d1, p, d2, q, reg, max_iter, tol).map_err(err)
-}
-
-/// Entropic Gromov–Wasserstein (experimental) with the inner budget, an
-/// initial coupling (empty: `p qᵀ / Σp`) and its stopping diagnostics.
-/// Returns `[gw_dist, iterations, converged, change, marginal_error, plan...]`.
+/// Entropic Gromov–Wasserstein (experimental) between `(C1, a)` and
+/// `(C2, b)`, with the inner budget, an initial coupling (empty: `a bᵀ /
+/// Σa`) and its stopping diagnostics. Returns `[cost, iterations, converged,
+/// change, marginal_error, plan...]`.
 #[wasm_bindgen]
 pub fn gromov_detailed(
-    d1: &[f64],
-    p: &[f64],
-    d2: &[f64],
-    q: &[f64],
+    c1: &[f64],
+    c2: &[f64],
+    a: &[f64],
+    b: &[f64],
     reg: f64,
     max_iter: usize,
     tol: f64,
@@ -248,10 +209,10 @@ pub fn gromov_detailed(
     initial_plan: &[f64],
 ) -> Result<Vec<f64>, JsValue> {
     api::gromov_detailed(
-        d1,
-        p,
-        d2,
-        q,
+        c1,
+        c2,
+        a,
+        b,
         reg,
         max_iter,
         tol,
@@ -261,7 +222,7 @@ pub fn gromov_detailed(
     .map_err(err)
 }
 
-/// Exact Wasserstein distance `W_q` between persistence diagrams (flat
+/// Exact Wasserstein distance `W_order` between persistence diagrams (flat
 /// `[birth, death, ...]`, `±Infinity` for essential points) with ground
 /// metric `L_p` (`internal_p` ≥ 1 or `Infinity`). Returns
 /// `[distance, i0, j0, i1, j1, ...]`, `-1` standing for the diagonal.

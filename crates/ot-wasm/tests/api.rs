@@ -1,65 +1,115 @@
 //! Native tests of the binding logic (`ot_wasm::api`): every function, every
-//! option code, every error path.
+//! option code, every error path, and the names errors carry to JavaScript.
 
 use ot_core::cost::Metric;
 use ot_core::OtError;
 use ot_wasm::api::*;
 
-#[test]
-fn detailed_solver_layouts_preserve_diagnostics_and_old_exports() {
-    let h = [0.5, 0.5];
-    let c = [0.0, 1.0, 1.0, 0.0];
-    let detailed = barycenter_detailed(&h, 2, &c, &[1.0], 0.5, 10000, 1e-12, true).unwrap();
-    let old = barycenter_solve(&h, 2, &c, &[1.0], 0.5, 10000, 1e-12, true).unwrap();
-    assert_eq!(&detailed[..2], &old[..2]);
-    assert_eq!(&detailed[4..], &old[2..]);
-    assert!(detailed[2] <= 1e-12 && detailed[3] <= 1e-12);
-    for initial in [&[][..], &[0.5, 0.0, 0.0, 0.5][..]] {
-        let r = gromov_detailed(&c, &h, &c, &h, 0.05, 1000, 1e-12, 1000, initial).unwrap();
-        assert_eq!(r.len(), 9);
-        assert_eq!(r[2], 1.0);
-        assert!(r[3] <= 1e-12 && r[4] <= 1e-12);
-    }
-    assert!(barycenter_detailed(&h, 2, &c, &[1.0], f64::INFINITY, 10, 1e-12, true).is_err());
-    assert!(gromov_detailed(&c, &h, &c, &h, 0.05, 10, f64::NAN, 10, &[]).is_err());
-}
-
 const H: [f64; 2] = [0.5, 0.5];
 const C2: [f64; 4] = [0.0, 1.0, 1.0, 0.0];
 
+/// The message JavaScript would see, numbers spelled the Rust way.
+fn msg(f: Failure) -> String {
+    f.message_with(|v| v.to_string())
+}
+
 #[test]
-fn divergence_diagnostics_preserve_legacy_prefix_and_budget_status() {
-    let d = sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.5, 1000, 1e-12, 0.5).unwrap();
-    let old = sinkhorn_divergence_solve(&H, &H, &C2, &C2, &C2, 0.5, 1000, 1e-12, 0.5).unwrap();
-    assert_eq!(&d[..4], &old);
-    assert_eq!(d[4], 1.0);
-    assert!(d[5] <= 1e-12 && d[6] > 0.0);
-    let starved = sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.5, 0, 1e-12, 0.0).unwrap();
-    assert_eq!(starved[4], 0.0);
-    assert_eq!(starved[6], 0.0);
-    assert!(sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.0, 10, 1e-12, 0.0).is_err());
-    assert!(sinkhorn_divergence_detailed(&H, &H, &C2, &[1.0], &C2, 0.5, 10, 1e-12, 0.0).is_err());
-    assert!(sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &[1.0], 0.5, 10, 1e-12, 0.0).is_err());
+fn failures_carry_the_typescript_names_and_their_kind() {
+    let f = |error, names| Failure { error, names };
+    // every variant that names a parameter, renamed by the export's table
+    let shape = OtError::Shape {
+        expected: 4,
+        got: 3,
+        what: "cost",
+    };
+    assert_eq!(
+        msg(f(shape.clone(), TRANSPORT)),
+        "M: expected length 4, got 3"
+    );
+    assert_eq!(
+        msg(f(shape, SAME)),
+        "cost: expected length 4, got 3",
+        "no table entry: the engine's name"
+    );
+    assert_eq!(msg(f(OtError::Empty("dgm1"), DIAGRAMS)), "D is empty");
+    assert_eq!(
+        msg(f(OtError::InvalidWeights("p"), GROMOV)),
+        "a: weights must be finite and non-negative"
+    );
+    assert_eq!(
+        msg(f(OtError::InvalidParameter("reg_m", 0.0), UNBALANCED)),
+        "invalid parameter regM=0"
+    );
+    assert_eq!(
+        msg(f(OtError::InvalidDiagram("dgm2"), DIAGRAMS)),
+        "E: diagram points need birth <= death, no NaN, birth < +inf and death > -inf"
+    );
+    // the common names apply after the export's own
+    assert_eq!(
+        msg(f(OtError::InvalidParameter("max_iter", 0.0), TRANSPORT)),
+        "invalid parameter maxIter=0"
+    );
+    assert_eq!(
+        f(OtError::Infeasible, SAME).public("epsilon_scaling"),
+        "epsilonScaling"
+    );
+    // a non-finite cost matrix is named when the export has one
+    assert_eq!(
+        msg(f(OtError::InvalidCost, DIVERGENCE_XX)),
+        "MXX: cost matrix must be finite"
+    );
+    assert_eq!(
+        msg(f(OtError::InvalidCost, SAME)),
+        "cost matrix must be finite"
+    );
+    assert_eq!(
+        msg(f(
+            OtError::MassMismatch {
+                sum_a: 1.0,
+                sum_b: 2.0
+            },
+            TRANSPORT
+        )),
+        "balanced OT needs equal mass: sum(a)=1, sum(b)=2"
+    );
+    // RangeError for arguments, Error for failures inside the engine
+    assert!(f(OtError::InvalidCost, SAME).is_argument());
+    assert!(!f(OtError::IterationLimit, SAME).is_argument());
+    assert!(!f(OtError::Infeasible, SAME).is_argument());
+    // numbers are spelled by the caller
+    assert_eq!(
+        f(OtError::InvalidParameter("reg", f64::INFINITY), TRANSPORT)
+            .message_with(|_| "Infinity".into()),
+        "invalid parameter reg=Infinity"
+    );
 }
 
 #[test]
 fn metric_codes() {
     assert_eq!(metric_from(0, 2.0), Metric::SqEuclidean);
     assert_eq!(metric_from(1, 2.0), Metric::Euclidean);
-    assert_eq!(metric_from(2, 3.0), Metric::MinkowskiP(3.0));
+    assert_eq!(metric_from(2, 3.0), Metric::Minkowski(3.0));
+    // the p-norm distance: |(0,0) − (3,4)|_1 = 7
+    assert_eq!(
+        pairwise_cost(&[0.0, 0.0], &[3.0, 4.0], 2, 2, 1.0).unwrap(),
+        vec![7.0]
+    );
     assert_eq!(metric_from(99, 2.0), Metric::SqEuclidean);
     assert_eq!(
         pairwise_cost(&[0.0, 0.0], &[3.0, 4.0], 2, 1, 2.0).unwrap(),
         vec![5.0]
     );
-    assert!(pairwise_cost(&[0.0], &[1.0], 0, 0, 2.0).is_err());
+    assert_eq!(
+        pairwise_cost(&[0.0], &[1.0], 0, 0, 2.0).unwrap_err().error,
+        OtError::InvalidParameter("d", 0.0)
+    );
 }
 
 #[test]
 fn sinkhorn_paths() {
     // log + scaling
     let r = sinkhorn_solve(&H, &H, &C2, 0.5, 1000, 1e-12, 0.5, 0).unwrap();
-    // [transport_cost, dual_value, marginal_error, iterations, converged, f, g]
+    // [cost, dual_value, marginal_error, iterations, converged, f, g]
     assert_eq!(r.len(), 5 + 2 + 2);
     assert_eq!(r[4], 1.0);
     assert!(r[3] >= 1.0 && r[3].fract() == 0.0);
@@ -73,39 +123,64 @@ fn sinkhorn_paths() {
         sinkhorn_solve(&[0.3, 0.7], &H, &C2, 0.01, 1, 1e-15, 0.0, 2).unwrap()[4],
         0.0
     );
-    // error
+    // errors name the TypeScript parameter
+    let e = sinkhorn_solve(&H, &H, &C2, 0.0, 10, 1e-9, 0.5, 0).unwrap_err();
+    assert_eq!(e.error, OtError::InvalidParameter("reg", 0.0));
+    assert!(e.is_argument());
     assert_eq!(
-        sinkhorn_solve(&H, &H, &C2, 0.0, 10, 1e-9, 0.5, 0).unwrap_err(),
-        OtError::InvalidParameter("reg", 0.0)
+        msg(sinkhorn_solve(&H, &H, &[0.0], 0.5, 10, 1e-9, 0.5, 0).unwrap_err()),
+        "M: expected length 4, got 1"
     );
     // plan
     let p = sinkhorn_plan(&H, &H, &C2, f, g, 0.5).unwrap();
     let mass: f64 = p.iter().sum();
     assert!((mass - 1.0).abs() < 1e-9);
-    assert!(matches!(
-        sinkhorn_plan(&H, &H, &C2, &[0.0], g, 0.5),
-        Err(OtError::Shape { what: "f", .. })
-    ));
-    assert!(matches!(
-        sinkhorn_plan(&H, &H, &C2, f, &[0.0], 0.5),
-        Err(OtError::Shape { what: "g", .. })
-    ));
-    assert!(matches!(
-        sinkhorn_plan(&H, &H, &[0.0], f, g, 0.5),
-        Err(OtError::Shape { what: "cost", .. })
-    ));
     assert_eq!(
-        sinkhorn_plan(&H, &H, &C2, f, g, 0.0).unwrap_err(),
+        msg(sinkhorn_plan(&H, &H, &C2, &[0.0], g, 0.5).unwrap_err()),
+        "f: expected length 2, got 1"
+    );
+    assert_eq!(
+        msg(sinkhorn_plan(&H, &H, &C2, f, &[0.0], 0.5).unwrap_err()),
+        "g: expected length 2, got 1"
+    );
+    assert_eq!(
+        msg(sinkhorn_plan(&H, &H, &[0.0], f, g, 0.5).unwrap_err()),
+        "M: expected length 4, got 1"
+    );
+    assert_eq!(
+        sinkhorn_plan(&H, &H, &C2, f, g, 0.0).unwrap_err().error,
         OtError::InvalidParameter("reg", 0.0)
     );
-    // divergence
-    let s = sinkhorn_divergence_solve(&H, &H, &C2, &C2, &C2, 0.5, 1000, 1e-12, 0.5).unwrap();
-    assert_eq!(s.len(), 4);
-    assert!(s[0].abs() < 1e-8);
-    assert!(sinkhorn_divergence_solve(&H, &H, &C2, &C2, &[1.0], 0.5, 10, 1e-9, 0.5).is_err());
 }
 
-/// Writes `a`, `b`, `cost` into a scratch and runs it; the output slice.
+#[test]
+fn divergence_diagnostics_and_the_matrix_each_error_names() {
+    let d = sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.5, 1000, 1e-12, 0.5).unwrap();
+    assert_eq!(d.len(), 7);
+    assert!(d[0].abs() < 1e-8);
+    assert_eq!(d[4], 1.0);
+    assert!(d[5] <= 1e-12 && d[6] > 0.0);
+    let starved = sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.5, 0, 1e-12, 0.0).unwrap();
+    assert_eq!(starved[4], 0.0);
+    assert_eq!(starved[6], 0.0);
+    assert!(sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.0, 10, 1e-12, 0.0).is_err());
+    let one = [1.0];
+    for (xy, xx, yy, name) in [
+        (&one[..], &C2[..], &C2[..], "MXY"),
+        (&C2[..], &one[..], &C2[..], "MXX"),
+        (&C2[..], &C2[..], &one[..], "MYY"),
+    ] {
+        let e = sinkhorn_divergence_detailed(&H, &H, xy, xx, yy, 0.5, 10, 1e-12, 0.0).unwrap_err();
+        assert_eq!(msg(e), format!("{name}: expected length 4, got 1"));
+    }
+    // the solve of b with itself calls its one weight vector `a` in ot-core
+    assert_eq!(
+        DIVERGENCE_YY.iter().find(|p| p.0 == "a").map(|p| p.1),
+        Some("b")
+    );
+}
+
+/// Writes `a`, `b`, `M` into a scratch and runs it; the output slice.
 fn emd_in(
     s: &mut EmdScratch,
     a: &[f64],
@@ -158,20 +233,22 @@ fn emd_scratch_paths() {
         (0..16).map(|e| ((e * 7) % 11) as f64).collect::<Vec<_>>(),
     );
     assert!(emd_in(&mut s, &w4, &w4, &c44, 0).1[1] > 1.0);
-    // errors leave -1 and a message
+    // an argument out of range: -1 (RangeError) and a message in the API's names
     assert_eq!(emd_in(&mut s, &[1.0], &[2.0], &[1.0], 0).0, -1);
     assert!(s.error().contains("equal mass"));
-    assert_eq!(emd_in(&mut s, &w4, &w4, &c44, 1).0, -1);
-    assert_eq!(s.error(), OtError::IterationLimit.to_string());
     assert_eq!(emd_in(&mut s, &H, &H, &[0.0, f64::NAN, 1.0, 0.0], 0).0, -1);
-    assert_eq!(s.error(), OtError::InvalidCost.to_string());
+    assert_eq!(s.error(), "M: cost matrix must be finite");
     assert_eq!(emd_in(&mut s, &H, &H, &[0.0, 1.0, 1.0], 0).0, -1);
-    assert!(s.error().contains("cost: expected length 4"));
-    // a buffer too small for the problem and its result
+    assert_eq!(s.error(), "M: expected length 4, got 3");
+    // a failure inside the solver: -2 (Error)
+    assert_eq!(emd_in(&mut s, &w4, &w4, &c44, 1).0, -2);
+    assert_eq!(s.error(), OtError::IterationLimit.to_string());
+    // a buffer too small for the problem and its result: -2 (a defect, not an argument)
     s.reserve(0);
     assert_eq!(s.buffer().len(), 0);
-    assert_eq!(s.run(2, 2, 4, 0), -1);
+    assert_eq!(s.run(2, 2, 4, 0), -2);
     assert_eq!(s.error(), "emd scratch holds 0 values, needs 21");
+    assert_eq!(s.error_with(|_| String::new()), s.error());
     // reserving less keeps the buffer
     let at = s.reserve(32);
     assert_eq!((s.reserve(8), s.buffer().len()), (at, 32));
@@ -182,7 +259,12 @@ fn one_d_and_sliced_paths() {
     assert!(
         (wasserstein_1d_solve(&[0.0], &[3.0], &[1.0], &[1.0], 2.0).unwrap() - 9.0).abs() < 1e-14
     );
-    assert!(wasserstein_1d_solve(&[0.0], &[3.0], &[1.0], &[1.0], 0.0).is_err());
+    assert_eq!(
+        wasserstein_1d_solve(&[0.0], &[3.0], &[1.0], &[1.0], 0.0)
+            .unwrap_err()
+            .error,
+        OtError::InvalidParameter("p", 0.0)
+    );
     let w = [0.5, 0.5];
     assert_eq!(
         sliced_wasserstein_solve(
@@ -202,45 +284,30 @@ fn one_d_and_sliced_paths() {
 
 #[test]
 fn unbalanced_barycenter_gromov_paths() {
+    // [cost, mass, iterations, converged, f, g]
     let out = unbalanced_solve(&H, &H, &C2, 0.5, 1.0, 1000, 1e-10, 0.5).unwrap();
     assert_eq!(out.len(), 4 + 2 + 2);
     assert!(out[1] > 0.0 && out[1] <= 1.0 + 1e-9);
     assert_eq!(out[3], 1.0);
     let out = unbalanced_solve(&H, &H, &C2, 0.5, 1.0, 1, 1e-15, 0.0).unwrap();
     assert_eq!(out[3], 0.0);
-    assert!(unbalanced_solve(&H, &H, &C2, 0.0, 1.0, 10, 1e-9, 0.5).is_err());
+    assert_eq!(
+        msg(unbalanced_solve(&H, &H, &C2, 0.5, 0.0, 10, 1e-9, 0.5).unwrap_err()),
+        "invalid parameter regM=0"
+    );
 
-    // Packed as [iterations, converged, barycenter...] (same convention as the
-    // unbalanced and Gromov exports) so convergence is never hidden from JS.
-    let b = barycenter_solve(
-        &[1.0, 0.0, 0.0, 1.0],
-        2,
-        &C2,
-        &[0.5, 0.5],
-        0.5,
-        1000,
-        1e-12,
-        false,
-    )
-    .unwrap();
-    assert_eq!(b.len(), 2 + 2);
-    assert!(b[0] >= 1.0 && b[0] <= 1000.0);
-    assert_eq!(b[1], 1.0);
-    assert!((b[2] - b[3]).abs() < 1e-9);
-    let b = barycenter_solve(
-        &[1.0, 0.0, 0.0, 1.0],
-        2,
-        &C2,
-        &[0.5, 0.5],
-        0.5,
-        1000,
-        1e-12,
-        true,
-    )
-    .unwrap();
-    assert!((b[2] - b[3]).abs() < 1e-9);
+    // [iterations, converged, change, residual, barycenter...]
+    let hists = [1.0, 0.0, 0.0, 1.0];
+    for debiased in [false, true] {
+        let b = barycenter_detailed(&hists, 2, &C2, &H, 0.5, 1000, 1e-12, debiased).unwrap();
+        assert_eq!(b.len(), 4 + 2);
+        assert!(b[0] >= 1.0 && b[0] <= 1000.0);
+        assert_eq!(b[1], 1.0);
+        assert!(b[2] <= 1e-12 && b[3] <= 1e-12);
+        assert!((b[4] - b[5]).abs() < 1e-9);
+    }
     // a starved budget returns the iterate and says it did not converge
-    let b = barycenter_solve(
+    let b = barycenter_detailed(
         &[0.9, 0.1, 0.1, 0.9],
         2,
         &C2,
@@ -251,32 +318,68 @@ fn unbalanced_barycenter_gromov_paths() {
         false,
     )
     .unwrap();
-    assert_eq!(b[0], 1.0);
-    assert_eq!(b[1], 0.0);
-    assert!(b[2].is_finite() && b[3].is_finite());
+    assert_eq!((b[0], b[1]), (1.0, 0.0));
+    assert!(b[4].is_finite() && b[5].is_finite());
     // a zero budget has no iterate to return: error, not NaN
     assert_eq!(
-        barycenter_solve(
-            &[1.0, 0.0, 0.0, 1.0],
-            2,
-            &C2,
-            &[0.5, 0.5],
-            0.5,
-            0,
-            1e-12,
-            false
-        )
-        .unwrap_err(),
-        OtError::InvalidParameter("max_iter", 0.0)
+        msg(barycenter_detailed(&hists, 2, &C2, &H, 0.5, 0, 1e-12, false).unwrap_err()),
+        "invalid parameter maxIter=0"
     );
-    assert!(barycenter_solve(&[1.0], 2, &C2, &[1.0], 0.5, 10, 1e-9, false).is_err());
+    assert!(
+        msg(barycenter_detailed(&hists, 2, &C2, &H, 1e-320, 10, 1e-12, false).unwrap_err())
+            .starts_with("invalid parameter reg (M/reg overflows)=")
+    );
 
-    let d1 = [0.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 1.0, 0.0];
+    // gromovWasserstein(C1, C2, a, b): [cost, iterations, converged, change, marginal_error, plan...]
+    let c3 = [0.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 1.0, 0.0];
     let w = [1.0 / 3.0; 3];
-    let out = gromov_solve(&d1, &w, &d1, &w, 0.05, 100, 1e-9).unwrap();
-    assert_eq!(out.len(), 3 + 9);
-    assert!(out[0].is_finite() && out[0] >= -1e-12);
-    assert!(gromov_solve(&d1, &w, &d1, &w, 0.0, 100, 1e-9).is_err());
+    for initial in [
+        &[][..],
+        &[
+            1.0 / 3.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0 / 3.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0 / 3.0,
+        ][..],
+    ] {
+        let r = gromov_detailed(&c3, &c3, &w, &w, 0.05, 1000, 1e-12, 1000, initial).unwrap();
+        assert_eq!(r.len(), 5 + 9);
+        assert!(r[0].is_finite() && r[0] >= -1e-12);
+        assert_eq!(r[2], 1.0);
+        assert!(r[3] <= 1e-12 && r[4] <= 1e-12);
+    }
+    // the structure at fault is named; ot-core's weight names are the API's
+    assert_eq!(
+        msg(gromov_detailed(&C2, &c3, &w, &w, 0.05, 10, 1e-9, 10, &[]).unwrap_err()),
+        "C1: expected length 9, got 4"
+    );
+    assert_eq!(
+        msg(gromov_detailed(&c3, &C2, &w, &w, 0.05, 10, 1e-9, 10, &[]).unwrap_err()),
+        "C2: expected length 9, got 4"
+    );
+    assert_eq!(
+        msg(gromov_detailed(&C2, &C2, &[-1.0, 1.0], &H, 0.05, 10, 1e-9, 10, &[]).unwrap_err()),
+        "a: weights must be finite and non-negative"
+    );
+    assert_eq!(
+        msg(gromov_detailed(&C2, &C2, &H, &H, 0.05, 10, 1e-9, 10, &[1.0]).unwrap_err()),
+        "initialPlan: expected length 4, got 1"
+    );
+    assert!(msg(
+        gromov_detailed(&[0.0, 2.0, 1.0, 0.0], &C2, &H, &H, 0.05, 10, 1e-9, 10, &[]).unwrap_err()
+    )
+    .starts_with("invalid parameter C1 or C2 (not symmetric)="));
+    assert_eq!(
+        gromov_detailed(&C2, &C2, &H, &H, 0.0, 10, 1e-9, 10, &[])
+            .unwrap_err()
+            .error,
+        OtError::InvalidParameter("reg", 0.0)
+    );
 }
 
 #[test]
@@ -300,17 +403,25 @@ fn persistence_paths() {
         persistence_bottleneck_solve(&[0.0, inf], &[]).unwrap(),
         vec![inf]
     );
-    // errors
-    assert!(matches!(
-        persistence_wasserstein_solve(&[0.0], &[], 1.0, 2.0),
-        Err(OtError::Shape { what: "dgm1", .. })
-    ));
+    // errors name the diagrams D and E
     assert_eq!(
-        persistence_bottleneck_solve(&[], &[2.0, 1.0]).unwrap_err(),
+        msg(persistence_wasserstein_solve(&[0.0], &[], 1.0, 2.0).unwrap_err()),
+        "D: expected length 0, got 1"
+    );
+    assert_eq!(
+        persistence_bottleneck_solve(&[], &[2.0, 1.0])
+            .unwrap_err()
+            .error,
         OtError::InvalidDiagram("dgm2")
     );
     assert_eq!(
-        persistence_wasserstein_solve(&[], &[], 0.5, 2.0).unwrap_err(),
+        msg(persistence_wasserstein_solve(&[], &[], 1.0, 0.5).unwrap_err()),
+        "invalid parameter internalP=0.5"
+    );
+    assert_eq!(
+        persistence_wasserstein_solve(&[], &[], 0.5, 2.0)
+            .unwrap_err()
+            .error,
         OtError::InvalidParameter("order", 0.5)
     );
 }
@@ -323,7 +434,7 @@ fn matmul_f32_product_and_errors() {
         vec![19.0, 22.0, 43.0, 50.0]
     );
     assert_eq!(
-        matmul_f32(&[1.0], &[1.0], 1, 1, 0),
-        Err(OtError::Empty("matrix"))
+        matmul_f32(&[1.0], &[1.0], 1, 1, 0).unwrap_err().error,
+        OtError::Empty("matrix")
     );
 }

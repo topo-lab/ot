@@ -9,23 +9,21 @@ status before using a budget-exhausted result as a solution.
 
 | API | Quantity | How to assess the result |
 |---|---|---|
-| `emd` | Unregularized transport cost, the plan (non-zero entries and the dense plan) and dual potentials | `emdVerify` checks feasibility, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves; it returns an empty string only for a valid certificate at the supplied tolerance |
-| `sinkhorn` | Transport cost under the entropic plan; separate dual objective and potentials | Check `converged` and L1 `marginalError`; regularization changes the problem |
-| `sinkhornDivergence` | Cross transport cost minus half the two self transport costs | This is the transport-cost form, not the dual-objective form; `converged` requires all three solves to pass, `marginalError` is their maximum, and `iterations` their sum |
-| `wasserstein1d` | `W_p^p` | Take the p-th root when a distance is needed |
-| `slicedWasserstein` | Rooted p-distance averaged over the supplied projections | Supplied directions determine the approximation; `randomDirections` has a deterministic seed |
-| `sinkhornUnbalanced` | Transport cost and resulting mass under KL marginal penalties | Check status; relaxed marginal equality is part of the problem. `regM = Infinity` is balanced OT and needs equal masses |
+| `emd` | Unregularized transport cost `cost`, the plan (non-zero entries `support`/`mass` and the dense `plan`) and dual potentials `u`, `v` | `emdVerify` checks feasibility, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves; it returns `ok: true` only for a valid certificate at the supplied `tol`, and otherwise names the first violated condition in `reason` |
+| `sinkhorn` | Transport cost `cost = ⟨P, M⟩` under the entropic plan (no entropy term); separate dual objective `dualValue` and potentials | Check `converged` and L1 `marginalError`; regularization changes the problem |
+| `sinkhornDivergence` | `divergence = costXY − ½ costXX − ½ costYY`, the transport costs of the three solves | This is the transport-cost form, not the dual-objective form; `converged` requires all three solves to pass, `marginalError` is their maximum, and `iterations` their sum |
+| `wasserstein1d` | `W_p^p`, with `p = 1` by default (POT's `wasserstein_1d`) | Take the p-th root when a distance is needed |
+| `slicedWasserstein` | `W_p`: the p-th root of the mean of `W_p^p` over the supplied projections, with `p = 2` by default (POT's `sliced_wasserstein_distance`) | Supplied directions determine the approximation; `randomDirections` has a deterministic seed |
+| `sinkhornUnbalanced` | Transport cost `cost` and resulting `mass` under KL marginal penalties `regM` | Check status; relaxed marginal equality is part of the problem. `regM = Infinity` is balanced OT and needs equal masses |
 | `barycenter` | Last fixed-support histogram | `converged` requires the L1 histogram `change` and the largest L1 coupling `residual` (rows against each histogram, columns against the barycenter, and for debiasing the self-coupling) to meet `tol`; `maxIter` must be at least 1 |
-| `gromovWasserstein` | Square-loss quadratic objective `gwDist` and local plan | `change` is the Frobenius plan change; `marginalError` is the maximum L1 marginal error. Success also requires the last inner Sinkhorn solve to converge, to a tenth of the previous outer step (between 1e-12 and 1e-4), and the returned plan to be within that tolerance. The value is not a square-root distance or proof of a global minimum |
-| `diagramWasserstein`, `diagramBottleneck` | Exact `W_q` and bottleneck distance between persistence diagrams, with a matching | Exact (no tolerance); `Infinity` when the essential parts cannot be matched |
+| `gromovWasserstein` | Square-loss quadratic objective `cost` and local plan | `change` is the Frobenius plan change; `marginalError` is the maximum L1 marginal error. Success also requires the last inner Sinkhorn solve to converge, to a tenth of the previous outer step (between 1e-12 and 1e-4), and the returned plan to be within that tolerance. The value is not a square-root distance or proof of a global minimum |
+| `diagramWasserstein`, `diagramBottleneck` | Exact Wasserstein distance of order `order` (no default) and bottleneck distance between two persistence diagrams of one homology dimension, with a matching | Exact (no tolerance); `Infinity` when the essential parts cannot be matched |
 
-The `sinkhorn_divergence_solve` and `gromov_solve` WASM exports keep their
-packed layouts; `barycenter_solve` packs `[iterations, converged,
-barycenter...]`. The `barycenter_detailed`, `gromov_detailed` and
-`sinkhorn_divergence_detailed` exports carry the diagnostics used by the
-TypeScript wrapper. Ship the rebuilt JS and WASM together. Rust
-`GromovOptions` adds `initial_plan`; consumers with explicit full struct
-literals must add it or use `..Default::default()`.
+The wasm exports under `pkg/` are private to the package since 0.2.0 (no
+`./pkg/*` export): the TypeScript API is the only interface, and the JS and
+wasm of one build ship together. Rust `GromovOptions` has `initial_plan`;
+consumers with explicit full struct literals must add it or use
+`..Default::default()`.
 
 The 1D quantile merge retains every positive representable residual mass; a
 small mass can still carry a large cost across a distant support gap. Both 1D
@@ -35,7 +33,14 @@ EMD certificates enforce the same relative mass-balance tolerance (1e-9) as
 the solver before applying its small target-mass correction; a certificate
 cannot normalize an infeasible unequal-mass problem into a different one.
 Pairwise costs reject non-finite coordinates, a non-finite Minkowski exponent
-and costs that overflow.
+and costs that overflow. `"minkowski"` is the p-norm distance
+`(Σ_k |x_k − y_k|^p)^(1/p)` (SciPy's `cdist`, POT's `ot.dist`; the `W_p`
+ground cost is its p-th power, which the caller takes). It is computed with
+every term scaled by the pair's largest coordinate difference, so it is
+refused only when the distance itself exceeds the largest double (at most
+`d^(1/p)` times that difference), and a large `p` neither overflows above
+distance 1 nor underflows to 0 below it; the squared and plain Euclidean
+costs are refused when the sum of squares overflows (points `1e200` apart).
 
 ## Scope and comparison evidence
 
@@ -63,13 +68,13 @@ initializations can converge to distinct stationary results; product
 initialization alone is insufficient evidence. `initialPlan` permits a
 reproducible comparison; `innerMaxIter` makes an exhausted inner budget
 observable. Non-unit mass uses the normalized product initialization
-`p*q/totalMass`.
+`a*b/totalMass`.
 
 Structure matrices for GW must be finite and symmetric. The experimental
 solvers reject nonfinite controls and numerical overflow in derived
 kernels/objectives. JS dimension and iteration controls reject fractional
-values and u32 wraparound instead of allowing WASM conversion to truncate
-them. Barycenter input histograms must have equal mass; zero-weight
+values and u32 wraparound with a `RangeError` instead of allowing WASM
+conversion to truncate them. Barycenter input histograms must have equal mass; zero-weight
 histograms do not contribute to its geometric mean.
 
 WebGPU's current parity gate allows 2e-3 relative transport-cost difference
@@ -79,10 +84,12 @@ convergence, especially near underflow. Existing f32 range checks, bounded
 epsilon schedules and buffer cleanup remain required.
 GPU solve controls are validated before buffer allocation: integer dimensions,
 budgets, check intervals and level sweeps, finite nonnegative stopping
-tolerances, a scaling ratio of 0 or in (0,1), positive KL reach (or Infinity
-for balanced OT), and relaxation in [1,2). Balanced source/target masses must
-agree within the same relative 1e-9 input tolerance as the CPU; finite reach
-permits unequal masses. The CPU and GPU ε schedules have at most 1024 levels.
+tolerances, a scaling ratio of 0 or in (0,1), a positive KL penalty `regM`
+(or Infinity for balanced OT), and relaxation in [1,2); each failure is a
+`RangeError` naming the option. Balanced source/target masses must agree
+within the same relative 1e-9 input tolerance as the CPU; a finite `regM`
+permits unequal masses. The CPU and GPU ε schedules have at most 1024 levels,
+and the CPU rejects a scaling ratio outside 0 or (0,1) as the GPU does.
 
 ## Fresh references and other checks
 

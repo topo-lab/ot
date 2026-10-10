@@ -10,8 +10,12 @@ pub enum Metric {
     SqEuclidean,
     /// `|x - y|_2` (the W₁ ground cost).
     Euclidean,
-    /// `|x - y|_p^p` for a general Minkowski exponent `p ≥ 1`.
-    MinkowskiP(f64),
+    /// The Minkowski distance `|x - y|_p = (Σ_k |x_k − y_k|^p)^{1/p}` for an
+    /// exponent `p ≥ 1`, as SciPy's `cdist(metric='minkowski', p=p)` and
+    /// POT's `ot.dist(metric='minkowski', p=p)` define it (`p = 1` is the
+    /// cityblock distance, `p = 2` the Euclidean one). The `W_p` ground cost
+    /// `|x − y|_p^p` is its p-th power, which the caller takes.
+    Minkowski(f64),
 }
 
 /// Dense `n × m` cost matrix between `x` (`n` points, row-major, `d` columns)
@@ -19,7 +23,10 @@ pub enum Metric {
 ///
 /// Coordinates must be finite (`InvalidParameter("x" | "y", value)`), a
 /// Minkowski exponent finite and at least 1, and every cost representable:
-/// a cost that overflows (points 10²⁰⁰ apart) is `InvalidCost`, not `∞`.
+/// a cost that overflows is `InvalidCost`, not `∞` (squared distances of
+/// points 10²⁰⁰ apart; the Euclidean distance there too, since it is the root
+/// of that square; a Minkowski distance only when the distance itself
+/// exceeds `f64::MAX`).
 pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f64>, OtError> {
     if d == 0 {
         return Err(OtError::InvalidParameter("d", 0.0));
@@ -43,18 +50,24 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
     if n == 0 || m == 0 {
         return Err(OtError::Empty("points"));
     }
-    if let Metric::MinkowskiP(p) = metric {
+    if let Metric::Minkowski(p) = metric {
         if !(p >= 1.0 && p.is_finite()) {
             return Err(OtError::InvalidParameter("p", p));
         }
     }
-    // No cost exceeds d · (2 max |coordinate|)^q (q = 2, or p): below half of
-    // f64::MAX nothing can overflow and the rows need no check.
+    // Every coordinate difference is at most reach = 2 max |coordinate|. The
+    // largest value a row's computation forms: for the squared and the plain
+    // Euclidean distance the sum of squares, at most d · reach² (the
+    // Euclidean distance is its root, taken after); for the Minkowski
+    // distance the distance itself, at most d^{1/p} · reach (|x − y|_p ≤
+    // d^{1/p} |x − y|_∞), because `minkowski_row` scales every term into
+    // [0, 1] before the power. Below half of f64::MAX nothing can overflow
+    // and the rows need no check.
     let reach = 2.0 * coordinate_bound(x, "x")?.max(coordinate_bound(y, "y")?);
     let bound = match metric {
-        Metric::MinkowskiP(p) => reach.powf(p),
-        _ => reach * reach,
-    } * d as f64;
+        Metric::Minkowski(p) => reach * (d as f64).powf(1.0 / p),
+        _ => reach * reach * d as f64,
+    };
     let check_rows = !(bound <= f64::MAX / 2.0);
     // Each row is computed in a buffer that stays in cache and appended, so
     // the n·m output is written once (no zero-fill pass first).
@@ -81,15 +94,7 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
                     }
                 }
             }
-            Metric::MinkowskiP(p) => {
-                for (k, &xk) in xi.iter().enumerate() {
-                    let yk = &yt[k * m..(k + 1) * m];
-                    for (o, &v) in row.iter_mut().zip(yk) {
-                        let t = (xk - v).abs().powf(p);
-                        *o = if k == 0 { t } else { *o + t };
-                    }
-                }
-            }
+            Metric::Minkowski(p) => minkowski_row(xi, &yt, p, row),
         }
         if check_rows && row.iter().any(|v| !v.is_finite()) {
             return Err(OtError::InvalidCost);
@@ -124,6 +129,42 @@ fn coordinate_bound(v: &[f64], what: &'static str) -> Result<f64, OtError> {
         return Err(OtError::InvalidParameter(what, bad.unwrap_or(f64::NAN)));
     }
     Ok(b)
+}
+
+/// `row_j = |x − y_j|_p` over the columns of `yt` (d × m), computed as
+/// `T_j · (Σ_k (|x_k − y_kj| / T_j)^p)^{1/p}` with `T_j = max_k |x_k − y_kj|`,
+/// the terms summed in coordinate order. Every term is at most 1 and their
+/// sum at most d, so no intermediate overflows or underflows where the
+/// distance does not: the plain sum `Σ_k |x_k − y_kj|^p` is `∞` at distance
+/// 1.1 for p = 10⁴ and 0 at distance 0.9, where these distances are 1.1 and
+/// 0.9. With one coordinate, or `T_j = 0`, the distance is `T_j` (no powers).
+/// A coordinate difference that overflows makes the entry `∞` or NaN, which
+/// the caller's row check reports. One pair at a time, without the
+/// vectorised column sweeps of the other metrics: those cost 3 KB of wasm
+/// here, and the powers dominate the time anyway.
+#[inline(never)]
+fn minkowski_row(x: &[f64], yt: &[f64], p: f64, row: &mut [f64]) {
+    let m = row.len();
+    let inv = 1.0 / p;
+    for (j, o) in row.iter_mut().enumerate() {
+        let diff = |k: usize| (x[k] - yt[k * m + j]).abs();
+        let mut top = 0.0;
+        for k in 0..x.len() {
+            let a = diff(k);
+            if a > top {
+                top = a;
+            }
+        }
+        *o = if top > 0.0 && x.len() > 1 {
+            let mut s = 0.0;
+            for k in 0..x.len() {
+                s += (diff(k) / top).powf(p);
+            }
+            top * s.powf(inv)
+        } else {
+            top
+        };
+    }
 }
 
 /// `row_j = Σ_k (x_k − y_kj)²` over the columns of `yt` (d × m), summed in
@@ -182,8 +223,40 @@ mod tests {
         assert_eq!(c, vec![1.0, 2.0]);
         let e = pairwise(&x, &y, 2, Metric::Euclidean).unwrap();
         assert!((e[1] - 2f64.sqrt()).abs() < 1e-15);
-        let m1 = pairwise(&x, &y, 2, Metric::MinkowskiP(1.0)).unwrap();
+        let m1 = pairwise(&x, &y, 2, Metric::Minkowski(1.0)).unwrap();
         assert_eq!(m1, vec![1.0, 2.0]);
+    }
+
+    #[test]
+    fn minkowski_is_the_p_norm_distance() {
+        // (0,0) to (3,4): cityblock 7, Euclidean 5, p = 3: 91^{1/3}
+        let o = [0.0, 0.0];
+        let q = [3.0, 4.0];
+        assert_eq!(pairwise(&o, &q, 2, Metric::Minkowski(1.0)), Ok(vec![7.0]));
+        assert_eq!(pairwise(&o, &q, 2, Metric::Minkowski(2.0)), Ok(vec![5.0]));
+        let c3 = pairwise(&o, &q, 2, Metric::Minkowski(3.0)).unwrap()[0];
+        assert!((c3 - 91f64.powf(1.0 / 3.0)).abs() <= 4.0 * f64::EPSILON * c3);
+        // in one dimension every p gives |x − y| (not its p-th power)
+        assert_eq!(
+            pairwise(&[1.0], &[3.0], 1, Metric::Minkowski(3.0)),
+            Ok(vec![2.0])
+        );
+        // equal points (every coordinate difference 0) are at distance 0
+        assert_eq!(
+            pairwise(
+                &[1.0, 2.0],
+                &[1.0, 2.0, 1.0, 5.0],
+                2,
+                Metric::Minkowski(2.5)
+            ),
+            Ok(vec![0.0, 3.0])
+        );
+        // the terms are scaled into [0, 1]: no underflow below distance 1 and
+        // no overflow above it for a large exponent (the plain sum is 0 and ∞)
+        let near = pairwise(&[0.0, 0.0], &[0.9, 0.9], 2, Metric::Minkowski(1e4)).unwrap()[0];
+        assert!((near - 0.9 * 2f64.powf(1e-4)).abs() <= 2.0 * f64::EPSILON);
+        let far = pairwise(&[0.0, 0.0], &[1.1, 0.0], 2, Metric::Minkowski(1e4)).unwrap()[0];
+        assert_eq!(far, 1.1);
     }
 
     #[test]
@@ -199,23 +272,36 @@ mod tests {
             for metric in [
                 Metric::SqEuclidean,
                 Metric::Euclidean,
-                Metric::MinkowskiP(1.5),
+                Metric::Minkowski(1.5),
             ] {
                 let c = pairwise(&x, &y, d, metric).unwrap();
                 for i in 0..5 {
                     for j in 0..9 {
-                        let mut s = 0.0;
-                        for k in 0..d {
-                            let t = x[i * d + k] - y[j * d + k];
-                            s += match metric {
-                                Metric::MinkowskiP(p) => t.abs().powf(p),
-                                _ => t * t,
-                            };
-                        }
-                        let want = if metric == Metric::Euclidean {
-                            s.sqrt()
-                        } else {
-                            s
+                        let t = |k: usize| x[i * d + k] - y[j * d + k];
+                        let want = match metric {
+                            Metric::Minkowski(_) if d == 1 => t(0).abs(),
+                            Metric::Minkowski(p) => {
+                                let top =
+                                    (0..d)
+                                        .map(|k| t(k).abs())
+                                        .fold(0.0, |a, b| if b > a { b } else { a });
+                                let mut s = 0.0;
+                                for k in 0..d {
+                                    s += (t(k).abs() / top).powf(p);
+                                }
+                                top * s.powf(1.0 / p)
+                            }
+                            _ => {
+                                let mut s = 0.0;
+                                for k in 0..d {
+                                    s += t(k) * t(k);
+                                }
+                                if metric == Metric::Euclidean {
+                                    s.sqrt()
+                                } else {
+                                    s
+                                }
+                            }
                         };
                         assert_eq!(c[i * 9 + j], want, "d {d} {metric:?} ({i},{j})");
                     }
@@ -242,13 +328,10 @@ mod tests {
             let e = pairwise(&x, &xb, 3, Metric::Euclidean).unwrap_err();
             assert!(matches!(e, OtError::InvalidParameter("y", _)));
         }
-        // costs that overflow, for each metric; the same points scaled down are fine
+        // squared distances that overflow, and the Euclidean distance formed
+        // from them; the same points scaled down are fine
         x[0] = 1e200;
-        for metric in [
-            Metric::SqEuclidean,
-            Metric::Euclidean,
-            Metric::MinkowskiP(2.5),
-        ] {
+        for metric in [Metric::SqEuclidean, Metric::Euclidean] {
             assert_eq!(
                 pairwise(&x, &[0.0; 3], 3, metric).unwrap_err(),
                 OtError::InvalidCost
@@ -263,13 +346,21 @@ mod tests {
             pairwise(&[h], &[-h], 1, Metric::Euclidean),
             Ok(vec![2.0 * h])
         );
-        // a large exponent overflows only beyond distance 1
+        // a Minkowski distance overflows only when the distance does: at
+        // 10²⁰⁰ it is representable; d^{1/p} · 1e308 is not for d = 8, p = 2.5
+        // (8^{0.4} = 2.3), is for d = 4 (4^{0.4} = 1.74); a coordinate
+        // difference that overflows is refused in one dimension too
+        let m = Metric::Minkowski(2.5);
+        assert_eq!(pairwise(&x, &[0.0; 3], 3, m).unwrap()[0], 1e200);
+        let big = |d: usize| pairwise(&vec![1e308; d], &vec![0.0; d], d, m);
+        assert_eq!(big(8).unwrap_err(), OtError::InvalidCost);
+        assert!((big(4).unwrap()[0] / 1e308 - 4f64.powf(0.4)).abs() < 1e-15);
         assert_eq!(
-            pairwise(&[0.0], &[0.9], 1, Metric::MinkowskiP(1e4)).unwrap()[0],
-            0.9f64.powf(1e4)
+            pairwise(&[1.5e308], &[-1.5e308], 1, m).unwrap_err(),
+            OtError::InvalidCost
         );
         assert_eq!(
-            pairwise(&[0.0], &[1.1], 1, Metric::MinkowskiP(1e4)).unwrap_err(),
+            pairwise(&[1.5e308, 0.0], &[-1.5e308, 0.0], 2, m).unwrap_err(),
             OtError::InvalidCost
         );
     }

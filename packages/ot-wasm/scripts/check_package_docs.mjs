@@ -1,4 +1,5 @@
-// The npm tarball must carry LICENSE, THIRD_PARTY_LICENSES.md and README.md, and
+// The npm tarball must carry LICENSE, THIRD_PARTY_LICENSES.md, README.md and the
+// docs the README links to, and
 // `npm pack --ignore-scripts` only sees files that physically sit in this
 // directory. The repo-root files are the source of truth; the copies here must
 // be byte-identical.
@@ -8,7 +9,7 @@ import { readFileSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FILES = ["LICENSE", "THIRD_PARTY_LICENSES.md", "README.md", "docs/NUMERICAL_CONTRACTS.md"];
+const FILES = ["LICENSE", "THIRD_PARTY_LICENSES.md", "README.md", "docs/NUMERICAL_CONTRACTS.md", "docs/MIGRATION-0.2.md"];
 const write = process.argv.includes("--write");
 let bad = 0;
 for (const f of FILES) {

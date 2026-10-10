@@ -178,7 +178,8 @@ proptest! {
         let w = wasserstein_1d(&x, &y, &a, &b, p).unwrap();
         let wt = wasserstein_1d(&y, &x, &b, &a, p).unwrap();
         prop_assert!((w - wt).abs() < 1e-12);
-        let c = pairwise(&x, &y, 1, Metric::MinkowskiP(p)).unwrap();
+        // the W_p ground cost |x − y|^p: the p-th power of the Minkowski distance
+        let c: Vec<f64> = pairwise(&x, &y, 1, Metric::Minkowski(p)).unwrap().iter().map(|v| v.powf(p)).collect();
         let exact = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
         prop_assert!((w - exact.cost).abs() < 1e-9, "1-D {w} vs simplex {}", exact.cost);
         // translation invariance of W_p^p is false in general, but W(x,x)=0

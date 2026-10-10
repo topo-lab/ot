@@ -16,12 +16,18 @@ fn version_is_semver() {
     assert!(version().split('.').count() >= 3);
 }
 
+/// The class and message of the JS error a wrapper threw.
+fn thrown(e: wasm_bindgen::JsValue) -> (bool, String) {
+    let range = e.is_instance_of::<js_sys::RangeError>();
+    (range, String::from(js_sys::Error::from(e).message()))
+}
+
 #[wasm_bindgen_test]
 fn every_export_runs_and_errors_are_js_errors() {
     assert_eq!(pairwise_cost(&[0.0], &[3.0], 1, 0, 2.0).unwrap(), vec![9.0]);
     assert!(pairwise_cost(&[0.0], &[3.0], 0, 0, 2.0).is_err());
 
-    // [transport_cost, dual_value, marginal_error, iterations, converged, f, g]
+    // [cost, dual_value, marginal_error, iterations, converged, f, g]
     let s = sinkhorn_solve(&H, &H, &C2, 0.5, 1000, 1e-12, 0.5, 0).unwrap();
     assert_eq!(s.len(), 9);
     assert!(s[4] == 1.0 && s[3] > 0.0 && s[2] < 1e-9);
@@ -29,17 +35,18 @@ fn every_export_runs_and_errors_are_js_errors() {
     let sigma = 1.0 / (1.0 + (-1.0f64 / 0.5).exp());
     assert!((s[0] - (1.0 - sigma)).abs() < 1e-8);
     let (f, g) = (&s[5..7], &s[7..9]);
+    // an argument out of range is a RangeError naming the TypeScript parameter
     let e = sinkhorn_solve(&H, &H, &C2, 0.0, 10, 1e-9, 0.5, 0)
         .err()
         .unwrap();
-    let msg = js_sys::Error::from(e).message();
-    assert!(String::from(msg).contains("reg"));
+    assert_eq!(thrown(e), (true, "invalid parameter reg=0".to_string()));
+    let e = sinkhorn_solve(&H, &H, &[1.0], 0.5, 10, 1e-9, 0.5, 0)
+        .err()
+        .unwrap();
+    assert_eq!(thrown(e), (true, "M: expected length 4, got 1".to_string()));
     let p = sinkhorn_plan(&H, &H, &C2, f, g, 0.5).unwrap();
     assert!((p.iter().sum::<f64>() - 1.0).abs() < 1e-9);
     assert!(sinkhorn_plan(&H, &H, &C2, &[0.0], g, 0.5).is_err());
-    let d = sinkhorn_divergence_solve(&H, &H, &C2, &C2, &C2, 0.5, 1000, 1e-12, 0.5).unwrap();
-    assert!(d[0].abs() < 1e-8);
-    assert!(sinkhorn_divergence_solve(&H, &H, &C2, &C2, &[1.0], 0.5, 10, 1e-9, 0.5).is_err());
 
     // emd: the scratch exports, written and read through a view of wasm
     // memory as the TypeScript wrapper does
@@ -61,7 +68,7 @@ fn every_export_runs_and_errors_are_js_errors() {
     view().set_index(at as u32, -1.0);
     assert_eq!(emd_run(2, 2, 4, 0), -1);
     assert!(emd_error().contains("weights"));
-    assert_eq!(emd_run(100, 100, 10000, 0), -1);
+    assert_eq!(emd_run(100, 100, 10000, 0), -2);
     assert!(emd_error().starts_with("emd scratch holds"));
 
     assert!(
@@ -85,48 +92,17 @@ fn every_export_runs_and_errors_are_js_errors() {
 
     let u = unbalanced_solve(&H, &H, &C2, 0.5, 1.0, 1000, 1e-10, 0.5).unwrap();
     assert_eq!(u.len(), 8);
-    assert!(unbalanced_solve(&H, &H, &C2, 0.0, 1.0, 10, 1e-9, 0.5).is_err());
-
-    let b = barycenter_solve(
-        &[1.0, 0.0, 0.0, 1.0],
-        2,
-        &C2,
-        &[0.5, 0.5],
-        0.5,
-        1000,
-        1e-12,
-        false,
-    )
-    .unwrap();
-    // [iterations, converged, barycenter...]
-    assert_eq!(b.len(), 4);
-    assert_eq!(b[1], 1.0);
-    assert!((b[2] - b[3]).abs() < 1e-9);
-    assert!(barycenter_solve(&[1.0], 2, &C2, &[1.0], 0.5, 10, 1e-9, false).is_err());
-    assert!(barycenter_solve(
-        &[1.0, 0.0, 0.0, 1.0],
-        2,
-        &C2,
-        &[0.5, 0.5],
-        0.5,
-        0,
-        1e-12,
-        false
-    )
-    .is_err());
-
-    let d1 = [0.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 1.0, 0.0];
-    let w = [1.0 / 3.0; 3];
-    let g = gromov_solve(&d1, &w, &d1, &w, 0.05, 100, 1e-9).unwrap();
-    assert_eq!(g.len(), 12);
-    assert!(gromov_solve(&d1, &w, &d1, &w, 0.0, 100, 1e-9).is_err());
+    let e = unbalanced_solve(&H, &H, &C2, 0.5, 0.0, 10, 1e-9, 0.5)
+        .err()
+        .unwrap();
+    assert_eq!(thrown(e), (true, "invalid parameter regM=0".to_string()));
 
     let pw = persistence_wasserstein(&[0.0, 2.0], &[0.0, 4.0], 1.0, f64::INFINITY).unwrap();
     assert_eq!(pw, vec![2.0, 0.0, 0.0]);
     let e = persistence_wasserstein(&[2.0, 1.0], &[], 1.0, 2.0)
         .err()
         .unwrap();
-    assert!(String::from(js_sys::Error::from(e).message()).contains("dgm1"));
+    assert!(thrown(e).1.starts_with("D: diagram points"));
     let pb = persistence_bottleneck(&[0.0, 2.0, 1.0, 5.0], &[]).unwrap();
     assert_eq!(pb, vec![2.0, 0.0, -1.0, 1.0, -1.0]);
     assert!(persistence_bottleneck(&[0.0], &[]).is_err());
@@ -135,7 +111,7 @@ fn every_export_runs_and_errors_are_js_errors() {
     let c = matmul_f32(&[1.0, 2.0, 3.0, 4.0], &[5.0, 6.0, 7.0, 8.0], 2, 2, 2).unwrap();
     assert_eq!(c, vec![19.0f32, 22.0, 43.0, 50.0]);
     let e = matmul_f32(&[1.0, 2.0], &[1.0], 2, 1, 2).err().unwrap();
-    assert!(String::from(js_sys::Error::from(e).message()).contains("b: expected length 2"));
+    assert!(thrown(e).1.contains("b: expected length 2"));
 }
 
 /// Least `Σ C_iσ(i)` over the permutations of `0..n` (brute force).
@@ -210,16 +186,29 @@ fn assignments_in_wasm_are_optimal() {
 fn detailed_exports_report_convergence_and_errors() {
     let d = sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.5, 1000, 1e-12, 0.5).unwrap();
     assert_eq!(d.len(), 7);
+    assert!(d[0].abs() < 1e-8);
     assert_eq!(d[4], 1.0);
     assert!(sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.0, 10, 1e-12, 0.0).is_err());
+    let e = sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &[1.0], 0.5, 10, 1e-12, 0.0)
+        .err()
+        .unwrap();
+    assert_eq!(
+        thrown(e),
+        (true, "MYY: expected length 4, got 1".to_string())
+    );
     let b = barycenter_detailed(&H, 2, &C2, &[1.0], 0.5, 1000, 1e-12, true).unwrap();
     assert_eq!(b.len(), 6);
     assert_eq!(b[1], 1.0);
     assert!(barycenter_detailed(&H, 2, &C2, &[1.0], 0.0, 10, 1e-12, true).is_err());
+    let e = barycenter_detailed(&H, 2, &C2, &[1.0], 0.5, 0, 1e-12, false)
+        .err()
+        .unwrap();
+    assert_eq!(thrown(e), (true, "invalid parameter maxIter=0".to_string()));
+    // gromovWasserstein(C1, C2, a, b)
     let g = gromov_detailed(
         &C2,
-        &H,
         &C2,
+        &H,
         &H,
         0.05,
         1000,
@@ -230,5 +219,31 @@ fn detailed_exports_report_convergence_and_errors() {
     .unwrap();
     assert_eq!(g.len(), 9);
     assert_eq!(g[2], 1.0);
-    assert!(gromov_detailed(&C2, &H, &C2, &H, 0.0, 10, 1e-12, 10, &[]).is_err());
+    assert!(gromov_detailed(&C2, &C2, &H, &H, 0.0, 10, 1e-12, 10, &[]).is_err());
+    let e = gromov_detailed(&C2, &[0.0], &H, &H, 0.05, 10, 1e-12, 10, &[])
+        .err()
+        .unwrap();
+    assert_eq!(
+        thrown(e),
+        (true, "C2: expected length 4, got 1".to_string())
+    );
+}
+
+#[wasm_bindgen_test]
+fn a_failure_inside_the_engine_is_an_error_not_a_range_error() {
+    // the pivot guard: -2 from emd_run (the TypeScript wrapper throws an Error)
+    let (w4, c44) = (
+        [0.1, 0.2, 0.3, 0.4],
+        (0..16).map(|e| ((e * 7) % 11) as f64).collect::<Vec<_>>(),
+    );
+    let view = || {
+        let memory = wasm_bindgen::memory().unchecked_into::<js_sys::WebAssembly::Memory>();
+        js_sys::Float64Array::new(&memory.buffer())
+    };
+    let at = emd_reserve(4 + 4 + 16 + 3 * 8 + 1) / 8;
+    for (k, &x) in w4.iter().chain(&w4).chain(&c44).enumerate() {
+        view().set_index((at + k) as u32, x);
+    }
+    assert_eq!(emd_run(4, 4, 16, 1), -2);
+    assert_eq!(emd_error(), OtError::IterationLimit.to_string());
 }

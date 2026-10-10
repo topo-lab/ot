@@ -1,89 +1,178 @@
 /**
- * ot-wasm public API. Thin, typed wrapper over the wasm-bindgen exports in
- * `pkg/` (CPU, f64). The WebGPU path lives in `ot-wasm/gpu`.
+ * `@topolab/ot-wasm`: optimal transport on the CPU (a Rust core compiled to
+ * WebAssembly, f64) and on WebGPU (`GpuSinkhorn`, f32).
  *
- * All matrices are row-major flat arrays. Weights need not sum to one for
- * the 1-D/sliced functions; balanced solvers require equal total mass.
- * Integer controls (dimensions, iteration budgets, pivot limits, seeds) must be
- * integers that fit in a u32 (`seed`: any safe integer): the wasm boundary would
- * otherwise truncate a fraction or wrap a negative or too large value.
+ * Call {@link load} once; the functions are then plain calls. Matrices are
+ * row-major flat arrays (`M[i·m + j]`), point clouds are `{ coords, d }`.
+ * Results are plain objects of typed arrays, numbers and booleans, so they
+ * survive `postMessage` and `structuredClone` whole. A bad argument throws a
+ * `TypeError` (wrong type) or a `RangeError` (out of range) whose message
+ * names the parameter; a failure inside the engine throws an `Error`.
+ *
+ * @packageDocumentation
  */
 import * as raw from "../pkg/ot_wasm.js";
+import { need, onUnload, wasmMemory } from "./load.js";
+import { bool, cloud, f64, kind, num, oneOf, options, sized, u32, vec } from "./check.js";
+import type { PointCloud, Vec } from "./check.js";
 
-export type Vec = Float64Array | number[];
+export { load, unload, isLoaded } from "./load.js";
+export type { LoadSource } from "./load.js";
+export type { PointCloud, Vec } from "./check.js";
 
-export { initOt } from "./init.js";
-import { wasmMemory } from "./init.js";
-
-/** Version of the compiled core. */
+/** The version of the loaded module (equal to the package's). */
 export function version(): string {
+  need();
   return raw.version();
 }
 
-export type MetricName = "sqeuclidean" | "euclidean" | "minkowski";
-
-const metricCode = (m: MetricName): number => (m === "euclidean" ? 1 : m === "minkowski" ? 2 : 0);
-
-const f64 = (v: Vec): Float64Array => (v instanceof Float64Array ? v : Float64Array.from(v));
-
 /**
- * Dense n×m cost matrix between two point clouds of dimension `d`. Coordinates must be finite and every cost
- * representable (`1e200` apart squared is an error, not `Infinity`); the Minkowski exponent `p` finite, ≥ 1.
+ * A point cloud from one array of coordinates per point. Every row must have
+ * the same positive length `d`.
  */
-export function pairwiseCost(x: Vec, y: Vec, d: number, metric: MetricName = "sqeuclidean", p = 2): Float64Array {
-  checkInteger(d, "d", 1);
-  if (metric !== "sqeuclidean" && metric !== "euclidean" && metric !== "minkowski") throw new Error(`Unknown metric ${metric}`);
-  return raw.pairwise_cost(f64(x), f64(y), d, metricCode(metric), p);
+export function pointCloud(rows: ArrayLike<ArrayLike<number>>): PointCloud {
+  if (rows === null || typeof rows !== "object" || typeof rows.length !== "number")
+    throw new TypeError(`rows must be an array of rows, got ${kind(rows)}`);
+  if (rows.length === 0) throw new RangeError("rows must hold at least one point");
+  const first = rows[0];
+  if (first === null || typeof first !== "object" || typeof first.length !== "number")
+    throw new TypeError(`rows[0] must be an array of numbers, got ${kind(first)}`);
+  const d = first.length;
+  if (d === 0) throw new RangeError("rows[0] must have at least one coordinate");
+  const coords = new Float64Array(rows.length * d);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (row === null || typeof row !== "object" || typeof row.length !== "number")
+      throw new TypeError(`rows[${i}] must be an array of numbers, got ${kind(row)}`);
+    if (row.length !== d) throw new RangeError(`rows[${i}] has ${row.length} coordinates, rows[0] has ${d}`);
+    for (let c = 0; c < d; c++) coords[i * d + c] = row[c];
+  }
+  return { coords, d };
 }
 
-export interface SinkhornOptions {
-  /** Entropic regularisation ε > 0 (cost units). */
+// ---------------------------------------------------------------- costs
+
+/** Ground costs of {@link pairwiseCost}. */
+export type MetricName = "sqeuclidean" | "euclidean" | "minkowski";
+
+/** Options of {@link pairwiseCost}. */
+export interface PairwiseCostOptions {
+  /**
+   * `"sqeuclidean"` (default) `|x − y|²`, `"euclidean"` `|x − y|`, or
+   * `"minkowski"` the Minkowski distance `|x − y|_p = (Σ_k |x_k − y_k|^p)^(1/p)`,
+   * as in SciPy's `cdist` and POT's `ot.dist`. For the `W_p` ground cost
+   * `|x − y|_p^p`, raise the entries to `p`.
+   */
+  metric?: MetricName;
+  /** Minkowski exponent, finite and at least 1. Default 2. Read only for `"minkowski"`. */
+  p?: number;
+}
+
+const METRICS = ["sqeuclidean", "euclidean", "minkowski"] as const;
+
+/**
+ * The `n × m` cost matrix between two point clouds of the same dimension.
+ * Coordinates must be finite and every cost representable (points `1e200`
+ * apart are an error for `"sqeuclidean"` and `"euclidean"`, whose squares
+ * overflow, not `Infinity`; a Minkowski distance is an error only when it
+ * exceeds the largest double itself).
+ */
+export function pairwiseCost(x: PointCloud, y: PointCloud, opts?: PairwiseCostOptions): Float64Array {
+  need();
+  cloud(x, "x");
+  cloud(y, "y");
+  if (y.d !== x.d) throw new RangeError(`y.d must equal x.d (${x.d}), got ${y.d}`);
+  const o = options<PairwiseCostOptions>(opts, "opts");
+  const metric = o.metric === undefined ? "sqeuclidean" : oneOf(o.metric, "metric", METRICS);
+  const p = o.p === undefined ? 2 : num(o.p, "p");
+  return raw.pairwise_cost(x.coords, y.coords, x.d, METRICS.indexOf(metric), metric === "minkowski" ? p : 2);
+}
+
+// ---------------------------------------------------------------- entropic OT
+
+/** Options shared by the entropic solvers. */
+export interface EntropicOptions {
+  /** Entropic regularisation ε > 0, in cost units. Required. */
   reg: number;
-  /** Max sweeps at the final ε. Default 10000. */
+  /** Most sweeps at the final ε (an integer ≥ 0). Default 10000. */
   maxIter?: number;
-  /** L¹ marginal tolerance. Default 1e-9. */
+  /** Stopping tolerance on the L¹ marginal error, finite and ≥ 0. Default 1e-9 (1e-10 for {@link sinkhornUnbalanced}). */
   tol?: number;
-  /** ε-scaling ratio in (0,1); 0 disables. Default 0.5. */
+  /** ε-scaling ratio in (0, 1), or 0 for none. Default 0.5. */
   epsilonScaling?: number;
-  /** "log" (stable, default) or "dense" (multiplicative; falls back to log on underflow). */
+}
+
+/** Options of {@link sinkhorn}. */
+export interface SinkhornOptions extends EntropicOptions {
+  /** `"log"` (stabilised, default) or `"dense"` (multiplicative; falls back to the log domain on underflow). */
   method?: "log" | "dense";
-  /** "log" only: over-relaxed sweeps (default `true`; same fixed point, fewer sweeps). `false` runs plain sweeps. */
+  /** `"log"` only: over-relaxed sweeps (default `true`; the same fixed point in fewer sweeps). `false` runs plain sweeps. */
   overrelaxation?: boolean;
 }
 
+/** Result of {@link sinkhorn}. */
 export interface SinkhornResult {
+  /** Dual potential on the sources (length n). */
   f: Float64Array;
+  /** Dual potential on the targets (length m). */
   g: Float64Array;
-  transportCost: number;
+  /** Transport cost `⟨P, M⟩` of the entropic plan (no entropy term). */
+  cost: number;
+  /** Value of the dual objective. */
   dualValue: number;
+  /** L¹ error of the plan's marginals at the end. */
   marginalError: number;
+  /** Sweeps over all ε levels. */
   iterations: number;
+  /** Whether `marginalError` met `tol` within `maxIter`. */
   converged: boolean;
 }
 
-/** Entropic OT between histograms `a`, `b` for cost `C` (n×m). */
-export function sinkhorn(a: Vec, b: Vec, cost: Vec, opts: SinkhornOptions): SinkhornResult {
-  checkInteger(opts.maxIter ?? 10000, "maxIter", 0);
-  if (opts.method !== undefined && opts.method !== "log" && opts.method !== "dense") throw new Error(`invalid method ${opts.method}`);
-  const method = opts.method === "dense" ? 1 : opts.overrelaxation === false ? 2 : 0;
-  // [transportCost, dualValue, marginalError, iterations, converged, f (n), g (m)]
-  const r = raw.sinkhorn_solve(f64(a), f64(b), f64(cost), opts.reg, opts.maxIter ?? 10000, opts.tol ?? 1e-9, opts.epsilonScaling ?? 0.5, method);
+const METHODS = ["log", "dense"] as const;
+
+/** Options read the same way by every entropic CPU solver. */
+function entropic(o: Partial<EntropicOptions>, tol: number): [number, number, number, number] {
+  const reg = num(o.reg, "reg");
+  const maxIter = o.maxIter === undefined ? 10000 : u32(o.maxIter, "maxIter", 0);
+  const t = o.tol === undefined ? tol : num(o.tol, "tol");
+  const s = o.epsilonScaling === undefined ? 0.5 : num(o.epsilonScaling, "epsilonScaling");
+  if (!(s === 0 || (s > 0 && s < 1))) throw new RangeError(`epsilonScaling must be 0 or in (0, 1), got ${s}`);
+  return [reg, maxIter, t, s];
+}
+
+/**
+ * Entropic OT between the weights `a` (length n) and `b` (length m) for the
+ * cost matrix `M` (n × m); `a` and `b` need equal total mass. Check
+ * `converged` before using the result.
+ */
+export function sinkhorn(a: Vec, b: Vec, M: Vec, opts: SinkhornOptions): SinkhornResult {
+  need();
+  const o = options<SinkhornOptions>(opts, "opts");
+  const [reg, maxIter, tol, scaling] = entropic(o, 1e-9);
+  const method = o.method === undefined ? "log" : oneOf(o.method, "method", METHODS);
+  const over = o.overrelaxation === undefined || bool(o.overrelaxation, "overrelaxation");
+  // [cost, dualValue, marginalError, iterations, converged, f (n), g (m)]
+  const r = raw.sinkhorn_solve(f64(a, "a"), f64(b, "b"), f64(M, "M"), reg, maxIter, tol, scaling, method === "dense" ? 1 : over ? 0 : 2);
   const n = a.length;
-  return { f: r.subarray(5, 5 + n), g: r.subarray(5 + n), transportCost: r[0], dualValue: r[1], marginalError: r[2], iterations: r[3], converged: r[4] === 1 };
+  return { f: r.subarray(5, 5 + n), g: r.subarray(5 + n), cost: r[0], dualValue: r[1], marginalError: r[2], iterations: r[3], converged: r[4] === 1 };
 }
 
-/** Dense entropic plan from potentials. */
-export function sinkhornPlan(a: Vec, b: Vec, cost: Vec, f: Vec, g: Vec, reg: number): Float64Array {
-  return raw.sinkhorn_plan(f64(a), f64(b), f64(cost), f64(f), f64(g), reg);
+/** The dense entropic plan `P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg)` from the potentials of {@link sinkhorn} or {@link sinkhornUnbalanced}. */
+export function sinkhornPlan(a: Vec, b: Vec, M: Vec, f: Vec, g: Vec, reg: number): Float64Array {
+  need();
+  return raw.sinkhorn_plan(f64(a, "a"), f64(b, "b"), f64(M, "M"), f64(f, "f"), f64(g, "g"), num(reg, "reg"));
 }
 
-/** The divergence and the status of its three solves. */
+/** Result of {@link sinkhornDivergence}. */
 export interface SinkhornDivergenceResult {
-  /** S_ε(α, β) in the transport-cost form. */
+  /** `S_ε(α, β) = costXY − ½ costXX − ½ costYY` (transport-cost form). */
   divergence: number;
-  otXY: number;
-  otXX: number;
-  otYY: number;
+  /** Transport cost of the solve between `a` and `b`. */
+  costXY: number;
+  /** Transport cost of the solve of `a` with itself. */
+  costXX: number;
+  /** Transport cost of the solve of `b` with itself. */
+  costYY: number;
   /** True only if all three solves converged. */
   converged: boolean;
   /** The largest L¹ marginal error of the three solves. */
@@ -93,102 +182,78 @@ export interface SinkhornDivergenceResult {
 }
 
 /**
- * Sinkhorn divergence S_ε(α, β) = OT_ε(α,β) − ½OT_ε(α,α) − ½OT_ε(β,β) (transport-cost form). Check `converged`
- * (all three solves) before using the value.
+ * The Sinkhorn divergence `S_ε(α, β)` from the cost matrices between the
+ * supports of `a` and `b` (`MXY`, n × m), of `a` with itself (`MXX`, n × n)
+ * and of `b` with itself (`MYY`, m × m). Check `converged` (all three
+ * solves) before using the value.
  */
-export function sinkhornDivergence(a: Vec, b: Vec, cXY: Vec, cXX: Vec, cYY: Vec, opts: SinkhornOptions): SinkhornDivergenceResult {
-  checkInteger(opts.maxIter ?? 10000, "maxIter", 0);
-  const [divergence, otXY, otXX, otYY, converged, marginalError, iterations] = raw.sinkhorn_divergence_detailed(f64(a), f64(b), f64(cXY), f64(cXX), f64(cYY), opts.reg, opts.maxIter ?? 10000, opts.tol ?? 1e-9, opts.epsilonScaling ?? 0.5);
-  return { divergence, otXY, otXX, otYY, converged: converged === 1, marginalError, iterations };
+export function sinkhornDivergence(a: Vec, b: Vec, MXY: Vec, MXX: Vec, MYY: Vec, opts: EntropicOptions): SinkhornDivergenceResult {
+  need();
+  const [reg, maxIter, tol, scaling] = entropic(options<EntropicOptions>(opts, "opts"), 1e-9);
+  const [divergence, costXY, costXX, costYY, converged, marginalError, iterations] = raw.sinkhorn_divergence_detailed(
+    f64(a, "a"), f64(b, "b"), f64(MXY, "MXY"), f64(MXX, "MXX"), f64(MYY, "MYY"), reg, maxIter, tol, scaling,
+  );
+  return { divergence, costXY, costXX, costYY, converged: converged === 1, marginalError, iterations };
 }
 
-/**
- * An exact solution: the plan as its non-zero entries, its cost and the dual potentials. `emd` returns a class
- * instance whose `support`, `mass`, `u`, `v` and `plan` are getters, so a spread (`{ ...r }`) or a structured clone
- * (`postMessage` to a Worker) keeps only `cost` and `pivots`; copy the arrays by name instead.
- */
+/** Options of {@link sinkhornUnbalanced}. */
+export interface UnbalancedOptions extends EntropicOptions {
+  /** KL penalty ρ > 0 on each marginal (POT's `reg_m`); `Infinity` is balanced OT, which needs equal masses. Required. */
+  regM: number;
+}
+
+/** Result of {@link sinkhornUnbalanced}. */
+export interface UnbalancedResult {
+  /** Dual potential on the sources (length n). */
+  f: Float64Array;
+  /** Dual potential on the targets (length m). */
+  g: Float64Array;
+  /** Transport cost `⟨P, M⟩` of the plan (no entropy or penalty terms). */
+  cost: number;
+  /** Total mass of the plan. */
+  mass: number;
+  /** Sweeps over all ε levels. */
+  iterations: number;
+  /** Whether the fixed-point residual met `tol` within `maxIter`. */
+  converged: boolean;
+}
+
+/** KL-unbalanced entropic OT: the marginals of the plan are penalised by `regM` instead of fixed. */
+export function sinkhornUnbalanced(a: Vec, b: Vec, M: Vec, opts: UnbalancedOptions): UnbalancedResult {
+  need();
+  const o = options<UnbalancedOptions>(opts, "opts");
+  const [reg, maxIter, tol, scaling] = entropic(o, 1e-10);
+  const regM = num(o.regM, "regM");
+  // [cost, mass, iterations, converged, f (n), g (m)]
+  const out = raw.unbalanced_solve(f64(a, "a"), f64(b, "b"), f64(M, "M"), reg, regM, maxIter, tol, scaling);
+  const n = a.length;
+  return { f: out.subarray(4, 4 + n), g: out.subarray(4 + n), cost: out[0], mass: out[1], iterations: out[2], converged: out[3] === 1 };
+}
+
+// ---------------------------------------------------------------- exact OT
+
+/** Options of {@link emd}. */
+export interface EmdOptions {
+  /** Most network simplex pivots, a guard against a defect (reaching it throws an `Error`). 0 (default): `100 · (n + m) · max(n, m)`. */
+  maxPivots?: number;
+}
+
+/** Result of {@link emd}: the optimal plan, sparse and dense, its cost and the dual potentials. */
 export interface EmdResult {
-  /** Optimal cost `⟨P, C⟩`. */
-  readonly cost: number;
+  /** Optimal cost `⟨P, M⟩`. */
+  cost: number;
   /** Network simplex pivots (0 when the assignment search solved the problem). */
-  readonly pivots: number;
+  pivots: number;
   /** Flat indices `i·m + j` of the plan's non-zero entries, increasing; at most `n + m − 1` of them. */
-  readonly support: Uint32Array;
+  support: Uint32Array;
   /** The plan's entries at `support`. */
-  readonly mass: Float64Array;
-  /** Dual potential on sources (length n). */
-  readonly u: Float64Array;
-  /** Dual potential on targets (length m). */
-  readonly v: Float64Array;
-  /** The dense `n × m` plan, built from `support` and `mass` on first access. */
-  readonly plan: Float64Array;
-}
-
-/**
- * The result of one `emd` call: one copy of the output out of wasm memory (`[cost, pivots, k, support (k), mass (k),
- * u (n), v (m)]`); the arrays are views of it or built from it on first access, so a caller that reads the cost
- * pays for no array it does not use. A short output is copied into a plain array: up to about 256 values, V8 copies
- * them faster than it allocates a typed array (Node 24: 89 against 254 ns for 64 values, 361 against 360 ns for 256).
- */
-class EmdSolution implements EmdResult {
-  readonly cost: number;
-  readonly pivots: number;
-  readonly #out: Float64Array | number[];
-  readonly #n: number;
-  readonly #m: number;
-  #support?: Uint32Array;
-  #mass?: Float64Array;
-  #u?: Float64Array;
-  #v?: Float64Array;
-  #plan?: Float64Array;
-
-  constructor(out: Float64Array | number[], n: number, m: number) {
-    this.cost = out[0];
-    this.pivots = out[1];
-    this.#out = out;
-    this.#n = n;
-    this.#m = m;
-  }
-
-  get support(): Uint32Array {
-    if (this.#support === undefined) {
-      const k = this.#out[2], s = new Uint32Array(k);
-      for (let t = 0; t < k; t++) s[t] = this.#out[3 + t];
-      this.#support = s;
-    }
-    return this.#support;
-  }
-
-  get mass(): Float64Array {
-    const k = this.#out[2];
-    return (this.#mass ??= this.#part(3 + k, k));
-  }
-
-  get u(): Float64Array {
-    return (this.#u ??= this.#part(3 + 2 * this.#out[2], this.#n));
-  }
-
-  get v(): Float64Array {
-    return (this.#v ??= this.#part(3 + 2 * this.#out[2] + this.#n, this.#m));
-  }
-
-  /** `len` values of the output from `start`: a view of a typed output, a copy of a plain one. */
-  #part(start: number, len: number): Float64Array {
-    const out = this.#out;
-    if (out instanceof Float64Array) return out.subarray(start, start + len);
-    const p = new Float64Array(len);
-    for (let t = 0; t < len; t++) p[t] = out[start + t];
-    return p;
-  }
-
-  get plan(): Float64Array {
-    if (this.#plan === undefined) {
-      const p = new Float64Array(this.#n * this.#m), support = this.support, mass = this.mass;
-      for (let t = 0; t < support.length; t++) p[support[t]] = mass[t];
-      this.#plan = p;
-    }
-    return this.#plan;
-  }
+  mass: Float64Array;
+  /** Dual potential on the sources (length n). */
+  u: Float64Array;
+  /** Dual potential on the targets (length m). */
+  v: Float64Array;
+  /** The dense plan (n × m). */
+  plan: Float64Array;
 }
 
 /**
@@ -197,25 +262,35 @@ class EmdSolution implements EmdResult {
  * (its length drops to 0), and the view is then built again.
  */
 let scratch = 0, scratchLen = 0, heap = new Float64Array(0);
+onUnload(() => {
+  scratch = 0;
+  scratchLen = 0;
+  heap = new Float64Array(0);
+});
 /** Scratch regions longer than this (f64 values, 512 KiB) are released after the call rather than kept. */
 const KEEP = 1 << 16;
-/** Outputs of at most this many values are copied into a plain array (see `EmdSolution`). */
-const SHORT = 192;
 
 /**
- * Exact OT (transportation LP) by network simplex, at any cost scale (see `ot_core::emd`); square problems up to
- * n = 512 with equal masses are first solved as assignments (Jonker–Volgenant shortest augmenting paths) and returned
- * with an exact certificate of optimality (`pivots` is then 0). The plan's marginals are the given masses when every
- * mass is a whole multiple of the smallest positive one (uniform masses), else within 2⁻⁵² Σa of them. `maxPivots`
- * (0 = automatic) only guards against a defect.
+ * Exact OT (the transportation LP) by network simplex, at any cost scale;
+ * square problems up to n = 512 with equal masses are first solved as
+ * assignments (Jonker–Volgenant shortest augmenting paths) and come with an
+ * exact certificate of optimality (`pivots` is then 0). `a` and `b` need
+ * equal total mass (relative 1e-9). The plan's marginals are `a` and `b`
+ * when every mass is a whole multiple of the smallest positive one (uniform
+ * masses), else within 2⁻⁵² Σa of them.
  *
- * One call writes `a`, `b` and `cost` into a scratch region of wasm memory that the module keeps (no allocation once
- * it has the size), runs the solver there, and copies the output out once; the result's arrays are views of that
- * copy or built from it when first read (`plan`, the dense `n × m` plan, included).
+ * One call writes `a`, `b` and `M` into a scratch region of wasm memory that
+ * the module keeps (no allocation once it has the size), runs the solver
+ * there and copies the result out once.
  */
-export function emd(a: Vec, b: Vec, cost: Vec, maxPivots = 0): EmdResult {
-  checkInteger(maxPivots, "maxPivots", 0);
-  const n = a.length, m = b.length, l = cost.length, len = n + m + l + 3 * (n + m) + 1;
+export function emd(a: Vec, b: Vec, M: Vec, opts?: EmdOptions): EmdResult {
+  need();
+  vec(a, "a");
+  vec(b, "b");
+  vec(M, "M");
+  const o = options<EmdOptions>(opts, "opts");
+  const maxPivots = o.maxPivots === undefined ? 0 : u32(o.maxPivots, "maxPivots", 0);
+  const n = a.length, m = b.length, l = M.length, len = n + m + l + 3 * (n + m) + 1;
   if (len > scratchLen) {
     scratch = raw.emd_reserve(len) >>> 3;
     scratchLen = len;
@@ -223,49 +298,61 @@ export function emd(a: Vec, b: Vec, cost: Vec, maxPivots = 0): EmdResult {
   if (heap.length === 0) heap = new Float64Array(wasmMemory().buffer);
   heap.set(a, scratch);
   heap.set(b, scratch + n);
-  heap.set(cost, scratch + n + m);
+  heap.set(M, scratch + n + m);
   const k = raw.emd_run(n, m, l, maxPivots);
-  if (k < 0) throw new Error(raw.emd_error());
+  if (k < 0) {
+    const message = raw.emd_error();
+    throw k === -1 ? new RangeError(message) : new Error(message);
+  }
   // the solve may have grown the memory
   if (heap.length === 0) heap = new Float64Array(wasmMemory().buffer);
-  const o = scratch + n + m + l, size = 3 + 2 * k + n + m;
-  let out: Float64Array | number[];
-  if (size <= SHORT) {
-    out = new Array<number>(size);
-    for (let t = 0; t < size; t++) out[t] = heap[o + t];
-  } else out = new Float64Array(heap.subarray(o, o + size));
+  // [cost, pivots, k, support (k), mass (k), u (n), v (m)]
+  const s = scratch + n + m + l;
+  // The arrays are views of one buffer, [mass | u | v | plan] then support:
+  // one allocation instead of four (at n = 8, 0.67 µs a call instead of 0.80).
+  const f = k + n + m + n * m;
+  const buffer = new ArrayBuffer(8 * f + 4 * k);
+  const values = new Float64Array(buffer, 0, f);
+  values.set(heap.subarray(s + 3 + k, s + 3 + 2 * k + n + m));
+  const support = new Uint32Array(buffer, 8 * f, k);
+  const mass = values.subarray(0, k), plan = values.subarray(k + n + m);
+  for (let t = 0; t < k; t++) {
+    const e = heap[s + 3 + t];
+    support[t] = e;
+    plan[e] = mass[t];
+  }
+  const result = { cost: heap[s], pivots: heap[s + 1], support, mass, u: values.subarray(k, k + n), v: values.subarray(k + n, k + n + m), plan };
   if (scratchLen > KEEP) {
     raw.emd_reserve(0);
     scratchLen = 0;
   }
-  return new EmdSolution(out, n, m);
+  return result;
 }
 
-/**
- * LP-duality certificate for an `emd` result: empty string when it holds, else the first violated condition.
- * Same rule as `ot_core::emd::verify`, restated in TypeScript so the check does not run the solver's code. With
- * `b' = b · Σa/Σb`, the plan's marginals `r`, `c`, reduced costs `R_ij = C_ij − u_i − v_j` (evaluated with
- * error-free sums), `S = Σ P_ij |C_ij|`, `G = Σ P_ij |R_ij|` and `V = Σ min(r_i, c_j) · max(0, −R_ij − tol·|C_ij|)`,
- * it requires: shapes match and `C`, `u`, `v` finite; `|r_i − a_i| < tol`, `|c_j − b'_j| < tol`; `P ≥ 0`;
- * `|⟨P, C⟩ − cost| ≤ tol·S`; `G + V ≤ tol·S`. Then every plan `Q` with the marginals of `P` has
- * `⟨P, C⟩ ≤ ⟨Q, C⟩ + tol·(S + ⟨Q, |C|⟩)`. Until 2026-10-05 the cost and duality tolerances were
- * `tol · max(1, max |C|)`, which one far pair made useless.
- *
- * Fails closed: a tolerance that is not finite and non-negative, weights that are not finite and non-negative with a
- * positive finite total, input masses that differ by more than the solver's relative 1e-9 (only such a difference is
- * rescaled away by `b'`), and a non-finite cost, plan entry, potential or reported cost are each reported as a
- * violation naming the field (NaN would otherwise fail no `x >= tol` test, and an infinite `tol` waives them all).
- */
-export function emdVerify(a: Vec, b: Vec, cost: Vec, r: EmdPlan, tol = 1e-9): string {
-  return verifyImpl(a, b, cost, r, tol);
-}
-
-/** What `emdVerify` reads: a dense plan, its reported cost and the potentials (an `EmdResult`, or one built by hand). */
+/** What {@link emdVerify} reads: a dense plan, its reported cost and the potentials (an {@link EmdResult}, or one built by hand). */
 export interface EmdPlan {
-  readonly plan: ArrayLike<number>;
-  readonly cost: number;
-  readonly u: ArrayLike<number>;
-  readonly v: ArrayLike<number>;
+  /** The dense plan (n × m). */
+  plan: ArrayLike<number>;
+  /** The reported cost. */
+  cost: number;
+  /** Dual potential on the sources (length n). */
+  u: ArrayLike<number>;
+  /** Dual potential on the targets (length m). */
+  v: ArrayLike<number>;
+}
+
+/** Options of {@link emdVerify}. */
+export interface EmdVerifyOptions {
+  /** Tolerance, finite and ≥ 0. Default 1e-9. */
+  tol?: number;
+}
+
+/** Result of {@link emdVerify}. */
+export interface EmdVerification {
+  /** Whether the certificate holds at `tol`. */
+  ok: boolean;
+  /** The first violated condition, naming the field; `""` when `ok`. */
+  reason: string;
 }
 
 /** Whether every entry is finite. */
@@ -284,27 +371,61 @@ const weightTotal = (w: ArrayLike<number>): number => {
   return s > 0 && Number.isFinite(s) ? s : NaN;
 };
 
-function verifyImpl(a: Vec, b: Vec, cost: Vec, r: EmdPlan, tol: number): string {
-  // Pure TypeScript re-statement of ot_core::emd::verify so the certificate
-  // does not depend on the solver's own code path.
-  if (!(tol >= 0) || !Number.isFinite(tol)) return `tolerance must be finite and non-negative, got ${tol}`;
-  const n = a.length, m = b.length;
-  // A spread or a structured clone of an EmdResult has no plan, u or v (they are getters).
-  if (r == null) return "result is missing";
+/** An array-like of numbers (a field of the result under test). */
+const arrayLike = (v: unknown): v is ArrayLike<number> => Array.isArray(v) || (ArrayBuffer.isView(v) && !(v instanceof DataView));
+
+/**
+ * Check the LP-duality certificate of an {@link emd} result, in TypeScript,
+ * without running the solver's code.
+ *
+ * With `b' = b · Σa/Σb`, the plan's marginals `r`, `c`, reduced costs
+ * `R_ij = M_ij − u_i − v_j` (evaluated with error-free sums),
+ * `S = Σ P_ij |M_ij|`, `G = Σ P_ij |R_ij|` and
+ * `V = Σ min(r_i, c_j) · max(0, −R_ij − tol·|M_ij|)`, the certificate holds
+ * when the shapes match, `M`, `plan`, `u`, `v` and `cost` are finite,
+ * `|r_i − a_i| < tol`, `|c_j − b'_j| < tol`, `P ≥ 0`,
+ * `|⟨P, M⟩ − cost| ≤ tol·S` and `G + V ≤ tol·S`. Then every plan `Q` with
+ * the marginals of `P` has `⟨P, M⟩ ≤ ⟨Q, M⟩ + tol·(S + ⟨Q, |M|⟩)`.
+ *
+ * The problem is checked as by {@link emd}: weights that are not finite and
+ * non-negative with a positive finite total, masses that differ by more
+ * than a relative 1e-9, and a `tol` that is not finite and non-negative
+ * throw a `RangeError`. A defect of `result`'s values (a non-finite entry,
+ * a wrong length, a negative plan entry) is a violation, never an exception.
+ */
+export function emdVerify(a: Vec, b: Vec, M: Vec, result: EmdPlan, opts?: EmdVerifyOptions): EmdVerification {
+  vec(a, "a");
+  vec(b, "b");
+  vec(M, "M");
+  const o = options<EmdVerifyOptions>(opts, "opts");
+  const tol = o.tol === undefined ? 1e-9 : num(o.tol, "tol");
+  if (!(tol >= 0) || !Number.isFinite(tol)) throw new RangeError(`tol must be finite and non-negative, got ${tol}`);
+  if (result === null || typeof result !== "object") throw new TypeError(`result must be an emd result, got ${kind(result)}`);
   for (const f of ["plan", "u", "v"] as const)
-    if (r[f] == null) return `${f} is missing (a spread or structured clone of an EmdResult drops plan, u and v)`;
-  if (r.plan.length !== n * m || r.u.length !== n || r.v.length !== m || cost.length !== n * m) return "shape mismatch";
+    if (!arrayLike(result[f])) throw new TypeError(`result.${f} must be an array of numbers, got ${kind(result[f])}`);
+  num(result.cost, "result.cost");
   const sa = weightTotal(a), sb = weightTotal(b);
-  if (!(sa > 0)) return "source weights must be finite and non-negative with positive mass";
-  if (!(sb > 0)) return "target weights must be finite and non-negative with positive mass";
-  if (!allFinite(cost)) return "cost matrix contains a non-finite entry";
+  if (!(sa > 0)) throw new RangeError("a: weights must be finite and non-negative with a positive finite total");
+  if (!(sb > 0)) throw new RangeError("b: weights must be finite and non-negative with a positive finite total");
+  // ot_core::util::MASS_TOL, independent of the certificate's `tol`
+  if (Math.abs(sa - sb) > 1e-9 * Math.max(sa, sb, 1e-300)) throw new RangeError(`balanced OT needs equal mass: sum(a)=${sa}, sum(b)=${sb}`);
+  const n = a.length, m = b.length;
+  sized(M.length, n * m, "M", "length a.length · b.length");
+  if (!allFinite(M)) throw new RangeError("M: cost matrix must be finite");
+  const reason = violation(a, b, M, result, tol, sa / sb);
+  return { ok: reason === "", reason };
+}
+
+/** The first violated condition of the certificate (`""` when it holds); a pure TypeScript re-statement of `ot_core::emd::verify`. */
+function violation(a: Vec, b: Vec, M: Vec, r: EmdPlan, tol: number, scale: number): string {
+  const n = a.length, m = b.length;
+  if (r.plan.length !== n * m) return `plan: expected length ${n * m}, got ${r.plan.length}`;
+  if (r.u.length !== n) return `u: expected length ${n}, got ${r.u.length}`;
+  if (r.v.length !== m) return `v: expected length ${m}, got ${r.v.length}`;
   if (!allFinite(r.plan)) return "plan contains a non-finite entry";
   if (!allFinite(r.u)) return "potential u contains a non-finite entry";
   if (!allFinite(r.v)) return "potential v contains a non-finite entry";
   if (!Number.isFinite(r.cost)) return `reported cost ${r.cost} is not finite`;
-  // ot_core::util::MASS_TOL, independent of the certificate's `tol`
-  if (Math.abs(sa - sb) > 1e-9 * Math.max(sa, sb, 1e-300)) return `source and target mass differ: ${sa} vs ${sb}`;
-  const scale = sa / sb;
   const rows = new Float64Array(n), cols = new Float64Array(m);
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { rows[i] += r.plan[i * m + j]; cols[j] += r.plan[i * m + j]; }
   for (let i = 0; i < n; i++) if (!(Math.abs(rows[i] - a[i]) < tol)) return `row marginal ${i}: ${rows[i]} vs ${a[i]}`;
@@ -314,9 +435,9 @@ function verifyImpl(a: Vec, b: Vec, cost: Vec, r: EmdPlan, tol: number): string 
   }
   let primal = 0, s = 0, g = 0, viol = 0, worst = 0, wi = 0, wj = 0, wrc = 0;
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
-    const p = r.plan[i * m + j], c = cost[i * m + j];
+    const p = r.plan[i * m + j], c = M[i * m + j];
     if (!(p >= 0)) return `negative plan entry at (${i},${j})`;
-    // C − u − v as s2 + (e1 + e2) from two error-free sums (TwoSum)
+    // M − u − v as s2 + (e1 + e2) from two error-free sums (TwoSum)
     const s1 = c - r.u[i], t1 = s1 - c, e1 = (c - (s1 - t1)) + (-r.u[i] - t1);
     const s2 = s1 - r.v[j], t2 = s2 - s1, e2 = (s1 - (s2 - t2)) + (-r.v[j] - t2);
     const rc = s2 + (e1 + e2);
@@ -329,41 +450,103 @@ function verifyImpl(a: Vec, b: Vec, cost: Vec, r: EmdPlan, tol: number): string 
       if (w > worst) { worst = w; wi = i; wj = j; wrc = rc; }
     }
   }
-  if (!(Math.abs(primal - r.cost) <= tol * s)) return `reported cost ${r.cost} differs from <P,C> = ${primal}`;
+  if (!(Math.abs(primal - r.cost) <= tol * s)) return `reported cost ${r.cost} differs from <P,M> = ${primal}`;
   if (!(g + viol <= tol * s)) {
     const sums = `slackness ${g.toExponential()} + violations ${viol.toExponential()} > tol·S = ${(tol * s).toExponential()}`;
-    return viol > g ? `dual infeasible at (${wi},${wj}): C − u − v = ${wrc.toExponential()}; ${sums}` : `duality gap: ${sums}`;
+    return viol > g ? `dual infeasible at (${wi},${wj}): M − u − v = ${wrc.toExponential()}; ${sums}` : `duality gap: ${sums}`;
   }
   return "";
 }
 
-/** W_p^p between weighted point sets on the line. */
-export function wasserstein1d(x: Vec, y: Vec, a: Vec, b: Vec, p = 2): number {
-  return raw.wasserstein_1d_solve(f64(x), f64(y), f64(a), f64(b), p);
+// ---------------------------------------------------------------- 1-D and sliced
+
+/** Options of {@link wasserstein1d}. */
+export interface Wasserstein1dOptions {
+  /** Weights of `x` (default uniform); normalised internally, so any positive total. */
+  a?: Vec;
+  /** Weights of `y` (default uniform); normalised internally. */
+  b?: Vec;
+  /** Ground-cost exponent `p`, finite and ≥ 1. Default 1 (POT's `wasserstein_1d`). */
+  p?: number;
 }
 
-/** Sliced Wasserstein with caller-supplied unit directions (`l × d`, row-major). */
-export function slicedWasserstein(x: Vec, y: Vec, d: number, a: Vec, b: Vec, projections: Vec, p = 2): number {
-  checkInteger(d, "d", 1);
-  return raw.sliced_wasserstein_solve(f64(x), f64(y), d, f64(a), f64(b), f64(projections), p);
+/** Uniform weights for `n` points (normalised by the engine). */
+const uniform = (n: number): Float64Array => new Float64Array(n).fill(1);
+
+/**
+ * `W_p^p`, the optimal cost for the ground cost `|x − y|^p`, between weighted
+ * point sets on the line: the p-th power of the distance, as POT's
+ * `wasserstein_1d` returns it (take the p-th root for `W_p`).
+ */
+export function wasserstein1d(x: Vec, y: Vec, opts?: Wasserstein1dOptions): number {
+  need();
+  const X = f64(x, "x"), Y = f64(y, "y");
+  const o = options<Wasserstein1dOptions>(opts, "opts");
+  const A = o.a === undefined ? uniform(X.length) : f64(o.a, "a");
+  const B = o.b === undefined ? uniform(Y.length) : f64(o.b, "b");
+  sized(A.length, X.length, "a", "one weight per value of x");
+  sized(B.length, Y.length, "b", "one weight per value of y");
+  return raw.wasserstein_1d_solve(X, Y, A, B, o.p === undefined ? 1 : num(o.p, "p"));
+}
+
+/** Options of {@link slicedWasserstein}. */
+export interface SlicedWassersteinOptions {
+  /** Unit directions, `count × d` row-major (from {@link randomDirections}, or your own). Required. */
+  projections: Vec;
+  /** Weights of `x` (default uniform); normalised internally. */
+  a?: Vec;
+  /** Weights of `y` (default uniform); normalised internally. */
+  b?: Vec;
+  /** Ground-cost exponent `p`, finite and ≥ 1. Default 2 (POT's `sliced_wasserstein_distance`). */
+  p?: number;
 }
 
 /**
- * Deterministic unit directions on S^{d−1} (`l × d`, row-major); use for reproducible sliced distances.
- * Uniform on the sphere: d = 2 normalises a uniform point of the unit disc; d = 3 maps it to the sphere by
- * Marsaglia's method (Marsaglia 1972, Ann. Math. Stat. 43(2):645); d ≥ 4 normalises standard normals from the
- * polar method (Marsaglia & Bray 1964); d = 1 gives ±1. Disc points are drawn by rejection from pairs of 32-bit
- * outputs of xoshiro128** (Blackman & Vigna 2021, ACM TOMS 47(4):36) scaled to [−1, 1), seeded by splitmix32
- * with `seed` (a safe integer) taken modulo 2³². The stream for a given seed differs from 0.1.0's (a BigInt
- * xorshift64 with Box–Muller). The generator state lives in locals and its step is written out where it is
- * used: captured by a closure it would live on the heap, which measured 3× slower. `l` and `d` must be
- * positive integers with `l · d` at most 2³¹ − 1.
+ * The sliced Wasserstein distance `( mean over the directions of W_p^p )^(1/p)`
+ * between two point clouds, over the given unit directions: a distance, as
+ * POT's `sliced_wasserstein_distance` returns it.
  */
-export function randomDirections(l: number, d: number, seed = 1): Float64Array {
-  checkInteger(l, "l", 1);
-  checkInteger(d, "d", 1);
-  if (!Number.isSafeInteger(seed)) throw new Error(`invalid seed ${seed}`);
-  if (l * d > 0x7fffffff) throw new Error(`direction array of ${l} × ${d} exceeds the supported length`);
+export function slicedWasserstein(x: PointCloud, y: PointCloud, opts: SlicedWassersteinOptions): number {
+  need();
+  const n = cloud(x, "x"), m = cloud(y, "y");
+  if (y.d !== x.d) throw new RangeError(`y.d must equal x.d (${x.d}), got ${y.d}`);
+  const o = options<SlicedWassersteinOptions>(opts, "opts");
+  const P = f64(o.projections, "projections");
+  if (P.length === 0 || P.length % x.d !== 0) throw new RangeError(`projections must hold a positive whole number of directions of ${x.d} coordinates, got length ${P.length}`);
+  const A = o.a === undefined ? uniform(n) : f64(o.a, "a");
+  const B = o.b === undefined ? uniform(m) : f64(o.b, "b");
+  sized(A.length, n, "a", "one weight per point of x");
+  sized(B.length, m, "b", "one weight per point of y");
+  return raw.sliced_wasserstein_solve(x.coords, y.coords, x.d, A, B, P, o.p === undefined ? 2 : num(o.p, "p"));
+}
+
+/** Options of {@link randomDirections}. */
+export interface RandomDirectionsOptions {
+  /** Seed, any safe integer (taken modulo 2³²). Default 1. */
+  seed?: number;
+}
+
+/**
+ * `count` unit directions in `d` dimensions, uniform on the sphere and
+ * reproducible from `seed`, as a `count × d` row-major array (the
+ * `projections` of {@link slicedWasserstein}). d = 2 normalises a uniform
+ * point of the unit disc; d = 3 maps it to the sphere by Marsaglia's method
+ * (Marsaglia 1972, Ann. Math. Stat. 43(2):645); d ≥ 4 normalises standard
+ * normals from the polar method (Marsaglia & Bray 1964); d = 1 gives ±1.
+ * Disc points are drawn by rejection from pairs of 32-bit outputs of
+ * xoshiro128** (Blackman & Vigna 2021, ACM TOMS 47(4):36) scaled to
+ * [−1, 1), seeded by splitmix32. `count · d` must be at most 2³¹ − 1.
+ */
+export function randomDirections(count: number, d: number, opts?: RandomDirectionsOptions): Float64Array {
+  u32(count, "count", 1);
+  u32(d, "d", 1);
+  const o = options<RandomDirectionsOptions>(opts, "opts");
+  const seed = o.seed === undefined ? 1 : num(o.seed, "seed");
+  if (!Number.isSafeInteger(seed)) throw new RangeError(`seed must be a safe integer, got ${seed}`);
+  if (count * d > 0x7fffffff) throw new RangeError(`count · d must be at most 2147483647, got ${count} · ${d}`);
+  // The generator state lives in locals and its step is written out where it
+  // is used: captured by a closure it would live on the heap, which measured
+  // 3× slower.
   const st = new Int32Array(4);
   let sm = seed >>> 0;
   for (let i = 0; i < 4; i++) {
@@ -374,10 +557,10 @@ export function randomDirections(l: number, d: number, seed = 1): Float64Array {
   }
   let s0 = st[0], s1 = st[1], s2 = st[2], s3 = st[3];
   if ((s0 | s1 | s2 | s3) === 0) s0 = 1;
-  const out = new Float64Array(l * d);
+  const out = new Float64Array(count * d);
   let x = 0, y = 0, q = 0, t = 0, r = 0;
   if (d <= 3) {
-    for (let k = 0; k < l; k++) {
+    for (let k = 0; k < count; k++) {
       do {
         t = Math.imul(s1, 5);
         r = Math.imul((t << 7) | (t >>> 25), 9);
@@ -417,8 +600,8 @@ export function randomDirections(l: number, d: number, seed = 1): Float64Array {
     return out;
   }
   let spare = 0, haveSpare = false;
-  for (let k = 0; k < l; k++) {
-    const o = k * d;
+  for (let k = 0; k < count; k++) {
+    const base = k * d;
     let n2 = 0;
     for (let c = 0; c < d; c++) {
       let z: number;
@@ -454,36 +637,34 @@ export function randomDirections(l: number, d: number, seed = 1): Float64Array {
         spare = y * f;
         haveSpare = true;
       }
-      out[o + c] = z;
+      out[base + c] = z;
       n2 += z * z;
     }
     const w = 1 / Math.sqrt(n2);
-    for (let c = 0; c < d; c++) out[o + c] *= w;
+    for (let c = 0; c < d; c++) out[base + c] *= w;
   }
   return out;
 }
 
-export interface UnbalancedResult {
-  f: Float64Array;
-  g: Float64Array;
-  transportCost: number;
-  mass: number;
-  iterations: number;
-  converged: boolean;
+// ---------------------------------------------------------------- barycenters and Gromov–Wasserstein
+
+/** Options of {@link barycenter}. */
+export interface BarycenterOptions {
+  /** Entropic regularisation ε > 0. Required. */
+  reg: number;
+  /** Most iterations (an integer ≥ 1). Default 10000. */
+  maxIter?: number;
+  /** Tolerance on both the histogram change and the coupling residual, finite and ≥ 0. Default 1e-10. */
+  tol?: number;
+  /** **Experimental**: debiased barycenter (Janati et al. 2020). Default `false` (plain IBP). */
+  debiased?: boolean;
 }
 
-/** KL-unbalanced entropic OT with reach `regM` (`Infinity`: balanced, so `a` and `b` need equal mass). */
-export function sinkhornUnbalanced(a: Vec, b: Vec, cost: Vec, opts: SinkhornOptions & { regM: number }): UnbalancedResult {
-  checkInteger(opts.maxIter ?? 10000, "maxIter", 0);
-  const out = raw.unbalanced_solve(f64(a), f64(b), f64(cost), opts.reg, opts.regM, opts.maxIter ?? 10000, opts.tol ?? 1e-10, opts.epsilonScaling ?? 0.5);
-  const n = a.length;
-  return { transportCost: out[0], mass: out[1], iterations: out[2], converged: out[3] === 1, f: out.slice(4, 4 + n), g: out.slice(4 + n) };
-}
-
+/** Result of {@link barycenter}. */
 export interface BarycenterResult {
   /** The last iterate (length `n`): a solution only when `converged`. */
   barycenter: Float64Array;
-  /** IBP iterations performed. */
+  /** Iterations performed. */
   iterations: number;
   /** True only when `change` and `residual` both met `tol`. */
   converged: boolean;
@@ -494,22 +675,45 @@ export interface BarycenterResult {
 }
 
 /**
- * Fixed-support entropic barycenter of `k` histograms (`hists` is k×n, all of one mass).
- * Plain IBP (`debiased` omitted/false) is stable. `debiased: true` (Janati et al. 2020) is **experimental**: 15
- * accepted small-support POT comparisons do not establish general stability, and it is not under the 1e-7 POT claim.
- * Check `converged`: an exhausted `maxIter` returns the last iterate, not a solution. `maxIter` must be at least 1.
+ * Fixed-support entropic barycenter of `k` histograms on `n` points: `hists`
+ * is `k × n` row-major, all of one mass; `M` is the `n × n` cost matrix and
+ * `weights` (length k) weigh the histograms. Plain IBP is stable;
+ * `debiased: true` is experimental (it is not under the 1e-7 POT claim).
+ * Check `converged`: an exhausted `maxIter` returns the last iterate.
  */
-export function barycenter(hists: Vec, n: number, cost: Vec, weights: Vec, opts: { reg: number; maxIter?: number; tol?: number; /** Experimental. */ debiased?: boolean }): BarycenterResult {
-  checkInteger(n, "n", 1);
-  checkInteger(opts.maxIter ?? 10000, "maxIter", 1);
+export function barycenter(hists: Vec, n: number, M: Vec, weights: Vec, opts: BarycenterOptions): BarycenterResult {
+  need();
+  u32(n, "n", 1);
+  const o = options<BarycenterOptions>(opts, "opts");
+  const reg = num(o.reg, "reg");
+  const maxIter = o.maxIter === undefined ? 10000 : u32(o.maxIter, "maxIter", 1);
+  const tol = o.tol === undefined ? 1e-10 : num(o.tol, "tol");
+  const debiased = o.debiased !== undefined && bool(o.debiased, "debiased");
   // [iterations, converged, change, residual, barycenter (n)]
-  const out = raw.barycenter_detailed(f64(hists), n, f64(cost), f64(weights), opts.reg, opts.maxIter ?? 10000, opts.tol ?? 1e-10, opts.debiased ?? false);
-  return { iterations: out[0], converged: out[1] === 1, change: out[2], residual: out[3], barycenter: out.slice(4) };
+  const out = raw.barycenter_detailed(f64(hists, "hists"), n, f64(M, "M"), f64(weights, "weights"), reg, maxIter, tol, debiased);
+  return { iterations: out[0], converged: out[1] === 1, change: out[2], residual: out[3], barycenter: out.subarray(4) };
 }
 
+/** Options of {@link gromovWasserstein}. */
+export interface GromovOptions {
+  /** Entropic regularisation ε > 0 of the inner Sinkhorn solves. Required. */
+  reg: number;
+  /** Most outer iterations (an integer ≥ 0). Default 1000. */
+  maxIter?: number;
+  /** Stop when the Frobenius norm of the plan's change is at most `tol` (finite, ≥ 0). Default 1e-9. */
+  tol?: number;
+  /** Most sweeps of each inner Sinkhorn solve (an integer ≥ 0). Default 1000. */
+  innerMaxIter?: number;
+  /** A coupling of `a` and `b` (n × m) to start from instead of `a bᵀ / Σa`; different starts can reach different stationary points. */
+  initialPlan?: Vec;
+}
+
+/** Result of {@link gromovWasserstein}. */
 export interface GromovResult {
-  /** The square-loss objective `Σ (D_ik − D'_jl)² P_ij P_kl` at the returned plan (not a square-root distance). */
-  gwDist: number;
+  /** The square-loss objective `Σ (C1_ik − C2_jl)² P_ij P_kl` at the returned plan (not its square root). */
+  cost: number;
+  /** The coupling (n × m). */
+  plan: Float64Array;
   /** Outer iterations. */
   iterations: number;
   /** An f64 outer step met `tol` with a converged inner solve and a feasible plan; a local result, not a global optimum. */
@@ -518,53 +722,70 @@ export interface GromovResult {
   change: number;
   /** Largest L¹ error of the plan's row and column marginals. */
   marginalError: number;
-  /** The coupling (n×m). */
-  plan: Float64Array;
 }
 
 /**
- * Entropic Gromov–Wasserstein (experimental), on symmetric structure matrices. `initialPlan` (a coupling of `p` and
- * `q`, n×m) replaces the product start `p qᵀ / Σp`; different starts can reach different stationary points.
- * `innerMaxIter` bounds each inner Sinkhorn solve, and an exhausted one keeps `converged` false.
+ * Entropic Gromov–Wasserstein (experimental) between the symmetric structure
+ * matrices `C1` (n × n, weights `a`) and `C2` (m × m, weights `b`), in POT's
+ * argument order. A non-convex problem: the result is a stationary point
+ * that depends on the start. `innerMaxIter` bounds each inner Sinkhorn
+ * solve, and an exhausted one keeps `converged` false.
  */
-export function gromovWasserstein(d1: Vec, p: Vec, d2: Vec, q: Vec, opts: { reg: number; maxIter?: number; tol?: number; innerMaxIter?: number; initialPlan?: Vec }): GromovResult {
-  checkInteger(opts.maxIter ?? 1000, "maxIter", 0);
-  checkInteger(opts.innerMaxIter ?? 1000, "innerMaxIter", 0);
-  // [gwDist, iterations, converged, change, marginalError, plan (n·m)]
-  const out = raw.gromov_detailed(f64(d1), f64(p), f64(d2), f64(q), opts.reg, opts.maxIter ?? 1000, opts.tol ?? 1e-9, opts.innerMaxIter ?? 1000, f64(opts.initialPlan ?? []));
-  return { gwDist: out[0], iterations: out[1], converged: out[2] === 1, change: out[3], marginalError: out[4], plan: out.slice(5) };
+export function gromovWasserstein(C1: Vec, C2: Vec, a: Vec, b: Vec, opts: GromovOptions): GromovResult {
+  need();
+  const o = options<GromovOptions>(opts, "opts");
+  const reg = num(o.reg, "reg");
+  const maxIter = o.maxIter === undefined ? 1000 : u32(o.maxIter, "maxIter", 0);
+  const tol = o.tol === undefined ? 1e-9 : num(o.tol, "tol");
+  const innerMaxIter = o.innerMaxIter === undefined ? 1000 : u32(o.innerMaxIter, "innerMaxIter", 0);
+  const initialPlan = o.initialPlan === undefined ? new Float64Array(0) : f64(o.initialPlan, "initialPlan");
+  // [cost, iterations, converged, change, marginalError, plan (n·m)]
+  const out = raw.gromov_detailed(f64(C1, "C1"), f64(C2, "C2"), f64(a, "a"), f64(b, "b"), reg, maxIter, tol, innerMaxIter, initialPlan);
+  return { cost: out[0], iterations: out[1], converged: out[2] === 1, change: out[3], marginalError: out[4], plan: out.subarray(5) };
 }
 
-/** An integer control must be a safe integer in `[min, 2³² − 1]`, or the wasm boundary truncates or wraps it. */
-function checkInteger(value: number, name: string, min: number): void {
-  if (!Number.isSafeInteger(value) || value < min || value > 0xffffffff)
-    throw new Error(`invalid parameter ${name} (${name.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase())})=${value}`);
+// ---------------------------------------------------------------- persistence diagrams
+
+/** Options of {@link diagramWasserstein}. */
+export interface DiagramWassersteinOptions {
+  /** The Wasserstein order q, finite and ≥ 1. Required: GUDHI defaults to 1, Dionysus and giotto-tda to 2. */
+  order: number;
+  /** The ground metric `L_p` between points, ≥ 1 or `Infinity`. Default `Infinity` (GUDHI's). */
+  internalP?: number;
 }
 
+/** Result of the diagram distances. */
 export interface DiagramMatching {
   /** The distance; `Infinity` when the essential parts cannot be matched. */
   distance: number;
-  /** Matched pairs as `[i0, j0, i1, j1, ...]` (indices into the two diagrams), `-1` for the diagonal. Empty when `distance` is `Infinity`. */
+  /** Matched pairs as `[i0, j0, i1, j1, …]` (indices of points of `D` and `E`), `-1` for the diagonal. Empty when `distance` is `Infinity`. */
   matching: Int32Array;
 }
 
 const unpackMatching = (out: Float64Array): DiagramMatching => ({ distance: out[0], matching: Int32Array.from(out.subarray(1)) });
 
 /**
- * Exact Wasserstein distance `W_q` between two persistence diagrams, flat `[birth, death, ...]`.
- * Essential points (`death = Infinity`, `birth = -Infinity`) are matched among their own kind by
- * their finite coordinate; differing counts give `Infinity` (GUDHI/Hera convention).
- * Defaults follow GUDHI: `order` 1, ground metric `internalP` = `Infinity` (L∞).
+ * The exact Wasserstein distance of order `order` between two persistence
+ * diagrams of one homology dimension, each a flat `[birth, death, …]`
+ * array. Essential points (`death = Infinity`) are matched among their own
+ * kind by their finite coordinate; differing counts give `Infinity` (as
+ * GUDHI and Hera).
  */
-export function diagramWasserstein(dgm1: Vec, dgm2: Vec, opts: { order?: number; internalP?: number } = {}): DiagramMatching {
-  return unpackMatching(raw.persistence_wasserstein(f64(dgm1), f64(dgm2), opts.order ?? 1, opts.internalP ?? Infinity));
+export function diagramWasserstein(D: Vec, E: Vec, opts: DiagramWassersteinOptions): DiagramMatching {
+  need();
+  const o = options<DiagramWassersteinOptions>(opts, "opts");
+  const order = num(o.order, "order");
+  const internalP = o.internalP === undefined ? Infinity : num(o.internalP, "internalP");
+  return unpackMatching(raw.persistence_wasserstein(f64(D, "D"), f64(E, "E"), order, internalP));
 }
 
-/** Exact bottleneck distance between two persistence diagrams (L∞ ground metric), with an optimal matching. */
-export function diagramBottleneck(dgm1: Vec, dgm2: Vec): DiagramMatching {
-  return unpackMatching(raw.persistence_bottleneck(f64(dgm1), f64(dgm2)));
+/** The exact bottleneck distance (L∞ ground metric) between two persistence diagrams of one homology dimension, with an optimal matching. */
+export function diagramBottleneck(D: Vec, E: Vec): DiagramMatching {
+  need();
+  return unpackMatching(raw.persistence_bottleneck(f64(D, "D"), f64(E, "E")));
 }
+
+// ---------------------------------------------------------------- WebGPU
 
 export { GpuSinkhorn } from "../gpu/sinkhorn.js";
 export type { GpuSinkhornOptions, GpuSinkhornProblem, GpuSinkhornResult } from "../gpu/sinkhorn.js";
-// GpuMatmul is experimental and exported from `ot-wasm/experimental` only (src/experimental.ts).

@@ -28,6 +28,15 @@ npm run test:gpu                 # WebGPU parity in headless Chrome; needs a GPU
 The wasm must stay within 262,144 bytes (`packages/ot-wasm/pkg/ot_wasm_bg.wasm`).
 `property.proptest-regressions` is not updated by pull requests.
 
+## Public API
+
+Each entry point of `@topolab/ot-wasm` exports exactly what the README's API
+section lists, and `packages/ot-wasm/test/exports.test.mjs` fails otherwise
+(its run-time exports, its declared types and the README's tables). Results
+are plain data (`test/plain_data.test.mjs`); a bad argument throws a
+`TypeError` or `RangeError` naming the parameter. A change to a name records
+the old and the new call in the CHANGELOG.
+
 ## Oracles and parity
 
 - Every solver is tested against an oracle that does not share its code:

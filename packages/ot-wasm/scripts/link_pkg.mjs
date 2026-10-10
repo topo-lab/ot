@@ -2,7 +2,7 @@
 // "../pkg/ot_wasm.js", the path that resolves from src/ and gpu/. Instead of a
 // second copy of pkg/ (and of the .wasm) under dist/, dist/pkg/ holds modules
 // that re-export ../../pkg/ot_wasm.js, so the package ships the wasm once, in
-// pkg/, where the glue's default locator and the "./pkg/*" export find it.
+// pkg/, where the glue's default locator and the "./ot.wasm" export find it.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 
 const dir = new URL("../dist/pkg/", import.meta.url);

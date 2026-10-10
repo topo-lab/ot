@@ -26,7 +26,7 @@ fn cost_validation() {
             Err(OtError::InvalidParameter("y", _))
         ));
         assert!(matches!(
-            pairwise(&[0.0], &[1.0], 1, Metric::MinkowskiP(value)),
+            pairwise(&[0.0], &[1.0], 1, Metric::Minkowski(value)),
             Err(OtError::InvalidParameter("p", _))
         ));
     }
@@ -55,12 +55,13 @@ fn cost_validation() {
         OtError::Empty("points")
     );
     assert_eq!(
-        pairwise(&[1.0], &[2.0], 1, Metric::MinkowskiP(0.5)).unwrap_err(),
+        pairwise(&[1.0], &[2.0], 1, Metric::Minkowski(0.5)).unwrap_err(),
         OtError::InvalidParameter("p", 0.5)
     );
+    // the p-norm distance, not its p-th power: |(1,1) − (3,1)|_3 = 2
     assert_eq!(
-        pairwise(&[1.0], &[3.0], 1, Metric::MinkowskiP(3.0)).unwrap(),
-        vec![8.0]
+        pairwise(&[1.0, 1.0], &[3.0, 1.0], 2, Metric::Minkowski(3.0)).unwrap(),
+        vec![2.0]
     );
     assert_eq!(Metric::default(), Metric::SqEuclidean);
 }

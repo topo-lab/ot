@@ -70,6 +70,25 @@ if (!found.some((s) => s.includes("F64")) || !found.some((s) => s.includes("F32"
 fs.writeFileSync(f, src.replace(re, (_, t, args) => `new Float${t.slice(1)}Array(getArray${t}FromWasm0(${args}))`));
 console.log(`result copies rewritten: ${found.length}`);
 ' "$STAGE/ot_wasm.js"
+# The glue keeps the instance in module variables and has no way to drop it;
+# `unload()` of the TypeScript API needs one, so the glue gets an export that
+# forgets the instance and the views of its memory, after which the memory
+# can be reclaimed and the next init instantiates the module afresh. The
+# variables are read from __wbg_finalize_init, which sets them; the build
+# fails if the glue no longer has that shape.
+node -e '
+const fs = require("fs"), [js, dts] = process.argv.slice(1);
+const src = fs.readFileSync(js, "utf8");
+const fin = /function __wbg_finalize_init\(instance, module\) \{\n([\s\S]*?)\n\}/.exec(src);
+const caches = fin ? [...fin[1].matchAll(/^\s*(cached\w+Memory0) = null;$/gm)].map((m) => m[1]) : [];
+if (!fin || !/^let wasmModule, wasmInstance, wasm;$/m.test(src) || caches.length === 0) {
+  console.error("build_wasm.sh: the wasm-bindgen glue no longer keeps its instance as expected; __ot_unload cannot be added"); process.exit(1);
+}
+const body = ["wasm = undefined;", "wasmInstance = undefined;", "wasmModule = undefined;", ...caches.map((c) => `${c} = null;`)];
+fs.writeFileSync(js, src + "\n/** Added by scripts/build_wasm.sh: forget the instance (`unload()` of @topolab/ot-wasm). */\nexport function __ot_unload() {\n" + body.map((l) => `    ${l}\n`).join("") + "}\n");
+fs.appendFileSync(dts, "\n/** Added by scripts/build_wasm.sh: forget the instance (`unload()` of @topolab/ot-wasm). */\nexport function __ot_unload(): void;\n");
+console.log(`__ot_unload added (clears ${caches.length} memory views)`);
+' "$STAGE/ot_wasm.js" "$STAGE/ot_wasm.d.ts"
 if command -v wasm-opt >/dev/null; then
   # The producers and target_features custom sections are metadata no engine
   # reads (250 bytes); the code is the same with or without them.

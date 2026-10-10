@@ -4,59 +4,69 @@
 // a tolerance that waives the checks, can never be a valid certificate.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile, mkdtemp, cp } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as api from "../dist/src/index.js";
 
 const PKG = fileURLToPath(new URL("..", import.meta.url));
 const wasm = await readFile(join(PKG, "pkg/ot_wasm_bg.wasm"));
-await api.initOt(wasm);
+await api.load(wasm);
 
 const H = [0.5, 0.5], C = [0, 1, 1, 0];
 
 test("emdVerify rejects an all-NaN certificate", () => {
-  const msg = api.emdVerify([1], [1], [0], { plan: [NaN], u: [NaN], v: [NaN], cost: NaN, pivots: 0 });
-  assert.match(msg, /non-finite|not finite/);
+  const verdict = api.emdVerify([1], [1], [0], { plan: [NaN], u: [NaN], v: [NaN], cost: NaN });
+  assert.equal(verdict.ok, false);
+  assert.match(verdict.reason, /non-finite|not finite/);
 });
 
-test("emdVerify rejects every non-finite field and a tolerance that waives the checks", () => {
+test("emdVerify reports every non-finite field of the result, and throws on a problem or tolerance out of range", () => {
   const a = [0.4, 0.6], b = [0.5, 0.5], c = [1, 3, 2, 1];
-  // emd returns an EmdResult class whose plan, u and v are getters (not own
-  // properties), so a spread copies only cost and pivots: copy the fields.
   const r = api.emd(a, b, c);
-  const good = { plan: r.plan, cost: r.cost, u: r.u, v: r.v, pivots: r.pivots };
-  assert.equal(api.emdVerify(a, b, c, r), "");
-  assert.equal(api.emdVerify(a, b, c, good), "");
+  // plain data: a spread is the same certificate
+  const good = { ...r };
+  assert.deepEqual(api.emdVerify(a, b, c, r), { ok: true, reason: "" });
+  assert.deepEqual(api.emdVerify(a, b, c, good), { ok: true, reason: "" });
+  const fails = (result, re) => {
+    const v = api.emdVerify(a, b, c, result);
+    assert.equal(v.ok, false);
+    assert.match(v.reason, re);
+  };
   for (const bad of [NaN, Infinity, -Infinity]) {
-    assert.match(api.emdVerify(a, b, c, { ...good, plan: [bad, 0, 0.1, 0.5] }), /plan/);
-    assert.match(api.emdVerify(a, b, c, { ...good, u: [bad, 0] }), /potential u/);
-    assert.match(api.emdVerify(a, b, c, { ...good, v: [0, bad] }), /potential v/);
-    assert.match(api.emdVerify(a, b, c, { ...good, cost: bad }), /reported cost/);
-    assert.match(api.emdVerify(a, b, [1, bad, 2, 1], good), /cost matrix/);
-    assert.match(api.emdVerify([bad, 0.6], b, c, good), /source weights/);
-    assert.match(api.emdVerify(a, [0.5, bad], c, good), /target weights/);
-    assert.match(api.emdVerify(a, b, c, good, bad), /tolerance/);
+    fails({ ...good, plan: [bad, 0, 0.1, 0.5] }, /plan/);
+    fails({ ...good, u: [bad, 0] }, /potential u/);
+    fails({ ...good, v: [0, bad] }, /potential v/);
+    fails({ ...good, cost: bad }, /reported cost/);
+    // the problem itself out of range: a RangeError naming the argument, never ok
+    assert.throws(() => api.emdVerify(a, b, [1, bad, 2, 1], good), { name: "RangeError", message: "M: cost matrix must be finite" });
+    assert.throws(() => api.emdVerify([bad, 0.6], b, c, good), { name: "RangeError", message: /^a: weights/ });
+    assert.throws(() => api.emdVerify(a, [0.5, bad], c, good), { name: "RangeError", message: /^b: weights/ });
+    assert.throws(() => api.emdVerify(a, b, c, good, { tol: bad }), { name: "RangeError", message: /^tol must be finite and non-negative/ });
   }
-  assert.match(api.emdVerify(a, [0, 0], c, good), /target weights/);
-  assert.match(api.emdVerify(a, b, c, good, -1e-9), /tolerance/);
-  // a zero plan for positive marginals must not pass under a NaN tolerance
+  assert.throws(() => api.emdVerify(a, [0, 0], c, good), { name: "RangeError", message: /^b: weights/ });
+  assert.throws(() => api.emdVerify(a, b, c, good, { tol: -1e-9 }), { name: "RangeError", message: /^tol/ });
+  assert.throws(() => api.emdVerify(a, b, [1, 2, 3], good), { name: "RangeError", message: "M must have length a.length · b.length (4), got length 3" });
+  // a result of the wrong length is a violation, not an exception
+  fails({ ...good, plan: [0.4, 0.1, 0.5] }, /^plan: expected length 4, got 3/);
+  fails({ ...good, u: [0] }, /^u: expected length 2, got 1/);
+  fails({ ...good, v: [0, 0, 0] }, /^v: expected length 2, got 3/);
+  // a zero plan for positive marginals must not pass under any tolerance
   const z = api.emd([1, 0], [1, 0], [0, 1, 1, 0]);
-  assert.notEqual(api.emdVerify([1, 0], [1, 0], [0, 1, 1, 0], { plan: [0, 0, 0, 0], cost: z.cost, u: z.u, v: z.v }, NaN), "");
+  assert.equal(api.emdVerify([1, 0], [1, 0], [0, 1, 1, 0], { plan: [0, 0, 0, 0], cost: z.cost, u: z.u, v: z.v }, { tol: 1 }).ok, false);
 });
 
-test("emdVerify fails closed on a spread or cloned emd result instead of throwing", () => {
+test("emdVerify: a result that is not an emd result is a TypeError", () => {
   const a = [0.4, 0.6], b = [0.5, 0.5], c = [1, 3, 2, 1];
   const r = api.emd(a, b, c);
-  // plan, u and v are getters: a spread and a structured clone keep only cost and pivots
-  assert.deepEqual(Object.keys({ ...r }).sort(), ["cost", "pivots"]);
-  for (const copy of [{ ...r }, structuredClone(r)])
-    assert.equal(api.emdVerify(a, b, c, copy), "plan is missing (a spread or structured clone of an EmdResult drops plan, u and v)");
-  assert.match(api.emdVerify(a, b, c, { plan: r.plan, cost: r.cost, v: r.v }), /^u is missing/);
-  assert.match(api.emdVerify(a, b, c, { plan: r.plan, cost: r.cost, u: r.u }), /^v is missing/);
-  assert.equal(api.emdVerify(a, b, c, null), "result is missing");
-  assert.equal(api.emdVerify(a, b, c, undefined), "result is missing");
+  for (const missing of ["plan", "u", "v"]) {
+    const { [missing]: _, ...rest } = r;
+    assert.throws(() => api.emdVerify(a, b, c, rest), { name: "TypeError", message: `result.${missing} must be an array of numbers, got undefined` });
+  }
+  assert.throws(() => api.emdVerify(a, b, c, { ...r, cost: "1" }), { name: "TypeError", message: "result.cost must be a number, got string 1" });
+  assert.throws(() => api.emdVerify(a, b, c, null), { name: "TypeError", message: "result must be an emd result, got null" });
+  assert.throws(() => api.emdVerify(a, b, c, undefined), { name: "TypeError", message: "result must be an emd result, got undefined" });
+  assert.throws(() => api.emdVerify(a, b, c, r, 1e-9), { name: "TypeError", message: "opts must be an object, got number 1e-9" });
 });
 
 test("barycenter reports convergence and iteration count", () => {
@@ -71,19 +81,5 @@ test("barycenter reports convergence and iteration count", () => {
 });
 
 test("barycenter rejects a zero iteration budget instead of returning NaN", () => {
-  assert.throws(() => api.barycenter([0.9, 0.1, 0.1, 0.9], 2, C, [0.9, 0.1], { reg: 0.1, maxIter: 0 }), /max_iter/);
-});
-
-// initOt caches the module-level promise, and wasm-bindgen caches its own
-// instance, so the failed-then-good sequence needs a fresh module graph.
-test("initOt recovers after a failed load and keeps a successful one", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "otwasm-fresh-"));
-  await cp(join(PKG, "dist"), join(dir, "dist"), { recursive: true });
-  await cp(join(PKG, "pkg"), join(dir, "pkg"), { recursive: true });
-  const fresh = await import(join(dir, "dist/src/index.js"));
-  await assert.rejects(() => fresh.initOt(new Uint8Array([0, 1, 2, 3])));
-  await fresh.initOt(await readFile(join(dir, "pkg/ot_wasm_bg.wasm")));
-  assert.match(fresh.version(), /^\d+\.\d+\.\d+/);
-  // success stays cached: a second call with garbage must not reload or throw
-  await fresh.initOt(new Uint8Array([9, 9, 9]));
+  assert.throws(() => api.barycenter([0.9, 0.1, 0.1, 0.9], 2, C, [0.9, 0.1], { reg: 0.1, maxIter: 0 }), { name: "RangeError", message: "maxIter must be an integer from 1 to 4294967295, got 0" });
 });

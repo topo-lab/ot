@@ -20,7 +20,7 @@ const post = (path, body) => fetch(path, { method: "POST", body });
 const result = (o) => { show(o); return post("/result", JSON.stringify(o)); };
 const load = async (name) => new Float64Array(await (await fetch(`${DATA}/${name}.bin`)).arrayBuffer());
 const uniform = (n) => new Float64Array(n).fill(1 / n);
-const pack = (r) => ({ f: Array.from(r.f), g: Array.from(r.g), transportCost: r.transportCost, mass: r.mass, marginalError: r.marginalError, iterations: r.iterations, converged: r.converged, timeMs: r.timeMs });
+const pack = (r) => ({ f: Array.from(r.f), g: Array.from(r.g), transportCost: r.cost, mass: r.mass, marginalError: r.marginalError, iterations: r.iterations, converged: r.converged, timeMs: r.timeMs });
 
 let CAP_MS = Infinity;
 // Untimed call, untimed calls until 50 ms have passed (JS tiers, as in js_bench.mjs), then samples.
@@ -69,7 +69,7 @@ try {
   for (const c of man.cases) {
     if (!c.gpu || !c.id.includes(ONLY)) continue;
     if (c.fn === "GpuSinkhorn.solve") {
-      const prob = { x: await load(`gpu_x_${c.n}`), y: await load(`gpu_y_${c.n}`), d: 2, a: uniform(c.n), b: uniform(c.n) };
+      const prob = { x: { coords: await load(`gpu_x_${c.n}`), d: 2 }, y: { coords: await load(`gpu_y_${c.n}`), d: 2 }, a: uniform(c.n), b: uniform(c.n) };
       if (MODE === "calibrate") {
         const runs = [];
         for (const tol of man.protocol.calibration[c.fn].ours) {
@@ -101,7 +101,7 @@ try {
           const Ad = mm.upload(A, c.n, c.n), Bd = mm.upload(B, c.n, c.n), Cd = mm.product(Ad, Bd);
           r = await bench(() => { mm.product(Ad, Bd, Cd); return mm.sync(); });
           saved[label] = await mm.read(Cd);
-          for (const m of [Ad, Bd, Cd]) m.destroy();
+          for (const m of [Ad, Bd, Cd]) m.dispose();
         }
         await result({ side: "gpu-js", round: ROUND, case: c.id, label, param: null, times_ms: r.ts, batch: r.batch, over: r.over, env });
       }

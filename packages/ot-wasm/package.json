@@ -1,7 +1,22 @@
 {
-  "name": "ot-wasm",
-  "version": "0.1.0",
-  "description": "Optimal transport in the browser: Sinkhorn (CPU f64 + WebGPU), exact EMD (network simplex), 1-D/sliced, unbalanced, barycenters, Gromov\u2013Wasserstein. Rust core compiled to WebAssembly.",
+  "name": "@topolab/ot-wasm",
+  "version": "0.2.0",
+  "description": "Optimal transport in the browser: Sinkhorn (CPU f64 + WebGPU), exact EMD (network simplex), 1-D/sliced, unbalanced, barycenters, Gromov–Wasserstein. Rust core compiled to WebAssembly.",
+  "keywords": [
+    "optimal-transport",
+    "wasserstein",
+    "sinkhorn",
+    "earth-movers-distance",
+    "gromov-wasserstein",
+    "unbalanced-optimal-transport",
+    "wasserstein-barycenter",
+    "sliced-wasserstein",
+    "persistence-diagrams",
+    "bottleneck-distance",
+    "webgpu",
+    "webassembly",
+    "rust"
+  ],
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -24,11 +39,7 @@
       "types": "./dist/src/experimental.d.ts",
       "import": "./dist/src/experimental.js"
     },
-    "./gpu": {
-      "types": "./dist/gpu/sinkhorn.d.ts",
-      "import": "./dist/gpu/sinkhorn.js"
-    },
-    "./pkg/*": "./pkg/*",
+    "./ot.wasm": "./pkg/ot_wasm_bg.wasm",
     "./package.json": "./package.json"
   },
   "files": [
@@ -39,18 +50,19 @@
     "LICENSE",
     "THIRD_PARTY_LICENSES.md",
     "README.md",
-    "docs/NUMERICAL_CONTRACTS.md"
+    "docs/NUMERICAL_CONTRACTS.md",
+    "docs/MIGRATION-0.2.md"
   ],
   "scripts": {
     "build": "npm run build:wasm && npm run build:ts",
     "build:wasm": "../../scripts/build_wasm.sh",
-    "build:ts": "node scripts/embed_wgsl.mjs && tsc -p tsconfig.json && node scripts/link_pkg.mjs",
+    "build:ts": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && node scripts/embed_wgsl.mjs && tsc -p tsconfig.json && node scripts/link_pkg.mjs",
     "typecheck": "node scripts/embed_wgsl.mjs && tsc -p tsconfig.json --noEmit",
     "test": "node scripts/check_package_docs.mjs && node --test test/*.test.mjs",
     "test:gpu": "node test/run_gpu_parity.mjs",
     "bench:gpu": "GPU_PAGE=test/gpu_bench.html node test/run_gpu_parity.mjs",
     "sync:docs": "node scripts/check_package_docs.mjs --write",
-    "docs": "node scripts/embed_wgsl.mjs && typedoc --entryPoints src/index.ts src/experimental.ts gpu/sinkhorn.ts --tsconfig tsconfig.json --out api-docs --name ot-wasm --readme none"
+    "docs": "node scripts/embed_wgsl.mjs && typedoc --entryPoints src/index.ts src/experimental.ts --tsconfig tsconfig.json --out api-docs --name @topolab/ot-wasm --readme none"
   },
   "engines": {
     "node": ">=20"
