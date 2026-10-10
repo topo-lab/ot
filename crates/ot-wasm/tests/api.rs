@@ -127,6 +127,7 @@ fn emd_in(
 fn emd_scratch_paths() {
     // [cost, pivots, k, support (k), mass (k), u (n), v (m)] after the inputs
     let mut s = EmdScratch::new();
+    assert_eq!(s.error(), "");
     let c = [1.0, 3.0, 2.0, 1.0];
     let (k, r) = emd_in(&mut s, &[0.4, 0.6], &H, &c, 0);
     assert_eq!(k, 3);

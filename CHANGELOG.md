@@ -6,9 +6,11 @@ Audit fixes and numerical validation, ported (2026-10-10). The fixes of the
 2026-09-26 pre-production audit (made 2026-10-01) and the numerical
 validation of 2026-10-04/07 were written on 175a977 and kept uncommitted
 (snapshot `wip/ot-audit-2026-10`); here they are re-implemented on the
-solvers rewritten since. Tests: cargo 123 → 142, wasm-bindgen 3 → 4, npm
-25 → 76, WebGPU parity 19 checks plus a `safety` result of 17 assertions.
-wasm 261,546 → 270,708 bytes, over the 262,144-byte budget by 8,564 (below).
+solvers rewritten since. Tests: cargo 123 → 143, wasm-bindgen 3 → 4, npm
+25 → 77, WebGPU parity 19 checks plus a `safety` result of 17 assertions.
+wasm 261,546 → 245,729 bytes, 16,415 under the 262,144-byte budget: error
+messages now spell their numbers in JavaScript, which keeps Rust's float
+formatting out of the wasm (below).
 Size sweep against 86b0808 (alternating rounds, medians): `emd` within
 +2.4% at every size (minimum times within 2%), Sinkhorn, the divergence,
 unbalanced Sinkhorn, GW, 1-D, sliced and `randomDirections` within the
@@ -121,27 +123,47 @@ From the numerical validation:
   `CARGO_TARGET_DIR`, refuses unknown modes, and strips the `producers` and
   `target_features` sections (250 bytes, no engine reads them).
 
+Added by the port, to fit the wasm budget:
+
+- **Error messages from wasm spell numbers as JavaScript does**
+  (`String(x)`), with the same wording: `invalid parameter reg=inf` →
+  `invalid parameter reg=Infinity`, `invalid parameter tol=-0.0000001` →
+  `invalid parameter tol=-1e-7`, `balanced OT needs equal mass:
+  sum(a)=0.0000001, sum(b)=0.0000002` → `… sum(a)=1e-7, sum(b)=2e-7`,
+  `invalid parameter reg_numerical_range=0.000…0001` (307 zeros) →
+  `…=1e-308`. The spelling differs only for ±∞, magnitudes below 1e-6 or
+  from 1e21 (exponent notation) and −0 (now `0`); `NaN`, `0.5` and `2` are
+  unchanged. `OtError::message_with(num)` holds the wording once: `Display`
+  passes Rust's spelling (native messages are unchanged), the wasm bindings
+  pass the imported global `String`, and `emd_error()` formats its stored
+  error the same way. Every wasm error goes through these two paths; the
+  TypeScript and GPU messages were already JavaScript's.
+
 Tests adapted to this code's API: the spread copies of `emd` results in
 `wrapper-honesty.test.mjs` (an `EmdResult` is a class whose `plan`, `u` and
 `v` are getters, which a spread drops) now copy the fields; the `reg_m = ∞`
 rejections (Rust and Node) assert balanced Sinkhorn for equal masses and
 `MassMismatch` otherwise; this code's own tests expect the new `emdVerify`
-message and the `d = 0` error of `randomDirections`.
+message and the `d = 0` error of `randomDirections`. No test asserted a
+number's spelling in a wasm message; a new one in `fixtures.test.mjs` pins
+`Infinity`, `-1e-7` and the `emd` path, and `error.rs` pins that the caller
+spells the numbers.
 
-**wasm size: 270,708 bytes, 8,564 over the budget** (Rust 1.98.1, binaryen
-123), +9,162 over 86b0808. What grew (function bodies): the barycenter
-+4,370 (stopping certificate, validation, a second export), Gromov–Wasserstein
-+1,160 (initial plan, feasibility, symmetry), pairwise costs +1,670
-(coordinate and overflow checks), the divergence +710 (status of three
-solves), data +584 (messages). Made smaller without changing results or
-timings: the weight, balance and tolerance checks out of line (−2.9 KB), the
-coordinate scan out of line (−1.1 KB), the metadata sections (−250 B), and
-each plain-layout export calls its detailed one, so every solver is compiled
-once. Not done, because either changes
-behaviour: formatting the numbers in error messages on the JS side would
-remove Rust's float formatting from the wasm (−23 KB measured: 273,528 →
-250,406 bytes) but changes message text (`inf` → `Infinity`, `0.0000001` →
-`1e-7`); dropping the three plain-layout exports saves about 1.8 KB.
+**wasm size: 245,729 bytes, 16,415 under the 262,144-byte budget** (Rust
+1.98.1, binaryen 123), 15,817 less than 86b0808. Before the change above
+the port was at 270,708 bytes (+9,162 over 86b0808: the barycenter +4,370
+for its stopping certificate, validation and a second export, pairwise costs
++1,670, Gromov–Wasserstein +1,160, the divergence +710, data +584). The
+change removed Rust's float formatting from the wasm: `<&f64 as
+Display>::fmt` (14,031 bytes), `flt2dec`'s Dragon (`mul_pow10`, bignum
+`mul_digits` and `mul_pow2`) and Grisu (`possibly_round`) pieces,
+`digits_to_dec_str`, `Formatter::pad_formatted_parts` and
+`write_formatted_parts`, `<OtError as Display>::fmt` and 3.7 KB of their
+tables (−24,979 bytes in all; `OtError::message_with` adds 850). Also made
+smaller without changing results or timings: the weight, balance and
+tolerance checks out of line (−2.9 KB), the coordinate scan out of line
+(−1.1 KB), the metadata sections (−250 B), and each plain-layout export
+calls its detailed one, so every solver is compiled once.
 
 `GpuMatmul` (2026-10-06, ADR-013, `benchmarks/gpu_matmul_2026-10-06.md`):
 products too small for a GPU round trip run in wasm, the WGSL kernel is

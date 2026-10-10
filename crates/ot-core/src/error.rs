@@ -39,35 +39,44 @@ pub enum OtError {
     InvalidDiagram(&'static str),
 }
 
-impl fmt::Display for OtError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl OtError {
+    /// The message, with every floating-point value spelled by `num`. The
+    /// [`Display`](fmt::Display) impl passes Rust's spelling; the wasm
+    /// bindings pass JavaScript's `String(x)` (`Infinity`, `NaN`, `1e-7`),
+    /// so no float formatting is linked into the wasm. The wording is the
+    /// same either way.
+    pub fn message_with(&self, num: impl Fn(f64) -> String) -> String {
         match self {
             OtError::Shape {
                 expected,
                 got,
                 what,
-            } => {
-                write!(f, "{what}: expected length {expected}, got {got}")
-            }
-            OtError::Empty(what) => write!(f, "{what} is empty"),
+            } => format!("{what}: expected length {expected}, got {got}"),
+            OtError::Empty(what) => format!("{what} is empty"),
             OtError::InvalidWeights(what) => {
-                write!(f, "{what}: weights must be finite and non-negative")
+                format!("{what}: weights must be finite and non-negative")
             }
-            OtError::InvalidCost => write!(f, "cost matrix must be finite"),
-            OtError::MassMismatch { sum_a, sum_b } => {
-                write!(
-                    f,
-                    "balanced OT needs equal mass: sum(a)={sum_a}, sum(b)={sum_b}"
-                )
+            OtError::InvalidCost => "cost matrix must be finite".to_string(),
+            OtError::MassMismatch { sum_a, sum_b } => format!(
+                "balanced OT needs equal mass: sum(a)={}, sum(b)={}",
+                num(*sum_a),
+                num(*sum_b)
+            ),
+            OtError::InvalidParameter(name, v) => {
+                format!("invalid parameter {name}={}", num(*v))
             }
-            OtError::InvalidParameter(name, v) => write!(f, "invalid parameter {name}={v}"),
-            OtError::IterationLimit => write!(f, "iteration limit reached before optimality"),
-            OtError::Infeasible => write!(f, "problem is infeasible"),
-            OtError::InvalidDiagram(what) => write!(
-                f,
+            OtError::IterationLimit => "iteration limit reached before optimality".to_string(),
+            OtError::Infeasible => "problem is infeasible".to_string(),
+            OtError::InvalidDiagram(what) => format!(
                 "{what}: diagram points need birth <= death, no NaN, birth < +inf and death > -inf"
             ),
         }
+    }
+}
+
+impl fmt::Display for OtError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message_with(|v| v.to_string()))
     }
 }
 
@@ -119,5 +128,33 @@ mod tests {
             assert_eq!(e.to_string(), msg);
             let _: &dyn std::error::Error = &e;
         }
+    }
+
+    #[test]
+    fn numbers_are_spelled_by_the_caller() {
+        // the wording is fixed; only the spelling of numbers is the caller's
+        let js = |v: f64| {
+            if v.is_infinite() {
+                if v > 0.0 { "Infinity" } else { "-Infinity" }.to_string()
+            } else {
+                format!("{v:e}")
+            }
+        };
+        assert_eq!(
+            OtError::InvalidParameter("tol", f64::INFINITY).message_with(js),
+            "invalid parameter tol=Infinity"
+        );
+        assert_eq!(
+            OtError::MassMismatch {
+                sum_a: 1e-7,
+                sum_b: 2e-7
+            }
+            .message_with(js),
+            "balanced OT needs equal mass: sum(a)=1e-7, sum(b)=2e-7"
+        );
+        assert_eq!(
+            OtError::InvalidParameter("tol", 1e-7).to_string(),
+            "invalid parameter tol=0.0000001"
+        );
     }
 }

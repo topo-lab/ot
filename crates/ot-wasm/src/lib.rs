@@ -3,7 +3,10 @@
 //! Conventions (mirroring `tda-wasm`): flat `Float64Array` in, flat
 //! `Float64Array` out, row-major matrices. Every function validates its input
 //! and throws a JS `Error` carrying the `OtError` message rather than trapping.
-//! The logic lives in [`api`] (natively testable); this file only adapts types.
+//! Numbers in messages are spelled by JavaScript's `String(x)` (`Infinity`,
+//! `1e-7`), so Rust's float formatting is not linked into the wasm; the
+//! wording is `OtError`'s. The logic lives in [`api`] (natively testable);
+//! this file only adapts types.
 
 #![forbid(unsafe_code)]
 #![allow(clippy::too_many_arguments, clippy::neg_cmp_op_on_partial_ord)]
@@ -18,8 +21,15 @@ thread_local! {
     static EMD: RefCell<api::EmdScratch> = const { RefCell::new(api::EmdScratch::new()) };
 }
 
+#[wasm_bindgen]
+extern "C" {
+    /// JavaScript's `String(x)`: the spelling of numbers in error messages.
+    #[wasm_bindgen(js_name = String)]
+    fn js_number(x: f64) -> String;
+}
+
 fn err(e: ot_core::OtError) -> JsValue {
-    JsValue::from(js_sys::Error::new(&e.to_string()))
+    JsValue::from(js_sys::Error::new(&e.message_with(js_number)))
 }
 
 /// Crate version string.
@@ -132,7 +142,7 @@ pub fn emd_run(n: usize, m: usize, len: usize, max_pivots: usize) -> i32 {
 /// Message of the last `emd_run` that returned `-1`.
 #[wasm_bindgen]
 pub fn emd_error() -> String {
-    EMD.with(|e| e.borrow().error())
+    EMD.with(|e| e.borrow().error_with(js_number))
 }
 
 /// `W_p^p` on the line (weights normalised internally).

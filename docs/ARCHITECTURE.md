@@ -57,7 +57,10 @@ ot-wasm/
    `sinkhorn_divergence_detailed` likewise lead with their status) and the
    wrapper unpacks them into the typed results. Integer controls are
    checked in the wrapper (safe integers within u32) before they reach a
-   `usize` parameter, which would truncate or wrap them. `emd` instead
+   `usize` parameter, which would truncate or wrap them. Errors become JS
+   `Error`s whose text is `OtError::message_with` with numbers spelled by
+   an imported `String` (JavaScript's spelling), so the wasm links no float
+   formatting (about 25 KB). `emd` instead
    works in a scratch region of wasm memory
    that the module keeps (`emd_reserve`): the wrapper writes `a`, `b` and
    the costs there through a cached `Float64Array` view (rebuilt when memory

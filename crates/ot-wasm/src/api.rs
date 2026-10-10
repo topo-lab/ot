@@ -200,7 +200,20 @@ pub fn sinkhorn_divergence_detailed(
 pub struct EmdScratch {
     buf: Vec<f64>,
     solver: EmdSolver,
-    error: String,
+    failure: Failure,
+}
+
+/// Why the last [`EmdScratch::run`] failed, kept as data so that its message
+/// can spell numbers the caller's way ([`EmdScratch::error_with`]).
+#[derive(Clone, Debug, Default)]
+enum Failure {
+    #[default]
+    None,
+    Buffer {
+        holds: usize,
+        needs: usize,
+    },
+    Solver(OtError),
 }
 
 impl EmdScratch {
@@ -209,7 +222,7 @@ impl EmdScratch {
         Self {
             buf: Vec::new(),
             solver: EmdSolver::new(),
-            error: String::new(),
+            failure: Failure::None,
         }
     }
 
@@ -236,12 +249,12 @@ impl EmdScratch {
     /// message in [`Self::error`].
     pub fn run(&mut self, n: usize, m: usize, len: usize, max_pivots: usize) -> i32 {
         let start = n + m + len;
-        if self.buf.len() < start + 3 * (n + m) + 1 {
-            self.error = format!(
-                "emd scratch holds {} values, needs {}",
-                self.buf.len(),
-                start + 3 * (n + m) + 1
-            );
+        let needs = start + 3 * (n + m) + 1;
+        if self.buf.len() < needs {
+            self.failure = Failure::Buffer {
+                holds: self.buf.len(),
+                needs,
+            };
             return -1;
         }
         let (input, output) = self.buf.split_at_mut(start);
@@ -261,15 +274,29 @@ impl EmdScratch {
                 k as i32
             }
             Err(e) => {
-                self.error = e.to_string();
+                self.failure = Failure::Solver(e);
                 -1
             }
         }
     }
 
-    /// The message of the last failed [`Self::run`].
+    /// The message of the last failed [`Self::run`] (empty before any), with
+    /// Rust's spelling of numbers.
     pub fn error(&self) -> String {
-        self.error.clone()
+        self.error_with(|v| v.to_string())
+    }
+
+    /// [`Self::error`] with every floating-point value spelled by `num` (the
+    /// wasm export passes JavaScript's `String(x)`; see
+    /// [`OtError::message_with`]).
+    pub fn error_with(&self, num: impl Fn(f64) -> String) -> String {
+        match &self.failure {
+            Failure::None => String::new(),
+            Failure::Buffer { holds, needs } => {
+                format!("emd scratch holds {holds} values, needs {needs}")
+            }
+            Failure::Solver(e) => e.message_with(num),
+        }
     }
 }
 

@@ -38,13 +38,13 @@ commands.
 
 | Suite | Count | Oracle |
 |---|---|---|
-| Rust unit tests (`ot-core`) | 72 | closed forms, hand-solved instances, LP-duality certificate (failing closed on non-finite input), pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks, the ε-schedule cap |
+| Rust unit tests (`ot-core`) | 73 | closed forms, hand-solved instances, LP-duality certificate (failing closed on non-finite input), pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks, the ε-schedule cap |
 | Rust oracle tests | 23 functions, 81 fixture cases | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`linear_sum_assignment`, HiGHS LP), exact integer min-cost flow (networkx, for tiny cost scales and separated clusters), 1-D Gaussian closed form, GUDHI 3.12 and Hera (persistence diagrams; also scaled by 10^±60, and with a shifted copy 10^3 or 10^6 away whose share is solved on its own), brute force |
 | Rust property tests (proptest) | 7 properties × 300–400 cases | duality certificate, transpose symmetry, scale invariance of `emd` (k = 10^-150 … 10^150), marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds, diagram distances = brute force with metric axioms |
 | Rust validation, audit and transport regression tests | 25 | every error path of every public function; non-finite controls, unbounded ε schedules and derived overflow; barycenter and GW stopping certificates, initial plans and starts that differ; small residual masses on the line; certificates of unequal masses |
 | Binding logic tests (`ot-wasm::api`, native) | 9 | every export and error path, the packed layouts of the plain and detailed exports |
 | wasm-bindgen wrapper tests (real wasm in Node) | 4 | every `#[wasm_bindgen]` export, JS `Error` mapping, the assignment kernels |
-| Node package tests | 76 | all 105 fixture cases again through the compiled wasm and the TypeScript API (SciPy `cdist` for every metric included); the experimental POT corpus; integer controls, fail-closed `emdVerify`, `initOt` after a failed load, convergence diagnostics, budget exhaustion, GPU host preflight |
+| Node package tests | 77 | all 105 fixture cases again through the compiled wasm and the TypeScript API (SciPy `cdist` for every metric included); the experimental POT corpus; integer controls, fail-closed `emdVerify`, `initOt` after a failed load, convergence diagnostics, budget exhaustion, GPU host preflight, JavaScript's spelling of numbers in wasm errors |
 | Experimental POT corpus (`test/fixtures/experimental.json`) | 15 accepted debiased barycenters, 12 GW plans | 2 unresolved debiased references kept; full GW plans, independently summed quadratic objectives, three shared initial plans |
 | WebGPU parity (headless Chrome) | 19 checks, 17 safety assertions | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths; f64 product: `GpuMatmul` on both paths (wasm, GPU) with padded shapes and non-f32 inputs, chains, resident matrices, error paths; invalid controls, input f32 cannot hold and unequal balanced masses fail before any buffer is allocated, and no solve leaves a buffer behind |
 
@@ -151,7 +151,9 @@ const bn = diagramBottleneck(dgm1, dgm2);                // matching: Int32Array
 ```
 
 Weights must be finite and non-negative; balanced solvers need equal total
-mass. Errors are thrown as JS `Error`s with a message, never wasm traps.
+mass. Errors are thrown as JS `Error`s with a message, never wasm traps; the
+numbers in a message are spelled as JavaScript spells them (`String(x)`:
+`invalid parameter reg=Infinity`, `invalid parameter tol=-1e-7`).
 
 Behaviour worth knowing:
 

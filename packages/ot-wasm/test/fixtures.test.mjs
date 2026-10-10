@@ -272,3 +272,12 @@ test("errors surface as JS Errors from every export", () => {
   assert.ok(Math.abs(r.cost - 1.1) < 1e-12 && r.pivots === 0 && r.u.length === 2 && r.v.length === 2); // greedy start optimal
   assert.match(api.emdVerify([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 9], r, 1e-12), /differs from|duality gap|dual infeasible/);
 });
+
+test("wasm errors spell numbers as JavaScript's String(x), with OtError's wording", () => {
+  const H = [0.5, 0.5], C = [0, 1, 1, 0];
+  // a non-finite value (Rust's spelling was `inf`)
+  assert.throws(() => api.sinkhorn(H, H, C, { reg: Infinity }), { message: "invalid parameter reg=Infinity" });
+  // a small value (Rust's spelling was `-0.0000001`), and the same through emd's scratch exports
+  assert.throws(() => api.sinkhorn(H, H, C, { reg: 0.1, tol: -1e-7 }), { message: "invalid parameter tol=-1e-7" });
+  assert.throws(() => api.emd([1e-7], [2e-7], [1]), { message: "balanced OT needs equal mass: sum(a)=1e-7, sum(b)=2e-7" });
+});
