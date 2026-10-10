@@ -348,6 +348,7 @@ pub fn gromov_solve(
             tol,
             inner_max_iter: 1000,
             mixed_precision: true,
+            initial_plan: None,
         },
     )?;
     let mut out = Vec::with_capacity(3 + r.plan.len());

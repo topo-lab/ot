@@ -2,7 +2,12 @@
 
 use crate::OtError;
 
-/// Check that all weights are finite and non-negative, and non-empty.
+/// Check that all weights are finite and non-negative, and non-empty, with a
+/// positive total that is finite too (`[1e308, 1e308]` sums to `∞`). Out of
+/// line, as are `check_tolerance` and `check_balanced`: inlined at every call
+/// site the three cost 2.9 KB of wasm (a call or two per solve: no change in
+/// the size sweep's timings).
+#[inline(never)]
 pub fn check_weights(w: &[f64], what: &'static str) -> Result<f64, OtError> {
     if w.is_empty() {
         return Err(OtError::Empty(what));
@@ -14,10 +19,20 @@ pub fn check_weights(w: &[f64], what: &'static str) -> Result<f64, OtError> {
         }
         s += x;
     }
-    if s <= 0.0 {
+    if !(s > 0.0 && s.is_finite()) {
         return Err(OtError::InvalidWeights(what));
     }
     Ok(s)
+}
+
+/// A stopping tolerance may be zero (a fixed-budget run) but must be finite:
+/// NaN never stops an iteration and `∞` stops it at once.
+#[inline(never)]
+pub fn check_tolerance(tol: f64) -> Result<(), OtError> {
+    if !(tol >= 0.0 && tol.is_finite()) {
+        return Err(OtError::InvalidParameter("tol", tol));
+    }
+    Ok(())
 }
 
 /// Check a cost matrix is finite and has the right shape.
@@ -49,6 +64,7 @@ pub fn check_cost(c: &[f64], n: usize, m: usize) -> Result<(), OtError> {
 pub const MASS_TOL: f64 = 1e-9;
 
 /// Check `sum(a) ≈ sum(b)`.
+#[inline(never)]
 pub fn check_balanced(sum_a: f64, sum_b: f64) -> Result<(), OtError> {
     let scale = sum_a.abs().max(sum_b.abs()).max(1e-300);
     if (sum_a - sum_b).abs() > MASS_TOL * scale {
@@ -80,17 +96,18 @@ pub fn max_abs(v: &[f64]) -> f64 {
     v.iter().fold(0.0_f64, |m, &x| m.max(x.abs()))
 }
 
-/// `max(v) − min(v)` (0 for an empty slice).
-pub fn spread(v: &[f64]) -> f64 {
+/// `(min(v), max(v))`, `(0, 0)` for an empty slice: one pass gives both the
+/// spread `max − min` and `max |v| = max(−min, max)`.
+pub fn range(v: &[f64]) -> (f64, f64) {
     let (lo, hi) = v
         .iter()
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &x| {
             (lo.min(x), hi.max(x))
         });
     if hi >= lo {
-        hi - lo
+        (lo, hi)
     } else {
-        0.0
+        (0.0, 0.0)
     }
 }
 
@@ -99,10 +116,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn spread_of_values() {
-        assert_eq!(spread(&[]), 0.0);
-        assert_eq!(spread(&[3.0]), 0.0);
-        assert_eq!(spread(&[-1.0, 4.0, 2.0]), 5.0);
+    fn range_of_values() {
+        assert_eq!(range(&[]), (0.0, 0.0));
+        assert_eq!(range(&[3.0]), (3.0, 3.0));
+        assert_eq!(range(&[-1.0, 4.0, 2.0]), (-1.0, 4.0));
     }
 
     #[test]
@@ -125,6 +142,18 @@ mod tests {
             Err(OtError::InvalidWeights("a"))
         );
         assert_eq!(check_weights(&[0.0, 2.0], "a"), Ok(2.0));
+        // finite entries whose total overflows
+        assert_eq!(
+            check_weights(&[1e308, 1e308], "a"),
+            Err(OtError::InvalidWeights("a"))
+        );
+        assert_eq!(check_tolerance(0.0), Ok(()));
+        for tol in [-1e-12, f64::NAN, f64::INFINITY] {
+            assert!(matches!(
+                check_tolerance(tol),
+                Err(OtError::InvalidParameter("tol", _))
+            ));
+        }
         assert_eq!(
             check_cost(&[1.0], 1, 2),
             Err(OtError::Shape {

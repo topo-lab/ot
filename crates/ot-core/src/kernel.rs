@@ -28,6 +28,7 @@
 //! between native targets and wasm.)
 
 use crate::fastmath::{self, ExpK};
+use crate::OtError;
 
 /// Scalings are kept in `[1/τ, τ]`. Entries of `K̂` that underflow at build
 /// time are below `e^-708`; with `u_i v_j ≤ τ² = 1e60` they would contribute
@@ -182,29 +183,75 @@ pub(crate) fn out_of_range(scale: &[f64]) -> bool {
 /// at 38.
 pub(crate) const SCALING_SPREAD: f64 = 1500.0;
 
+/// Most levels an ε schedule may have, the target level included. A ratio
+/// so close to 1 that the schedule would need more is a configuration error
+/// rather than a long run (with `1 − 1e-16` the schedule never ends).
+pub(crate) const MAX_LEVELS: usize = 1024;
+
 /// [`schedule`] for a solver whose iterations are over-relaxed (`relaxed`):
-/// a single level at `reg` when the spread rule above applies.
-pub(crate) fn schedule_for(cost: &[f64], reg: f64, ratio: Option<f64>, relaxed: bool) -> Vec<f64> {
-    if relaxed && crate::util::spread(cost) <= SCALING_SPREAD * reg {
-        vec![reg]
+/// a single level at `reg` when the spread rule above applies. A ratio whose
+/// schedule would exceed [`MAX_LEVELS`] is refused even then, so whether a
+/// ratio is accepted does not depend on the costs' spread. One pass over
+/// `cost` gives both the spread and `max |C|`.
+pub(crate) fn schedule_for(
+    cost: &[f64],
+    reg: f64,
+    ratio: Option<f64>,
+    relaxed: bool,
+) -> Result<Vec<f64>, OtError> {
+    let Some(r) = ratio else {
+        return Ok(vec![reg]);
+    };
+    let (lo, hi) = crate::util::range(cost);
+    let top = hi.max(-lo);
+    if relaxed && hi - lo <= SCALING_SPREAD * reg {
+        coarse_levels(top, reg, r)?;
+        Ok(vec![reg])
     } else {
-        schedule(cost, reg, ratio)
+        geometric(top, reg, r)
     }
 }
 
 /// The ε schedule shared by the scaling solvers: `max |C|` (or `reg` if
-/// larger) decreasing geometrically by `ratio`, then `reg` itself.
-pub(crate) fn schedule(cost: &[f64], reg: f64, ratio: Option<f64>) -> Vec<f64> {
-    let mut s = Vec::new();
-    if let Some(r) = ratio {
-        let mut e = crate::util::max_abs(cost).max(reg);
-        while e > reg * (1.0 + 1e-12) {
-            s.push(e);
-            e *= r;
-        }
+/// larger) decreasing geometrically by `ratio`, then `reg` itself, at most
+/// [`MAX_LEVELS`] levels (`InvalidParameter("epsilon_scaling_schedule_exceeds_1024")`).
+pub(crate) fn schedule(cost: &[f64], reg: f64, ratio: Option<f64>) -> Result<Vec<f64>, OtError> {
+    match ratio {
+        Some(r) => geometric(crate::util::max_abs(cost), reg, r),
+        None => Ok(vec![reg]),
+    }
+}
+
+/// The levels above `reg` from `top`, then `reg`.
+fn geometric(top: f64, reg: f64, r: f64) -> Result<Vec<f64>, OtError> {
+    let k = coarse_levels(top, reg, r)?;
+    let mut s = Vec::with_capacity(k + 1);
+    let mut e = top.max(reg);
+    for _ in 0..k {
+        s.push(e);
+        e *= r;
     }
     s.push(reg);
-    s
+    Ok(s)
+}
+
+/// How many levels lie above `reg` on the way down from `top` by `r`
+/// (`0 < r < 1`, checked by the callers), refusing more than
+/// `MAX_LEVELS − 1` without building them.
+fn coarse_levels(top: f64, reg: f64, r: f64) -> Result<usize, OtError> {
+    let mut e = top.max(reg);
+    let mut k = 0;
+    while e > reg * (1.0 + 1e-12) {
+        if k + 1 >= MAX_LEVELS {
+            return Err(OtError::InvalidParameter(
+                "epsilon_scaling_schedule_exceeds_1024",
+                r,
+            ));
+        }
+        k += 1;
+        e *= r;
+    }
+    Ok(k)
 }
 
 #[cfg(test)]
@@ -269,13 +316,13 @@ mod tests {
         assert!(out_of_range(&[f64::NAN]));
         assert_eq!(
             schedule(&[4.0, -8.0], 1.0, Some(0.5)),
-            vec![8.0, 4.0, 2.0, 1.0]
+            Ok(vec![8.0, 4.0, 2.0, 1.0])
         );
-        assert_eq!(schedule(&[4.0], 1.0, None), vec![1.0]);
-        assert_eq!(schedule(&[0.5], 1.0, Some(0.5)), vec![1.0]);
+        assert_eq!(schedule(&[4.0], 1.0, None), Ok(vec![1.0]));
+        assert_eq!(schedule(&[0.5], 1.0, Some(0.5)), Ok(vec![1.0]));
         // over-relaxed solvers skip the warm starts unless the spread is large
         let c = [1.0, 1.0 + 3000.0 * 1e-3];
-        assert_eq!(schedule_for(&c, 2e-3, Some(0.5), true), vec![2e-3]);
+        assert_eq!(schedule_for(&c, 2e-3, Some(0.5), true), Ok(vec![2e-3]));
         assert_eq!(
             schedule_for(&c, 2e-3, Some(0.5), false),
             schedule(&c, 2e-3, Some(0.5))
@@ -284,5 +331,36 @@ mod tests {
             schedule_for(&c, 1e-3, Some(0.5), true),
             schedule(&c, 1e-3, Some(0.5))
         );
+        assert_eq!(schedule_for(&c, 1e-3, None, true), Ok(vec![1e-3]));
+        // negative costs: the schedule starts at max |C|
+        assert_eq!(
+            schedule_for(&[-8.0, 4.0], 1.0, Some(0.5), false),
+            Ok(vec![8.0, 4.0, 2.0, 1.0])
+        );
+        // at most MAX_LEVELS levels (1, 1/2, …, 2⁻¹⁰²² and then reg), whether
+        // or not the schedule is used
+        assert_eq!(
+            schedule(&[1.0], 0.5f64.powi(1022), Some(0.5)).map(|s| s.len()),
+            Ok(1023)
+        );
+        assert_eq!(
+            schedule(&[1.0], 0.5f64.powi(1023), Some(0.5)).map(|s| s.len()),
+            Ok(MAX_LEVELS)
+        );
+        let refused = Err(OtError::InvalidParameter(
+            "epsilon_scaling_schedule_exceeds_1024",
+            0.5,
+        ));
+        assert_eq!(schedule(&[2.0], 0.5f64.powi(1023), Some(0.5)), refused);
+        let near_one = 1.0 - 1e-12;
+        for relaxed in [false, true] {
+            assert_eq!(
+                schedule_for(&[0.0, 1.0], 0.1, Some(near_one), relaxed),
+                Err(OtError::InvalidParameter(
+                    "epsilon_scaling_schedule_exceeds_1024",
+                    near_one
+                ))
+            );
+        }
     }
 }

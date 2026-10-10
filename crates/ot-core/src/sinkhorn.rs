@@ -43,7 +43,7 @@
 use crate::fastmath::{self, ExpK};
 use crate::kernel::{self, Kernel};
 use crate::relax::{self, Relax};
-use crate::util::{check_balanced, check_cost, check_weights, safe_ln};
+use crate::util::{check_balanced, check_cost, check_tolerance, check_weights, safe_ln};
 use crate::OtError;
 
 /// How the Sinkhorn iterations are carried out.
@@ -150,8 +150,11 @@ pub fn plan_from_potentials(
     p
 }
 
-/// `reg` must be positive and finite; an ε-scaling ratio must lie in (0, 1).
+/// `reg` must be positive and finite, `tol` finite and non-negative; an
+/// ε-scaling ratio must lie in (0, 1) (its schedule is capped when it is
+/// built, [`kernel::MAX_LEVELS`]).
 fn check_reg_and_scaling(opts: &SinkhornOptions) -> Result<(), OtError> {
+    check_tolerance(opts.tol)?;
     if !(opts.reg > 0.0) || !opts.reg.is_finite() {
         return Err(OtError::InvalidParameter("reg", opts.reg));
     }
@@ -189,7 +192,7 @@ pub fn sinkhorn(
     // With over-relaxed sweeps, ε-scaling's warm starts only pay off when the
     // cost spread is large against ε (see `kernel::SCALING_SPREAD`).
     let relaxed = opts.method == Method::Log && opts.overrelaxation;
-    let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, relaxed);
+    let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, relaxed)?;
     let mut f = vec![0.0; n];
     let mut g = vec![0.0; m];
     // `converged` reports whether the stopping rule fired. `marginal_error`
@@ -272,7 +275,7 @@ pub fn symmetric_sinkhorn(
     check_cost(cost, n, n)?;
     check_reg_and_scaling(opts)?;
     let state = LogState::new(a, a, cost);
-    let schedule = kernel::schedule(cost, opts.reg, opts.epsilon_scaling);
+    let schedule = kernel::schedule(cost, opts.reg, opts.epsilon_scaling)?;
     let mut f = vec![0.0; n];
     let mut s = SymScaling::new(&state);
     let (iterations, converged) = s.run(&mut f, &schedule, opts);
@@ -1127,7 +1130,7 @@ mod tests {
         let r = sinkhorn(&a, &b, &c, &opts).unwrap();
         let st = LogState::new(&a, &b, &c);
         let (mut f, mut g) = (vec![0.0; 5], vec![0.0; 4]);
-        let sched = kernel::schedule(&c, opts.reg, opts.epsilon_scaling);
+        let sched = kernel::schedule(&c, opts.reg, opts.epsilon_scaling).unwrap();
         for (li, &eps) in sched.iter().enumerate() {
             let last = li + 1 == sched.len();
             let (_, hit) = st.iterate_log(&mut f, &mut g, eps, 10_000, &opts, last);
