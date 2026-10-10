@@ -18,7 +18,7 @@ the whole API: [`docs/MIGRATION-0.2.md`](docs/MIGRATION-0.2.md) maps every
 
 | Solver | Where | Status | Oracle |
 |---|---|---|---|
-| Pairwise costs (sq-Euclidean, Euclidean, Minkowski-p) | `ot-core::cost` | stable | SciPy `cdist`; hand-computed |
+| Pairwise costs (squared Euclidean, Euclidean, Minkowski distance `\|x − y\|_p`) | `ot-core::cost` | stable | SciPy `cdist`; hand-computed |
 | Entropic OT: stabilised kernel scaling with absorption (Schmitzer 2019) and safeguarded over-relaxation (Thibault et al. 2021) by default, log-domain fallback, ε-scaling for large cost spread / ε, dense method, Sinkhorn divergence `S_ε` | `ot-core::sinkhorn` | stable | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms |
 | Exact OT (transportation LP) by network simplex; square problems with equal masses (n ≤ 512) first as assignments (Jonker–Volgenant shortest augmenting paths), returned with an exact optimality certificate | `ot-core::emd` | stable | POT `emd`; LP-duality certificate on random instances; brute force and exact integer optima |
 | 1-D closed form (`W_p^p`) and sliced Wasserstein | `ot-core::one_d` | stable | POT `wasserstein_1d`, `sliced_wasserstein_distance`; exact EMD on 1-D inputs |
@@ -45,8 +45,8 @@ commands.
 
 | Suite | Count | Oracle |
 |---|---|---|
-| Rust unit tests (`ot-core`) | 73 | closed forms, hand-solved instances, LP-duality certificate (failing closed on non-finite input), pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks, the ε-schedule cap |
-| Rust oracle tests | 23 functions, 81 fixture cases | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`linear_sum_assignment`, HiGHS LP), exact integer min-cost flow (networkx, for tiny cost scales and separated clusters), 1-D Gaussian closed form, GUDHI 3.12 and Hera (persistence diagrams; also scaled by 10^±60, and with a shifted copy 10^3 or 10^6 away whose share is solved on its own), brute force |
+| Rust unit tests (`ot-core`) | 74 | closed forms, hand-solved instances, LP-duality certificate (failing closed on non-finite input), pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks, the ε-schedule cap |
+| Rust oracle tests | 24 functions, 105 fixture cases | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`cdist` for every metric, `linear_sum_assignment`, HiGHS LP), exact integer min-cost flow (networkx, for tiny cost scales and separated clusters), 1-D Gaussian closed form, GUDHI 3.12 and Hera (persistence diagrams; also scaled by 10^±60, and with a shifted copy 10^3 or 10^6 away whose share is solved on its own), brute force |
 | Rust property tests (proptest) | 7 properties × 300–400 cases | duality certificate, transpose symmetry, scale invariance of `emd` (k = 10^-150 … 10^150), marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds, diagram distances = brute force with metric axioms |
 | Rust validation, audit and transport regression tests | 25 | every error path of every public function; non-finite controls, unbounded ε schedules and derived overflow; barycenter and GW stopping certificates, initial plans and starts that differ; small residual masses on the line; certificates of unequal masses |
 | Binding logic tests (`ot-wasm::api`, native) | 9 | every export and error path, the packed layouts, the TypeScript parameter names in error messages and which errors are `RangeError`s |
@@ -199,7 +199,7 @@ option, not another function. TypeDoc pages: `npm run docs` in
 | `isLoaded` | function | `isLoaded()`: whether a `load` has resolved and no `unload` followed. |
 | `version` | function | `version()`: the loaded module's version, equal to the package's. |
 | `pointCloud` | function | `pointCloud(rows)`: a point cloud from one array of coordinates per point. |
-| `pairwiseCost` | function | `pairwiseCost(x, y, { metric, p })`: the n×m cost matrix between two point clouds; `metric` `"sqeuclidean"` (default), `"euclidean"` or `"minkowski"` (`\|x − y\|_p^p`). |
+| `pairwiseCost` | function | `pairwiseCost(x, y, { metric, p })`: the n×m cost matrix between two point clouds; `metric` `"sqeuclidean"` (default), `"euclidean"` or `"minkowski"`, the Minkowski distance `\|x − y\|_p` of SciPy's `cdist` and POT's `ot.dist` (raise it to `p` for the `W_p` ground cost). |
 | `sinkhorn` | function | `sinkhorn(a, b, M, { reg, maxIter, tol, epsilonScaling, method, overrelaxation })`: entropic OT. |
 | `sinkhornPlan` | function | `sinkhornPlan(a, b, M, f, g, reg)`: the dense entropic plan from the potentials of `sinkhorn` or `sinkhornUnbalanced`. |
 | `sinkhornDivergence` | function | `sinkhornDivergence(a, b, MXY, MXX, MYY, { reg, maxIter, tol, epsilonScaling })`: `S_ε` from the three cost matrices. |

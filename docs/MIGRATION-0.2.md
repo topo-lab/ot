@@ -4,9 +4,13 @@ Version 0.2.0 renames the package and changes the API in one step, with no
 aliases: every 0.1 name below is gone. The decisions behind it are the API
 review of 2026-10 (rows s1–s5, g1–g14, u1–u4, o1–o9, p1–p5).
 
-Two changes return a different value without throwing, so check them
+Three changes return a different value without throwing, so check them
 first:
 
+- `pairwiseCost` with `metric: "minkowski"` returns the Minkowski distance
+  `|x − y|_p = (Σ_k |x_k − y_k|^p)^(1/p)`, as SciPy's `cdist` and POT's
+  `ot.dist` do; 0.1 returned its p-th power under that name. For the `W_p`
+  ground cost (the 0.1 value), raise the entries to `p`.
 - `wasserstein1d` uses `p = 1` when `p` is omitted (it was 2). Pass `p: 2`
   to keep the old result.
 - `emdVerify` returns `{ ok, reason }` (it returned `""` for a valid
@@ -35,6 +39,7 @@ check (`C1: expected length …`) unless n = m².
 | flat `x` with a separate `d` | `{ coords: Float64Array, d }`; `pointCloud(rows)` converts nested arrays |
 | `pairwiseCost(x, y, d)` | `pairwiseCost({ coords: x, d }, { coords: y, d })` |
 | `pairwiseCost(x, y, d, metric, p)` | `pairwiseCost({ coords: x, d }, { coords: y, d }, { metric, p })` |
+| `pairwiseCost(x, y, d, "minkowski", p)`: `\|x − y\|_p^p`, the p-th power of the Minkowski distance | `pairwiseCost(…, { metric: "minkowski", p })`: the Minkowski distance `\|x − y\|_p` itself (SciPy's `cdist`, POT's `ot.dist`); the 0.1 value is `.map((v) => v ** p)` of it |
 | **Entropic OT** | |
 | `sinkhorn(a, b, cost, opts).transportCost` | `sinkhorn(a, b, M, opts).cost` |
 | `opts.epsilonScaling` negative, NaN or ≥ 1 (no scaling, or an error for ≥ 1) | `RangeError`; pass `0` for no scaling |

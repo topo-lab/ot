@@ -8,7 +8,7 @@ Perf targets are for a 2024-class laptop (Apple M-series or comparable) in Chrom
 |---|---|---|---|
 | Cargo workspace, MIT licence, toolchain pin, `.cargo/config.toml` with simd128 | done | | |
 | POT fixture generator (`scripts/gen_fixtures.py`) and `test/fixtures/*.json` | done | POT 0.9.6 | |
-| Pairwise costs (sq-Euclidean, Euclidean, Minkowski-p) | done | hand-computed | |
+| Pairwise costs (squared Euclidean, Euclidean, Minkowski distance) | done | SciPy `cdist`; hand-computed | |
 | 1-D OT by quantile merge; sliced Wasserstein with caller-supplied directions | done | POT `wasserstein_1d`, `sliced_wasserstein_distance`; exact simplex on 1-D inputs | n=10⁵, L=100 slices under 200 ms |
 | Log-domain Sinkhorn, ε-scaling, dense fallback, symmetric fixed point, divergence | done | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; `S_ε(a,a)=0`; two-point closed form | n=m=1024, ε=0.01: under 1 s CPU |
 | Network simplex (block pivot, artificial root, invariant checker) | done | LP-duality certificate; POT `emd`; sparsity ≤ n+m−1 | n=m=1024 under 2 s; n=m=4000 under 60 s |

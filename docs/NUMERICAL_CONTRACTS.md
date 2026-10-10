@@ -33,7 +33,14 @@ EMD certificates enforce the same relative mass-balance tolerance (1e-9) as
 the solver before applying its small target-mass correction; a certificate
 cannot normalize an infeasible unequal-mass problem into a different one.
 Pairwise costs reject non-finite coordinates, a non-finite Minkowski exponent
-and costs that overflow.
+and costs that overflow. `"minkowski"` is the p-norm distance
+`(Σ_k |x_k − y_k|^p)^(1/p)` (SciPy's `cdist`, POT's `ot.dist`; the `W_p`
+ground cost is its p-th power, which the caller takes). It is computed with
+every term scaled by the pair's largest coordinate difference, so it is
+refused only when the distance itself exceeds the largest double (at most
+`d^(1/p)` times that difference), and a large `p` neither overflows above
+distance 1 nor underflows to 0 below it; the squared and plain Euclidean
+costs are refused when the sum of squares overflows (points `1e200` apart).
 
 ## Scope and comparison evidence
 
