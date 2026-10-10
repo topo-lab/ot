@@ -12,11 +12,36 @@
 //!
 //! costing two matrix products instead of `O(n²m²)`. Each outer step solves
 //! entropic OT with cost `∇ = 2 (L ⊗ P)` (Sinkhorn, Cuturi 2013), starting from
-//! `P⁰ = p qᵀ`. This is a non-convex problem: the result is a stationary point
+//! `P⁰ = p qᵀ`; the products are register-tiled ([`crate::linalg`]) and each
+//! inner Sinkhorn is warm-started from the previous step's potentials and
+//! runs to an L¹ marginal error of a tenth of the previous outer step
+//! (`1e-4` at most, `1e-12` at least): an inner solve far more accurate than
+//! the step it feeds only costs sweeps (6–36 % of the time at n = 64–512). This is a non-convex problem: the result is a stationary point
 //! that depends on the initialisation, and agreement with other implementations
 //! is expected only up to that caveat.
+//!
+//! **Mixed precision** ([`GromovOptions::mixed_precision`], default). The
+//! outer iteration is a contraction near its fixed point, so the gradient of
+//! the early steps need not be exact: until the plan moves by less than
+//! `1e-7` per step (`‖P_new − P‖_F`), the two `n³` products run in f32
+//! (twice the SIMD lanes in wasm; relative error `√n · 2⁻²⁴` of the largest
+//! entry, which alone would stall the step near 2e-8). Then the product
+//! `D P D'ᵀ` is computed once in f64 and kept up to date with f32 products
+//! of the plan's change, `D (P − P_prev) D'ᵀ`, added in f64: the change is
+//! small, so the f32 error of each addition is `√n · 2⁻²⁴` of a small
+//! quantity, and all of them together stay near `2⁻²⁴ √n Σ ‖P_t − P_{t−1}‖`
+//! times `‖D‖ ‖D'‖`, far below what moves the plan by the tolerance. When the
+//! step reaches the tolerance, or a phase stops reaching new minima for 50
+//! steps, full f64 products take over, and only an f64 step ends the
+//! iteration, so the result is a fixed point of the exact iteration to the
+//! tolerance. On the size-sweep inputs (n = 64 to 512, ε = 0.05, tol 3e-9
+//! to 3e-10) the run takes one outer step more than the all-f64 run (the
+//! closing f64 step), its plan is within 1.2e-7 in L1 of that run's (each is
+//! within the tolerance of the fixed point, not of the other) and the
+//! objective within 2e-10; at n = 512 it is 1.8× faster natively.
 
-use crate::sinkhorn::{sinkhorn, Method, SinkhornOptions};
+use crate::linalg::{matmul, matmul_f32_into, transpose};
+use crate::sinkhorn::{scaling_plan_warm, Method, SinkhornOptions};
 use crate::util::{check_cost, check_weights};
 use crate::OtError;
 
@@ -31,6 +56,12 @@ pub struct GromovOptions {
     pub tol: f64,
     /// Inner Sinkhorn sweeps per outer step.
     pub inner_max_iter: usize,
+    /// Compute the gradient products in f32 until the plan moves by less
+    /// than 1e-7 per outer step, then update an f64 product with f32
+    /// products of the plan's change, and finish with f64 products (see the
+    /// module notes). Same fixed point; about 1.8× faster at n = 512.
+    /// Default `true`.
+    pub mixed_precision: bool,
 }
 
 impl Default for GromovOptions {
@@ -40,6 +71,7 @@ impl Default for GromovOptions {
             max_iter: 1000,
             tol: 1e-9,
             inner_max_iter: 1000,
+            mixed_precision: true,
         }
     }
 }
@@ -98,36 +130,55 @@ pub fn entropic_gromov_wasserstein(
             const_c[i * m + j] = d1sq_p[i] + d2sq_q[j];
         }
     }
+    let d2t = transpose(d2, m, m);
     let mut plan: Vec<f64> = (0..n * m).map(|e| p[e / m] * q[e % m]).collect();
     let mut tens = vec![0.0; n * m];
     let mut tmp = vec![0.0; n * m]; // D P
-    let sk_opts = SinkhornOptions {
+    let mut sk_opts = SinkhornOptions {
         reg: opts.reg,
         max_iter: opts.inner_max_iter,
-        tol: 1e-12,
+        tol: 1e-4,
         method: Method::Log,
         epsilon_scaling: None,
         check_every: 10,
+        overrelaxation: true,
     };
+    // Each inner solve starts from the previous one's potentials: the
+    // gradient moves little between outer steps, so this saves most sweeps
+    // and lands on the same fixed point (to the inner tolerance).
+    let (mut fp, mut gp) = (vec![0.0; n], vec![0.0; m]);
+    let mut new_plan = vec![0.0; n * m];
     let mut iters = 0;
     let mut converged = false;
+    // f32 products while the plan still moves by more than `F32_SWITCH` per
+    // outer step, f64 from then on (see the module notes).
+    let mut lo = Lo32::new(d1, &d2t, n, m);
+    let mut phase = Precision::new(opts.mixed_precision);
+    let mut last_step = f64::INFINITY;
     for _ in 0..opts.max_iter {
-        gradient_tensor(d1, d2, &plan, &const_c, n, m, &mut tmp, &mut tens);
-        let r = sinkhorn(p, q, &tens, &sk_opts)?;
-        let new_plan = r.plan(p, q, &tens, opts.reg);
+        match phase.now {
+            Phase::F32 => lo.gradient_tensor(&plan, &const_c, &mut tens),
+            Phase::Increment => lo.increment(d1, &d2t, &plan, &const_c, &mut tmp, &mut tens),
+            Phase::F64 => gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut tmp, &mut tens),
+        }
+        check_cost(&tens, n, m)?;
+        // the inner solve to a tenth of the last outer step (1e-12 at least)
+        sk_opts.tol = (0.1 * last_step).clamp(1e-12, 1e-4);
+        scaling_plan_warm(p, q, &tens, &sk_opts, &mut fp, &mut gp, &mut new_plan);
         let mut delta = 0.0;
         for e in 0..n * m {
             let d = new_plan[e] - plan[e];
             delta += d * d;
         }
-        plan = new_plan;
+        std::mem::swap(&mut plan, &mut new_plan);
         iters += 1;
-        if delta.sqrt() <= opts.tol {
+        last_step = delta.sqrt();
+        if phase.observe(delta.sqrt(), opts.tol) {
             converged = true;
             break;
         }
     }
-    gradient_tensor(d1, d2, &plan, &const_c, n, m, &mut tmp, &mut tens);
+    gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut tmp, &mut tens);
     // ⟨L ⊗ P, P⟩ = Σ_ijkl L(D_ik, D'_jl) P_ij P_kl  (tens holds the gradient 2·L⊗P)
     let gw: f64 = 0.5 * tens.iter().zip(&plan).map(|(t, pp)| t * pp).sum::<f64>();
     Ok(GromovResult {
@@ -138,13 +189,154 @@ pub fn entropic_gromov_wasserstein(
     })
 }
 
+/// Below this outer step `‖P_new − P‖_F` the f32 products of the whole
+/// plan give way to f32 products of its change (see the module notes). f32
+/// products alone stall the outer step near 2e-8 (measured with the GPU
+/// product, `CHANGELOG.md`).
+const F32_SWITCH: f64 = 1e-7;
+
+/// How the next gradient is computed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Phase {
+    /// f32 products of the whole plan.
+    F32,
+    /// The f64 product `D P D'ᵀ` updated with f32 products of the plan's change.
+    Increment,
+    /// f64 products of the whole plan.
+    F64,
+}
+
+/// The phase of the next outer step.
+struct Precision {
+    now: Phase,
+    best: f64,
+    since_best: usize,
+}
+
+impl Precision {
+    fn new(mixed: bool) -> Self {
+        Self {
+            now: if mixed { Phase::F32 } else { Phase::F64 },
+            best: f64::INFINITY,
+            since_best: 0,
+        }
+    }
+
+    /// Record an outer step `‖P_new − P‖_F`; `true` when it ends the
+    /// iteration (an f64 step within `tol`). The f32 phase ends at
+    /// `F32_SWITCH`, the increment phase at `tol`, either one after 50 steps
+    /// without a new minimum (its rounding then dominates the step).
+    fn observe(&mut self, step: f64, tol: f64) -> bool {
+        if self.now == Phase::F64 {
+            return step <= tol;
+        }
+        if step < self.best {
+            self.best = step;
+            self.since_best = 0;
+        } else {
+            self.since_best += 1;
+        }
+        let end = if self.now == Phase::F32 {
+            F32_SWITCH.max(tol)
+        } else {
+            tol
+        };
+        if step <= end || self.since_best >= 50 {
+            self.now = if self.now == Phase::F32 {
+                Phase::Increment
+            } else {
+                Phase::F64
+            };
+            (self.best, self.since_best) = (f64::INFINITY, 0);
+        }
+        false
+    }
+}
+
+/// The f32 copies and scratch of the mixed-precision phases.
+struct Lo32 {
+    d1: Vec<f32>,
+    d2t: Vec<f32>,
+    plan: Vec<f32>,
+    tmp: Vec<f32>,
+    tens: Vec<f32>,
+    n: usize,
+    m: usize,
+    /// Increment phase: `D P D'ᵀ` in f64 at the plan `prev` (empty before).
+    base: Vec<f64>,
+    prev: Vec<f64>,
+}
+
+impl Lo32 {
+    fn new(d1: &[f64], d2t: &[f64], n: usize, m: usize) -> Self {
+        let f32s = |v: &[f64]| v.iter().map(|&x| x as f32).collect::<Vec<f32>>();
+        Self {
+            d1: f32s(d1),
+            d2t: f32s(d2t),
+            plan: vec![0.0; n * m],
+            tmp: vec![0.0; n * m],
+            tens: vec![0.0; n * m],
+            n,
+            m,
+            base: Vec::new(),
+            prev: Vec::new(),
+        }
+    }
+
+    /// The gradient from `D P D'ᵀ` updated by the f32 product of the plan's
+    /// change since the last call (computed in f64 on the first call).
+    fn increment(
+        &mut self,
+        d1: &[f64],
+        d2t: &[f64],
+        plan: &[f64],
+        const_c: &[f64],
+        tmp: &mut [f64],
+        tens: &mut [f64],
+    ) {
+        let (n, m) = (self.n, self.m);
+        if self.prev.is_empty() {
+            self.base = vec![0.0; n * m];
+            matmul(d1, plan, tmp, n, n, m);
+            matmul(tmp, d2t, &mut self.base, n, m, m);
+        } else {
+            for ((x, &y), &z) in self.plan.iter_mut().zip(plan).zip(&self.prev) {
+                *x = (y - z) as f32;
+            }
+            matmul_f32_into(&self.d1, &self.plan, &mut self.tmp, n, n, m);
+            matmul_f32_into(&self.tmp, &self.d2t, &mut self.tens, n, m, m);
+            for (b, &x) in self.base.iter_mut().zip(&self.tens) {
+                *b += x as f64;
+            }
+        }
+        self.prev = plan.to_vec();
+        for ((t, &c), &b) in tens.iter_mut().zip(const_c).zip(&self.base) {
+            *t = 2.0 * (c - 2.0 * b);
+        }
+    }
+
+    /// [`gradient_tensor`] with f32 products (the constant part stays f64).
+    fn gradient_tensor(&mut self, plan: &[f64], const_c: &[f64], tens: &mut [f64]) {
+        let (n, m) = (self.n, self.m);
+        for (x, &y) in self.plan.iter_mut().zip(plan) {
+            *x = y as f32;
+        }
+        matmul_f32_into(&self.d1, &self.plan, &mut self.tmp, n, n, m);
+        matmul_f32_into(&self.tmp, &self.d2t, &mut self.tens, n, m, m);
+        for ((t, &c), &x) in tens.iter_mut().zip(const_c).zip(&self.tens) {
+            *t = 2.0 * (c - 2.0 * x as f64);
+        }
+    }
+}
+
 /// `tens = 2 · (const_c − 2 · D P D'ᵀ)`: the gradient of the quadratic
 /// objective `⟨L ⊗ P, P⟩` (the factor 2 matters for how ε is interpreted; it
-/// matches POT's `gwggrad`).
+/// matches POT's `gwggrad`). `d2t` is `D'ᵀ`; both products are register-tiled
+/// ([`crate::linalg::matmul`]) and sum in the same order as the naive loops.
 #[allow(clippy::too_many_arguments)]
 fn gradient_tensor(
     d1: &[f64],
-    d2: &[f64],
+    d2t: &[f64],
     plan: &[f64],
     const_c: &[f64],
     n: usize,
@@ -153,32 +345,11 @@ fn gradient_tensor(
     tens: &mut [f64],
 ) {
     // tmp = D1 · P  (n×m)
-    for i in 0..n {
-        for j in 0..m {
-            tmp[i * m + j] = 0.0;
-        }
-        for k in 0..n {
-            let dik = d1[i * n + k];
-            if dik == 0.0 {
-                continue;
-            }
-            let prow = &plan[k * m..(k + 1) * m];
-            let out = &mut tmp[i * m..(i + 1) * m];
-            for j in 0..m {
-                out[j] += dik * prow[j];
-            }
-        }
-    }
-    // tens = const − 2 · tmp · D2ᵀ   (D2 symmetric, so tmp · D2)
-    for i in 0..n {
-        let trow = &tmp[i * m..(i + 1) * m];
-        for j in 0..m {
-            let mut s = 0.0;
-            for l in 0..m {
-                s += trow[l] * d2[j * m + l];
-            }
-            tens[i * m + j] = 2.0 * (const_c[i * m + j] - 2.0 * s);
-        }
+    matmul(d1, plan, tmp, n, n, m);
+    // tens = D1 P D2ᵀ, then 2 (const − 2 · tens) in place
+    matmul(tmp, d2t, tens, n, m, m);
+    for (t, &c) in tens.iter_mut().zip(const_c) {
+        *t = 2.0 * (c - 2.0 * *t);
     }
 }
 
@@ -186,6 +357,79 @@ fn gradient_tensor(
 mod tests {
     use super::*;
     use crate::cost::{pairwise, Metric};
+
+    #[test]
+    fn precision_switches_on_a_small_or_stalled_step() {
+        let tol = 1e-9;
+        let mut s = Precision::new(true);
+        assert!(!s.observe(1e-3, tol) && !s.observe(2e-3, tol));
+        assert_eq!(s.now, Phase::F32);
+        // only an f64 step ends the iteration, however small the others are
+        assert!(!s.observe(F32_SWITCH, tol));
+        assert_eq!(s.now, Phase::Increment);
+        assert!(!s.observe(1e-8, tol) && !s.observe(tol, tol));
+        assert_eq!(s.now, Phase::F64);
+        assert!(!s.observe(2.0 * tol, tol) && s.observe(tol, tol));
+        // a tolerance above the f32 switch ends the f32 phase there
+        let mut s = Precision::new(true);
+        assert!(!s.observe(1e-6, 1e-5));
+        assert_eq!(s.now, Phase::Increment);
+        // 50 steps without a new minimum end a phase
+        let mut s = Precision::new(true);
+        for phase in [Phase::F32, Phase::Increment] {
+            s.observe(1e-3, tol);
+            for _ in 0..49 {
+                s.observe(1e-3, tol);
+            }
+            assert_eq!(s.now, phase);
+            s.observe(1e-3, tol);
+        }
+        assert_eq!(s.now, Phase::F64, "50 steps without a new minimum");
+        assert_eq!(Precision::new(false).now, Phase::F64);
+    }
+
+    #[test]
+    fn mixed_precision_reaches_the_all_f64_fixed_point() {
+        // 40 + 50 points in the plane: f32 products for the early outer steps
+        // must not change where the iteration ends up.
+        let pts = |n: usize, s: f64| -> Vec<f64> {
+            (0..2 * n)
+                .map(|e| (e as f64 * s).sin() * 0.5 + 0.5)
+                .collect()
+        };
+        let (x, y) = (pts(40, 0.71), pts(50, 1.37));
+        let d1 = pairwise(&x, &x, 2, Metric::Euclidean).unwrap();
+        let d2 = pairwise(&y, &y, 2, Metric::Euclidean).unwrap();
+        let (p, q) = (vec![1.0 / 40.0; 40], vec![1.0 / 50.0; 50]);
+        let opts = GromovOptions {
+            reg: 0.02,
+            tol: 1e-11,
+            max_iter: 10_000,
+            ..Default::default()
+        };
+        let mixed = entropic_gromov_wasserstein(&d1, &p, &d2, &q, &opts).unwrap();
+        let exact = entropic_gromov_wasserstein(
+            &d1,
+            &p,
+            &d2,
+            &q,
+            &GromovOptions {
+                mixed_precision: false,
+                ..opts.clone()
+            },
+        )
+        .unwrap();
+        assert!(mixed.converged && exact.converged);
+        // both within the tolerance of one fixed point: L1 ≤ √(nm) · (Frobenius distance)
+        let dp: f64 = mixed
+            .plan
+            .iter()
+            .zip(&exact.plan)
+            .map(|(a, b)| (a - b).abs())
+            .sum();
+        assert!(dp < 1e-8, "plan L1 diff {dp}");
+        assert!((mixed.gw_dist - exact.gw_dist).abs() < 1e-11);
+    }
 
     #[test]
     fn isometric_copies_have_near_zero_gw() {

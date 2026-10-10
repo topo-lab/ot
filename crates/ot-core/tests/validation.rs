@@ -438,6 +438,7 @@ fn unbalanced_validation() {
             max_iter: 1,
             tol: 1e-15,
             epsilon_scaling: None,
+            overrelaxation: true,
         },
     )
     .unwrap();
@@ -591,4 +592,78 @@ fn gromov_validation() {
     )
     .unwrap();
     assert!(!r.converged && r.iterations == 1);
+}
+
+#[test]
+fn persistence_validation() {
+    use ot_core::persistence::{bottleneck, wasserstein};
+    let inf = f64::INFINITY;
+    let x = [0.0, 1.0, 0.5, 2.0];
+    // shapes
+    assert!(matches!(
+        wasserstein(&[0.0, 1.0, 2.0], &x, 1.0, 2.0),
+        Err(OtError::Shape { what: "dgm1", .. })
+    ));
+    assert!(matches!(
+        bottleneck(&x, &[1.0]),
+        Err(OtError::Shape { what: "dgm2", .. })
+    ));
+    // invalid points: NaN, death < birth, birth = +inf, death = -inf
+    for bad in [
+        [f64::NAN, 1.0],
+        [0.0, f64::NAN],
+        [2.0, 1.0],
+        [inf, inf],
+        [-inf, -inf],
+        [1.0, -inf],
+    ] {
+        assert_eq!(
+            wasserstein(&bad, &x, 1.0, 2.0).unwrap_err(),
+            OtError::InvalidDiagram("dgm1")
+        );
+        assert_eq!(
+            bottleneck(&x, &bad).unwrap_err(),
+            OtError::InvalidDiagram("dgm2")
+        );
+    }
+    // parameters: order ≥ 1 and finite, internal_p ≥ 1 (∞ allowed)
+    for q in [0.5, f64::NAN, inf, -1.0] {
+        assert!(matches!(
+            wasserstein(&x, &x, q, 2.0),
+            Err(OtError::InvalidParameter("order", _))
+        ));
+    }
+    for p in [0.9, f64::NAN, -inf] {
+        assert!(matches!(
+            wasserstein(&x, &x, 1.0, p),
+            Err(OtError::InvalidParameter("internal_p", _))
+        ));
+    }
+    // a point's distance to the diagonal overflowing at this order: refused
+    // (an infinite cost would stop the simplex at its starting basis)
+    let (far1, far2) = ([0.0, 1e104], [0.0, 1e104 + 1e90]);
+    assert_eq!(
+        wasserstein(&far1, &far2, 3.0, inf).unwrap_err(),
+        OtError::InvalidCost
+    );
+    assert!(wasserstein(&far1, &far2, 1.0, inf)
+        .unwrap()
+        .distance
+        .is_finite());
+    assert_eq!(
+        wasserstein(&far1, &[], 3.0, inf).unwrap_err(),
+        OtError::InvalidCost
+    );
+    // the same for a gap between matched essential points
+    assert_eq!(
+        wasserstein(&[0.0, inf], &[1e104, inf], 3.0, inf).unwrap_err(),
+        OtError::InvalidCost
+    );
+    // empty diagrams, and essential parts that cannot be matched
+    assert_eq!(wasserstein(&[], &[], 2.0, inf).unwrap().distance, 0.0);
+    assert_eq!(bottleneck(&[], &[]).unwrap().distance, 0.0);
+    let w = wasserstein(&[0.0, inf], &[], 1.0, inf).unwrap();
+    assert!(w.distance.is_infinite() && w.matching.is_empty());
+    let b = bottleneck(&[-inf, inf], &[0.0, inf]).unwrap();
+    assert!(b.distance.is_infinite() && b.matching.is_empty());
 }

@@ -2,6 +2,359 @@
 
 ## Unreleased
 
+`GpuMatmul` (2026-10-06, ADR-013, `benchmarks/gpu_matmul_2026-10-06.md`):
+products too small for a GPU round trip run in wasm, the WGSL kernel is
+about 1.5× faster, transfers are staged, and matrices can stay on the GPU.
+Size sweep, n = 8 to 4096 (the `GpuMatmul` rows of `SWEEP.md`, re-measured
+with 661bc20 in the same run): host-array `multiply` 0.338 → 0.00078 ms at
+n = 8, 0.427 → 0.111 ms at 128, 11.2 → 6.03 ms at 2048, 57.7 → 27.6 ms at
+4096. Against NumPy's f64 product: a tie at n = 8–128 (0.92–1.01×; was
+0.002–0.26), faster from 256 (1.8–98×). Against torch on MPS with host
+arrays: faster up to n = 512 (1.16× there; was 0.50), slower from 1024
+(0.45–0.68×; was 0.22–0.37). Against torch's device tensors, with the
+matrices resident (`product`): 1.12× at n = 8, 0.48–0.84× from 32.
+
+- **wasm below the GPU round trip:** `multiply` and `chain` compute
+  products of at most 2·180³ flops (`cpuMaxFlops`) with the new
+  `ot_core::linalg::matmul_f32` (wasm export `matmul_f32`), the f32 kernel
+  of the GW gradient, bit-identical to the naive f32 loop. Both paths take
+  0.36 ms at n ≈ 190.
+- **Kernel** (`gpu/matmul.wgsl`): 32×64 tile per 64-thread workgroup, 4×8
+  per thread, vec4 loads, rows padded to whole vec4: 8.0 TFLOP/s at n = 2048
+  and 8.4 at 4096 (kernel time; was 5.2 and 5.1). Subgroup shuffles, larger
+  register tiles, prefetch and double buffering measured slower; the
+  experimental `chromium-experimental-subgroup-matrix` path (only behind
+  `--enable-unsafe-webgpu`) reaches 10.6 / 12.1 TFLOP/s and is measured by
+  `benchmarks/gpu_matmul/run.mjs`, not shipped.
+- **Transfers:** inputs go through one staging buffer that is mapped again
+  as soon as a call has submitted its copies (16 MB: 1.3 instead of 2.8 ms
+  with `writeBuffer`); the result array is written once while the GPU works,
+  so its page faults are off the critical path (n = 2048: −1.1 ms).
+- **new** `GpuMatrix` and `GpuMatmul.upload` / `product` / `read` / `sync`:
+  matrices that stay on the GPU; `product(a, b, out?)` queues one dispatch.
+- `GpuMatmul.create(device?, { cpuMaxFlops })` loads the wasm module (call
+  `initOt` first for a custom location); without a device it requests the
+  adapter's largest buffer limits. `GpuMatmulOptions` is exported.
+- **moved** `GpuMatmul`, `GpuMatrix` and `GpuMatmulOptions` from the package
+  root to `ot-wasm/experimental` (`src/experimental.ts`): the product stays,
+  as an experimental API that may change or go away in any release; the
+  root keeps `GpuSinkhorn`. `test/exports.test.mjs` pins which entry point
+  exports what.
+- Bench harness: `GpuMatmul` sweep sizes 256 and 4096 (drawn after the
+  others, so the earlier inputs keep their bytes), a row for resident
+  matrices against torch's device tensors, and `report_sweep.py` merges a
+  partial re-run into the full report (`OTB_KEEP`).
+
+Size sweeps (2026-10-05): every comparison in `benchmarks/python_comparison`
+now also runs at 6–7 roughly log-spaced sizes from n = 8 up
+(`run_sweep.sh`, `SWEEP.md`, `results/sweep.json`;
+`results/sweep_e10e65f.json` is the same sweep on e10e65f), and the points
+where ot-wasm was not faster were worked on. The runners now make untimed
+calls for 50 ms before timing: V8 compiles wasm and JS in tiers, and a call
+of a few microseconds is fully optimised only after thousands of calls (a
+first sweep without this measured `emd` at n = 8 at 8.8 µs instead of 3.5).
+On e10e65f ot-wasm was faster at 243 of the 257 (function, counterpart,
+size) points, `pairwiseCost` 128 × 128 against SciPy `cdist` (1.06×) and
+GW n = 512 against POT (1.00×) only just. The sweep now has 271 points
+(the `emd` and `GpuMatmul` rows re-run on f3cb552, every other row from
+d56320f), and ot-wasm is faster at 252 of them: those two by 1.69× and
+1.30×, and `emd` against SciPy's `linear_sum_assignment` at every size
+(1.85× at n = 8, 1.47× at n = 32, 2.7–4.2× from n = 128 to 4096; it was
+0.73× and 0.72× at n = 8 and 32 on d56320f), while returning the plan and
+an exact certificate of its optimality where SciPy returns the
+permutation. Still slower: 19 `GpuMatmul` points (its entry above; on
+f3cb552 also its wasm path at n = 128 against NumPy, 0.99×, and the
+resident product at n = 8 against torch's device tensors, 0.89×).
+
+- **`emd`: square problems with equal masses (n ≤ 512) are solved as
+  assignments first, with an exact certificate.** Shortest augmenting paths
+  (Jonker & Volgenant 1987: column reduction, then Dijkstra from each free
+  row; wasm SIMD kernels with scalar twins that give the same bits) find
+  the assignment, and it is returned only with an exact LP certificate:
+  float row potentials, column potentials held exactly as TwoSum pairs, a
+  vectorised screen `(C_ij − u_i) − q_j ≥ 16ε (|u_i| + |C_ij|) + 2⁻¹⁰⁷²`
+  proven to imply a positive reduced cost, the exact sign (Shewchuk's
+  expansions) of any arc it does not pass, with at most `4n + 8`
+  corrections of a row potential, and drops of the row potentials along
+  the arcs the search left tight so that continuous costs need no exact
+  check at all; integer costs below 2⁵¹ take exact bounds (`t ≥ 0`).
+  Anything not certified goes to the network simplex as before; `pivots`
+  is 0 on the assignment path. Exact as before (tests: brute force over all
+  permutations for n ≤ 8, the exact-optimum fixtures, scale invariance,
+  clusters far apart, a wrong assignment never certified, every costlier
+  trade of two rows refused, the screen against exact signs on 600 000
+  arcs at its threshold). Size sweep (Node 24): n = 8 3.51 → 0.47 µs,
+  n = 32 23.5 → 4.5 µs, n = 128 391 → 162 µs, n = 512 5.41 → 2.27 ms; the
+  simplex above. On eight instances per size from n = 2 to 512 (squared
+  distances between random points of the unit square, the sweep's costs)
+  every instance is at least 1.31× faster than `linear_sum_assignment`, and
+  on Euclidean, uniform, integer and far-apart-cluster costs at n = 4 to 128
+  at least 1.09×.
+- **new** `ot_core::emd::EmdSolver`: keeps its buffers between solves (no
+  allocation once it has the size) and returns the `EmdSparse` it holds.
+- **new** `ot_core::emd::emd_sparse` / `EmdSparse`: the plan as its non-zero
+  entries (`support`, `mass`); `emd` builds the dense plan from it. The
+  simplex reads the flows off its tree arcs (`O(n + m)`) instead of scanning
+  `n · m` arcs, and the diagram distances use the sparse plan.
+- **wasm API (breaking):** `emd` works in a scratch region of wasm memory
+  that the module keeps: `emd_reserve(len)` sizes it and returns its byte
+  address, the caller writes `a`, `b` and the costs there, and
+  `emd_run(n, m, len, maxPivots)` solves and writes `[cost, pivots, k,
+  support (k), mass (k), u (n), v (m)]` after them (the plan's `k` non-zero
+  entries; no `n × m` array crosses the boundary) and returns `k`, or −1
+  with the message in `emd_error()`. `emd_solve` and `emd_verify` are gone.
+  `sinkhorn_solve` returns `[transportCost, dualValue, marginalError,
+  iterations, converged, f (n), g (m)]`; the `EmdOutput` and
+  `SinkhornOutput` classes are gone (a class with getters cost about 0.7 µs
+  a call). Fixed cost of a call (Node, 1 × 1): `emd` 1.30 → 0.14 µs,
+  `sinkhorn` 0.98 → 0.80 µs.
+- **TypeScript API (breaking):** `emd` returns an `EmdResult`: `cost`,
+  `pivots`, the plan's non-zero entries (`support`, flat indices `i·m + j`,
+  and `mass`), `u`, `v`, and the dense `plan`, built from them on first
+  access. The wrapper keeps one `Float64Array` view of wasm memory for
+  `emd` and builds it again when memory growth detaches it (ADR-004
+  amended); an output of up to 192 values is copied into a plain array,
+  which V8 fills faster than it allocates a typed array. `emdVerify` takes
+  any `EmdPlan` (`plan`, `cost`, `u`, `v`).
+- The finiteness check of cost matrices runs in four independent lanes (it
+  vectorises; the short-circuiting scan did not).
+- **Property tests that could fail on valid inputs (tests only; the solvers
+  were right).** `unbalanced_mass_is_between_zero_and_min_marginal_mass`
+  asserted `Σ P ≤ max(Σa, Σb)`, which KL-unbalanced entropic OT does not
+  satisfy: the optimal mass lies in `[M₀ e^{−max C/(ε+2ρ)}, M₀ e^{−min
+  C/(ε+2ρ)}]`, `M₀ = (Σa Σb)^{(ε+ρ)/(ε+2ρ)}` (derived in the test, attained
+  by constant costs), so with `ρ ≪ ε` and both masses above 1 it exceeds
+  both. On the CI case (Σa 1.78, Σb 1.60, ρ = 0.01, ε = 0.1) the mass is
+  1.918: POT's `sinkhorn_unbalanced`, a closed form and a 50-digit Newton
+  solve give 1.917726280025783942, and the solver gives the same at
+  e10e65f, on main (175a977) and now. It is replaced by
+  `unbalanced_plan_meets_the_optimality_conditions`: the plan's marginals
+  satisfy `P1 = a e^{−f/ρ}`, `Pᵀ1 = b e^{−g/ρ}` to `2 tol (3 + ε/ρ)` (the
+  stopping rule's bound, doubled), its mass lies in those bounds widened by
+  the measured residual, and the reported mass and cost are the plan's.
+  `sinkhorn_plan_is_feasible_and_bounds_emd_from_above` required convergence
+  in 50 000 sweeps, which an ill-conditioned problem can miss (a sweep
+  contracts by `1 − 1.2e-11` at worst on the case found; POT's plain
+  Sinkhorn is still at 2.4e-5 after 50 000 iterations); it now checks what
+  holds for any plan (the reported error and cost are the plan's,
+  `EMD(a, b) ≤ ⟨P, C⟩ + δ max C` with `δ` the L¹ marginal error, an
+  unconverged solve spent its budget) and the tolerance when converged. The
+  divergence property asserts Feydy et al.'s theorem (`S_ε ≥ 0` for the
+  dual form, checked when the solves converged); the transport-cost form,
+  which has no such theorem, is only checked to vanish on the diagonal.
+  `PROPTEST_CASES` now overrides the explicit case counts. Measured with
+  4 000 cases per property per run: before, 15 of 100 runs failed (14
+  unbalanced, 1 Sinkhorn) plus 4 of 25 instrumented runs, about 1.5 % of
+  suite runs at the default 400 cases, so about 4.5 % of CI pushes, which
+  run the suite three times; after, none of 125 runs (500 000 cases per
+  property), none of 10 runs of the CI coverage step and none of the 19
+  inputs that had failed.
+- **Results leave wasm memory through the `Float64Array` copy constructor**
+  (`scripts/build_wasm.sh` rewrites the wasm-bindgen glue's
+  `getArrayF64FromWasm0(…).slice()`, and fails if the pattern is missing):
+  it allocates without zero-filling, 3.9 instead of 5.6 µs for 128 KB and
+  0.6 instead of 1.4 µs for 8 KB in Node 24. **`pairwiseCost`** builds each
+  row in a cached buffer and appends it, so the `n · m` output is written
+  once (no zero-fill first): 128 × 128, d = 3, 20.1 → 12.5 µs in the sweep
+  (SciPy `cdist` 21.2 µs).
+- **Gromov–Wasserstein, mixed precision (ADR-011 amended):** after the f32
+  phase, `D P D'ᵀ` is computed once in f64 and then updated with f32
+  products of the plan's change, added in f64; full f64 products only
+  close the iteration (only an f64 step ends it, so the fixed point is the
+  exact iteration's). The inner Sinkhorn now runs to a tenth of the last
+  outer step (`1e-12` to `1e-4`) instead of always `1e-12`. Outer iteration
+  counts unchanged (one closing f64 step more); plan within 1.2e-7 in L1 of
+  the all-f64 run on the sweep inputs. Sweep: n = 8 1.55 → 0.155 ms, 128
+  61.8 → 44.2 ms, 256 264 → 204 ms, 512 3232 → 2532 ms (POT 143, 136, 377,
+  3288 ms).
+
+Second speed pass (2026-10-05), against the Python counterparts measured by
+`benchmarks/python_comparison` (matched accuracy, single-threaded Python; see
+its `RESULTS.md`): ot-wasm is now faster in 89 of 92 pairings (was 69 of 84);
+the three others are `GpuMatmul` against Apple's MPS through torch. Backward compatibility was not kept: defaults, iteration
+paths, one wasm method code and one random stream change, as listed. MSRV
+stays 1.85; wasm 239 KB (was 198 KB).
+
+- **Over-relaxed scaling** (ADR-009, new module `relax`): balanced Sinkhorn
+  (`Method::Log`), KL-unbalanced Sinkhorn and IBP barycenters take
+  `x ← x + ω (x* − x)` steps in log-scalings (Thibault et al. 2021) with a
+  per-coordinate dual-ascent safeguard and ω estimated from the observed
+  convergence rate (Young's SOR relation, capped at 1.9). Same fixed points
+  and stopping rules (the balanced test now adds the column error of the
+  iterate, which over-relaxation makes nonzero). Sweeps on the comparison
+  inputs (tol 1e-6): Sinkhorn n = 1024–2048 at ε = 0.01 191–192 → 39–45, at
+  ε = 0.05 49–51 → 20–21; unbalanced (ε = 0.05, ρ = 1) 126 → 34–40.
+  **new** options `SinkhornOptions::overrelaxation`,
+  `UnbalancedOptions::overrelaxation`, `BarycenterOptions::overrelaxation`
+  (default `true`); TypeScript `sinkhorn(…, { overrelaxation: false })` and
+  wasm `sinkhorn_solve` method code 2 run plain sweeps.
+- **ε-scaling** is skipped by the over-relaxed solvers when
+  `max C − min C ≤ 1500 ε` (relaxed sweeps from zero are faster there); it
+  still runs below that ε (ADR-007 amended).
+- **Barycenter** (ADR-010): plain IBP runs on stabilised kernels (one shared
+  `exp(−C/ε)` until a problem needs absorption, per-problem kernels after it,
+  log-domain iteration when a kernel row or column vanishes), over-relaxed;
+  103–116 → 39–40 iterations on the comparison inputs (n = 256–512, k = 4,
+  ε = 0.002). The log-domain form remains for `debiased = true` and as the
+  fallback.
+- **Gromov–Wasserstein** (ADR-011): gradient products in f32 until the plan
+  moves by less than 1e-7 per outer step, then f64; **new**
+  `GromovOptions::mixed_precision` (default `true`). Outer iterations
+  unchanged on the comparison inputs; plans within 2.3e-9 (L1) of the all-f64
+  run. The register tiles are now 2×16 (f64 24.6, f32 44 GFLOP/s in wasm).
+- `pairwiseCost`: rows vectorised over columns (y in structure-of-arrays
+  form, one pass for d ≤ 3); bit-identical values.
+- `sinkhornPlan` (wasm) uses the vectorised `exp` of `fastmath` (≤ 0.96 ulp;
+  it called the platform `exp`); **new** `ot_core::sinkhorn::plan_from_potentials`,
+  which `SinkhornResult::plan` now uses.
+- **`randomDirections` (TypeScript): the stream for a given seed changed.**
+  xoshiro128** (Blackman & Vigna) seeded by splitmix32 replaces the BigInt
+  xorshift64; d = 2 normalises uniform disc points, d = 3 uses Marsaglia's
+  1972 map from the disc to the sphere, d ≥ 4 normalises polar-method normals,
+  d = 1 gives ±1; the seed is taken modulo 2³². 100 000 directions in 3-D:
+  69 → 0.8 ms.
+- `GpuMatmul`: device buffers are kept between calls (**new** `release()`),
+  `Float32Array` inputs are uploaded without conversion, calls run one at a
+  time. A 128×128-tile kernel with 8×8 outputs per thread and vec4 shared
+  memory was 5–10× slower than the 64×64 kernel on M2 Ultra (n = 256–2048,
+  device-resident buffers) and was dropped.
+- **Fix (exactness of `diagramWasserstein`, from the tda-wasm port of
+  d7a97ba).** The simplex's pricing tolerance was `1e-12 · max C` over every
+  arc, pruned far pairs included: one pair 10⁶ apart costs 10¹⁸ at `q = 3`, no
+  improving arc entered, and the all-to-the-diagonal start came back
+  (`W_3 = 1.562` for a true 1.005). And improvements below that tolerance
+  were left: `W_3(X, X)` of the fixture's noisy n = 300 diagram was 1.4e-4.
+  Now the tolerance follows the largest priced cost, and an exact final
+  pricing phase (potentials recomputed from the tree, any arc negative beyond
+  the rounding of its reduced cost) runs after the main phase. Plain `emd`
+  had the second defect too (one far pair: up to 2 % above the optimum on
+  n = 200 instances) and gets the same final phase. A diagonal cost or an
+  essential gap that overflows at order `q` is refused with
+  `OtError::InvalidCost`. Tests: `W_q(X, X) = 0` on every fixture diagram for
+  q ∈ {1, 2, 3, 5}, p ∈ {1, 2, ∞}; a far outlier added to every GUDHI + POT
+  fixture case; brute force with far outliers; the plain-emd decomposition.
+- **Fix (`emd::verify` and TypeScript `emdVerify` certified suboptimal
+  plans).** Their cost and duality conditions allowed `tol · max(1, max |C|)`:
+  one far pair (`|C| = 10¹⁸`, a cost no plan uses) widened them to 10⁹, and
+  v0.1.1's plans on the far-pair inputs above, 0.19–1.9 % over the optimum
+  with `u = v = 0`, passed at tol 1e-9. The tolerances now follow the costs
+  plans move. With `b' = b · Σa/Σb`, the plan's marginals `r` and `c`,
+  `R = C − u − v` (evaluated with error-free sums), `S = Σ P_ij |C_ij|`,
+  `G = Σ P_ij |R_ij|` and `V = Σ min(r_i, c_j) · max(0, −R_ij − tol · |C_ij|)`,
+  a result is accepted if and only if the shapes match, `C`, `u` and `v` are
+  finite, `|r_i − a_i| < tol`, `|c_j − b'_j| < tol`, `P ≥ 0`,
+  `|⟨P, C⟩ − cost| ≤ tol · S` and `G + V ≤ tol · S`; then
+  `⟨P, C⟩ ≤ ⟨Q, C⟩ + tol · (S + ⟨Q, |C|⟩)` for every plan `Q` with the
+  marginals of `P`. Also: dual constraints on arcs that no such plan can use
+  (a zero-mass row or column) no longer count; NaN potentials, which passed,
+  are refused; potentials so much larger than the costs that their rounding
+  exceeds `tol · S` are refused even when the plan is optimal. Tests first:
+  new fixture `emd_far_pair.json` (the eight v0.1.1 plans, now rejected, and
+  the e310372 optima, accepted) in Rust and Node, and unit tests for each
+  condition. The Rust fixture loader parses floats exactly (`serde_json`
+  feature `float_roundtrip`; the default parser can be one ulp off).
+- **Fix (exactness of `emd` and the diagram matching at any cost scale and
+  cluster placement; ADR-012).** Found with the new `verify` and confirmed
+  against exact optima (integer min-cost flow): Euclidean costs × 1e-150
+  (n = 100–250) came back 1.9–315 % above the optimum, because the
+  artificial cost `(max C + 1)(n + m + 1)` was absolute, so costs below its
+  rounding vanished from the potentials, the main phase stopped early and
+  the exact phase's cap of `4 (n + m)` pivots ended it; two clusters 10⁶
+  apart at `q = 3` (n = 160) came back 18 % above, the main phase's
+  tolerance `1e-12 · max C` (≈ 3·10⁶) exceeding every cost inside the
+  clusters, with the same cap (raising the cap made both exact); weighted clusters 10³ apart at `q = 3` came back
+  2.3e-7 above, potentials near 10⁹ hiding smaller improvements from the
+  exact phase, which priced with them; and with clusters of different sizes
+  (24 of 120 units crossing 10⁶ at `q = 3`) 45 rows of the plan were off
+  the optimum at the right total. Now the solver has no constant with the
+  dimension of a cost and no pivot cap. It starts from a feasible forest
+  (greedy by rows; diagrams: every point to the other side's diagonal) whose
+  trees hang from the root by zero-cost, zero-flow arcs, so there is no
+  big-M and separate trees keep separate potentials. Masses are integers:
+  whole multiples of the smallest mass when they are (uniform masses: 1
+  each, so the plan holds exactly the given masses), otherwise rounded on a
+  `2^-K` grid with `Σa · 2^K < 2⁵²` (each mass moves by at most
+  `2⁻⁵² Σa`). An arc enters only if its reduced cost, summed over its cycle
+  from the cycle's own costs with error-free sums, is certainly negative;
+  potentials only guide the search, and a full pass with double-double
+  potentials checks every arc before the solve ends (after a full pass that
+  finds an improvement, the search prices with double-double potentials).
+  Termination: strongly feasible trees and Cunningham's leaving rule, exact
+  with integer flows (module notes of `emd.rs`). The returned duals are
+  fresh potentials, and the largest feasible ones for massless rows and
+  columns. **API:** `EmdOptions::rel_tol` is removed (nothing to set);
+  `OtError::Infeasible` is no longer returned. Tests first: fixture
+  `emd_exact.json` (9 cases, exact optima from
+  `scripts/gen_exact_fixtures.py`, networkx on integers) in Rust and Node;
+  property test `emd_is_scale_invariant` (k = 10⁻¹⁵⁰ … 10¹⁵⁰: the same plan
+  at cost `k · cost`; with integer costs, which tie, the rounding of `kC`
+  can make one optimal plan strictly better, so there the plan must be
+  optimal for `kC` at the same cost); `W_q` of every GUDHI fixture case
+  scaled by 10^±60 and with a shifted copy 10³ or 10⁶ away (these passed
+  before too); unit tests for the integer masses, tiny and subnormal masses,
+  the full pass and set-aside arcs; strong feasibility is checked after
+  every pivot in tests. Speed (wasm, alternating builds in one session,
+  minimum of 7 rounds, before → after): emd n = 1024 22.6 → 21.0 ms,
+  n = 2048 105.5 → 97.6 ms; diagramWasserstein 200 points 0.54 → 0.49 ms
+  (q = 2), 0.45 → 0.38 ms (q = 1); 1000 noisy 17.3 → 15.8, 16.1 → 14.0 ms;
+  1000 independent 19.5 → 16.4, 17.7 → 17.0 ms. Inputs whose potentials
+  dwarf their costs pay for exactness: the crossing clusters at n = 1000 take
+  98 ms natively, against 26 ms for the same points without the shift.
+- Harness: POT's default `ot.sinkhorn` (Sinkhorn–Knopp) added to the
+  comparison; the GPU matrix product gets float32 host arrays, as the torch
+  rows do.
+
+Performance branch (2026-10-04). Public API and result shapes unchanged
+except for the additions marked **new**; MSRV stays 1.85.
+
+- Sinkhorn (`Method::Log`, the default): stabilised kernel scaling with
+  absorption (Schmitzer 2019) replaces the log-domain sweeps, which remain
+  as the fallback when a kernel row or column vanishes. The row-marginal
+  error is read off every sweep, so `check_every` now applies only to
+  `Method::Dense`. Coarse ε levels are warm starts (stop at a marginal
+  error of 1e-3 of the mass) and halving ε reuses the kernel without
+  exponentials. Same fixed points; results move within `tol`; iteration
+  counts drop (n = 2048, ε = 0.05: 139 → 47 sweeps). On the comparison
+  inputs (n = 1024–2048, ε = 0.01–0.05, tol 1e-6): 72–105× faster in wasm,
+  31–46× natively; Sinkhorn divergence 111× in wasm.
+- Symmetric fixed point (divergence terms), KL-unbalanced Sinkhorn and the
+  inner solves of Gromov–Wasserstein run on the same kernel; unbalanced
+  coarse levels stop once the potentials move by less than ε/10 per sweep
+  (n = 1024, ε = 0.05, ρ = 1: 250 → 127 sweeps, 86× faster in wasm).
+- `UnbalancedOptions::reg_m = ∞` is balanced Sinkhorn (it used to produce
+  NaN); `symmetric_sinkhorn` and `sinkhorn_unbalanced` reject a non-finite
+  `reg`, and `symmetric_sinkhorn` rejects an ε-scaling ratio outside (0, 1)
+  instead of looping.
+- Vectorisable `exp` (≤ 0.96 ulp) and fixed-lane reductions in the
+  log-domain loops, the dense method and the IBP barycenter (3.0× in wasm,
+  same iterations). No `algebraic_*` float ops: the summation order is
+  fixed in the source, so these give the same bits natively and in wasm.
+- Exact EMD: block pricing over contiguous row segments with a vectorised
+  min; identical pivots and plans, 2.0–2.5× faster.
+- Gromov–Wasserstein: register-tiled matrix products (bit-identical to the
+  naive loops, 2.2× in wasm) and warm-started inner solves; n = 256 runs in
+  0.54 s in wasm (was 10.3 s), same outer iterations.
+- **new** `ot_core::persistence::{wasserstein, bottleneck}` and the wasm /
+  TypeScript `persistence_wasserstein` / `persistence_bottleneck`,
+  `diagramWasserstein` / `diagramBottleneck`: exact `W_q` (ground metric
+  `L_p`) and exact bottleneck distance between persistence diagrams, with an
+  optimal matching; essential points matched by kind (GUDHI/Hera
+  convention). **new** error variant `OtError::InvalidDiagram`.
+- WebGPU: the half-step kernel gives each row 64 threads and a
+  workgroup-memory reduction (no subgroups, Safari-compatible), one compute
+  pass per submit; **new** option `levelSweeps` (default 5, was a fixed 20
+  sweeps per coarse ε level). 3.9–8.9× faster at n = 2048–8192.
+- **new, experimental** `GpuMatmul` (gpu/matmul.wgsl): tiled f32 matrix
+  product on WebGPU, the building block for GW's gradient `D₁·P·D₂ᵀ`
+  (parity with the f64 product ≤ 1e-6 relative in `test:gpu`; the 256-point
+  chain takes 1.5 ms against 3.4 ms on CPU wasm). Not wired into GW: with
+  f32 products the outer residual stalls near 2e-8, above GW's default
+  tolerance 1e-9 (a hybrid run at tol 1e-7: 347 ms, gw within 4.7e-6).
+- All sorts in `ot-core` share one unstable (key, index) sort with index
+  tie-break (same order as before); wasm 198 KB.
+- Tests and tooling: GUDHI/Hera/brute-force persistence fixtures, a
+  persistence proptest with metric axioms, `npm run bench:gpu`.
+
 - Tests: property-based suite (proptest), validation suite for every error
   path, second oracle (SciPy LAPJV and HiGHS LP), 1-D Gaussian closed form,
   zero-weight Sinkhorn fixtures, native tests of the binding logic and

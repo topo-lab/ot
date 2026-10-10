@@ -304,6 +304,7 @@ fn barycenter_matches_pot() {
                 tol: 1e-12,
                 max_iter: 100_000,
                 debiased: false,
+                overrelaxation: true,
             },
         )
         .unwrap();
@@ -414,6 +415,145 @@ fn emd_matches_scipy_highs_lp_with_zero_weights() {
 }
 
 #[derive(Deserialize)]
+struct Assignment {
+    cost: f64,
+    assignment: Vec<usize>,
+    u: Vec<f64>,
+    v: Vec<f64>,
+}
+
+#[derive(Deserialize)]
+struct FarPairCase {
+    n: usize,
+    x: Vec<f64>,
+    y: Vec<f64>,
+    optimum_scipy: f64,
+    v0_1_1: Assignment,
+    e310372: Assignment,
+}
+
+#[test]
+fn verify_rejects_the_suboptimal_v0_1_1_far_pair_plans_and_accepts_the_optimal_ones() {
+    // ot-wasm v0.1.1 returned these plans (0.19-1.9 % above the optimum) with
+    // u = v = 0, and its verify certified them: its tolerances were scaled by
+    // max |C| = 2.8e18, a cost no plan uses.
+    let fx: Fixture<FarPairCase> = load("emd_far_pair");
+    assert_eq!(fx.cases.len(), 8);
+    for c in &fx.cases {
+        let n = c.n;
+        let mut cost = vec![0.0; n * n];
+        for i in 0..n {
+            for j in 0..n {
+                let (dx, dy) = (c.x[2 * i] - c.y[2 * j], c.x[2 * i + 1] - c.y[2 * j + 1]);
+                let d = (dx * dx + dy * dy).sqrt();
+                cost[i * n + j] = d * d * d;
+            }
+        }
+        let a = vec![1.0 / n as f64; n];
+        let result = |s: &Assignment| {
+            let mut plan = vec![0.0; n * n];
+            for (i, &j) in s.assignment.iter().enumerate() {
+                plan[i * n + j] = a[i];
+            }
+            ot_core::emd::EmdResult {
+                plan,
+                cost: s.cost,
+                u: s.u.clone(),
+                v: s.v.clone(),
+                pivots: 0,
+            }
+        };
+        let (old, optimal) = (result(&c.v0_1_1), result(&c.e310372));
+        let ours = emd(&a, &a, &cost, &EmdOptions::default()).unwrap();
+        assert!((ours.cost - c.optimum_scipy).abs() <= 1e-12 * c.optimum_scipy);
+        assert!(old.cost > (1.0 + 1e-3) * c.optimum_scipy);
+        for tol in [1e-9, 1e-12] {
+            let e = ot_core::emd::verify(&a, &a, &cost, &old, tol).unwrap_err();
+            assert!(e.starts_with("duality gap"), "n={n} tol={tol}: {e}");
+            assert_eq!(ot_core::emd::verify(&a, &a, &cost, &optimal, tol), Ok(()));
+            assert_eq!(ot_core::emd::verify(&a, &a, &cost, &ours, tol), Ok(()));
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct ExactCase {
+    name: String,
+    q: u32,
+    scale: f64,
+    x: Vec<f64>,
+    y: Vec<f64>,
+    optimum: f64,
+    a: Option<Vec<f64>>,
+    b: Option<Vec<f64>>,
+    assignment: Option<Vec<usize>>,
+}
+
+/// `d^q · scale` with `d = sqrt(dx·dx + dy·dy)` and `d^q` as `d`, `d·d` or
+/// `d·d·d`: the expressions `scripts/gen_exact_fixtures.py` evaluates.
+fn point_cost(x: &[f64], y: &[f64], q: u32, scale: f64) -> Vec<f64> {
+    let (n, m) = (x.len() / 2, y.len() / 2);
+    let mut c = vec![0.0; n * m];
+    for i in 0..n {
+        for j in 0..m {
+            let (dx, dy) = (x[2 * i] - y[2 * j], x[2 * i + 1] - y[2 * j + 1]);
+            let d = (dx * dx + dy * dy).sqrt();
+            let dq = match q {
+                1 => d,
+                2 => d * d,
+                _ => d * d * d,
+            };
+            c[i * m + j] = dq * scale;
+        }
+    }
+    c
+}
+
+#[test]
+fn emd_is_exact_at_any_cost_scale_and_cluster_placement() {
+    // Exact optima from an integer min-cost flow (networkx, black box):
+    // Euclidean costs × 1e-150 (the artificial cost (max C + 1)(n + m + 1)
+    // swamped them), two clusters 10^6 apart at q = 3 (the pricing tolerance
+    // followed the cross costs), weighted clusters 10^3 apart, and clusters of
+    // different sizes, where 24 of 120 units cross 10^6 and one cluster's
+    // potentials sit near 10^18 while its own costs are below 1. Uniform
+    // masses: the plan must be the exact optimal permutation.
+    let fx: Fixture<ExactCase> = load("emd_exact");
+    assert_eq!(fx.cases.len(), 9);
+    for c in &fx.cases {
+        let (n, m) = (c.x.len() / 2, c.y.len() / 2);
+        let cost = point_cost(&c.x, &c.y, c.q, c.scale);
+        let a = c.a.clone().unwrap_or_else(|| vec![1.0 / n as f64; n]);
+        let b = c.b.clone().unwrap_or_else(|| vec![1.0 / m as f64; m]);
+        let r = emd(&a, &b, &cost, &EmdOptions::default()).unwrap();
+        assert!(
+            (r.cost - c.optimum).abs() <= 1e-12 * c.optimum,
+            "{}: {:e} vs exact {:e} (relative {:.3e})",
+            c.name,
+            r.cost,
+            c.optimum,
+            (r.cost - c.optimum) / c.optimum
+        );
+        if let Some(assignment) = &c.assignment {
+            let wrong = (0..n)
+                .filter(|&i| r.plan[i * m + assignment[i]] <= 0.0)
+                .count();
+            assert_eq!(
+                wrong, 0,
+                "{}: {wrong} rows differ from the exact optimum",
+                c.name
+            );
+        }
+        assert_eq!(
+            ot_core::emd::verify(&a, &b, &cost, &r, 1e-9),
+            Ok(()),
+            "{}",
+            c.name
+        );
+    }
+}
+
+#[derive(Deserialize)]
 struct GaussCase {
     x: Vec<f64>,
     y: Vec<f64>,
@@ -499,5 +639,245 @@ fn one_d_unnormalised_weights_match_pot() {
     for c in &fx.cases {
         let w = wasserstein_1d(&c.x, &c.y, &c.a, &c.b, c.p).unwrap();
         assert!((w - c.wp_p).abs() < 1e-10, "{w} vs {}", c.wp_p);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Persistence diagrams: GUDHI (POT exact) Wasserstein, GUDHI and Hera exact
+// bottleneck, brute force over partial matchings. Infinite values are strings.
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(untagged)]
+enum Num {
+    F(f64),
+    S(InfStr),
+}
+
+#[derive(Deserialize, Clone, Copy)]
+enum InfStr {
+    #[serde(rename = "inf")]
+    Pos,
+    #[serde(rename = "-inf")]
+    Neg,
+}
+
+impl Num {
+    fn get(self) -> f64 {
+        match self {
+            Num::F(x) => x,
+            Num::S(InfStr::Pos) => f64::INFINITY,
+            Num::S(InfStr::Neg) => f64::NEG_INFINITY,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct PdCase {
+    kind: String,
+    x: Vec<Num>,
+    y: Vec<Num>,
+    wasserstein: std::collections::BTreeMap<String, Num>,
+    bottleneck_gudhi: Num,
+    bottleneck_hera: Num,
+    brute: Option<std::collections::BTreeMap<String, f64>>,
+    brute_bottleneck: Option<f64>,
+}
+
+fn nums(v: &[Num]) -> Vec<f64> {
+    v.iter().map(|x| x.get()).collect()
+}
+
+fn order_p(key: &str) -> (f64, f64) {
+    let (q, p) = key.split_once(',').unwrap();
+    let p = if p == "inf" {
+        f64::INFINITY
+    } else {
+        p.parse().unwrap()
+    };
+    (q.parse().unwrap(), p)
+}
+
+fn close(ours: f64, oracle: f64, rel: f64) -> bool {
+    (ours.is_infinite() && oracle.is_infinite())
+        || (ours - oracle).abs() <= rel * oracle.abs().max(1.0)
+}
+
+#[test]
+fn persistence_wasserstein_matches_gudhi_pot_and_brute_force() {
+    let fx: Fixture<PdCase> = load("persistence");
+    eprintln!("oracle: {}", fx.oracle);
+    for c in &fx.cases {
+        let (x, y) = (nums(&c.x), nums(&c.y));
+        for (key, w) in &c.wasserstein {
+            let (q, p) = order_p(key);
+            let r = ot_core::persistence::wasserstein(&x, &y, q, p).unwrap();
+            assert!(
+                close(r.distance, w.get(), 1e-12),
+                "{} n={} m={} (q,p)=({key}): ours {} vs GUDHI {}",
+                c.kind,
+                x.len() / 2,
+                y.len() / 2,
+                r.distance,
+                w.get()
+            );
+            if let Some(b) = &c.brute {
+                assert!(close(r.distance, b[key], 1e-12), "brute ({key})");
+            }
+        }
+    }
+}
+
+#[test]
+fn persistence_self_distance_is_zero_across_orders_and_ground_metrics() {
+    // Exactness: every improving arc is taken, however small next to the
+    // largest cost (a q-th power); W_3(X, X) of the noisy n = 300 diagram
+    // came out 1.4e-4 when improvements below 1e-12·max C were ignored.
+    let fx: Fixture<PdCase> = load("persistence");
+    for c in &fx.cases {
+        for d in [nums(&c.x), nums(&c.y)] {
+            for q in [1.0, 2.0, 3.0, 5.0] {
+                for p in [1.0, 2.0, f64::INFINITY] {
+                    let r = ot_core::persistence::wasserstein(&d, &d, q, p).unwrap();
+                    assert_eq!(r.distance, 0.0, "{} n={} q={q} p={p}", c.kind, d.len() / 2);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn persistence_far_outlier_goes_to_the_diagonal_on_the_gudhi_fixtures() {
+    // A point 10^6 away from everything is matched to the diagonal, so
+    // W_q(X ∪ {o}, Y)^q = W_q(X, Y)^q + diag(o)^q with W_q(X, Y) from GUDHI +
+    // POT. Its pair costs (10^18 at q = 3) once set the simplex's tolerance:
+    // no improving arc entered and the all-to-the-diagonal start came back.
+    let fx: Fixture<PdCase> = load("persistence");
+    let mut checked = 0;
+    for c in &fx.cases {
+        let (x, y) = (nums(&c.x), nums(&c.y));
+        let top = x
+            .iter()
+            .chain(&y)
+            .filter(|v| v.is_finite())
+            .fold(0.0_f64, |m, &v| m.max(v.abs()));
+        let o = [1e6 + top, 1e6 + top + 2.5];
+        for (key, w) in &c.wasserstein {
+            let (q, p) = order_p(key);
+            let w = w.get();
+            if !w.is_finite() || q > 3.0 {
+                continue;
+            }
+            let diag = 2.5
+                * if p.is_infinite() {
+                    0.5
+                } else {
+                    2f64.powf(1.0 / p - 1.0)
+                };
+            let want = (w.powf(q) + diag.powf(q)).powf(1.0 / q);
+            for (a, b) in [
+                ([x.as_slice(), &o].concat(), y.clone()),
+                (x.clone(), [y.as_slice(), &o].concat()),
+            ] {
+                let r = ot_core::persistence::wasserstein(&a, &b, q, p).unwrap();
+                assert!(
+                    close(r.distance, want, 1e-12),
+                    "{} (q,p)=({key}): ours {} vs GUDHI-derived {want}",
+                    c.kind,
+                    r.distance
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 100, "{checked}");
+}
+
+#[test]
+fn persistence_wasserstein_is_exact_at_tiny_and_huge_scales() {
+    // W_q(kX, kY) = k W_q(X, Y) for an L_p ground metric: every fixture case
+    // at k = 1e-60 and 1e60 (all costs (k d)^q stay normal for q ≤ 3), against
+    // k times the GUDHI + POT value.
+    let fx: Fixture<PdCase> = load("persistence");
+    let mut checked = 0;
+    for c in &fx.cases {
+        for k in [1e-60, 1e60] {
+            let (x, y): (Vec<f64>, Vec<f64>) = (
+                nums(&c.x).iter().map(|v| v * k).collect(),
+                nums(&c.y).iter().map(|v| v * k).collect(),
+            );
+            for (key, w) in &c.wasserstein {
+                let (q, p) = order_p(key);
+                let want = w.get() * k;
+                let r = ot_core::persistence::wasserstein(&x, &y, q, p).unwrap();
+                assert!(
+                    r.distance == want || (r.distance - want).abs() <= 1e-12 * want,
+                    "{} k={k:e} (q,p)=({key}): ours {:e} vs {want:e}",
+                    c.kind,
+                    r.distance
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 250, "{checked}");
+}
+
+#[test]
+fn persistence_wasserstein_is_exact_for_separated_clusters() {
+    // X ∪ X' against Y ∪ Y', where X' = X + (D, D): a pair across the clusters
+    // costs at least D^q, more than sending both points to the diagonal, so
+    // W_q^q is W_q(X, Y)^q (GUDHI + POT) plus W_q(X', Y')^q. The shifted copy
+    // is rounded (coordinates near D), so its distance is computed on its
+    // own, as a single cluster.
+    let fx: Fixture<PdCase> = load("persistence");
+    let mut checked = 0;
+    for c in &fx.cases {
+        for shift in [1e3, 1e6] {
+            let (x, y) = (nums(&c.x), nums(&c.y));
+            let moved = |d: &[f64]| -> Vec<f64> { d.iter().map(|v| v + shift).collect() };
+            let (xs, ys) = (moved(&x), moved(&y));
+            let (xx, yy) = ([x.as_slice(), &xs].concat(), [y.as_slice(), &ys].concat());
+            for (key, w) in &c.wasserstein {
+                let (q, p) = order_p(key);
+                let far = ot_core::persistence::wasserstein(&xs, &ys, q, p)
+                    .unwrap()
+                    .distance;
+                let want = (w.get().powf(q) + far.powf(q)).powf(1.0 / q);
+                let r = ot_core::persistence::wasserstein(&xx, &yy, q, p).unwrap();
+                assert!(
+                    close(r.distance, want, 1e-12),
+                    "{} D={shift:e} (q,p)=({key}): ours {} vs {want}",
+                    c.kind,
+                    r.distance
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 250, "{checked}");
+}
+
+#[test]
+fn persistence_bottleneck_matches_gudhi_hera_and_brute_force() {
+    let fx: Fixture<PdCase> = load("persistence");
+    for c in &fx.cases {
+        let (x, y) = (nums(&c.x), nums(&c.y));
+        let r = ot_core::persistence::bottleneck(&x, &y).unwrap();
+        // exact algorithms: equal up to how the diagonal distance is rounded
+        for (name, o) in [("GUDHI", c.bottleneck_gudhi), ("Hera", c.bottleneck_hera)] {
+            assert!(
+                close(r.distance, o.get(), 4.0 * f64::EPSILON),
+                "{} n={} m={}: ours {} vs {name} {}",
+                c.kind,
+                x.len() / 2,
+                y.len() / 2,
+                r.distance,
+                o.get()
+            );
+        }
+        if let Some(b) = c.brute_bottleneck {
+            assert!(close(r.distance, b, 4.0 * f64::EPSILON), "brute");
+        }
     }
 }

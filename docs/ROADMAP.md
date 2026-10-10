@@ -38,7 +38,7 @@ Exit criterion. `cargo test --release`, `npm test`, and the GPU parity test all 
 
 | Item | Oracle | Perf target |
 |---|---|---|
-| Persistence-diagram `W_q` via the reservoir formulation on the network simplex and the auction path (diagonal projections as extra nodes) | tda-wasm's Hera call with δ → 1e-6; GUDHI `wasserstein_distance` | parity with Hera on 10³-point diagrams within 2× time |
+| Persistence-diagram `W_q` via the reservoir formulation on the network simplex (diagonal as one extra node per side) — **done 2026-10-04**, with the exact bottleneck distance; the auction path is not needed for exactness and stays open for approximate use on 10⁵ points | GUDHI `wasserstein_distance` (POT exact) and `bottleneck_distance(e=0)`, Hera bottleneck (δ=0), brute force | done: 1000 points W₂ 20 ms, bottleneck 0.5–4 ms in wasm (GUDHI 101–122 ms and 7–49 ms natively) |
 | Entropic PD-OT (Lacombe et al. 2018) as unbalanced Sinkhorn with diagonal reservoir rows/columns on the GPU; Fréchet means (Turner et al. 2014) | converges to Hera as ε ↓; objective decreases monotonically on hand-made 3-diagram examples | 100 diagrams × 500 points barycenter under 5 s GPU |
 | Convolutional barycenters on grids: separable log-domain soft-min passes in WGSL (exact for separable costs), Gaussian-blur standard-domain variant for large ε | POT `convolutional_barycenter2d` / `_debiased`; 1-D quantile-average closed form; midpoint of two translates | 512² image, k=4, 200 iterations under 100 ms GPU |
 | IPOT (Xie et al. 2019) on GPU with O(n+m) memory (running potential sums, cost recomputed); PDOT-style restarted PDHG prototype | simplex on the same instance to 1e-4 | n=m=10⁴ to 1e-4 in under 2 s GPU |

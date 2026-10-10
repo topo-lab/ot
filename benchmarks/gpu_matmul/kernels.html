@@ -1,0 +1,142 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>GpuMatmul kernels</title>
+<pre id="out"></pre>
+<script type="module">
+// The f32 GEMM kernels on n×n matrices, driven by run.mjs: the kernel of
+// 661bc20, the shipped kernel (packages/ot-wasm/gpu/matmul.wgsl) and, where
+// the adapter has chromium-experimental-subgroup-matrix, an experimental kernel
+// on Metal's simdgroup matrices (not shipped). Per kernel and size:
+//   gpuMs   median GPU time of one dispatch (timestamp queries)
+//   callMs  median wall time of one dispatch + onSubmittedWorkDone, the cost of
+//           GpuMatmul.product + sync on resident matrices
+//   relErr  max |C − C_f64| / max |C_f64| over 256 sampled entries
+const q = new URLSearchParams(location.search);
+const SIZES = (q.get("sizes") ?? "256,512,1024,2048,4096").split(",").map(Number);
+const post = (o) => { document.getElementById("out").textContent += JSON.stringify(o) + "\n"; return fetch("/result", { method: "POST", body: JSON.stringify(o) }); };
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s[s.length >> 1]; };
+
+// Experimental kernel: each subgroup (32 lanes) holds SM×SN 8×8 result matrices and multiplies
+// 8×8 fragments loaded straight from the storage buffers; SGY×SGX subgroups per workgroup.
+// Full tiles only: n a multiple of SGY·SM·8 rows and SGX·SN·8 columns, k a multiple of 8.
+function subgroupMatrixKernel({ SGX = 2, SGY = 2, SM = 4, SN = 8 } = {}) {
+  const range = (k) => [...Array(k).keys()];
+  const L = "subgroup_matrix_left<f32, 8, 8>", R = "subgroup_matrix_right<f32, 8, 8>", RES = "subgroup_matrix_result<f32, 8, 8>";
+  const code = `enable chromium_experimental_subgroup_matrix;
+enable subgroups;
+struct Dims { n : u32, k : u32, m : u32, lda : u32, ldb : u32, ldc : u32 };
+@group(0) @binding(0) var<uniform> D : Dims;
+@group(0) @binding(1) var<storage, read> A : array<f32>;
+@group(0) @binding(2) var<storage, read> B : array<f32>;
+@group(0) @binding(3) var<storage, read_write> C : array<f32>;
+@compute @workgroup_size(${32 * SGX * SGY})
+fn matmul(@builtin(workgroup_id) wid : vec3<u32>, @builtin(subgroup_id) sid : u32) {
+  let row0 = wid.y * ${SGY * SM * 8}u + (sid / ${SGX}u) * ${SM * 8}u;
+  let col0 = wid.x * ${SGX * SN * 8}u + (sid % ${SGX}u) * ${SN * 8}u;
+  ${range(SM).map((i) => range(SN).map((j) => `var c${i}_${j} : ${RES};`).join(" ")).join("\n  ")}
+  for (var k0 = 0u; k0 < D.k; k0 = k0 + 8u) {
+    ${range(SM).map((i) => `let a${i} = subgroupMatrixLoad<${L}>(&A, (row0 + ${i * 8}u) * D.lda + k0, false, D.lda);`).join("\n    ")}
+    ${range(SN).map((j) => `let b${j} = subgroupMatrixLoad<${R}>(&B, k0 * D.ldb + col0 + ${j * 8}u, false, D.ldb);`).join("\n    ")}
+    ${range(SM).map((i) => range(SN).map((j) => `c${i}_${j} = subgroupMatrixMultiplyAccumulate(a${i}, b${j}, c${i}_${j});`).join(" ")).join("\n    ")}
+  }
+  ${range(SM).map((i) => range(SN).map((j) => `subgroupMatrixStore(&C, (row0 + ${i * 8}u) * D.ldc + col0 + ${j * 8}u, c${i}_${j}, false, D.ldc);`).join("\n  ")).join("\n  ")}
+}`;
+  return { code, tile: [SGY * SM * 8, SGX * SN * 8], full: true };
+}
+
+try {
+  const adapter = await navigator.gpu.requestAdapter();
+  const features = ["timestamp-query", "subgroups", "chromium-experimental-subgroup-matrix"].filter((f) => adapter.features.has(f));
+  const device = await adapter.requestDevice({
+    requiredFeatures: features,
+    requiredLimits: { maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize, maxBufferSize: adapter.limits.maxBufferSize },
+  });
+  const info = adapter.info ?? {};
+  await post({ env: { userAgent: navigator.userAgent, gpu: [info.vendor, info.architecture, info.description].filter(Boolean).join(" "), features } });
+  const kernels = [
+    { name: "661bc20 (64×64 tile, 4×4 per thread, scalar)", code: await (await fetch("matmul_661bc20.wgsl")).text(), tile: [64, 64] },
+    { name: "shipped (32×64 tile, 4×8 per thread, vec4)", code: await (await fetch("../../packages/ot-wasm/gpu/matmul.wgsl")).text(), tile: [32, 64] },
+  ];
+  if (features.includes("chromium-experimental-subgroup-matrix")) {
+    kernels.push({ name: "subgroup matrix, experimental (64×128 tile, 4 subgroups)", ...subgroupMatrixKernel({ SGX: 2, SGY: 2, SM: 4, SN: 8 }) });
+    kernels.push({ name: "subgroup matrix, experimental (64×32 tile, 2 subgroups)", ...subgroupMatrixKernel({ SGX: 1, SGY: 2, SM: 4, SN: 4 }) });
+  }
+  const timestamps = features.includes("timestamp-query");
+  const lcg = (seed) => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 - 0.5; }; };
+  for (const n of SIZES) {
+    const r = lcg(n);
+    const a = Float32Array.from({ length: n * n }, r), b = Float32Array.from({ length: n * n }, r);
+    const buf = (data) => {
+      const x = device.createBuffer({ size: n * n * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+      if (data) device.queue.writeBuffer(x, 0, data);
+      return x;
+    };
+    const A = buf(a), B = buf(b), C = buf(null);
+    const U = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(U, 0, new Uint32Array([n, n, n, n, n, n, 0, 0])); // [n, k, m, pad] for 661bc20
+    const read = device.createBuffer({ size: n * n * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    for (const kern of kernels) {
+      if (kern.full && (n % kern.tile[0] || n % kern.tile[1])) continue;
+      const module = device.createShaderModule({ code: kern.code });
+      const errors = (await module.getCompilationInfo()).messages.filter((m) => m.type === "error");
+      if (errors.length) { await post({ kernel: kern.name, n, error: errors.map((m) => `${m.lineNum}:${m.linePos} ${m.message}`).join("; ") }); continue; }
+      const pipe = await device.createComputePipelineAsync({ layout: "auto", compute: { module, entryPoint: "matmul" } });
+      const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [U, A, B, C].map((x, i) => ({ binding: i, resource: { buffer: x } })) });
+      const qs = timestamps ? device.createQuerySet({ type: "timestamp", count: 2 }) : null;
+      const qr = timestamps ? device.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }) : null;
+      const qm = timestamps ? device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }) : null;
+      const dispatch = (stamp) => {
+        const enc = device.createCommandEncoder();
+        const pass = enc.beginComputePass(stamp ? { timestampWrites: { querySet: qs, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } } : undefined);
+        pass.setPipeline(pipe);
+        pass.setBindGroup(0, bg);
+        pass.dispatchWorkgroups(Math.ceil(n / kern.tile[1]), Math.ceil(n / kern.tile[0]));
+        pass.end();
+        if (stamp) { enc.resolveQuerySet(qs, 0, 2, qr, 0); enc.copyBufferToBuffer(qr, 0, qm, 0, 16); }
+        device.queue.submit([enc.finish()]);
+      };
+      // warm-up, then the wall time of dispatch + wait
+      const t0 = performance.now();
+      while (performance.now() - t0 < 200) { dispatch(false); await device.queue.onSubmittedWorkDone(); }
+      const calls = [];
+      for (let i = 0; i < 30; i++) { const t = performance.now(); dispatch(false); await device.queue.onSubmittedWorkDone(); calls.push(performance.now() - t); }
+      let gpuMs = null;
+      if (timestamps) {
+        const g = [];
+        for (let i = 0; i < 30; i++) {
+          dispatch(true);
+          await qm.mapAsync(GPUMapMode.READ);
+          const t = new BigInt64Array(qm.getMappedRange().slice(0));
+          qm.unmap();
+          g.push(Number(t[1] - t[0]) / 1e6);
+        }
+        gpuMs = median(g);
+      }
+      // accuracy against float64 on sampled entries
+      const enc = device.createCommandEncoder();
+      enc.copyBufferToBuffer(C, 0, read, 0, n * n * 4);
+      device.queue.submit([enc.finish()]);
+      await read.mapAsync(GPUMapMode.READ);
+      const c = new Float32Array(read.getMappedRange()).slice();
+      read.unmap();
+      const pick = lcg(7);
+      let err = 0, scale = 0;
+      for (let s = 0; s < 256; s++) {
+        const i = Math.floor((pick() + 0.5) * n), j = Math.floor((pick() + 0.5) * n);
+        let x = 0;
+        for (let kk = 0; kk < n; kk++) x += a[i * n + kk] * b[kk * n + j];
+        err = Math.max(err, Math.abs(c[i * n + j] - x));
+        scale = Math.max(scale, Math.abs(x));
+      }
+      const flop = 2 * n ** 3, callMs = median(calls);
+      await post({ kernel: kern.name, n, gpuMs, gpuTflops: gpuMs && flop / gpuMs / 1e9, callMs, callTflops: flop / callMs / 1e9, relErr: err / scale });
+      device.queue.writeBuffer(C, 0, new Float32Array(n * n)); // next kernel starts from zeros
+      for (const x of [qs, qr, qm]) x?.destroy();
+    }
+    for (const x of [A, B, C, U, read]) x.destroy();
+  }
+  await post({ done: true });
+} catch (e) {
+  await post({ error: String((e && e.stack) || e) });
+}
+</script>

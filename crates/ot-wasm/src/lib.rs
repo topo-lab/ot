@@ -10,7 +10,13 @@
 
 pub mod api;
 
+use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
+
+thread_local! {
+    /// The fast calling convention of `emd` (see [`api::EmdScratch`]).
+    static EMD: RefCell<api::EmdScratch> = const { RefCell::new(api::EmdScratch::new()) };
+}
 
 fn err(e: ot_core::OtError) -> JsValue {
     JsValue::from(js_sys::Error::new(&e.to_string()))
@@ -35,53 +41,11 @@ pub fn pairwise_cost(
     api::pairwise_cost(x, y, d, metric, p).map_err(err)
 }
 
-/// Result of an entropic OT solve.
-#[wasm_bindgen]
-pub struct SinkhornOutput {
-    inner: ot_core::sinkhorn::SinkhornResult,
-}
-
-#[wasm_bindgen]
-impl SinkhornOutput {
-    /// Source potential (length n).
-    #[wasm_bindgen(getter)]
-    pub fn f(&self) -> Vec<f64> {
-        self.inner.f.clone()
-    }
-    /// Target potential (length m).
-    #[wasm_bindgen(getter)]
-    pub fn g(&self) -> Vec<f64> {
-        self.inner.g.clone()
-    }
-    /// `⟨P, C⟩`.
-    #[wasm_bindgen(getter, js_name = transportCost)]
-    pub fn transport_cost(&self) -> f64 {
-        self.inner.transport_cost
-    }
-    /// `⟨f, a⟩ + ⟨g, b⟩`.
-    #[wasm_bindgen(getter, js_name = dualValue)]
-    pub fn dual_value(&self) -> f64 {
-        self.inner.dual_value
-    }
-    /// L¹ marginal violation.
-    #[wasm_bindgen(getter, js_name = marginalError)]
-    pub fn marginal_error(&self) -> f64 {
-        self.inner.marginal_error
-    }
-    /// Sweeps performed.
-    #[wasm_bindgen(getter)]
-    pub fn iterations(&self) -> usize {
-        self.inner.iterations
-    }
-    /// Converged flag.
-    #[wasm_bindgen(getter)]
-    pub fn converged(&self) -> bool {
-        self.inner.converged
-    }
-}
-
 /// Entropic OT (log-domain Sinkhorn with ε-scaling). `cost` is n×m row-major.
-/// `epsilon_scaling` ≤ 0 disables scaling; `method` 0 = log, 1 = dense.
+/// `epsilon_scaling` ≤ 0 disables scaling; `method` 0 = log (stabilised, over-relaxed),
+/// 1 = dense, 2 = log without over-relaxation. Returns `[transport_cost,
+/// dual_value, marginal_error, iterations, converged (1 or 0), f (n), g (m)]`
+/// (one array, so one copy out of wasm).
 #[wasm_bindgen]
 pub fn sinkhorn_solve(
     a: &[f64],
@@ -92,10 +56,8 @@ pub fn sinkhorn_solve(
     tol: f64,
     epsilon_scaling: f64,
     method: u32,
-) -> Result<SinkhornOutput, JsValue> {
-    api::sinkhorn_solve(a, b, cost, reg, max_iter, tol, epsilon_scaling, method)
-        .map(|inner| SinkhornOutput { inner })
-        .map_err(err)
+) -> Result<Vec<f64>, JsValue> {
+    api::sinkhorn_solve(a, b, cost, reg, max_iter, tol, epsilon_scaling, method).map_err(err)
 }
 
 /// Dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)` from potentials.
@@ -129,61 +91,29 @@ pub fn sinkhorn_divergence_solve(
         .map_err(err)
 }
 
-/// Exact OT output.
+/// Reserve at least `len` f64 slots of the exact solver's scratch buffer
+/// (`len = 0` releases it) and return its byte address in wasm memory. The
+/// address stays valid until the next `emd_reserve`; memory growth only
+/// replaces the `ArrayBuffer` that views of it are built on.
 #[wasm_bindgen]
-pub struct EmdOutput {
-    inner: ot_core::emd::EmdResult,
+pub fn emd_reserve(len: usize) -> usize {
+    EMD.with(|e| e.borrow_mut().reserve(len))
 }
 
+/// Exact OT on the scratch buffer: `a` (n), `b` (m), `cost` (`len`), then the
+/// result `[cost, pivots, k, support (k), mass (k), u (n), v (m)]` is written
+/// after them. Returns `k`, or `-1` (message from `emd_error`). No
+/// allocation and no copy beyond the caller's own when the solver's buffers
+/// already have the size.
 #[wasm_bindgen]
-impl EmdOutput {
-    /// Dense optimal plan (n×m).
-    #[wasm_bindgen(getter)]
-    pub fn plan(&self) -> Vec<f64> {
-        self.inner.plan.clone()
-    }
-    /// Optimal cost.
-    #[wasm_bindgen(getter)]
-    pub fn cost(&self) -> f64 {
-        self.inner.cost
-    }
-    /// Source dual potential.
-    #[wasm_bindgen(getter)]
-    pub fn u(&self) -> Vec<f64> {
-        self.inner.u.clone()
-    }
-    /// Target dual potential.
-    #[wasm_bindgen(getter)]
-    pub fn v(&self) -> Vec<f64> {
-        self.inner.v.clone()
-    }
-    /// Simplex pivots performed.
-    #[wasm_bindgen(getter)]
-    pub fn pivots(&self) -> usize {
-        self.inner.pivots
-    }
+pub fn emd_run(n: usize, m: usize, len: usize, max_pivots: usize) -> i32 {
+    EMD.with(|e| e.borrow_mut().run(n, m, len, max_pivots))
 }
 
-/// Exact OT by network simplex. `max_pivots` 0 = automatic.
+/// Message of the last `emd_run` that returned `-1`.
 #[wasm_bindgen]
-pub fn emd_solve(
-    a: &[f64],
-    b: &[f64],
-    cost: &[f64],
-    max_pivots: usize,
-) -> Result<EmdOutput, JsValue> {
-    api::emd_solve(a, b, cost, max_pivots)
-        .map(|inner| EmdOutput { inner })
-        .map_err(err)
-}
-
-/// Verify an exact solution by LP duality. Returns an empty string when the
-/// certificate holds, else the first violated condition.
-#[wasm_bindgen]
-pub fn emd_verify(a: &[f64], b: &[f64], cost: &[f64], r: &EmdOutput, tol: f64) -> String {
-    ot_core::emd::verify(a, b, cost, &r.inner, tol)
-        .err()
-        .unwrap_or_default()
+pub fn emd_error() -> String {
+    EMD.with(|e| e.borrow().error())
 }
 
 /// `W_p^p` on the line (weights normalised internally).
@@ -254,4 +184,33 @@ pub fn gromov_solve(
     tol: f64,
 ) -> Result<Vec<f64>, JsValue> {
     api::gromov_solve(d1, p, d2, q, reg, max_iter, tol).map_err(err)
+}
+
+/// Exact Wasserstein distance `W_q` between persistence diagrams (flat
+/// `[birth, death, ...]`, `±Infinity` for essential points) with ground
+/// metric `L_p` (`internal_p` ≥ 1 or `Infinity`). Returns
+/// `[distance, i0, j0, i1, j1, ...]`, `-1` standing for the diagonal.
+#[wasm_bindgen]
+pub fn persistence_wasserstein(
+    dgm1: &[f64],
+    dgm2: &[f64],
+    order: f64,
+    internal_p: f64,
+) -> Result<Vec<f64>, JsValue> {
+    api::persistence_wasserstein_solve(dgm1, dgm2, order, internal_p).map_err(err)
+}
+
+/// Exact bottleneck distance between persistence diagrams. Returns
+/// `[distance, i0, j0, i1, j1, ...]`, `-1` standing for the diagonal.
+#[wasm_bindgen]
+pub fn persistence_bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, JsValue> {
+    api::persistence_bottleneck_solve(dgm1, dgm2).map_err(err)
+}
+
+/// `A · B` in f32 for row-major `a` (n×k) and `b` (k×m), returned n×m:
+/// the CPU path of `GpuMatmul` for products too small to repay a GPU round
+/// trip (bit-identical to the naive f32 triple loop).
+#[wasm_bindgen]
+pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<Vec<f32>, JsValue> {
+    api::matmul_f32(a, b, n, k, m).map_err(err)
 }

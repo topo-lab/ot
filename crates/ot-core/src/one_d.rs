@@ -8,7 +8,7 @@
 //! Sliced Wasserstein (Rabin, Peyré, Delon, Bernot 2011; Bonneel, Rabin,
 //! Peyré, Pfister 2015) averages this 1-D cost over projection directions.
 
-use crate::util::{check_weights, MASS_TOL};
+use crate::util::{check_weights, sort_pairs, MASS_TOL};
 use crate::OtError;
 
 /// `W_p^p` between the discrete measures `Σ a_i δ_{x_i}` and `Σ b_j δ_{y_j}` on ℝ.
@@ -39,11 +39,14 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
     if x.iter().chain(y).any(|v| !v.is_finite()) {
         return Err(OtError::InvalidCost);
     }
-    let mut ix: Vec<usize> = (0..x.len()).collect();
-    let mut iy: Vec<usize> = (0..y.len()).collect();
-    ix.sort_by(|&i, &j| x[i].total_cmp(&x[j]));
-    iy.sort_by(|&i, &j| y[i].total_cmp(&y[j]));
-    Ok(sorted_cost(&ix, &iy, x, y, a, b, sa, sb, p))
+    Ok(sorted_cost(&argsort(x), &argsort(y), x, y, a, b, sa, sb, p))
+}
+
+/// Indices of `v` in increasing order (ties by index, i.e. a stable argsort).
+fn argsort(v: &[f64]) -> Vec<usize> {
+    let mut keyed: Vec<(f64, usize)> = v.iter().copied().zip(0..).collect();
+    sort_pairs(&mut keyed);
+    keyed.into_iter().map(|p| p.1).collect()
 }
 
 /// Core merge on pre-sorted index permutations. Weights are divided by the

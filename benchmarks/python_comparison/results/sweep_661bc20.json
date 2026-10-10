@@ -1,0 +1,953 @@
+{
+ "generated": "2026-10-06",
+ "build": "661bc20",
+ "rounds": 3,
+ "env": {
+  "gpu-js": {
+   "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36",
+   "gpu": "apple metal-3",
+   "precision": "f32 (WGSL)",
+   "isolated": true
+  },
+  "py": {
+   "python": "3.13.4",
+   "numpy": "2.1.3",
+   "scipy": "1.15.3",
+   "pot": "0.9.6.post1",
+   "gudhi": "3.12.0",
+   "persim": "0.3.8",
+   "threads": "1"
+  },
+  "py-mps": {
+   "python": "3.13.4",
+   "numpy": "2.1.3",
+   "scipy": "1.15.3",
+   "pot": "0.9.6.post1",
+   "gudhi": "3.12.0",
+   "persim": "0.3.8",
+   "threads": "1",
+   "torch": "2.12.1"
+  }
+ },
+ "load_average": {
+  "min": 13.59228515625,
+  "median": 18.3603515625,
+  "max": 21.5615234375
+ },
+ "before": null,
+ "kept": null,
+ "protocol": {
+  "cap_s": 10.0,
+  "calibration": {
+   "sinkhorn": {
+    "measure": "marg_l1",
+    "target": 1e-06,
+    "ours": [
+     0.0001,
+     3e-05,
+     1e-05,
+     3e-06,
+     1e-06,
+     3e-07,
+     1e-07
+    ],
+    "py": [
+     0.0001,
+     3e-05,
+     1e-05,
+     3e-06,
+     1e-06,
+     3e-07,
+     1e-07,
+     3e-08,
+     1e-08,
+     3e-09,
+     1e-09,
+     3e-10,
+     1e-10
+    ]
+   },
+   "sinkhornDivergence": {
+    "measure": "div_rel",
+    "target": 1e-06,
+    "ours": [
+     0.001,
+     0.0003,
+     0.0001,
+     3e-05,
+     1e-05,
+     3e-06,
+     1e-06,
+     3e-07,
+     1e-07,
+     3e-08,
+     1e-08,
+     3e-09,
+     1e-09
+    ],
+    "py": [
+     0.001,
+     0.0003,
+     0.0001,
+     3e-05,
+     1e-05,
+     3e-06,
+     1e-06,
+     3e-07,
+     1e-07,
+     3e-08,
+     1e-08,
+     3e-09,
+     1e-09,
+     3e-10,
+     1e-10,
+     3e-11,
+     1e-11
+    ]
+   },
+   "sinkhornUnbalanced": {
+    "measure": "plan_l1_ref",
+    "target": 1e-06,
+    "ours": [
+     0.001,
+     0.0003,
+     0.0001,
+     3e-05,
+     1e-05,
+     3e-06,
+     1e-06,
+     3e-07,
+     1e-07,
+     3e-08,
+     1e-08,
+     3e-09,
+     1e-09,
+     3e-10,
+     1e-10
+    ],
+    "py": [
+     0.001,
+     0.0003,
+     0.0001,
+     3e-05,
+     1e-05,
+     3e-06,
+     1e-06,
+     3e-07,
+     1e-07,
+     3e-08,
+     1e-08,
+     3e-09,
+     1e-09,
+     3e-10,
+     1e-10,
+     3e-11,
+     1e-11,
+     3e-12,
+     1e-12
+    ]
+   },
+   "barycenter": {
+    "measure": "bary_l1_ref",
+    "target": 1e-06,
+    "ours": [
+     0.001,
+     0.0003,
+     0.0001,
+     3e-05,
+     1e-05,
+     3e-06,
+     1e-06,
+     3e-07,
+     1e-07,
+     3e-08,
+     1e-08,
+     3e-09,
+     1e-09,
+     3e-10,
+     1e-10,
+     3e-11,
+     1e-11
+    ],
+    "py": [
+     0.001,
+     0.0003,
+     0.0001,
+     3e-05,
+     1e-05,
+     3e-06,
+     1e-06,
+     3e-07,
+     1e-07,
+     3e-08,
+     1e-08,
+     3e-09,
+     1e-09,
+     3e-10,
+     1e-10,
+     3e-11,
+     1e-11,
+     3e-12,
+     1e-12
+    ]
+   },
+   "gromovWasserstein": {
+    "measure": "plan_l1_ref",
+    "target": 1e-06,
+    "ours": [
+     0.001,
+     0.0003,
+     0.0001,
+     3e-05,
+     1e-05,
+     3e-06,
+     1e-06,
+     3e-07,
+     1e-07,
+     3e-08,
+     1e-08,
+     3e-09,
+     1e-09,
+     3e-10,
+     1e-10
+    ],
+    "py": [
+     0.001,
+     0.0003,
+     0.0001,
+     3e-05,
+     1e-05,
+     3e-06,
+     1e-06,
+     3e-07,
+     1e-07,
+     3e-08,
+     1e-08,
+     3e-09,
+     1e-09,
+     3e-10,
+     1e-10
+    ]
+   },
+   "GpuSinkhorn.solve": {
+    "measure": "marg_l1",
+    "target": 0.0001,
+    "ours": [
+     0.01,
+     0.003,
+     0.001,
+     0.0003,
+     0.0001,
+     3e-05,
+     1e-05
+    ],
+    "py": [
+     0.001,
+     0.0003,
+     0.0001,
+     3e-05,
+     1e-05,
+     3e-06,
+     1e-06,
+     3e-07,
+     1e-07
+    ]
+   }
+  },
+  "reference_tol": {
+   "sinkhornDivergence": 1e-12,
+   "sinkhornUnbalanced": 1e-13,
+   "barycenter": 1e-14,
+   "gromovWasserstein": 1e-12,
+   "GpuSinkhorn.solve": 1e-10
+  },
+  "sizes": {
+   "pairwiseCost": [
+    8,
+    32,
+    128,
+    512,
+    2048,
+    4096
+   ],
+   "sinkhorn": [
+    8,
+    32,
+    128,
+    512,
+    1024,
+    2048
+   ],
+   "sinkhornPlan": [
+    8,
+    32,
+    128,
+    512,
+    2048,
+    4096
+   ],
+   "sinkhornDivergence": [
+    8,
+    32,
+    128,
+    256,
+    512,
+    1024,
+    2048
+   ],
+   "emd": [
+    8,
+    32,
+    128,
+    512,
+    1024,
+    2048,
+    4096
+   ],
+   "wasserstein1d": [
+    8,
+    64,
+    512,
+    4096,
+    32768,
+    262144,
+    1048576
+   ],
+   "slicedWasserstein": [
+    8,
+    64,
+    512,
+    4096,
+    32768,
+    131072
+   ],
+   "randomDirections": [
+    8,
+    64,
+    512,
+    4096,
+    32768,
+    262144
+   ],
+   "sinkhornUnbalanced": [
+    8,
+    32,
+    128,
+    512,
+    1024,
+    2048
+   ],
+   "barycenter": [
+    8,
+    32,
+    64,
+    128,
+    256,
+    512,
+    1024
+   ],
+   "gromovWasserstein": [
+    8,
+    16,
+    32,
+    64,
+    128,
+    256,
+    512
+   ],
+   "diagramWasserstein": [
+    8,
+    32,
+    128,
+    512,
+    1024,
+    2048
+   ],
+   "diagramBottleneck": [
+    8,
+    32,
+    128,
+    512,
+    1024,
+    2048
+   ],
+   "GpuSinkhorn.solve": [
+    8,
+    32,
+    128,
+    512,
+    2048,
+    8192
+   ],
+   "GpuMatmul.multiply": [
+    8,
+    32,
+    128,
+    256,
+    512,
+    1024,
+    2048,
+    4096
+   ]
+  }
+ },
+ "series": [
+  {
+   "function": "GpuMatmul.multiply",
+   "series": "",
+   "ours": "GpuMatmul.multiply",
+   "python": "numpy.matmul (f64)",
+   "points": [
+    {
+     "case": "mm_8",
+     "size": "8×8·8×8",
+     "n": 8,
+     "ours": {
+      "median_ms": 0.3379166672627131,
+      "min_ms": 0.2512499988079071,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.0007647795728164512,
+      "min_ms": 0.0007266105172576078,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.002263219447006069,
+     "ratio_min": 0.002891982171960673,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_32",
+     "size": "32×32·32×32",
+     "n": 32,
+     "ours": {
+      "median_ms": 0.33375002443790436,
+      "min_ms": 0.25999999046325684,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.0024337068657643924,
+      "min_ms": 0.0023132053446834502,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.00729200505636875,
+     "ratio_min": 0.008896943959735846,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_128",
+     "size": "128×128·128×128",
+     "n": 128,
+     "ours": {
+      "median_ms": 0.4266666769981384,
+      "min_ms": 0.33000000317891437,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.11163422863723503,
+      "min_ms": 0.10821659816429019,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.2616427170330016,
+     "ratio_min": 0.3279290821873688,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_256",
+     "size": "256×256·256×256",
+     "n": 256,
+     "ours": {
+      "median_ms": 0.6212500035762787,
+      "min_ms": 0.550000011920929,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.7799585000611842,
+      "min_ms": 0.747458019759506,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 1.2554663912616282,
+     "ratio_min": 1.359014551925073,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_512",
+     "size": "512×512·512×512",
+     "n": 512,
+     "ours": {
+      "median_ms": 1.3824999928474426,
+      "min_ms": 1.2599999904632568,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 5.897250026464462,
+      "min_ms": 5.541833001188934,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 4.265641994195089,
+     "ratio_min": 4.398280192963653,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_1024",
+     "size": "1024×1024·1024×1024",
+     "n": 1024,
+     "ours": {
+      "median_ms": 2.997500002384186,
+      "min_ms": 2.5149999856948853,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 44.0745209925808,
+      "min_ms": 41.697666980326176,
+      "samples": 66,
+      "over_cap": false
+     },
+     "ratio_median": 14.703760119274163,
+     "ratio_min": 16.579589350894278,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_2048",
+     "size": "2048×2048·2048×2048",
+     "n": 2048,
+     "ours": {
+      "median_ms": 11.25,
+      "min_ms": 9.754999995231628,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 340.0150000816211,
+      "min_ms": 329.59383307024837,
+      "samples": 9,
+      "over_cap": false
+     },
+     "ratio_median": 30.223555562810766,
+     "ratio_min": 33.78716896272252,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_4096",
+     "size": "4096×4096·4096×4096",
+     "n": 4096,
+     "ours": {
+      "median_ms": 57.65499997138977,
+      "min_ms": 51.59500002861023,
+      "samples": 27,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 2715.257500007283,
+      "min_ms": 2652.263291995041,
+      "samples": 6,
+      "over_cap": false
+     },
+     "ratio_median": 47.09491807050003,
+     "ratio_min": 51.40543251331175,
+     "ours_param": null,
+     "python_param": null
+    }
+   ],
+   "losses": [
+    "8×8·8×8",
+    "32×32·32×32",
+    "128×128·128×128"
+   ],
+   "crossover": [
+    "ot-wasm faster from between 128×128·128×128 and 256×256·256×256"
+   ]
+  },
+  {
+   "function": "GpuMatmul.multiply",
+   "series": "",
+   "ours": "GpuMatmul.multiply",
+   "python": "torch.matmul MPS f32 (device tensors)",
+   "points": [
+    {
+     "case": "mm_8",
+     "size": "8×8·8×8",
+     "n": 8,
+     "ours": {
+      "median_ms": 0.3379166672627131,
+      "min_ms": 0.2512499988079071,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.2816249616444111,
+      "min_ms": 0.16070809215307236,
+      "samples": 51,
+      "over_cap": false
+     },
+     "ratio_median": 0.8334154213987378,
+     "ratio_min": 0.6396342006590079,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_32",
+     "size": "32×32·32×32",
+     "n": 32,
+     "ours": {
+      "median_ms": 0.33375002443790436,
+      "min_ms": 0.25999999046325684,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.1993054950920244,
+      "min_ms": 0.17359715032701692,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.5971699790215478,
+     "ratio_min": 0.6676813719020103,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_128",
+     "size": "128×128·128×128",
+     "n": 128,
+     "ours": {
+      "median_ms": 0.4266666769981384,
+      "min_ms": 0.33000000317891437,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.20511449353458983,
+      "min_ms": 0.17162499716505408,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.48073708258094117,
+     "ratio_min": 0.5200757439750843,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_256",
+     "size": "256×256·256×256",
+     "n": 256,
+     "ours": {
+      "median_ms": 0.6212500035762787,
+      "min_ms": 0.550000011920929,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.26931287720799446,
+      "min_ms": 0.18816148804035038,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.43350161071657445,
+     "ratio_min": 0.34211178902192735,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_512",
+     "size": "512×512·512×512",
+     "n": 512,
+     "ours": {
+      "median_ms": 1.3824999928474426,
+      "min_ms": 1.2599999904632568,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.24547489592805505,
+      "min_ms": 0.20557499956339598,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.17755869598412571,
+     "ratio_min": 0.1631547627931437,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_1024",
+     "size": "1024×1024·1024×1024",
+     "n": 1024,
+     "ours": {
+      "median_ms": 2.997500002384186,
+      "min_ms": 2.5149999856948853,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.38157632419218623,
+      "min_ms": 0.3238437348045409,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.12729818978771767,
+     "ratio_min": 0.12876490522725154,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_2048",
+     "size": "2048×2048·2048×2048",
+     "n": 2048,
+     "ours": {
+      "median_ms": 11.25,
+      "min_ms": 9.754999995231628,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 1.3043125509284437,
+      "min_ms": 1.2348750606179237,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.11593889341586167,
+     "ratio_min": 0.12658893503039947,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_4096",
+     "size": "4096×4096·4096×4096",
+     "n": 4096,
+     "ours": {
+      "median_ms": 57.65499997138977,
+      "min_ms": 51.59500002861023,
+      "samples": 27,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 8.081291452981532,
+      "min_ms": 7.798250066116452,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.14016635950033343,
+     "ratio_min": 0.1511435228567148,
+     "ours_param": null,
+     "python_param": null
+    }
+   ],
+   "losses": [
+    "8×8·8×8",
+    "32×32·32×32",
+    "128×128·128×128",
+    "256×256·256×256",
+    "512×512·512×512",
+    "1024×1024·1024×1024",
+    "2048×2048·2048×2048",
+    "4096×4096·4096×4096"
+   ],
+   "crossover": []
+  },
+  {
+   "function": "GpuMatmul.multiply",
+   "series": "",
+   "ours": "GpuMatmul.multiply",
+   "python": "torch.matmul MPS f32 (host arrays in and out)",
+   "points": [
+    {
+     "case": "mm_8",
+     "size": "8×8·8×8",
+     "n": 8,
+     "ours": {
+      "median_ms": 0.3379166672627131,
+      "min_ms": 0.2512499988079071,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.539125098536412,
+      "min_ms": 0.45106251491233706,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 1.5954380199816234,
+     "ratio_min": 1.7952736997113237,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_32",
+     "size": "32×32·32×32",
+     "n": 32,
+     "ours": {
+      "median_ms": 0.33375002443790436,
+      "min_ms": 0.25999999046325684,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.5206526645148795,
+      "min_ms": 0.44655567035079,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 1.5600078693379966,
+     "ratio_min": 1.7175218720398269,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_128",
+     "size": "128×128·128×128",
+     "n": 128,
+     "ours": {
+      "median_ms": 0.4266666769981384,
+      "min_ms": 0.33000000317891437,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.7324272592086345,
+      "min_ms": 0.4824720090255141,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 1.7166263472031824,
+     "ratio_min": 1.462036376902502,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_256",
+     "size": "256×256·256×256",
+     "n": 256,
+     "ours": {
+      "median_ms": 0.6212500035762787,
+      "min_ms": 0.550000011920929,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.6418125121854246,
+      "min_ms": 0.4925830289721489,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 1.033098605216541,
+     "ratio_min": 0.8956054878103628,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_512",
+     "size": "512×512·512×512",
+     "n": 512,
+     "ours": {
+      "median_ms": 1.3824999928474426,
+      "min_ms": 1.2599999904632568,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 0.6959894963074476,
+      "min_ms": 0.5028125015087426,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.503428209698551,
+     "ratio_min": 0.39905754390035864,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_1024",
+     "size": "1024×1024·1024×1024",
+     "n": 1024,
+     "ours": {
+      "median_ms": 2.997500002384186,
+      "min_ms": 2.5149999856948853,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 1.1078540119342506,
+      "min_ms": 0.7660419796593487,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.3695926642378892,
+     "ratio_min": 0.30458925805826365,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_2048",
+     "size": "2048×2048·2048×2048",
+     "n": 2048,
+     "ours": {
+      "median_ms": 11.25,
+      "min_ms": 9.754999995231628,
+      "samples": 90,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 3.0350210145115852,
+      "min_ms": 2.585542039014399,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.26977964573436314,
+     "ratio_min": 0.26504787701468435,
+     "ours_param": null,
+     "python_param": null
+    },
+    {
+     "case": "mm_4096",
+     "size": "4096×4096·4096×4096",
+     "n": 4096,
+     "ours": {
+      "median_ms": 57.65499997138977,
+      "min_ms": 51.59500002861023,
+      "samples": 27,
+      "over_cap": false
+     },
+     "python": {
+      "median_ms": 12.37539597786963,
+      "min_ms": 10.562208015471697,
+      "samples": 90,
+      "over_cap": false
+     },
+     "ratio_median": 0.21464566792144119,
+     "ratio_min": 0.2047137902822907,
+     "ours_param": null,
+     "python_param": null
+    }
+   ],
+   "losses": [
+    "512×512·512×512",
+    "1024×1024·1024×1024",
+    "2048×2048·2048×2048",
+    "4096×4096·4096×4096"
+   ],
+   "crossover": [
+    "Python faster from between 256×256·256×256 and 512×512·512×512"
+   ]
+  }
+ ],
+ "note": "GpuMatmul rows of 661bc20, measured interleaved with eeae969 (same Python timings); see SWEEP.md"
+}

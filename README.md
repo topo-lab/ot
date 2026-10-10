@@ -12,16 +12,19 @@ with a WebGPU kernel for large entropic problems. Private (topo-lab), MIT.
 | Solver | Where | Status | Oracle |
 |---|---|---|---|
 | Pairwise costs (sq-Euclidean, Euclidean, Minkowski-p) | `ot-core::cost` | stable | hand-computed |
-| Entropic OT, log-domain Sinkhorn with ε-scaling, dense fallback, Sinkhorn divergence `S_ε` | `ot-core::sinkhorn` | stable | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms |
-| Exact OT (transportation LP) by network simplex | `ot-core::emd` | stable | POT `emd`; LP-duality certificate on random instances |
+| Entropic OT: stabilised kernel scaling with absorption (Schmitzer 2019) and safeguarded over-relaxation (Thibault et al. 2021) by default, log-domain fallback, ε-scaling for large cost spread / ε, dense method, Sinkhorn divergence `S_ε` | `ot-core::sinkhorn` | stable | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms |
+| Exact OT (transportation LP) by network simplex; square problems with equal masses (n ≤ 512) first as assignments (Jonker–Volgenant shortest augmenting paths), returned with an exact optimality certificate | `ot-core::emd` | stable | POT `emd`; LP-duality certificate on random instances; brute force and exact integer optima |
 | 1-D closed form (`W_p^p`) and sliced Wasserstein | `ot-core::one_d` | stable | POT `wasserstein_1d`, `sliced_wasserstein_distance`; exact EMD on 1-D inputs |
-| KL-unbalanced Sinkhorn | `ot-core::unbalanced` | stable | POT `sinkhorn_unbalanced` |
-| Fixed-support entropic barycenters (IBP); debiased variant (Janati et al. 2020) | `ot-core::barycenter` | stable (plain IBP) / **experimental** (`debiased=true`) | POT `bregman.barycenter` for plain IBP; symmetry tests; debiased is not under the 1e-7 POT claim |
-| Entropic Gromov–Wasserstein | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init) |
+| KL-unbalanced Sinkhorn (same stabilised kernel, over-relaxed) | `ot-core::unbalanced` | stable | POT `sinkhorn_unbalanced` |
+| Fixed-support entropic barycenters (IBP on stabilised kernels, over-relaxed); debiased variant (Janati et al. 2020, log domain) | `ot-core::barycenter` | stable (plain IBP) / **experimental** (`debiased=true`) | POT `bregman.barycenter` for plain IBP; log-domain IBP; symmetry tests; debiased is not under the 1e-7 POT claim |
+| Entropic Gromov–Wasserstein (f32 gradient products for the early outer steps, f64 to the tolerance) | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init); all-f64 run |
+| Persistence-diagram distances: exact `W_q` (`L_p` ground metric, `q ≥ 1`) and exact bottleneck, essential points matched by kind | `ot-core::persistence` | stable | GUDHI `wasserstein_distance` (POT exact) and `bottleneck_distance(e=0)`, Hera bottleneck (δ=0), brute force over partial matchings; metric axioms (proptest) |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver, `benchmarks/gpu_parity_*.md` |
+| **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU; imported from `ot-wasm/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
 
 CPU solvers other than Gromov match POT to 1e-7 or better on the committed
-fixtures (`cargo test --release`). Entropic Gromov–Wasserstein is experimental
+fixtures (`cargo test --release`); the persistence-diagram distances match
+GUDHI to 1e-12 relative (`W_q`) and GUDHI and Hera to 4 ulp (bottleneck). Entropic Gromov–Wasserstein is experimental
 and non-convex: the oracle gate is ~1e-4 relative on `gw_dist` with a shared
 init (`gromov_matches_pot_loosely`), not 1e-7. Debiased barycenters
 (`debiased=true`) are experimental and are not under the 1e-7 POT claim. The
@@ -31,14 +34,14 @@ GPU kernel matches the f64 solver to ~1e-6 relative in transport cost.
 
 | Suite | Count | Oracle |
 |---|---|---|
-| Rust unit tests (`ot-core`) | 27 | closed forms, hand-solved instances, LP-duality certificate, pivot-by-pivot tree invariants |
-| Rust oracle tests | 15 functions, 55 fixture cases | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`linear_sum_assignment`, HiGHS LP), 1-D Gaussian closed form |
-| Rust property tests (proptest) | 5 properties × 400 cases | duality certificate, transpose symmetry, marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds |
-| Rust validation tests | 10 | every error path of every public function |
-| Binding logic tests (`ot-wasm::api`, native) | 5 | every export and error path |
+| Rust unit tests (`ot-core`) | 60 | closed forms, hand-solved instances, LP-duality certificate, pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks |
+| Rust oracle tests | 23 functions, 81 fixture cases | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`linear_sum_assignment`, HiGHS LP), exact integer min-cost flow (networkx, for tiny cost scales and separated clusters), 1-D Gaussian closed form, GUDHI 3.12 and Hera (persistence diagrams; also scaled by 10^±60, and with a shifted copy 10^3 or 10^6 away whose share is solved on its own), brute force |
+| Rust property tests (proptest) | 7 properties × 300–400 cases | duality certificate, transpose symmetry, scale invariance of `emd` (k = 10^-150 … 10^150), marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds, diagram distances = brute force with metric axioms |
+| Rust validation tests | 11 | every error path of every public function |
+| Binding logic tests (`ot-wasm::api`, native) | 7 | every export and error path |
 | wasm-bindgen wrapper tests (real wasm in Node) | 2 | every `#[wasm_bindgen]` export, JS `Error` mapping |
-| Node package tests | 15 | all 55 fixtures again through the compiled wasm and the TypeScript API |
-| WebGPU parity (headless Chrome) | 12 checks | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths |
+| Node package tests | 20 | 79 of the 81 fixture cases again (all but `sinkhorn_zero_weights`) through the compiled wasm and the TypeScript API |
+| WebGPU parity (headless Chrome) | 19 checks | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths; f64 product: `GpuMatmul` on both paths (wasm, GPU) with padded shapes and non-f32 inputs, chains, resident matrices, error paths |
 
 Line coverage of the Rust workspace is **100%** (`cargo llvm-cov`, CI-gated), excluding
 the `#[wasm_bindgen]` wrappers in `crates/ot-wasm/src/lib.rs`, which cannot run
@@ -50,16 +53,50 @@ loose tolerances: POT's classical `method='sinkhorn'` does not reach the
 does not converge on our 1-D fixtures (neither does ours: `debiased` is
 experimental, see `crates/ot-core/src/barycenter.rs`).
 
-## Numbers (2026-09-14, Apple Silicon)
+## Numbers (2026-10-05, Apple M2 Ultra, one core)
 
-| Problem | CPU native f64 | CPU wasm | WebGPU f32 |
-|---|---|---|---|
-| Exact EMD, n = m = 1024 | 42 ms | — | — |
-| Sinkhorn ε = 0.01, n = m = 1024 | 2.5 s | — | — |
-| Sinkhorn ε = 0.01, n = m = 2048 | — | 23.8 s | 0.14 s |
-| Sinkhorn ε = 0.01, n = m = 8192 | — | — | 0.52 s |
+Same inputs and parameters on both sides; ot-wasm runs as wasm in Node 24 (the
+GPU rows in headless Chrome), the Python libraries natively with
+single-threaded BLAS. Iterative solvers are compared at matched accuracy: each
+side's stopping parameter is calibrated to the same float64 target (L¹
+marginal error ≤ 1e-6 for Sinkhorn). Minimum over five alternating rounds.
+Every export, every counterpart, the accuracies and the protocol are in
+`benchmarks/python_comparison/RESULTS.md`; ot-wasm is faster in 89 of the 92
+pairings there, and the three others are `GpuMatmul` against Apple's MPS
+through torch.
 
-Details in `benchmarks/`.
+Every function is also measured at 6–8 sizes from n = 8, where the fixed
+cost of a call dominates, to the sizes below or beyond
+(`benchmarks/python_comparison/SWEEP.md`, medians of three alternating
+rounds after a 50 ms warm-up; the `emd` and `GpuMatmul` rows re-measured
+on f3cb552 on 2026-10-06, in five rounds): ot-wasm is faster at 252 of the
+271 (function, counterpart, size) points. Exact EMD is faster than SciPy's
+`linear_sum_assignment` at every size, 1.85× at n = 8 and 1.47× at n = 32
+(0.47 against 0.87 µs, 4.6 against 6.7 µs), while it returns the plan, its
+duals and an exact certificate of optimality where SciPy returns the
+permutation. The 19 slower points are all `GpuMatmul`: its wasm path is
+slower than NumPy's f64 product at n = 8 and 32 and ties it at 128 (0.82×,
+0.91× and 0.99×; wasm SIMD has no fused multiply-add, so f32 runs at
+OpenBLAS's f64 rate, and the call costs a little more), and on the GPU it
+is slower than torch on MPS with host arrays from n = 1024 (0.44–0.65×:
+Chrome copies every transfer between processes) and with device tensors
+(resident matrices: 0.48–0.89× at every size; host-array calls:
+0.20–0.56× from n = 256), where Apple's kernel uses simdgroup matrix
+instructions that portable WGSL cannot reach
+(`benchmarks/gpu_matmul_2026-10-06.md`).
+
+| Problem | Python (native) | ot-wasm (wasm) |
+|---|---|---|
+| Sinkhorn n = m = 1024, ε = 0.01 / 0.05 | POT `ot.sinkhorn` (Sinkhorn–Knopp) 105 / 25 ms, stabilized 186 / 51 ms | 21 / 15 ms |
+| Sinkhorn n = m = 2048, ε = 0.01 / 0.05 | POT Sinkhorn–Knopp 389 / 104 ms, stabilized 727 / 217 ms | 99 / 59 ms |
+| Unbalanced Sinkhorn n = 1024 / 2048, ε = 0.05, ρ = 1 | POT `sinkhorn_unbalanced` 54 / 221 ms | 23 / 102 ms |
+| Barycenter n = 256 / 512, k = 4, ε = 0.002 | POT `bregman.barycenter` 8.3 / 27 ms | 5.0 / 15 ms |
+| Exact EMD n = 1024 / 2048 | POT 51 / 277 ms, SciPy LSA 42 / 228 ms | 22 / 96 ms |
+| Sliced, n = 2048, 500 directions | POT 495 ms | 47 ms |
+| Entropic GW n = 128 / 256 | POT 132 / 650 ms | 63 / 583 ms |
+| Diagram W₂ (L∞), 1000 points | GUDHI+POT 89 ms (exact), Hera 303 ms (δ = 0.01) | 17 ms (exact) |
+| Diagram bottleneck, 1000 points | GUDHI 55 ms, GUDHI e=0 106 ms, Hera exact 110 ms | 4.3 ms (exact) |
+| WebGPU Sinkhorn n = 2048 / 8192 (f32, L¹ marginal error ≤ 1e-4) | POT on torch MPS (f32, the faster of `sinkhorn_log` and `sinkhorn_stabilized`) 195 / 575 ms | 8 / 104 ms |
 
 ## Layout
 
@@ -80,22 +117,27 @@ cargo test -p ot-wasm --release --target wasm32-unknown-unknown --test web   # w
 scripts/build_wasm.sh                        # → packages/ot-wasm/pkg/
 cd packages/ot-wasm && npm ci && npm run build:ts && npm test
 npm run test:gpu                             # headless Chrome with WebGPU (macOS: Metal)
+npm run bench:gpu                            # GPU timings, repeated runs
 ```
 
-Regenerate oracles (needs Python with `pot`, `numpy`): `python3 scripts/gen_fixtures.py`.
+Regenerate oracles (needs Python with `pot`, `numpy`, `scipy`, `gudhi`): `python3 scripts/gen_fixtures.py`.
 
 ## Usage
 
 ```ts
-import { initOt, emd, sinkhorn, pairwiseCost, GpuSinkhorn } from "ot-wasm";
+import { initOt, emd, sinkhorn, pairwiseCost, diagramWasserstein, diagramBottleneck, GpuSinkhorn } from "ot-wasm";
 
 await initOt();
 const C = pairwiseCost(x, y, 2);                       // n×m squared Euclidean
-const exact = emd(a, b, C);                            // { plan, cost, u, v, pivots }
+const exact = emd(a, b, C);                            // { cost, support, mass, plan, u, v, pivots }
 const ent = sinkhorn(a, b, C, { reg: 0.05 });          // { f, g, transportCost, ... }
 
 const gpu = await GpuSinkhorn.create();                // WebGPU, no n×m memory
 const r = await gpu.solve({ x, y, d: 2, a, b }, { reg: 0.01, tol: 1e-5 });
+
+// persistence diagrams as flat [birth, death, ...]; Infinity marks essential points
+const w2 = diagramWasserstein(dgm1, dgm2, { order: 2, internalP: Infinity }); // { distance, matching }
+const bn = diagramBottleneck(dgm1, dgm2);                // matching: Int32Array [i, j, ...], -1 = diagonal
 ```
 
 Weights must be finite and non-negative; balanced solvers need equal total
@@ -109,8 +151,8 @@ CPU is f64. WebGPU is f32: scale coordinates to O(1) and keep
 ## Roadmap
 
 `docs/ROADMAP.md`: semi-discrete OT (power diagrams + damped Newton),
-persistence-diagram OT (Hera parity + entropic), convolutional barycenters on
-grids, exact-on-GPU exploration, column-generation simplex for n ≈ 10⁴.
+entropic persistence-diagram OT and Fréchet means, convolutional barycenters
+on grids, exact-on-GPU exploration, column-generation simplex for n ≈ 10⁴.
 
 ## References and citation
 

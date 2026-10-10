@@ -1,6 +1,7 @@
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
 use ot_core::cost::{pairwise, Metric};
 use ot_core::emd::{emd, EmdOptions};
+use ot_core::persistence::{bottleneck, wasserstein};
 use ot_core::sinkhorn::{sinkhorn, SinkhornOptions};
 
 fn lcg(seed: &mut u64) -> f64 {
@@ -45,5 +46,41 @@ fn bench(c: &mut Criterion) {
     }
 }
 
-criterion_group!(benches, bench);
+/// Births uniform in [0, 1), persistence exponential with mean 1/8; the
+/// second diagram is a ±0.003 perturbation of the first (so the bottleneck
+/// distance is a point–point distance found by the candidate search).
+fn diagrams(n: usize) -> (Vec<f64>, Vec<f64>) {
+    let mut s = 7u64;
+    let mut x = Vec::with_capacity(2 * n);
+    for _ in 0..n {
+        let b = lcg(&mut s);
+        x.push(b);
+        x.push(b - 0.125 * (1.0 - lcg(&mut s)).ln());
+    }
+    let y: Vec<f64> = x
+        .chunks_exact(2)
+        .flat_map(|p| {
+            let (b, d) = (
+                p[0] + 0.006 * (lcg(&mut s) - 0.5),
+                p[1] + 0.006 * (lcg(&mut s) - 0.5),
+            );
+            [b, d.max(b)]
+        })
+        .collect();
+    (x, y)
+}
+
+fn bench_diagrams(c: &mut Criterion) {
+    for &n in &[200usize, 1000] {
+        let (x, y) = diagrams(n);
+        c.bench_function(&format!("diagram_w2_linf_n{n}"), |bch| {
+            bch.iter(|| wasserstein(black_box(&x), &y, 2.0, f64::INFINITY).unwrap())
+        });
+        c.bench_function(&format!("diagram_bottleneck_n{n}"), |bch| {
+            bch.iter(|| bottleneck(black_box(&x), &y).unwrap())
+        });
+    }
+}
+
+criterion_group!(benches, bench, bench_diagrams);
 criterion_main!(benches);

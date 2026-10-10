@@ -29,7 +29,17 @@ pub fn check_cost(c: &[f64], n: usize, m: usize) -> Result<(), OtError> {
             what: "cost",
         });
     }
-    if c.iter().any(|x| !x.is_finite()) {
+    // x·0 is 0 for a finite x and NaN otherwise; four independent lanes
+    // vectorise (a short-circuiting scan does not)
+    let mut z = [0.0f64; 4];
+    let mut ch = c.chunks_exact(4);
+    for q in &mut ch {
+        for l in 0..4 {
+            z[l] += q[l] * 0.0;
+        }
+    }
+    let tail = ch.remainder().iter().fold(0.0, |t, &x| t + x * 0.0);
+    if (z[0] + z[1] + z[2] + z[3] + tail).is_nan() {
         return Err(OtError::InvalidCost);
     }
     Ok(())
@@ -47,23 +57,11 @@ pub fn check_balanced(sum_a: f64, sum_b: f64) -> Result<(), OtError> {
     Ok(())
 }
 
-/// Numerically stable log-sum-exp over a slice. Returns `-inf` for empty input.
-#[inline]
-pub fn logsumexp(v: &[f64]) -> f64 {
-    let mut mx = f64::NEG_INFINITY;
-    for &x in v {
-        if x > mx {
-            mx = x;
-        }
-    }
-    if mx == f64::NEG_INFINITY {
-        return mx;
-    }
-    let mut s = 0.0;
-    for &x in v {
-        s += (x - mx).exp();
-    }
-    mx + s.ln()
+/// Sorts `(key, index)` pairs by key, ties by index (so the order equals a
+/// stable sort of the indices by key). One shared instantiation keeps the
+/// wasm small.
+pub(crate) fn sort_pairs(v: &mut [(f64, usize)]) {
+    v.sort_unstable_by(|p, q| p.0.total_cmp(&q.0).then(p.1.cmp(&q.1)));
 }
 
 /// `ln(x)` with `ln(0) = -inf` (no NaN for zero weights).
@@ -82,19 +80,29 @@ pub fn max_abs(v: &[f64]) -> f64 {
     v.iter().fold(0.0_f64, |m, &x| m.max(x.abs()))
 }
 
+/// `max(v) − min(v)` (0 for an empty slice).
+pub fn spread(v: &[f64]) -> f64 {
+    let (lo, hi) = v
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &x| {
+            (lo.min(x), hi.max(x))
+        });
+    if hi >= lo {
+        hi - lo
+    } else {
+        0.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn logsumexp_edge_cases() {
-        assert_eq!(logsumexp(&[]), f64::NEG_INFINITY);
-        assert_eq!(
-            logsumexp(&[f64::NEG_INFINITY, f64::NEG_INFINITY]),
-            f64::NEG_INFINITY
-        );
-        assert!((logsumexp(&[0.0, 0.0]) - 2f64.ln()).abs() < 1e-15);
-        assert!((logsumexp(&[1000.0, 1000.0]) - (1000.0 + 2f64.ln())).abs() < 1e-12);
+    fn spread_of_values() {
+        assert_eq!(spread(&[]), 0.0);
+        assert_eq!(spread(&[3.0]), 0.0);
+        assert_eq!(spread(&[-1.0, 4.0, 2.0]), 5.0);
     }
 
     #[test]
@@ -135,5 +143,8 @@ mod tests {
         assert_eq!(safe_ln(0.0), f64::NEG_INFINITY);
         assert_eq!(max_abs(&[]), 0.0);
         assert_eq!(max_abs(&[-3.0, 2.0]), 3.0);
+        let mut v = [(2.0, 0), (1.0, 3), (2.0, 1), (-0.0, 2), (0.0, 4)];
+        sort_pairs(&mut v);
+        assert_eq!(v, [(-0.0, 2), (0.0, 4), (1.0, 3), (2.0, 0), (2.0, 1)]);
     }
 }

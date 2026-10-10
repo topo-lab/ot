@@ -1,4 +1,4 @@
-// Serve the package over HTTP and run test/gpu_parity.html in headless Chrome.
+// Serve the package over HTTP and run test/gpu_parity.html (or GPU_PAGE) in headless Chrome.
 // The page POSTs each result to /result; the runner stops on {done} or timeout.
 // WebGPU needs a real GPU (or SwiftShader) and ES modules need http, not file://.
 import { createServer } from "node:http";
@@ -33,7 +33,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const port = server.address().port;
 const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const args = ["--headless=new", "--enable-unsafe-webgpu", ...(process.platform === "darwin" ? ["--use-angle=metal"] : ["--use-angle=vulkan", "--enable-features=Vulkan"]), "--no-sandbox", "--disable-gpu-sandbox", "--no-first-run", `--user-data-dir=${process.env.TMPDIR ?? "/tmp"}/ot-wasm-chrome-${port}`, `http://127.0.0.1:${port}/test/gpu_parity.html`];
+const args = ["--headless=new", "--enable-unsafe-webgpu", ...(process.platform === "darwin" ? ["--use-angle=metal"] : ["--use-angle=vulkan", "--enable-features=Vulkan"]), "--no-sandbox", "--disable-gpu-sandbox", "--no-first-run", `--user-data-dir=${process.env.TMPDIR ?? "/tmp"}/ot-wasm-chrome-${port}`, `http://127.0.0.1:${port}/${process.env.GPU_PAGE ?? "test/gpu_parity.html"}`];
 const child = spawn(chrome, args, { stdio: "ignore" });
 const timeout = setTimeout(() => { results.push({ error: "timeout" }); finish(); }, Number(process.env.GPU_TEST_TIMEOUT_MS ?? 300000));
 await done;
@@ -45,6 +45,9 @@ for (const r of results) {
   if ((r.kind === "parity" || r.kind === "parity-omega") && !(r.relCostErr < 2e-3 && r.gpuConverged)) ok = false;
   if (r.kind === "parity-unbalanced" && !(r.relCostErr < 2e-3 && r.massErr < 1e-3 && r.gpuConverged)) ok = false;
   if (r.kind === "errors" && !r.allThrew) ok = false;
+  // f32 products: error relative to the largest entry, √k · 2⁻²⁴ ≈ 1e-6 at k = 300
+  if ((r.kind === "matmul" || r.kind === "matmul-chain" || r.kind === "matmul-device") && !(r.relErr < 1e-5 && (r.gpuRelErr ?? 0) < 1e-5)) ok = false;
+  if (r.kind === "matmul-errors" && !r.allThrew) ok = false;
   if (r.kind === "budget-and-zero" && !(r.shortConverged === false && r.shortIters >= 3 && r.zeroRelErr < 2e-3 && r.available === true)) ok = false;
 }
 console.log(ok ? "GPU parity: PASS" : "GPU parity: FAIL");

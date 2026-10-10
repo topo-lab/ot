@@ -2,12 +2,16 @@
 //
 //   pot_out_i ← −ε · damp · LSE_j [ logw_in_j + (pot_in_j − |x_i − y_j|²)/ε ]
 //
-// One invocation per output row i; the "in" side (points, log-weights,
-// potential) is streamed through workgroup memory in tiles of 256 and the
-// log-sum-exp is accumulated online (running max + sum), so no n×m buffer
-// ever exists (KeOps / FlashSinkhorn pattern). The same kernel serves both
-// half-steps: bind (X, Y, log b, g → f) for the row step and (Y, X, log a,
-// f → g) for the column step.
+// `softmin`: RT = 64 threads cooperate on one output row (four rows per
+// 256-thread workgroup). Each thread strides over the "in" side keeping an
+// online (max, sum) log-sum-exp, and the RT partial pairs are merged by a
+// tree reduction in workgroup memory, so a row costs n_in/RT sequential
+// steps instead of n_in, and n_out/4 workgroups keep the GPU busy at
+// moderate n (the previous one-thread-per-row kernel launched n_out/256).
+// No subgroup operations are used, so it runs wherever WebGPU does (Safari
+// included). No n×m buffer ever exists (KeOps / FlashSinkhorn pattern). The
+// same kernel serves both half-steps: bind (X, Y, log b, g → f) for the row
+// step and (Y, X, log a, f → g) for the column step.
 //
 // Points are stored as vec4<f32> (d ≤ 4, zero-padded) so the squared
 // distance is a single dot(). Coordinates should be centred and scaled to
@@ -37,40 +41,35 @@ struct Params {
 
 const TILE : u32 = 256u;
 const NEG_BIG : f32 = -1e30;
+// Threads per output row in `softmin` (a power of two ≤ 256).
+override RT : u32 = 64u;
 
 var<workgroup> t_pts : array<vec4<f32>, 256>;
 var<workgroup> t_val : array<f32, 256>;
+var<workgroup> red_m : array<f32, 256>;
+var<workgroup> red_s : array<f32, 256>;
 
 // Sinkhorn half-step. aux[i] receives the *relative* row-marginal residual
 // of the iterate before the update, |exp(f_old/ε + LSE) − 1| (multiply by
 // the row weight on the host to get |P1 − a|_i); aux[n_out + i] receives the
 // fixed-point residual |f_new − f_old| (the stopping rule for unbalanced OT,
-// whose marginals are not prescribed).
+// whose marginals are not prescribed). Large dispatches wrap into a second
+// grid dimension (the group index is wid.x + wid.y · num_workgroups.x).
 @compute @workgroup_size(256)
-fn softmin(@builtin(global_invocation_id) gid : vec3<u32>,
+fn softmin(@builtin(workgroup_id) wid : vec3<u32>,
+           @builtin(num_workgroups) nwg : vec3<u32>,
            @builtin(local_invocation_id) lid : vec3<u32>) {
-  let i = gid.x;
+  let lane = lid.x % RT;
+  let i = (wid.x + wid.y * nwg.x) * (256u / RT) + lid.x / RT;
   let in_range = i < P.n_out;
-  var x = vec4<f32>(0.0);
-  if (in_range) { x = pts_out[i]; }
   let inv = 1.0 / P.eps;
   var mx = NEG_BIG;
   var s = 0.0;
-  let ntiles = (P.n_in + TILE - 1u) / TILE;
-  for (var t = 0u; t < ntiles; t = t + 1u) {
-    let j = t * TILE + lid.x;
-    if (j < P.n_in) {
-      t_pts[lid.x] = pts_in[j];
-      t_val[lid.x] = logw_in[j] + pot_in[j] * inv;
-    } else {
-      t_pts[lid.x] = vec4<f32>(0.0);
-      t_val[lid.x] = NEG_BIG;
-    }
-    workgroupBarrier();
-    let lim = min(TILE, P.n_in - t * TILE);
-    for (var k = 0u; k < lim; k = k + 1u) {
-      let dlt = x - t_pts[k];
-      let z = t_val[k] - dot(dlt, dlt) * inv;
+  if (in_range) {
+    let x = pts_out[i];
+    for (var j = lane; j < P.n_in; j = j + RT) {
+      let dlt = x - pts_in[j];
+      let z = (logw_in[j] + pot_in[j] * inv) - dot(dlt, dlt) * inv;
       if (z > mx) {
         s = s * exp(max(mx - z, -80.0)) + 1.0;
         mx = z;
@@ -78,10 +77,22 @@ fn softmin(@builtin(global_invocation_id) gid : vec3<u32>,
         s = s + exp(max(z - mx, -80.0));
       }
     }
+  }
+  red_m[lid.x] = mx;
+  red_s[lid.x] = s;
+  workgroupBarrier();
+  for (var off = RT / 2u; off > 0u; off = off >> 1u) {
+    if (lane < off) {
+      let m1 = red_m[lid.x];
+      let m2 = red_m[lid.x + off];
+      let m = max(m1, m2);
+      red_s[lid.x] = red_s[lid.x] * exp(max(m1 - m, -80.0)) + red_s[lid.x + off] * exp(max(m2 - m, -80.0));
+      red_m[lid.x] = m;
+    }
     workgroupBarrier();
   }
-  if (in_range) {
-    let lse = mx + log(s);
+  if (in_range && lane == 0u) {
+    let lse = red_m[lid.x] + log(red_s[lid.x]);
     let f_old = pot_out[i];
     let f_new = -P.eps * lse * P.damp;
     aux[i] = abs(exp(clamp(f_old * inv + lse, -80.0, 80.0)) - 1.0);

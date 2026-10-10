@@ -68,8 +68,107 @@ test("sliced fixtures (POT, explicit projections)", async () => {
   // seeded directions are unit vectors and reproducible
   const d1 = api.randomDirections(5, 3, 7), d2 = api.randomDirections(5, 3, 7);
   assert.deepEqual(Array.from(d1), Array.from(d2));
-  for (let k = 0; k < 5; k++) { let n = 0; for (let c = 0; c < 3; c++) n += d1[k * 3 + c] ** 2; assert.ok(Math.abs(n - 1) < 1e-12); }
   assert.notDeepEqual(Array.from(api.randomDirections(5, 3, 8)), Array.from(d1));
+});
+
+const PINNED_D3 = [-0.1996962609486792, -0.11390860397087181, -0.9732143819860679, 0.6330405512809658, -0.022372974650269432, -0.7737952639033074];
+const PINNED_D5 = [-0.12326962381536645, -0.07031413955432797, 0.423147783636387, -0.014954926058777485, 0.8947529407682003];
+
+test("emdVerify rejects the suboptimal v0.1.1 far-pair plans and accepts the optimal ones", async () => {
+  // v0.1.1 returned these plans (0.19-1.9 % above the optimum) with u = v = 0 and certified them.
+  const cases = await fx("emd_far_pair");
+  assert.equal(cases.length, 8);
+  for (const c of cases) {
+    const n = c.n, cost = new Float64Array(n * n);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const dx = c.x[2 * i] - c.y[2 * j], dy = c.x[2 * i + 1] - c.y[2 * j + 1];
+      const d = Math.sqrt(dx * dx + dy * dy);
+      cost[i * n + j] = d * d * d;
+    }
+    const a = new Float64Array(n).fill(1 / n);
+    const result = (s) => {
+      const plan = new Float64Array(n * n);
+      s.assignment.forEach((j, i) => { plan[i * n + j] = a[i]; });
+      return { plan, cost: s.cost, u: Float64Array.from(s.u), v: Float64Array.from(s.v), pivots: 0 };
+    };
+    const old = result(c.v0_1_1), optimal = result(c.e310372), ours = api.emd(a, a, cost);
+    assert.ok(Math.abs(ours.cost - c.optimum_scipy) <= 1e-12 * c.optimum_scipy);
+    assert.ok(old.cost > (1 + 1e-3) * c.optimum_scipy);
+    for (const tol of [1e-9, 1e-12]) {
+      assert.match(api.emdVerify(a, a, cost, old, tol), /^duality gap/, `n=${n} tol=${tol}`);
+      assert.equal(api.emdVerify(a, a, cost, optimal, tol), "", `n=${n} tol=${tol}`);
+      assert.equal(api.emdVerify(a, a, cost, ours, tol), "", `n=${n} tol=${tol}`);
+    }
+    assert.match(api.emdVerify(a, a, cost, old), /^duality gap/);
+  }
+});
+
+test("emd is exact at any cost scale and cluster placement (exact integer min-cost flow)", async () => {
+  const cases = await fx("emd_exact");
+  assert.equal(cases.length, 9);
+  for (const c of cases) {
+    const n = c.x.length / 2, m = c.y.length / 2, cost = new Float64Array(n * m);
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      const dx = c.x[2 * i] - c.y[2 * j], dy = c.x[2 * i + 1] - c.y[2 * j + 1];
+      const d = Math.sqrt(dx * dx + dy * dy);
+      cost[i * m + j] = (c.q === 1 ? d : c.q === 2 ? d * d : d * d * d) * c.scale;
+    }
+    const a = c.a ?? new Float64Array(n).fill(1 / n), b = c.b ?? new Float64Array(m).fill(1 / m);
+    const r = api.emd(a, b, cost);
+    assert.ok(Math.abs(r.cost - c.optimum) <= 1e-12 * c.optimum, `${c.name}: ${r.cost} vs ${c.optimum}`);
+    if (c.assignment) c.assignment.forEach((j, i) => assert.ok(r.plan[i * m + j] > 0, `${c.name}: row ${i}`));
+    assert.equal(api.emdVerify(a, b, cost, r), "", c.name);
+  }
+});
+
+test("emdVerify: each condition, as in the Rust verify tests", () => {
+  const a = [0.4, 0.6], b = [0.5, 0.5], c = [1, 3, 2, 1];
+  const r = api.emd(a, b, c);
+  const tamper = (f) => { const t = { ...r, plan: Float64Array.from(r.plan), u: Float64Array.from(r.u), v: Float64Array.from(r.v) }; f(t); return t; };
+  assert.equal(api.emdVerify(a, b, c, r, 1e-12), "");
+  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.plan[0] += 0.1; }), 1e-12), /^row marginal 0/);
+  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.plan[0] += 0.1; t.plan[1] -= 0.1; }), 1e-12), /^column marginal/);
+  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.u[0] += 10; }), 1e-12), /^dual infeasible at/);
+  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.cost += 1; }), 1e-12), /^reported cost/);
+  assert.match(api.emdVerify(a, b, c, tamper((t) => { t.u.fill(-100); }), 1e-12), /^duality gap/);
+  assert.equal(api.emdVerify(a, b, c, tamper((t) => { t.v[1] = NaN; }), 1e-12), "non-finite cost or potential");
+  const neg = { plan: [0.6, -0.1, -0.1, 0.6], cost: 0, u: [0, 0], v: [0, 0], pivots: 0 };
+  assert.match(api.emdVerify([0.5, 0.5], [0.5, 0.5], [0, 1, 1, 0], neg, 1e-12), /^negative plan entry at \(0,1\)/);
+  // tolerances follow the costs plans move, not a far pair's 1e18
+  const w3 = [1 / 3, 1 / 3, 1 / 3], c3 = [1, 2, 1e18, 2, 1, 1e18, 1e18, 1e18, 0];
+  const swapped3 = { plan: [0, w3[0], 0, w3[0], 0, 0, 0, 0, w3[0]], cost: 4 / 3, u: [0, 0, 0], v: [0, 0, 0], pivots: 0 };
+  assert.match(api.emdVerify(w3, w3, c3, swapped3), /^duality gap/);
+  assert.equal(api.emdVerify(w3, w3, c3, api.emd(w3, w3, c3), 1e-12), "");
+  // reduced costs are evaluated exactly: (1 − 2⁶⁰) + 2⁶⁰ rounds to 0, the exact value is 1
+  const k = 2 ** 60, h = [0.5, 0.5], c2 = [0, 1, 1, 0];
+  assert.equal((1 - k) + k, 0);
+  assert.match(api.emdVerify(h, h, c2, { plan: [0, 0.5, 0.5, 0], cost: 1, u: [k, k], v: [-k, -k], pivots: 0 }), /^duality gap/);
+  assert.equal(api.emdVerify(h, h, c2, { plan: [0.5, 0, 0, 0.5], cost: 0, u: [k, k], v: [-k, -k], pivots: 0 }, 1e-12), "");
+  // a row without mass: no plan can use its arcs, so its dual constraints do not count
+  const az = [0.5, 0.5, 0], cz = [0, 1, 1, 0, 1, 1], pz = [0.5, 0, 0, 0.5, 0, 0];
+  assert.equal(api.emdVerify(az, h, cz, { plan: pz, cost: 0, u: [0, 0, 100], v: [0, 0], pivots: 0 }, 1e-12), "");
+  assert.match(api.emdVerify(az, h, cz, { plan: pz, cost: 0, u: [100, 0, 0], v: [0, 0], pivots: 0 }, 1e-12), /^dual infeasible at \(0,0\)/);
+});
+
+test("randomDirections: unit vectors, isotropic, pinned stream", () => {
+  for (let d = 1; d <= 6; d++) {
+    const L = 20000, D = api.randomDirections(L, d, 3);
+    const mean = new Float64Array(d), second = new Float64Array(d);
+    for (let k = 0; k < L; k++) {
+      let n = 0;
+      for (let c = 0; c < d; c++) { const v = D[k * d + c]; n += v * v; mean[c] += v / L; second[c] += (v * v) / L; }
+      assert.ok(Math.abs(n - 1) < 1e-12, `d ${d}`);
+    }
+    // E[x_c] = 0, E[x_c²] = 1/d; 5 standard errors (σ ≤ 1/√L)
+    for (let c = 0; c < d; c++) {
+      assert.ok(Math.abs(mean[c]) < 5 / Math.sqrt(L), `d ${d} mean ${mean[c]}`);
+      assert.ok(Math.abs(second[c] - 1 / d) < 5 / Math.sqrt(L), `d ${d} second moment ${second[c]}`);
+    }
+  }
+  // the stream for seed 1 (xoshiro128**, splitmix32 seeding): changing it is an API change
+  assert.deepEqual(Array.from(api.randomDirections(2, 3, 1)), PINNED_D3);
+  assert.deepEqual(Array.from(api.randomDirections(1, 5, 1)), PINNED_D5);
+  assert.equal(api.randomDirections(3, 0, 1).length, 0);
 });
 
 test("unbalanced fixtures (POT sinkhorn_unbalanced)", async () => {
@@ -100,6 +199,30 @@ test("gromov fixtures (POT entropic GW)", async () => {
   }
 });
 
+test("persistence fixtures (GUDHI/POT Wasserstein, GUDHI and Hera bottleneck, brute force)", async () => {
+  const num = (v) => (v === "inf" ? Infinity : v === "-inf" ? -Infinity : v);
+  const close = (a, b, rel) => (a === Infinity && b === Infinity) || Math.abs(a - b) <= rel * Math.max(1, Math.abs(b));
+  for (const c of await fx("persistence")) {
+    const x = c.x.map(num), y = c.y.map(num);
+    for (const [key, w] of Object.entries(c.wasserstein)) {
+      const [q, p] = key.split(",");
+      const r = api.diagramWasserstein(x, y, { order: +q, internalP: p === "inf" ? Infinity : +p });
+      assert.ok(close(r.distance, num(w), 1e-12), `${c.kind} (${key}): ${r.distance} vs ${num(w)}`);
+      if (Number.isFinite(r.distance)) assert.equal(r.matching.length % 2, 0);
+    }
+    const b = api.diagramBottleneck(x, y);
+    assert.ok(close(b.distance, num(c.bottleneck_gudhi), 4 * Number.EPSILON) && close(b.distance, num(c.bottleneck_hera), 4 * Number.EPSILON));
+    if (Number.isFinite(b.distance)) {
+      // every point of both diagrams appears exactly once
+      const sx = new Int32Array(x.length / 2), sy = new Int32Array(y.length / 2);
+      for (let k = 0; k < b.matching.length; k += 2) { if (b.matching[k] >= 0) sx[b.matching[k]]++; if (b.matching[k + 1] >= 0) sy[b.matching[k + 1]]++; }
+      assert.ok(sx.every((v) => v === 1) && sy.every((v) => v === 1));
+    }
+  }
+  // defaults: order 1, internal L∞ (GUDHI's)
+  assert.equal(api.diagramWasserstein([0, 2], [0, 4]).distance, 2);
+});
+
 test("errors surface as JS Errors from every export", () => {
   const H = [0.5, 0.5], C = [0, 1, 1, 0];
   assert.throws(() => api.pairwiseCost([1], [1], 0), /invalid parameter d/);
@@ -112,10 +235,13 @@ test("errors surface as JS Errors from every export", () => {
   assert.throws(() => api.sinkhornUnbalanced(H, H, C, { reg: 1, regM: 0 }), /reg_m/);
   assert.throws(() => api.barycenter([1], 2, C, [1], { reg: 1 }), /hists/);
   assert.throws(() => api.gromovWasserstein(C, H, C, H, { reg: 0 }), /reg/);
+  assert.throws(() => api.diagramWasserstein([2, 1], []), /dgm1: diagram points/);
+  assert.throws(() => api.diagramWasserstein([], [], { order: 0.5 }), /order/);
+  assert.throws(() => api.diagramBottleneck([], [0]), /dgm2: expected length/);
   assert.match(api.version(), /^\d+\.\d+\.\d+/);
   // number[] inputs are accepted everywhere (f64 conversion path)
   assert.ok(Math.abs(api.wasserstein1d([0], [3], [1], [1], 2) - 9) < 1e-14);
   const r = api.emd([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 1]);
-  assert.ok(Math.abs(r.cost - 1.1) < 1e-12 && r.pivots > 0 && r.u.length === 2 && r.v.length === 2);
+  assert.ok(Math.abs(r.cost - 1.1) < 1e-12 && r.pivots === 0 && r.u.length === 2 && r.v.length === 2); // greedy start optimal
   assert.match(api.emdVerify([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 9], r, 1e-12), /differs from|duality gap|dual infeasible/);
 });
