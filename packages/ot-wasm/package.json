@@ -9,6 +9,10 @@
     "type": "git",
     "url": "https://github.com/topo-lab/ot-wasm.git"
   },
+  "homepage": "https://github.com/topo-lab/ot-wasm#readme",
+  "bugs": {
+    "url": "https://github.com/topo-lab/ot-wasm/issues"
+  },
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
   "exports": {
@@ -40,7 +44,7 @@
   "scripts": {
     "build": "npm run build:wasm && npm run build:ts",
     "build:wasm": "../../scripts/build_wasm.sh",
-    "build:ts": "node scripts/embed_wgsl.mjs && tsc -p tsconfig.json && rm -rf dist/pkg && cp -R pkg dist/pkg",
+    "build:ts": "node scripts/embed_wgsl.mjs && tsc -p tsconfig.json && node scripts/link_pkg.mjs",
     "typecheck": "node scripts/embed_wgsl.mjs && tsc -p tsconfig.json --noEmit",
     "test": "node scripts/check_package_docs.mjs && node --test test/*.test.mjs",
     "test:gpu": "node test/run_gpu_parity.mjs",

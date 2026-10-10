@@ -6,8 +6,11 @@ edition.workspace = true
 # emd.rs holds code derived from LEMON (Boost Software License 1.0).
 license = "MIT AND BSL-1.0"
 repository.workspace = true
+readme.workspace = true
 authors.workspace = true
 rust-version.workspace = true
+# Not released on crates.io; the npm package is the distribution.
+publish = false
 
 [lib]
 crate-type = ["rlib"]

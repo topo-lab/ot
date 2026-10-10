@@ -31,6 +31,7 @@ ot-wasm/
 │   ├── gpu/sinkhorn.ts         # GPU driver (buffers, ε schedule, readbacks)
 │   ├── gpu/matmul.wgsl         # f32 GEMM: 32×64 tile per 64 threads, 4×8 per thread, vec4 (ADR-013)
 │   ├── gpu/matmul.ts           # GpuMatmul: wasm below the GPU round trip, staged uploads, resident GpuMatrix
+│   ├── scripts/link_pkg.mjs    # dist/pkg/ re-exports ../../pkg/ot_wasm.js, so the package ships the wasm once (in pkg/)
 │   ├── scripts/check_package_docs.mjs # LICENSE, THIRD_PARTY_LICENSES.md, README.md, docs/NUMERICAL_CONTRACTS.md: byte-identical copies of the repo-root files (npm test fails on drift; npm run sync:docs)
 │   └── test/                   # node smoke/fixture/validation tests + headless-Chrome GPU parity (with the safety result) and bench pages
 ├── scripts/

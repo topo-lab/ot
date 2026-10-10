@@ -8,9 +8,9 @@ authors:
     website: "https://topolab.app"
 license: MIT
 repository-code: "https://github.com/topo-lab/ot-wasm"
-url: "https://ot.topolab.app"
-version: 0.1.1
-date-released: 2026-09-17
+url: "https://github.com/topo-lab/ot-wasm"
+version: 0.1.0
+date-released: 2026-09-14
 keywords:
   - optimal transport
   - Sinkhorn
@@ -46,3 +46,27 @@ references:
     journal: "Foundations and Trends in Machine Learning"
     volume: 11
     url: "https://arxiv.org/abs/1803.00567"
+  - type: software
+    title: "LEMON: Library for Efficient Modeling and Optimization in Networks"
+    abstract: "The network simplex pivot of ot-core (crates/ot-core/src/emd.rs) is derived from lemon/network_simplex.h of this version."
+    authors:
+      - name: "Egerváry Research Group on Combinatorial Optimization (EGRES)"
+    version: 1.3.1
+    license: BSL-1.0
+    url: "https://lemon.cs.elte.hu/"
+  - type: article
+    title: "LEMON – an Open Source C++ Graph Template Library"
+    authors:
+      - family-names: Dezső
+        given-names: Balázs
+      - family-names: Jüttner
+        given-names: Alpár
+      - family-names: Kovács
+        given-names: Péter
+    year: 2011
+    journal: "Electronic Notes in Theoretical Computer Science"
+    volume: 264
+    issue: 5
+    start: 23
+    end: 45
+    doi: 10.1016/j.entcs.2011.06.003
