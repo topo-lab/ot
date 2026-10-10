@@ -50,7 +50,8 @@
     "LICENSE",
     "THIRD_PARTY_LICENSES.md",
     "README.md",
-    "docs/NUMERICAL_CONTRACTS.md"
+    "docs/NUMERICAL_CONTRACTS.md",
+    "docs/MIGRATION-0.2.md"
   ],
   "scripts": {
     "build": "npm run build:wasm && npm run build:ts",
