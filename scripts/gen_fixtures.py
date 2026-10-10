@@ -11,12 +11,16 @@ Requires: numpy, POT >= 0.9. Writes test/fixtures/*.json.
 import json
 import os
 import sys
+import argparse
 
 import numpy as np
 import ot
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "test", "fixtures")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--out-dir", default=os.path.join(HERE, "..", "test", "fixtures"),
+                    help="Generate into a scratch directory to check live oracles without overwriting committed fixtures")
+OUT = parser.parse_args().out_dir
 os.makedirs(OUT, exist_ok=True)
 
 
@@ -197,6 +201,23 @@ print("done")
 # Second, independent oracle: SciPy (BSD-3). Not POT.
 # ======================================================================
 from scipy.optimize import linear_sum_assignment, linprog
+from scipy.spatial.distance import cdist
+
+# Independent cost checks for every metric, including fractional powers.
+# MinkowskiP returns |x-y|_p^p; SciPy cdist returns |x-y|_p.
+cases = []
+for seed in range(24):
+    rng = rnd(1200 + seed)
+    d = 1 + seed % 4
+    X = rng.normal(size=(3 + seed % 3, d))
+    Y = rng.normal(size=(2 + seed % 4, d))
+    metric = ["sqeuclidean", "euclidean", "minkowski"][seed % 3]
+    p = [1.0, 1.5, 3.0][(seed // 3) % 3]
+    M = cdist(X, Y, metric=metric, **({"p": p} if metric == "minkowski" else {}))
+    if metric == "minkowski":
+        M = M ** p
+    cases.append({"x": X.ravel().tolist(), "y": Y.ravel().tolist(), "d": d, "metric": metric, "p": p, "cost": M.ravel().tolist()})
+dump("pairwise_cost", {"oracle": "SciPy " + __import__("scipy").__version__ + " cdist; Minkowski output raised to p", "cases": cases})
 
 # --- assignment (uniform weights, square): Jonker-Volgenant via SciPy
 cases = []
