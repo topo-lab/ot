@@ -49,13 +49,15 @@
     "test": "node scripts/check_package_docs.mjs && node --test test/*.test.mjs",
     "test:gpu": "node test/run_gpu_parity.mjs",
     "bench:gpu": "GPU_PAGE=test/gpu_bench.html node test/run_gpu_parity.mjs",
-    "sync:docs": "node scripts/check_package_docs.mjs --write"
+    "sync:docs": "node scripts/check_package_docs.mjs --write",
+    "docs": "node scripts/embed_wgsl.mjs && typedoc --entryPoints src/index.ts src/experimental.ts gpu/sinkhorn.ts --tsconfig tsconfig.json --out api-docs --name ot-wasm --readme none"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
     "@webgpu/types": "^0.1.60",
+    "typedoc": "^0.28.20",
     "typescript": "^5.6.0"
   }
 }
