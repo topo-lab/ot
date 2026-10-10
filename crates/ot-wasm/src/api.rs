@@ -10,7 +10,7 @@ use ot_core::linalg;
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
 use ot_core::persistence::{bottleneck, wasserstein, DiagramMatching};
 use ot_core::sinkhorn::{
-    plan_from_potentials, sinkhorn, sinkhorn_divergence, Method, SinkhornOptions,
+    plan_from_potentials, sinkhorn, symmetric_sinkhorn, Method, SinkhornOptions,
 };
 use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use ot_core::OtError;
@@ -131,7 +131,8 @@ pub fn sinkhorn_plan(
     Ok(plan_from_potentials(a, b, cost, f, g, reg))
 }
 
-/// Sinkhorn divergence: `[S, OT_xy, OT_xx, OT_yy]`.
+/// Sinkhorn divergence: `[S, OT_xy, OT_xx, OT_yy]` (the first four values of
+/// [`sinkhorn_divergence_detailed`]).
 pub fn sinkhorn_divergence_solve(
     a: &[f64],
     b: &[f64],
@@ -143,15 +144,45 @@ pub fn sinkhorn_divergence_solve(
     tol: f64,
     epsilon_scaling: f64,
 ) -> Result<Vec<f64>, OtError> {
-    let (s, xy, xx, yy) = sinkhorn_divergence(
-        a,
-        b,
-        c_xy,
-        c_xx,
-        c_yy,
-        &sinkhorn_options(reg, max_iter, tol, epsilon_scaling, 0),
-    )?;
-    Ok(vec![s, xy, xx, yy])
+    let mut out =
+        sinkhorn_divergence_detailed(a, b, c_xy, c_xx, c_yy, reg, max_iter, tol, epsilon_scaling)?;
+    out.truncate(4);
+    Ok(out)
+}
+
+/// Sinkhorn divergence (transport-cost form) with the status of its three
+/// solves: `[S, OT_xy, OT_xx, OT_yy, converged, marginal_error, iterations]`,
+/// where `converged` is 1 only if all three converged, `marginal_error` is
+/// their largest and `iterations` their sum. The same solves as
+/// `ot_core::sinkhorn::sinkhorn_divergence`. Out of line (as the other
+/// `_detailed` functions), so the export with the shorter layout shares it.
+#[inline(never)]
+pub fn sinkhorn_divergence_detailed(
+    a: &[f64],
+    b: &[f64],
+    c_xy: &[f64],
+    c_xx: &[f64],
+    c_yy: &[f64],
+    reg: f64,
+    max_iter: usize,
+    tol: f64,
+    epsilon_scaling: f64,
+) -> Result<Vec<f64>, OtError> {
+    let opts = sinkhorn_options(reg, max_iter, tol, epsilon_scaling, 0);
+    let xy = sinkhorn(a, b, c_xy, &opts)?;
+    let xx = symmetric_sinkhorn(a, c_xx, &opts)?;
+    let yy = symmetric_sinkhorn(b, c_yy, &opts)?;
+    Ok(vec![
+        xy.transport_cost - 0.5 * (xx.transport_cost + yy.transport_cost),
+        xy.transport_cost,
+        xx.transport_cost,
+        yy.transport_cost,
+        f64::from(u8::from(xy.converged && xx.converged && yy.converged)),
+        xy.marginal_error
+            .max(xx.marginal_error)
+            .max(yy.marginal_error),
+        (xy.iterations + xx.iterations + yy.iterations) as f64,
+    ])
 }
 
 /// Exact OT through one buffer the caller keeps (the fast calling
@@ -300,7 +331,9 @@ pub fn unbalanced_solve(
     Ok(out)
 }
 
-/// Fixed-support barycenter.
+/// Fixed-support barycenter packed as `[iterations, converged, barycenter...]`,
+/// so a caller can tell a solution from an exhausted budget
+/// ([`barycenter_detailed`] without `change` and `residual`).
 pub fn barycenter_solve(
     hists: &[f64],
     n: usize,
@@ -311,7 +344,26 @@ pub fn barycenter_solve(
     tol: f64,
     debiased: bool,
 ) -> Result<Vec<f64>, OtError> {
-    Ok(barycenter(
+    let mut out = barycenter_detailed(hists, n, cost, weights, reg, max_iter, tol, debiased)?;
+    out.drain(2..4);
+    Ok(out)
+}
+
+/// Fixed-support barycenter packed as `[iterations, converged, change,
+/// residual, barycenter...]` (`converged` is 1 only when both `change` and
+/// `residual` met `tol`).
+#[inline(never)]
+pub fn barycenter_detailed(
+    hists: &[f64],
+    n: usize,
+    cost: &[f64],
+    weights: &[f64],
+    reg: f64,
+    max_iter: usize,
+    tol: f64,
+    debiased: bool,
+) -> Result<Vec<f64>, OtError> {
+    let r = barycenter(
         hists,
         n,
         cost,
@@ -323,11 +375,21 @@ pub fn barycenter_solve(
             debiased,
             overrelaxation: true,
         },
-    )?
-    .barycenter)
+    )?;
+    let mut out = Vec::with_capacity(4 + r.barycenter.len());
+    out.extend_from_slice(&[
+        r.iterations as f64,
+        f64::from(u8::from(r.converged)),
+        r.change,
+        r.residual,
+    ]);
+    out.extend_from_slice(&r.barycenter);
+    Ok(out)
 }
 
-/// Entropic GW packed as `[gw_dist, iterations, converged, plan...]`.
+/// Entropic GW packed as `[gw_dist, iterations, converged, plan...]`
+/// ([`gromov_detailed`] with 1000 inner sweeps, the product start, and
+/// without `change` and `marginal_error`).
 pub fn gromov_solve(
     d1: &[f64],
     p: &[f64],
@@ -336,6 +398,26 @@ pub fn gromov_solve(
     reg: f64,
     max_iter: usize,
     tol: f64,
+) -> Result<Vec<f64>, OtError> {
+    let mut out = gromov_detailed(d1, p, d2, q, reg, max_iter, tol, 1000, &[])?;
+    out.drain(3..5);
+    Ok(out)
+}
+
+/// Entropic GW packed as `[gw_dist, iterations, converged, change,
+/// marginal_error, plan...]`, with the inner budget and an initial coupling
+/// (empty: the product start `p qᵀ / Σp`).
+#[inline(never)]
+pub fn gromov_detailed(
+    d1: &[f64],
+    p: &[f64],
+    d2: &[f64],
+    q: &[f64],
+    reg: f64,
+    max_iter: usize,
+    tol: f64,
+    inner_max_iter: usize,
+    initial_plan: &[f64],
 ) -> Result<Vec<f64>, OtError> {
     let r = entropic_gromov_wasserstein(
         d1,
@@ -346,15 +428,19 @@ pub fn gromov_solve(
             reg,
             max_iter,
             tol,
-            inner_max_iter: 1000,
+            inner_max_iter,
             mixed_precision: true,
-            initial_plan: None,
+            initial_plan: (!initial_plan.is_empty()).then(|| initial_plan.to_vec()),
         },
     )?;
-    let mut out = Vec::with_capacity(3 + r.plan.len());
-    out.push(r.gw_dist);
-    out.push(r.iterations as f64);
-    out.push(if r.converged { 1.0 } else { 0.0 });
+    let mut out = Vec::with_capacity(5 + r.plan.len());
+    out.extend_from_slice(&[
+        r.gw_dist,
+        r.iterations as f64,
+        f64::from(u8::from(r.converged)),
+        r.change,
+        r.marginal_error,
+    ]);
     out.extend_from_slice(&r.plan);
     Ok(out)
 }

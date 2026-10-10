@@ -98,8 +98,22 @@ fn every_export_runs_and_errors_are_js_errors() {
         false,
     )
     .unwrap();
-    assert!((b[0] - b[1]).abs() < 1e-9);
+    // [iterations, converged, barycenter...]
+    assert_eq!(b.len(), 4);
+    assert_eq!(b[1], 1.0);
+    assert!((b[2] - b[3]).abs() < 1e-9);
     assert!(barycenter_solve(&[1.0], 2, &C2, &[1.0], 0.5, 10, 1e-9, false).is_err());
+    assert!(barycenter_solve(
+        &[1.0, 0.0, 0.0, 1.0],
+        2,
+        &C2,
+        &[0.5, 0.5],
+        0.5,
+        0,
+        1e-12,
+        false
+    )
+    .is_err());
 
     let d1 = [0.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 1.0, 0.0];
     let w = [1.0 / 3.0; 3];
@@ -190,4 +204,31 @@ fn assignments_in_wasm_are_optimal() {
             }
         }
     }
+}
+
+#[wasm_bindgen_test]
+fn detailed_exports_report_convergence_and_errors() {
+    let d = sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.5, 1000, 1e-12, 0.5).unwrap();
+    assert_eq!(d.len(), 7);
+    assert_eq!(d[4], 1.0);
+    assert!(sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.0, 10, 1e-12, 0.0).is_err());
+    let b = barycenter_detailed(&H, 2, &C2, &[1.0], 0.5, 1000, 1e-12, true).unwrap();
+    assert_eq!(b.len(), 6);
+    assert_eq!(b[1], 1.0);
+    assert!(barycenter_detailed(&H, 2, &C2, &[1.0], 0.0, 10, 1e-12, true).is_err());
+    let g = gromov_detailed(
+        &C2,
+        &H,
+        &C2,
+        &H,
+        0.05,
+        1000,
+        1e-12,
+        1000,
+        &[0.5, 0.0, 0.0, 0.5],
+    )
+    .unwrap();
+    assert_eq!(g.len(), 9);
+    assert_eq!(g[2], 1.0);
+    assert!(gromov_detailed(&C2, &H, &C2, &H, 0.0, 10, 1e-12, 10, &[]).is_err());
 }

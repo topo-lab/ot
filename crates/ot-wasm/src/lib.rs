@@ -91,6 +91,25 @@ pub fn sinkhorn_divergence_solve(
         .map_err(err)
 }
 
+/// Sinkhorn divergence with the status of its three solves. Returns `[S,
+/// OT_xy, OT_xx, OT_yy, converged, marginal_error, iterations]`: 1 only if all
+/// three converged, the largest marginal error, the total sweeps.
+#[wasm_bindgen]
+pub fn sinkhorn_divergence_detailed(
+    a: &[f64],
+    b: &[f64],
+    c_xy: &[f64],
+    c_xx: &[f64],
+    c_yy: &[f64],
+    reg: f64,
+    max_iter: usize,
+    tol: f64,
+    epsilon_scaling: f64,
+) -> Result<Vec<f64>, JsValue> {
+    api::sinkhorn_divergence_detailed(a, b, c_xy, c_xx, c_yy, reg, max_iter, tol, epsilon_scaling)
+        .map_err(err)
+}
+
 /// Reserve at least `len` f64 slots of the exact solver's scratch buffer
 /// (`len = 0` releases it) and return its byte address in wasm memory. The
 /// address stays valid until the next `emd_reserve`; memory growth only
@@ -157,7 +176,8 @@ pub fn unbalanced_solve(
     api::unbalanced_solve(a, b, cost, reg, reg_m, max_iter, tol, epsilon_scaling).map_err(err)
 }
 
-/// Fixed-support entropic barycenter. `hists` is `k × n` row-major.
+/// Fixed-support entropic barycenter. `hists` is `k × n` row-major. Returns
+/// `[iterations, converged, barycenter...]`.
 #[wasm_bindgen]
 pub fn barycenter_solve(
     hists: &[f64],
@@ -172,6 +192,22 @@ pub fn barycenter_solve(
     api::barycenter_solve(hists, n, cost, weights, reg, max_iter, tol, debiased).map_err(err)
 }
 
+/// Fixed-support entropic barycenter with its stopping diagnostics. Returns
+/// `[iterations, converged, change, residual, barycenter...]`.
+#[wasm_bindgen]
+pub fn barycenter_detailed(
+    hists: &[f64],
+    n: usize,
+    cost: &[f64],
+    weights: &[f64],
+    reg: f64,
+    max_iter: usize,
+    tol: f64,
+    debiased: bool,
+) -> Result<Vec<f64>, JsValue> {
+    api::barycenter_detailed(hists, n, cost, weights, reg, max_iter, tol, debiased).map_err(err)
+}
+
 /// Entropic Gromov–Wasserstein (experimental). Returns `[gw_dist, iterations, converged, plan...]`.
 #[wasm_bindgen]
 pub fn gromov_solve(
@@ -184,6 +220,35 @@ pub fn gromov_solve(
     tol: f64,
 ) -> Result<Vec<f64>, JsValue> {
     api::gromov_solve(d1, p, d2, q, reg, max_iter, tol).map_err(err)
+}
+
+/// Entropic Gromov–Wasserstein (experimental) with the inner budget, an
+/// initial coupling (empty: `p qᵀ / Σp`) and its stopping diagnostics.
+/// Returns `[gw_dist, iterations, converged, change, marginal_error, plan...]`.
+#[wasm_bindgen]
+pub fn gromov_detailed(
+    d1: &[f64],
+    p: &[f64],
+    d2: &[f64],
+    q: &[f64],
+    reg: f64,
+    max_iter: usize,
+    tol: f64,
+    inner_max_iter: usize,
+    initial_plan: &[f64],
+) -> Result<Vec<f64>, JsValue> {
+    api::gromov_detailed(
+        d1,
+        p,
+        d2,
+        q,
+        reg,
+        max_iter,
+        tol,
+        inner_max_iter,
+        initial_plan,
+    )
+    .map_err(err)
 }
 
 /// Exact Wasserstein distance `W_q` between persistence diagrams (flat
