@@ -7,9 +7,9 @@ WebGPU kernel for large entropic problems. MIT. Not yet published to npm.
 > (`docs/REFERENCES.md`), except the pivot of the network simplex in
 > `ot-core::emd` (block search, leaving arc, flow, tree and potential updates),
 > which is derived from LEMON 1.3.1's `NetworkSimplex` under the Boost Software
-> License 1.0; the notice is in `THIRD_PARTY_LICENSES.md`. POT (MIT), SciPy and
-> GUDHI generate the test oracles and are not shipped. See `docs/DECISIONS.md`
-> (ADR-003).
+> License 1.0; the notice is in `THIRD_PARTY_LICENSES.md`. POT, SciPy, GUDHI,
+> Hera and networkx provide the test oracles and are not shipped. See
+> `docs/DECISIONS.md` (ADR-003).
 
 ## What is implemented
 
@@ -122,9 +122,10 @@ cargo install wasm-bindgen-cli --locked      # version must match Cargo.lock
 brew install binaryen                        # wasm-opt (optional)
 
 cargo test --workspace --release             # native unit, oracle, property, validation tests
+RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --workspace
 cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs' --fail-under-lines 100
 cargo test -p ot-wasm --release --target wasm32-unknown-unknown --test web   # wrappers as wasm in Node
-scripts/build_wasm.sh                        # → packages/ot-wasm/pkg/
+scripts/build_wasm.sh                        # → packages/ot-wasm/pkg/ (fails if a local path is left in the wasm)
 cd packages/ot-wasm && npm ci && npm run build:ts && npm test
 npm run test:gpu                             # headless Chrome with WebGPU (macOS: Metal)
 npm run bench:gpu                            # GPU timings, repeated runs

@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+Preparation for a public repository (2026-10-10):
+
+- **Attribution.** The network simplex pivot in `crates/ot-core/src/emd.rs`
+  (`update_tree_structure`, `find_leaving_arc`, `change_flow`,
+  `update_potential`, the walk to `join`, the block search) is derived from
+  LEMON 1.3.1's `NetworkSimplex` (Boost Software License 1.0).
+  `THIRD_PARTY_LICENSES.md` (and the npm package's copy) now carries LEMON's
+  copyright notice and licence text, `emd.rs` names the functions, and the
+  README, ADR-003, `docs/REFERENCES.md`, the crate descriptions and
+  `CITATION.cff` no longer say that the code is clean-room or that nothing
+  was ported. The other modules were compared with POT 0.9.6, SciPy, a
+  LAPJV implementation, GUDHI, Hera and libm `exp` sources and share no code
+  with them; the conventions they share are listed in
+  `THIRD_PARTY_LICENSES.md`. `ot-core`'s licence field is `MIT AND BSL-1.0`.
+- **No local paths in the wasm.** `scripts/build_wasm.sh` remaps the
+  repository, target directory, rustc sysroot and cargo registry and git
+  paths (a release build carried the cargo registry path under the build
+  machine's home directory in a panic location), and
+  `scripts/check_wasm_paths.mjs` fails the build and CI if a home,
+  temporary, cargo or rustup path remains. wasm 245,729 → 245,713 bytes.
+- **`emdVerify`** returns a violation instead of throwing a `TypeError`
+  when the result has no `plan`, `u` or `v` (a spread or structured clone
+  of an `EmdResult`, whose arrays are getters).
+- **Package.** The tarball holds the wasm once: `dist/pkg/` re-exports
+  `pkg/` instead of copying it (27 files instead of 29, one copy of the
+  245,713-byte wasm instead of two).
+  `homepage` and `bugs` added; `npm run docs` builds TypeDoc pages.
+- **Crates** are `publish = false` and name the README.
+- **CI.** Actions pinned by commit SHA, binaryen checked against its
+  published SHA-256, `cargo doc` with `-D warnings`, the path check on the
+  built package, and the self-hosted GPU job limited to manual runs in this
+  repository.
+- **Docs.** `CONTRIBUTING.md` and `SECURITY.md` added; `docs/TEAM.md`
+  removed; `docs/RESEARCH_LIBRARIES.md` rewritten as a survey of related
+  software and how ot-wasm uses each; internal wording removed from the
+  roadmap; no local interpreter path in the benchmark instructions;
+  rustdoc builds without warnings.
+
 Audit fixes and numerical validation, ported (2026-10-10). The fixes of the
 2026-09-26 pre-production audit (made 2026-10-01) and the numerical
 validation of 2026-10-04/07 were written on 175a977 and kept uncommitted
