@@ -17,7 +17,7 @@
 //! arXiv:1610.06519, Alg. 2), the potentials are split as `f = f̂ + ε ln u`
 //! and the updates above become `u ← 1/(K̂ (b∘v))`, `v ← 1/(K̂ᵀ (a∘u))` on the
 //! stabilised kernel `K̂_ij = exp((f̂_i + ĝ_j − C_ij)/ε)` (see
-//! [`crate::kernel`]). This is the same iteration as the log-domain one, but a
+//! the private module `kernel`). This is the same iteration as the log-domain one, but a
 //! sweep is two mat-vecs instead of `2nm` exponentials, and the row marginal
 //! error `Σ_i a_i |u_i (K̂ b∘v)_i − 1|` falls out of the row update, so it is
 //! tested after **every** sweep at no extra cost. Scalings are absorbed into
@@ -76,7 +76,7 @@ pub struct SinkhornOptions {
     /// check costs a mat-vec). [`Method::Log`] checks every sweep for free.
     pub check_every: usize,
     /// [`Method::Log`]: over-relax the scaling updates at the target ε with a
-    /// monotone safeguard and an adaptive ω (see [`crate::relax`]). Same fixed
+    /// monotone safeguard and an adaptive ω (see the private module `relax`). Same fixed
     /// point and stopping rule; fewer sweeps. Default `true`.
     pub overrelaxation: bool,
 }
@@ -123,7 +123,7 @@ impl SinkhornResult {
 
 /// The dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)` defined by
 /// potentials `f` (n), `g` (m) in the convention of every solver here, with
-/// the vectorised `exp` ([`crate::fastmath`]). Shapes: `a`, `f` have length
+/// the vectorised `exp` (the private module `fastmath`). Shapes: `a`, `f` have length
 /// n, `b`, `g` length m, `cost` n×m (the caller checks them).
 pub fn plan_from_potentials(
     a: &[f64],

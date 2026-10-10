@@ -45,7 +45,7 @@
 //! `n = 1024` the target level needs 98 sweeps after converged coarse levels
 //! and 120 from zero. Coarse levels therefore stop once the potentials move
 //! by less than `ε/10` per sweep, and halving ε reuses the kernel
-//! ([`crate::kernel::Kernel::halve_eps`]), so the schedule costs a few sweeps
+//! (`kernel::Kernel::halve_eps`), so the schedule costs a few sweeps
 //! per level instead of converging each level to `tol`.
 
 use crate::kernel::{self, Kernel};
@@ -69,7 +69,7 @@ pub struct UnbalancedOptions {
     /// ε-scaling ratio (see [`crate::sinkhorn::SinkhornOptions`]); `None` disables.
     pub epsilon_scaling: Option<f64>,
     /// Over-relax the damped updates at the target ε (monotone safeguard,
-    /// adaptive ω; see [`crate::relax`]). Same fixed point and stopping rule.
+    /// adaptive ω; see the private module `relax`). Same fixed point and stopping rule.
     pub overrelaxation: bool,
 }
 

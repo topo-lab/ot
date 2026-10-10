@@ -1,9 +1,10 @@
 //! # ot-core
 //!
-//! Original, dependency-free optimal transport (OT) solvers written from the
-//! primary papers. Everything here compiles to `wasm32-unknown-unknown` with
-//! no platform dependencies and is the CPU reference for the WebGPU kernels in
-//! the `ot-wasm` npm package.
+//! Dependency-free optimal transport (OT) solvers written from the primary
+//! papers; the network simplex pivot in [`emd`] is derived from LEMON (see its
+//! module documentation and `THIRD_PARTY_LICENSES.md`). Everything here
+//! compiles to `wasm32-unknown-unknown` with no platform dependencies and is
+//! the CPU reference for the WebGPU kernels in the `ot-wasm` npm package.
 //!
 //! All matrices are dense, row-major `f64` slices. A cost matrix between `n`
 //! source points and `m` target points has length `n * m` with `C[i*m + j]`.

@@ -424,7 +424,7 @@ the others are listed under "Where ot-wasm is slower".
 # from the repository root
 scripts/build_wasm.sh && (cd packages/ot-wasm && npm ci && npm run build:ts)
 cd benchmarks/python_comparison
-PY=~/anaconda3/envs/AI/bin/python ROUNDS=5 ./run.sh   # gen → calibrate → rounds → report
+PY=/path/to/python ROUNDS=5 ./run.sh   # gen → calibrate → rounds → report
 ```
 
 `run.sh` needs Python with NumPy, SciPy, POT, GUDHI and persim (torch with MPS for the GPU rows;

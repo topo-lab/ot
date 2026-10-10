@@ -31,17 +31,19 @@ Reasoning.
 
 Cost. Two languages and a small orchestration layer; one copy per call from wasm memory into a `GPUBuffer` via `queue.writeBuffer`, the same as any language.
 
-## ADR-003 Clean-room: reimplement from papers, port nothing, POT as oracle only
+## ADR-003 Provenance: write from the papers, POT as oracle only, and name every derived part
 
-Decision. Every solver is original Rust written from the primary papers cited in each module header. No third-party solver code is vendored, transliterated, or linked. POT (MIT) is used only to generate JSON fixtures at development time (`scripts/gen_fixtures.py`); it is never shipped.
+Decision. The solvers are Rust written from the primary papers cited in each module header. No third-party solver code is vendored or linked. One part is derived from another project's source: the pivot of the network simplex in `emd.rs` (block search, leaving arc, flow change, tree and potential updates) follows LEMON 1.3.1's `NetworkSimplex` (`lemon/network_simplex.h`, Boost Software License 1.0). `emd.rs` names the functions it follows, and `THIRD_PARTY_LICENSES.md` carries LEMON's copyright notice and the licence text. POT (MIT) is used only to generate JSON fixtures at development time (`scripts/gen_fixtures.py`); it is never shipped.
 
 Reasoning.
-- The permissive candidates (POT/LEMON network simplex under BSL-1.0 + MIT, Hera's BSD-3 directories, FastEMD BSD-3, exploragram BSD-3) are all C++. Porting them means either binding C++ to Rust for wasm (no C toolchain on `wasm32-unknown-unknown`; the Emscripten target is Tier 2 and ABI-fragile) or hand-translating, at which point writing from the paper is the same effort with a cleaner provenance.
-- Even permissive code carries notice obligations (BSL notice in source, BSD-3 text in shipped documentation). A clean Rust tree is licensed MIT in one file. `THIRD_PARTY_LICENSES.md` does not list vendored OT solvers (there are none); it records build/binding deps compiled into the glue and test-time-only tools (POT as oracle, etc.).
+- The permissive candidates (POT/LEMON network simplex under BSL-1.0 + MIT, Hera's BSD-3 directories, FastEMD BSD-3, exploragram BSD-3) are all C++. Linking them means binding C++ to Rust for wasm (no C toolchain on `wasm32-unknown-unknown`; the Emscripten target is Tier 2 and ABI-fragile), so the code is Rust throughout.
+- Code taken from another project keeps that project's notice obligations (BSL-1.0: the notice in source copies, not in object code; BSD-3: the text in shipped documentation). Naming each such part in its file header and in `THIRD_PARTY_LICENSES.md` keeps them checkable.
 - The GPL and unlicensed candidates (transport R, otmap core, Komiske Wasserstein, DomainDecomposition, pysdot, SinkhornAutoDiff) are excluded outright.
-- The algorithm memo (`RESEARCH_ALGORITHMS.md`) gives update rules precise enough to implement; the LP-duality certificate for the exact solver and POT fixtures for everything else make correctness checkable without trusting any port.
+- The algorithm memo (`RESEARCH_ALGORITHMS.md`) gives update rules precise enough to implement; the LP-duality certificate for the exact solver and POT fixtures for everything else make correctness checkable without trusting any source.
 
-Rule. A module that transcribes an algorithm must cite the paper (authors, year, venue, arXiv/DOI) in its header, the way `emd.rs` cites Orlin 1997 and Bonneel et al. 2011 and notes that the tree bookkeeping follows the textbook scheme also used by LEMON (BSL-1.0) without translating it.
+Rule. A module that implements an algorithm cites the paper (authors, year, venue, arXiv/DOI) in its header. A module that follows another project's code (identifiers, statement order, comments, constants) names the project, the file and the functions in its header and carries the licence notice in `THIRD_PARTY_LICENSES.md`. A module that follows another project's conventions without its code says so in its documentation (`barycenter.rs` and POT's barycenter conventions).
+
+Correction (2026-10-10). Until this date this ADR (titled "Clean-room: reimplement from papers, port nothing"), the README and `THIRD_PARTY_LICENSES.md` said that no code was ported and that `emd.rs` was "an original Rust implementation, not a translation" of LEMON. Compared with LEMON 1.3.1, `update_tree_structure` and `find_leaving_arc` follow `updateTreeStructure` and `findLeavingArc` identifier for identifier (`thread_continue`, `par_stem`, `dirty_revs`, `old_rev_thread`, `last_succ`) and statement for statement, and the block search, flow change and potential update follow LEMON as well. The notice was added and the statements corrected; the other modules were compared with POT 0.9.6, SciPy's `linear_sum_assignment`, a LAPJV implementation, GUDHI, Hera and the `exp` of fdlibm, musl, Cephes and SLEEF, and share no code with them beyond the names and defaults listed in `THIRD_PARTY_LICENSES.md` ("Design references").
 
 ## ADR-004 Two wasm modules exchange typed-array copies, never memory
 

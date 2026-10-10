@@ -102,7 +102,11 @@ export function sinkhornDivergence(a: Vec, b: Vec, cXY: Vec, cXX: Vec, cYY: Vec,
   return { divergence, otXY, otXX, otYY, converged: converged === 1, marginalError, iterations };
 }
 
-/** An exact solution: the plan as its non-zero entries, its cost and the dual potentials. */
+/**
+ * An exact solution: the plan as its non-zero entries, its cost and the dual potentials. `emd` returns a class
+ * instance whose `support`, `mass`, `u`, `v` and `plan` are getters, so a spread (`{ ...r }`) or a structured clone
+ * (`postMessage` to a Worker) keeps only `cost` and `pivots`; copy the arrays by name instead.
+ */
 export interface EmdResult {
   /** Optimal cost `⟨P, C⟩`. */
   readonly cost: number;
@@ -285,6 +289,10 @@ function verifyImpl(a: Vec, b: Vec, cost: Vec, r: EmdPlan, tol: number): string 
   // does not depend on the solver's own code path.
   if (!(tol >= 0) || !Number.isFinite(tol)) return `tolerance must be finite and non-negative, got ${tol}`;
   const n = a.length, m = b.length;
+  // A spread or a structured clone of an EmdResult has no plan, u or v (they are getters).
+  if (r == null) return "result is missing";
+  for (const f of ["plan", "u", "v"] as const)
+    if (r[f] == null) return `${f} is missing (a spread or structured clone of an EmdResult drops plan, u and v)`;
   if (r.plan.length !== n * m || r.u.length !== n || r.v.length !== m || cost.length !== n * m) return "shape mismatch";
   const sa = weightTotal(a), sb = weightTotal(b);
   if (!(sa > 0)) return "source weights must be finite and non-negative with positive mass";

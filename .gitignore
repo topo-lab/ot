@@ -6,6 +6,7 @@ Cargo.lock.bak
 node_modules/
 packages/*/dist/
 packages/*/pkg/
+packages/*/api-docs/
 *.tsbuildinfo
 
 # Packaging / bundles

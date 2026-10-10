@@ -10,8 +10,42 @@ case "$MODE" in
   size) PROFILE_FLAGS=(--profile wasm-size); PROFILE=wasm-size; OPT=-Oz ;;
   *) echo "Usage: scripts/build_wasm.sh [release|size]" >&2; exit 1 ;;
 esac
-cargo build -p ot-wasm --target wasm32-unknown-unknown "${PROFILE_FLAGS[@]}"
-DIR="${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/$PROFILE"
+# RUSTFLAGS would replace the target flags of .cargo/config.toml (simd128 and
+# the other wasm features) and the path remapping below.
+if [ -n "${RUSTFLAGS:-}" ] || [ -n "${CARGO_ENCODED_RUSTFLAGS:-}" ]; then
+  echo "build_wasm.sh: unset RUSTFLAGS / CARGO_ENCODED_RUSTFLAGS; they override .cargo/config.toml" >&2
+  exit 1
+fi
+TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+
+# Panic locations embed source paths, which would put the build machine's home
+# directory into the wasm (for example the cargo registry path of js-sys).
+# Remap every local prefix to a neutral one. rustc applies the last matching
+# --remap-path-prefix, so the mappings go from the shortest prefix to the
+# longest: a more specific prefix nested in another one wins.
+REMAPS=()
+add_remap() { # add_remap FROM TO: the path as given and, if different, its physical path
+  [ -n "$1" ] && [ -d "$1" ] || return 0
+  REMAPS+=("${#1}	$1=$2")
+  local phys
+  phys="$(cd "$1" && pwd -P)"
+  [ "$phys" = "$1" ] || REMAPS+=("${#phys}	$phys=$2")
+}
+add_remap "$PWD" /ot-wasm
+add_remap "$(mkdir -p "$TARGET_DIR" && cd "$TARGET_DIR" && pwd)" /ot-wasm/target
+add_remap "$(rustc --print sysroot)" /rustc-sysroot
+CARGO_HOME_DIR="${CARGO_HOME:-$HOME/.cargo}"
+add_remap "$CARGO_HOME_DIR/registry/src" /cargo/registry/src
+add_remap "$CARGO_HOME_DIR/git/checkouts" /cargo/git/checkouts
+toml_str() { local s="${1//\\/\\\\}"; printf '"%s"' "${s//\"/\\\"}"; }
+FLAGS=""
+while IFS= read -r m; do
+  FLAGS="${FLAGS:+$FLAGS, }$(toml_str "--remap-path-prefix=$m")"
+done < <(printf '%s\n' "${REMAPS[@]}" | sort -n -s -k1,1 | cut -f2-)
+# --config arrays are appended to the target rustflags of .cargo/config.toml.
+cargo build -p ot-wasm --target wasm32-unknown-unknown "${PROFILE_FLAGS[@]}" \
+  --config "target.wasm32-unknown-unknown.rustflags = [$FLAGS]"
+DIR="$TARGET_DIR/wasm32-unknown-unknown/$PROFILE"
 OUT=packages/ot-wasm/pkg
 if [ ! -f "$DIR/ot_wasm.wasm" ]; then
   echo "Compiled WASM not found at $DIR/ot_wasm.wasm" >&2
@@ -43,6 +77,7 @@ if command -v wasm-opt >/dev/null; then
     --strip-producers --strip-target-features \
     -o "$STAGE/ot_wasm_bg.wasm" "$STAGE/ot_wasm_bg.wasm"
 fi
+node scripts/check_wasm_paths.mjs "$STAGE"
 chmod 755 "$STAGE"
 rm -rf "$OUT"
 mv "$STAGE" "$OUT"

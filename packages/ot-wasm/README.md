@@ -1,11 +1,15 @@
 # ot-wasm
 
-Optimal transport in the browser. An original Rust core compiled to WebAssembly,
-with a WebGPU kernel for large entropic problems. Private (topo-lab), MIT.
+Optimal transport in the browser. A Rust core compiled to WebAssembly, with a
+WebGPU kernel for large entropic problems. MIT. Not yet published to npm.
 
-> Clean-room: every solver is written from the primary papers (see
-> `docs/RESEARCH_ALGORITHMS.md`). No third-party OT code is ported. POT (MIT)
-> is used only to generate test oracles. See `docs/DECISIONS.md` for why.
+> Provenance: the solvers are written from the papers cited in their modules
+> (`docs/REFERENCES.md`), except the pivot of the network simplex in
+> `ot-core::emd` (block search, leaving arc, flow, tree and potential updates),
+> which is derived from LEMON 1.3.1's `NetworkSimplex` under the Boost Software
+> License 1.0; the notice is in `THIRD_PARTY_LICENSES.md`. POT, SciPy, GUDHI,
+> Hera and networkx provide the test oracles and are not shipped. See
+> `docs/DECISIONS.md` (ADR-003).
 
 ## What is implemented
 
@@ -44,7 +48,7 @@ commands.
 | Rust validation, audit and transport regression tests | 25 | every error path of every public function; non-finite controls, unbounded ε schedules and derived overflow; barycenter and GW stopping certificates, initial plans and starts that differ; small residual masses on the line; certificates of unequal masses |
 | Binding logic tests (`ot-wasm::api`, native) | 9 | every export and error path, the packed layouts of the plain and detailed exports |
 | wasm-bindgen wrapper tests (real wasm in Node) | 4 | every `#[wasm_bindgen]` export, JS `Error` mapping, the assignment kernels |
-| Node package tests | 77 | all 105 fixture cases again through the compiled wasm and the TypeScript API (SciPy `cdist` for every metric included); the experimental POT corpus; integer controls, fail-closed `emdVerify`, `initOt` after a failed load, convergence diagnostics, budget exhaustion, GPU host preflight, JavaScript's spelling of numbers in wasm errors |
+| Node package tests | 78 | all 105 fixture cases again through the compiled wasm and the TypeScript API (SciPy `cdist` for every metric included); the experimental POT corpus; integer controls, fail-closed `emdVerify`, `initOt` after a failed load, convergence diagnostics, budget exhaustion, GPU host preflight, JavaScript's spelling of numbers in wasm errors |
 | Experimental POT corpus (`test/fixtures/experimental.json`) | 15 accepted debiased barycenters, 12 GW plans | 2 unresolved debiased references kept; full GW plans, independently summed quadratic objectives, three shared initial plans |
 | WebGPU parity (headless Chrome) | 19 checks, 17 safety assertions | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths; f64 product: `GpuMatmul` on both paths (wasm, GPU) with padded shapes and non-f32 inputs, chains, resident matrices, error paths; invalid controls, input f32 cannot hold and unequal balanced masses fail before any buffer is allocated, and no solve leaves a buffer behind |
 
@@ -118,9 +122,10 @@ cargo install wasm-bindgen-cli --locked      # version must match Cargo.lock
 brew install binaryen                        # wasm-opt (optional)
 
 cargo test --workspace --release             # native unit, oracle, property, validation tests
+RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --workspace
 cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs' --fail-under-lines 100
 cargo test -p ot-wasm --release --target wasm32-unknown-unknown --test web   # wrappers as wasm in Node
-scripts/build_wasm.sh                        # → packages/ot-wasm/pkg/
+scripts/build_wasm.sh                        # → packages/ot-wasm/pkg/ (fails if a local path is left in the wasm)
 cd packages/ot-wasm && npm ci && npm run build:ts && npm test
 npm run test:gpu                             # headless Chrome with WebGPU (macOS: Metal)
 npm run bench:gpu                            # GPU timings, repeated runs
@@ -162,7 +167,11 @@ Behaviour worth knowing:
 - `emdVerify` returns `""` only when the LP-duality certificate holds. A
   non-finite weight, cost, plan entry, potential, reported cost or tolerance,
   a negative tolerance, and input masses that differ by more than the
-  solver's relative 1e-9 are reported as violations that name the field.
+  solver's relative 1e-9 are reported as violations that name the field, and
+  so is a result without `plan`, `u` or `v`.
+- `emd` returns a class instance whose `support`, `mass`, `u`, `v` and `plan`
+  are getters: a spread (`{ ...r }`) or a structured clone (`postMessage` to a
+  Worker) keeps only `cost` and `pivots`. Copy the arrays by name.
 - `barycenter` returns `{ barycenter, iterations, converged, change, residual }`.
   Success requires both the histogram change and the coupling residual to meet
   `tol`. A false status returns the last iterate; `maxIter: 0` is an error,
@@ -202,10 +211,16 @@ on grids, exact-on-GPU exploration, column-generation simplex for n ≈ 10⁴.
 
 ## References and citation
 
-Every solver is written from the papers listed in `docs/REFERENCES.md`; no
-optimal-transport code was ported from another project. To cite the software,
-use `CITATION.cff` (GitHub renders it as "Cite this repository").
+The solvers are written from the papers listed in `docs/REFERENCES.md`; the
+network simplex pivot in `crates/ot-core/src/emd.rs` is derived from LEMON
+(`THIRD_PARTY_LICENSES.md` names the functions). To cite the software, use
+`CITATION.cff` (GitHub renders it as "Cite this repository").
 
 ## License
 
-MIT. Third-party notices: `THIRD_PARTY_LICENSES.md`.
+MIT (`LICENSE`). The parts of `crates/ot-core/src/emd.rs` derived from LEMON
+also carry LEMON's copyright notice and the Boost Software License 1.0, which
+asks for them in source copies but not in machine-executable object code such
+as the wasm; `THIRD_PARTY_LICENSES.md` has the notice, the licence text and
+the other third-party components. Contributing: `CONTRIBUTING.md`. Security
+reports: `SECURITY.md`.

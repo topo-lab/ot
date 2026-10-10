@@ -21,7 +21,7 @@ Perf targets are for a 2024-class laptop (Apple M-series or comparable) in Chrom
 | CI: native tests, wasm build, headless-Chrome GPU test, size budget | done (GPU job needs a self-hosted `gpu` runner) | | |
 | README with CPU and GPU examples, CHANGELOG 0.1.0 | done | | |
 
-Exit criterion. `cargo test --release`, `npm test`, and the GPU parity test all green in CI; private repo tagged `v0.1.0`.
+Exit criterion. `cargo test --release`, `npm test`, and the GPU parity test all green in CI; tagged `v0.1.0`.
 
 ## M2: semi-discrete OT, assignment path, faster Sinkhorn
 
@@ -51,7 +51,7 @@ Exit criterion. `cargo test --release`, `npm test`, and the GPU parity test all 
 | Column-generation network simplex seeded by the entropic dual (candidate arcs with `f_i + g_j − C_ij ≥ −θε`, reduced-cost verification pass, add violators) | dense simplex on n ≤ 4000; certificate on the full arc set | n=m=10⁴, d=2, exact under 30 s CPU |
 | Low-rank Sinkhorn and low-rank GW (Scetbon et al. 2021, 2022), only if a product need appears with n ≫ 10⁵ | OTT-JAX on the same instance | |
 | Relaxed-simd second build selected via `wasm-feature-detect` | bit-for-bit equal results on the exact solvers; Sinkhorn within tolerance | 10 to 20 % on LSE loops in Chrome |
-| Public release: npm publish with provenance, `THIRD_PARTY_LICENSES.md` confirmed empty of solver code, README examples, demo page on topolab.app | licence review by the compliance hat | |
+| Public release: npm publish with provenance, README examples, a demo page | `THIRD_PARTY_LICENSES.md` lists every third-party part with its notice (the LEMON-derived network simplex pivot included) | |
 
 ## Out of scope until a product asks
 

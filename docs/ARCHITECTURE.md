@@ -11,7 +11,7 @@ ot-wasm/
 │   │   ├── src/relax.rs        # over-relaxed scaling steps: dual-ascent safeguard, adaptive ω (Young's relation)
 │   │   ├── src/fastmath.rs     # vectorisable exp, fixed-lane reductions (no algebraic_*, MSRV 1.85)
 │   │   ├── src/linalg.rs       # register-tiled matrix products, f64 and f32 (bit-identical to the naive loops); public matmul_f32 for GpuMatmul
-│   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots certified by exact cycle sums; plans as non-zero entries (`emd_sparse`); `EmdSolver` keeps buffers between solves
+│   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots certified by exact cycle sums (the pivot's tree update derived from LEMON, see THIRD_PARTY_LICENSES.md); plans as non-zero entries (`emd_sparse`); `EmdSolver` keeps buffers between solves
 │   │   ├── src/emd/assignment.rs # square equal-mass problems (n ≤ 512) first: Jonker–Volgenant shortest augmenting paths (wasm SIMD kernels with scalar twins), kept only with an exact LP certificate (per-arc screen, exact signs, ADR-014)
 │   │   ├── src/persistence.rs  # persistence diagrams: exact W_q (diagonal-augmented simplex) and bottleneck (k-d tree matching)
 │   │   ├── src/one_d.rs        # 1-D closed form (quantile merge), sliced Wasserstein
@@ -31,10 +31,12 @@ ot-wasm/
 │   ├── gpu/sinkhorn.ts         # GPU driver (buffers, ε schedule, readbacks)
 │   ├── gpu/matmul.wgsl         # f32 GEMM: 32×64 tile per 64 threads, 4×8 per thread, vec4 (ADR-013)
 │   ├── gpu/matmul.ts           # GpuMatmul: wasm below the GPU round trip, staged uploads, resident GpuMatrix
+│   ├── scripts/link_pkg.mjs    # dist/pkg/ re-exports ../../pkg/ot_wasm.js, so the package ships the wasm once (in pkg/)
 │   ├── scripts/check_package_docs.mjs # LICENSE, THIRD_PARTY_LICENSES.md, README.md, docs/NUMERICAL_CONTRACTS.md: byte-identical copies of the repo-root files (npm test fails on drift; npm run sync:docs)
 │   └── test/                   # node smoke/fixture/validation tests + headless-Chrome GPU parity (with the safety result) and bench pages
 ├── scripts/
-│   ├── build_wasm.sh           # cargo → wasm-bindgen (result copies rewritten to the Float64Array copy constructor) → wasm-opt (metadata sections stripped), staged so pkg/ is replaced whole
+│   ├── build_wasm.sh           # cargo (local path prefixes remapped) → wasm-bindgen (result copies rewritten to the Float64Array copy constructor) → wasm-opt (metadata sections stripped) → path check, staged so pkg/ is replaced whole
+│   ├── check_wasm_paths.mjs    # fails if a built file names a local path (home, temp, cargo or rustup directories)
 │   ├── gen_fixtures.py         # POT / SciPy / GUDHI oracle fixtures → test/fixtures/*.json (or --out-dir)
 │   ├── gen_exact_fixtures.py   # exact optima (integer min-cost flow) → test/fixtures/emd_exact.json (or --out)
 │   ├── generate_experimental_oracles.py # POT debiased barycenters and GW plans with shared starts → test/fixtures/experimental.json
@@ -42,7 +44,7 @@ ot-wasm/
 │   └── requirements-oracles.txt # pinned oracle versions
 ├── test/fixtures/              # oracle JSON (committed)
 ├── benchmarks/                 # recorded numbers; python_comparison/ (vs Python libraries), gpu_matmul/ (GEMM kernels)
-└── docs/                       # research memos, ADRs, numerical contracts, team, roadmap
+└── docs/                       # research memos, ADRs, numerical contracts, related software, roadmap
 ```
 
 ## Data flow

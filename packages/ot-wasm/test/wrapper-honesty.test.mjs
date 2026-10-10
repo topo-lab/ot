@@ -46,6 +46,19 @@ test("emdVerify rejects every non-finite field and a tolerance that waives the c
   assert.notEqual(api.emdVerify([1, 0], [1, 0], [0, 1, 1, 0], { plan: [0, 0, 0, 0], cost: z.cost, u: z.u, v: z.v }, NaN), "");
 });
 
+test("emdVerify fails closed on a spread or cloned emd result instead of throwing", () => {
+  const a = [0.4, 0.6], b = [0.5, 0.5], c = [1, 3, 2, 1];
+  const r = api.emd(a, b, c);
+  // plan, u and v are getters: a spread and a structured clone keep only cost and pivots
+  assert.deepEqual(Object.keys({ ...r }).sort(), ["cost", "pivots"]);
+  for (const copy of [{ ...r }, structuredClone(r)])
+    assert.equal(api.emdVerify(a, b, c, copy), "plan is missing (a spread or structured clone of an EmdResult drops plan, u and v)");
+  assert.match(api.emdVerify(a, b, c, { plan: r.plan, cost: r.cost, v: r.v }), /^u is missing/);
+  assert.match(api.emdVerify(a, b, c, { plan: r.plan, cost: r.cost, u: r.u }), /^v is missing/);
+  assert.equal(api.emdVerify(a, b, c, null), "result is missing");
+  assert.equal(api.emdVerify(a, b, c, undefined), "result is missing");
+});
+
 test("barycenter reports convergence and iteration count", () => {
   const ok = api.barycenter([1, 0, 0, 1], 2, C, H, { reg: 0.5, tol: 1e-12 });
   assert.equal(ok.converged, true);

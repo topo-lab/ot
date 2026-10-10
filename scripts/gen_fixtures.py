@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate ground-truth fixtures from POT (Python Optimal Transport, MIT).
 
-POT is the test ORACLE only. No POT code is ported; the Rust solvers are
-written from the primary papers (see docs/RESEARCH.md). Run:
+POT is the test ORACLE only; no POT code is used in the Rust solvers (their
+provenance is in docs/REFERENCES.md and THIRD_PARTY_LICENSES.md). Run:
 
     python3 scripts/gen_fixtures.py
 

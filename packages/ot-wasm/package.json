@@ -1,13 +1,17 @@
 {
   "name": "ot-wasm",
   "version": "0.1.0",
-  "description": "Optimal transport in the browser: Sinkhorn (CPU f64 + WebGPU), exact EMD (network simplex), 1-D/sliced, unbalanced, barycenters, Gromov\u2013Wasserstein. Original Rust core compiled to WebAssembly. MIT. Not published to the public registry.",
+  "description": "Optimal transport in the browser: Sinkhorn (CPU f64 + WebGPU), exact EMD (network simplex), 1-D/sliced, unbalanced, barycenters, Gromov\u2013Wasserstein. Rust core compiled to WebAssembly.",
   "type": "module",
   "private": true,
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/topo-lab/ot-wasm.git"
+  },
+  "homepage": "https://github.com/topo-lab/ot-wasm#readme",
+  "bugs": {
+    "url": "https://github.com/topo-lab/ot-wasm/issues"
   },
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
@@ -40,18 +44,20 @@
   "scripts": {
     "build": "npm run build:wasm && npm run build:ts",
     "build:wasm": "../../scripts/build_wasm.sh",
-    "build:ts": "node scripts/embed_wgsl.mjs && tsc -p tsconfig.json && rm -rf dist/pkg && cp -R pkg dist/pkg",
+    "build:ts": "node scripts/embed_wgsl.mjs && tsc -p tsconfig.json && node scripts/link_pkg.mjs",
     "typecheck": "node scripts/embed_wgsl.mjs && tsc -p tsconfig.json --noEmit",
     "test": "node scripts/check_package_docs.mjs && node --test test/*.test.mjs",
     "test:gpu": "node test/run_gpu_parity.mjs",
     "bench:gpu": "GPU_PAGE=test/gpu_bench.html node test/run_gpu_parity.mjs",
-    "sync:docs": "node scripts/check_package_docs.mjs --write"
+    "sync:docs": "node scripts/check_package_docs.mjs --write",
+    "docs": "node scripts/embed_wgsl.mjs && typedoc --entryPoints src/index.ts src/experimental.ts gpu/sinkhorn.ts --tsconfig tsconfig.json --out api-docs --name ot-wasm --readme none"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
     "@webgpu/types": "^0.1.60",
+    "typedoc": "^0.28.20",
     "typescript": "^5.6.0"
   }
 }
