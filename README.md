@@ -1,7 +1,10 @@
 # ot-wasm
 
 Optimal transport in the browser. A Rust core compiled to WebAssembly, with a
-WebGPU kernel for large entropic problems. MIT. Not yet published to npm.
+WebGPU kernel for large entropic problems. MIT. The npm package is
+`@topolab/ot-wasm`; it is not yet published to npm. Version 0.2.0 changed
+the whole API: [`docs/MIGRATION-0.2.md`](docs/MIGRATION-0.2.md) maps every
+0.1 call to its replacement.
 
 > Provenance: the solvers are written from the papers cited in their modules
 > (`docs/REFERENCES.md`), except the pivot of the network simplex in
@@ -24,12 +27,12 @@ WebGPU kernel for large entropic problems. MIT. Not yet published to npm.
 | Entropic Gromov–Wasserstein (f32 gradient products for the early outer steps, f64 to the tolerance) | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init); 12 full plans with three shared initial plans; all-f64 run |
 | Persistence-diagram distances: exact `W_q` (`L_p` ground metric, `q ≥ 1`) and exact bottleneck, essential points matched by kind | `ot-core::persistence` | stable | GUDHI `wasserstein_distance` (POT exact) and `bottleneck_distance(e=0)`, Hera bottleneck (δ=0), brute force over partial matchings; metric axioms (proptest) |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver, `benchmarks/gpu_parity_*.md` |
-| **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU; imported from `ot-wasm/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
+| **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU; imported from `@topolab/ot-wasm/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
 
 CPU solvers other than Gromov match POT to 1e-7 or better on the committed
 fixtures (`cargo test --release`); the persistence-diagram distances match
 GUDHI to 1e-12 relative (`W_q`) and GUDHI and Hera to 4 ulp (bottleneck). Entropic Gromov–Wasserstein is experimental
-and non-convex: the oracle gate is ~1e-4 relative on `gw_dist` with a shared
+and non-convex: the oracle gate is ~1e-4 relative on its `cost` with a shared
 init (`gromov_matches_pot_loosely`), not 1e-7. Debiased barycenters
 (`debiased=true`) are experimental and are not under the 1e-7 POT claim. On
 the parity scenarios the GPU kernel's transport costs are within 1e-5 relative
@@ -140,66 +143,166 @@ run `python scripts/check_python_oracles.py`; the optional manual CI job
 ## Usage
 
 ```ts
-import { initOt, emd, sinkhorn, pairwiseCost, diagramWasserstein, diagramBottleneck, GpuSinkhorn } from "ot-wasm";
+import * as ot from "@topolab/ot-wasm";
 
-await initOt();
-const C = pairwiseCost(x, y, 2);                       // n×m squared Euclidean
-const exact = emd(a, b, C);                            // { cost, support, mass, plan, u, v, pivots }
-const ent = sinkhorn(a, b, C, { reg: 0.05 });          // { f, g, transportCost, ... }
+await ot.load();                                        // fetches @topolab/ot-wasm/ot.wasm
+const x = ot.pointCloud([[0, 0], [1, 0], [0, 1]]);      // { coords: Float64Array, d: 2 }
+const y = { coords: Float64Array.of(1, 1, 2, 0, 0, 2), d: 2 };
+const a = [1 / 3, 1 / 3, 1 / 3], b = a;
 
-const gpu = await GpuSinkhorn.create();                // WebGPU, no n×m memory
-const r = await gpu.solve({ x, y, d: 2, a, b }, { reg: 0.01, tol: 1e-5 });
+const M = ot.pairwiseCost(x, y);                        // 3×3 squared Euclidean, row-major
+const exact = ot.emd(a, b, M);                          // { cost, plan, support, mass, u, v, pivots }
+const { ok, reason } = ot.emdVerify(a, b, M, exact);    // LP-duality certificate
+const ent = ot.sinkhorn(a, b, M, { reg: 0.05 });        // { f, g, cost, iterations, converged, ... }
 
-// persistence diagrams as flat [birth, death, ...]; Infinity marks essential points
-const w2 = diagramWasserstein(dgm1, dgm2, { order: 2, internalP: Infinity }); // { distance, matching }
-const bn = diagramBottleneck(dgm1, dgm2);                // matching: Int32Array [i, j, ...], -1 = diagonal
+const gpu = await ot.GpuSinkhorn.create();              // WebGPU, no n×m matrix in memory
+const r = await gpu.solve({ x, y, a, b }, { reg: 0.01, tol: 1e-5 });
+
+// one homology dimension's persistence pairs, flat [birth, death, ...]; Infinity marks essential points
+const w2 = ot.diagramWasserstein(D, E, { order: 2 });   // { distance, matching }; internalP = Infinity
+const bn = ot.diagramBottleneck(D, E);                  // matching: Int32Array [i, j, ...], -1 = diagonal
 ```
 
-Weights must be finite and non-negative; balanced solvers need equal total
-mass. Errors are thrown as JS `Error`s with a message, never wasm traps; the
-numbers in a message are spelled as JavaScript spells them (`String(x)`:
-`invalid parameter reg=Infinity`, `invalid parameter tol=-1e-7`).
+`load(source?)` takes a URL, a `Response`, the bytes or a compiled
+`WebAssembly.Module`; without one it fetches the binary next to the
+package's code, which bundlers that understand `new URL(…,
+import.meta.url)` resolve. The binary is exported as
+`@topolab/ot-wasm/ot.wasm` for apps that serve it themselves. In a Web
+Worker, load once in the worker and post results back: every result is a
+plain object of typed arrays, numbers and booleans, so `postMessage` and
+`structuredClone` keep all of it.
+
+## API
+
+Every function below is a plain call once `load()` has resolved, except
+`pointCloud`, `emdVerify` and `randomDirections`, which do not need the
+module. Matrices are row-major flat arrays (`M[i·m + j]`); weights, matrices
+and values are a `Float64Array` or an array of numbers; point clouds are
+`{ coords: Float64Array, d }` (`d` coordinates per point). A variant is an
+option, not another function. TypeDoc pages: `npm run docs` in
+`packages/ot-wasm`.
+
+### `@topolab/ot-wasm`
+
+| Export | Kind | What it is |
+|---|---|---|
+| `load` | function | `load(source?)` loads the module; async. Calling it again while a load is in progress or done returns the same promise; a failed load is not kept, so a later call retries. |
+| `unload` | function | `unload()` drops the module so that its memory (which wasm never shrinks) can be reclaimed. Results already returned stay valid; functions that need the module throw until the next `load`. |
+| `isLoaded` | function | `isLoaded()`: whether a `load` has resolved and no `unload` followed. |
+| `version` | function | `version()`: the loaded module's version, equal to the package's. |
+| `pointCloud` | function | `pointCloud(rows)`: a point cloud from one array of coordinates per point. |
+| `pairwiseCost` | function | `pairwiseCost(x, y, { metric, p })`: the n×m cost matrix between two point clouds; `metric` `"sqeuclidean"` (default), `"euclidean"` or `"minkowski"` (`\|x − y\|_p^p`). |
+| `sinkhorn` | function | `sinkhorn(a, b, M, { reg, maxIter, tol, epsilonScaling, method, overrelaxation })`: entropic OT. |
+| `sinkhornPlan` | function | `sinkhornPlan(a, b, M, f, g, reg)`: the dense entropic plan from the potentials of `sinkhorn` or `sinkhornUnbalanced`. |
+| `sinkhornDivergence` | function | `sinkhornDivergence(a, b, MXY, MXX, MYY, { reg, maxIter, tol, epsilonScaling })`: `S_ε` from the three cost matrices. |
+| `sinkhornUnbalanced` | function | `sinkhornUnbalanced(a, b, M, { reg, regM, maxIter, tol, epsilonScaling })`: KL-unbalanced entropic OT; `regM` is the marginal penalty (POT's `reg_m`). |
+| `emd` | function | `emd(a, b, M, { maxPivots })`: exact OT by network simplex (assignments first for equal masses, n ≤ 512). |
+| `emdVerify` | function | `emdVerify(a, b, M, result, { tol })`: the LP-duality certificate of an `emd` result, `{ ok, reason }`. |
+| `wasserstein1d` | function | `wasserstein1d(x, y, { a, b, p })`: `W_p^p` on the line, p = 1 by default (POT's `wasserstein_1d`). |
+| `slicedWasserstein` | function | `slicedWasserstein(x, y, { a, b, projections, p })`: the sliced distance `W_p` over the given directions, p = 2 by default (POT's `sliced_wasserstein_distance`). |
+| `randomDirections` | function | `randomDirections(count, d, { seed })`: unit directions, uniform on the sphere and reproducible, `count × d`. |
+| `barycenter` | function | `barycenter(hists, n, M, weights, { reg, maxIter, tol, debiased })`: fixed-support entropic barycenter (`debiased` is experimental). |
+| `gromovWasserstein` | function | `gromovWasserstein(C1, C2, a, b, { reg, maxIter, tol, innerMaxIter, initialPlan })`: entropic Gromov–Wasserstein (experimental), in POT's argument order. |
+| `diagramWasserstein` | function | `diagramWasserstein(D, E, { order, internalP })`: exact Wasserstein distance between two persistence diagrams of one homology dimension; `order` is required, `internalP` defaults to `Infinity`. |
+| `diagramBottleneck` | function | `diagramBottleneck(D, E)`: exact bottleneck distance between two persistence diagrams of one homology dimension. |
+| `GpuSinkhorn` | class | WebGPU entropic OT between point clouds, f32: `GpuSinkhorn.available`, `await GpuSinkhorn.create(device?)`, `await solver.solve({ x, y, a, b }, { reg, maxIter, tol, epsilonScaling, checkEvery, levelSweeps, regM, omega })`. It keeps no buffer between solves, so it has no `dispose`. |
+| `LoadSource` | type | What `load` accepts. |
+| `PointCloud` | type | `{ coords: Float64Array, d: number }`. |
+| `Vec` | type | `Float64Array \| number[]`. |
+| `MetricName` | type | The metrics of `pairwiseCost`. |
+| `PairwiseCostOptions` | type | Options of `pairwiseCost`. |
+| `EntropicOptions` | type | `{ reg, maxIter, tol, epsilonScaling }`, the options of `sinkhornDivergence` and the base of the next two. |
+| `SinkhornOptions` | type | Options of `sinkhorn`. |
+| `UnbalancedOptions` | type | Options of `sinkhornUnbalanced`. |
+| `SinkhornResult` | type | `{ f, g, cost, dualValue, marginalError, iterations, converged }`. |
+| `SinkhornDivergenceResult` | type | `{ divergence, costXY, costXX, costYY, converged, marginalError, iterations }`. |
+| `UnbalancedResult` | type | `{ f, g, cost, mass, iterations, converged }`. |
+| `EmdOptions` | type | Options of `emd`. |
+| `EmdResult` | type | `{ cost, pivots, support, mass, u, v, plan }`. |
+| `EmdPlan` | type | What `emdVerify` reads: `{ plan, cost, u, v }` (an `EmdResult`, or one built by hand). |
+| `EmdVerifyOptions` | type | Options of `emdVerify`. |
+| `EmdVerification` | type | `{ ok, reason }`. |
+| `Wasserstein1dOptions` | type | Options of `wasserstein1d`. |
+| `SlicedWassersteinOptions` | type | Options of `slicedWasserstein`. |
+| `RandomDirectionsOptions` | type | Options of `randomDirections`. |
+| `BarycenterOptions` | type | Options of `barycenter`. |
+| `BarycenterResult` | type | `{ barycenter, iterations, converged, change, residual }`. |
+| `GromovOptions` | type | Options of `gromovWasserstein`. |
+| `GromovResult` | type | `{ cost, plan, iterations, converged, change, marginalError }`. |
+| `DiagramWassersteinOptions` | type | Options of `diagramWasserstein`. |
+| `DiagramMatching` | type | `{ distance, matching }`. |
+| `GpuSinkhornProblem` | type | `{ x, y, a, b }` for `GpuSinkhorn.solve`. |
+| `GpuSinkhornOptions` | type | Options of `GpuSinkhorn.solve`. |
+| `GpuSinkhornResult` | type | `{ f, g, cost, mass, marginalError, iterations, converged, timeMs }`. |
+
+### `@topolab/ot-wasm/experimental`
+
+APIs that may change or go away in any release.
+
+| Export | Kind | What it is |
+|---|---|---|
+| `GpuMatmul` | class | f32 matrix products on WebGPU, small ones in wasm: `await GpuMatmul.create(device?, { cpuMaxFlops })`, `multiply`, `chain`, `upload`, `product`, `read`, `sync`, `dispose()`; works with `using`. `dispose` frees its buffers and destroys the device if `create` made it. |
+| `GpuMatrix` | class | A matrix in GPU memory made by `upload` or `product`: `rows`, `cols`, `dispose()`; works with `using`. |
+| `GpuMatmulOptions` | type | Options of `GpuMatmul.create`. |
+
+### `@topolab/ot-wasm/ot.wasm`
+
+The WebAssembly binary, for `load(url)` when an app serves it itself. No
+other file of the package is exported.
+
+## Errors
+
+A bad argument throws a `TypeError` (a value of the wrong type) or a
+`RangeError` (a value out of range); the message names the parameter as the
+API calls it (`invalid parameter regM=0`, `M: expected length 4, got 3`,
+`maxIter must be an integer from 0 to 4294967295, got 1.5`). A failure
+inside the engine throws an `Error` with the engine's message (the exact
+solver's pivot guard, a WebGPU adapter that is missing, a shader that does
+not compile), and so does a call that needs the module before `load`.
+There are no error classes or codes of the package's own. Numbers in a
+message are spelled as JavaScript spells them (`String(x)`: `Infinity`,
+`1e-7`).
 
 Behaviour worth knowing:
 
-- `initOt` caches a successful load only. If the load fails (bad URL, truncated
-  binary) the next call retries instead of returning the first error again.
-- `emdVerify` returns `""` only when the LP-duality certificate holds. A
-  non-finite weight, cost, plan entry, potential, reported cost or tolerance,
-  a negative tolerance, and input masses that differ by more than the
-  solver's relative 1e-9 are reported as violations that name the field, and
-  so is a result without `plan`, `u` or `v`.
-- `emd` returns a class instance whose `support`, `mass`, `u`, `v` and `plan`
-  are getters: a spread (`{ ...r }`) or a structured clone (`postMessage` to a
-  Worker) keeps only `cost` and `pivots`. Copy the arrays by name.
-- `barycenter` returns `{ barycenter, iterations, converged, change, residual }`.
-  Success requires both the histogram change and the coupling residual to meet
-  `tol`. A false status returns the last iterate; `maxIter: 0` is an error,
-  and so are histograms of different masses.
-- `gromovWasserstein` accepts `initialPlan` and `innerMaxIter` and returns
-  `change` and `marginalError`; the structures must be symmetric. Its status
-  describes local stopping and feasibility; different initializations can
-  yield different results.
-- `sinkhornDivergence` adds aggregate `converged`, `marginalError` and
-  `iterations` for all three solves. Inspect these before using its value.
-- `sinkhornUnbalanced` with `regM: Infinity` is balanced Sinkhorn and needs
-  equal masses.
-- Integer controls (`d`, `n`, `l`, `maxIter`, `innerMaxIter`, `maxPivots`,
-  `seed`) must be integers in range; a fraction or a value that would wrap at
-  the wasm boundary is an error, not a truncated value.
+- `emdVerify` returns `ok: true` only when the certificate holds at `tol`.
+  A defect of the result's values (a non-finite entry, a wrong length, a
+  negative plan entry, a cost that does not match the plan) is a violation
+  named in `reason`; a problem out of range (weights that are not finite
+  and non-negative, masses that differ by more than a relative 1e-9, a
+  non-finite `M`, a `tol` that is not finite and non-negative) throws, as
+  it does in `emd`.
+- `barycenter` succeeds only when both the histogram change and the
+  coupling residual meet `tol`; otherwise it returns the last iterate with
+  `converged: false`. `maxIter: 0` is an error, and so are histograms of
+  different masses.
+- `gromovWasserstein` needs symmetric structure matrices. Its status
+  describes local stopping and feasibility; different `initialPlan`s can
+  reach different stationary points.
+- `sinkhornDivergence` reports `converged`, `marginalError` and
+  `iterations` for its three solves together. Inspect them before using
+  the value.
+- `sinkhornUnbalanced` with `regM: Infinity` is balanced Sinkhorn and
+  needs equal masses.
+- Integer controls (`d`, `n`, `count`, `maxIter`, `innerMaxIter`,
+  `maxPivots`, `checkEvery`, `levelSweeps`) must be integers from their
+  minimum to 2³² − 1 and `seed` a safe integer: a fraction or a value that
+  would wrap at the wasm boundary is a `RangeError`, not a truncated value.
+  `epsilonScaling` must be 0 or in (0, 1).
 
 ## Precision
 
 CPU is f64. WebGPU is f32: scale coordinates to O(1) and keep
 `ε / max C ≳ 1e-4`; for smaller ε or a sparse plan use `emd`.
 
-`GpuSinkhorn.solve` rejects, before allocating any GPU buffer, input the f32
-kernels cannot represent: a coordinate that is not finite as f32 (NaN, ±∞, or
-|v| > 3.4e38, so `1e40` is an error), a squared point-cloud diameter above
-3.4e38, and a `reg` that is not finite or is below the smallest normal f32
-(1.2e-38); also integer controls that are not u32 integers (`maxIter`,
-`checkEvery`, `levelSweeps`) and, for balanced OT, masses that differ by more
-than a relative 1e-9. The ε-scaling schedule has at most 1024 levels (as on
+`GpuSinkhorn.solve` rejects with a `RangeError`, before allocating any GPU
+buffer, input the f32 kernels cannot represent: a coordinate that is not
+finite as f32 (NaN, ±∞, or |v| > 3.4e38, so `1e40` is an error), a squared
+point-cloud diameter above 3.4e38, and a `reg` that is not finite or is below
+the smallest normal f32 (1.2e-38); also integer controls that are not u32
+integers (`maxIter`, `checkEvery`, `levelSweeps`) and, for balanced OT
+(`regM: Infinity`), masses that differ by more than a relative 1e-9. Points
+have at most four coordinates (`x.d` from 1 to 4). The ε-scaling schedule has at most 1024 levels (as on
 the CPU); a ratio so close to 1 that it would need more throws and names the
 cap. Buffers are released on every exit path, including failures.
 

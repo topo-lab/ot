@@ -5,21 +5,21 @@
 <script type="module">
 // Repeated GpuSinkhorn runs (warm-up, then RUNS timed): min/median wall time
 // including readbacks, against the f64 CPU solver's cost. Query: ?runs=7&sizes=2048,4096,8192
-import { initOt, sinkhorn, pairwiseCost, GpuSinkhorn } from "../dist/src/index.js";
+import { load, sinkhorn, pairwiseCost, GpuSinkhorn } from "../dist/src/index.js";
 const log = (o) => { document.getElementById("out").textContent += JSON.stringify(o) + "\n"; return fetch("/result", { method: "POST", body: JSON.stringify(o) }).catch(() => {}); };
 function lcg(seed) { let s = BigInt(seed); return () => { s = (s * 6364136223846793005n + 1442695040888963407n) & 0xffffffffffffffffn; return Number(s >> 11n) / 2 ** 53; }; }
 function problem(n, d, seed) {
   const r = lcg(seed);
-  const x = new Float64Array(n * d).map(() => r()), y = new Float64Array(n * d).map(() => r());
+  const x = { coords: new Float64Array(n * d).map(() => r()), d }, y = { coords: new Float64Array(n * d).map(() => r()), d };
   const a = new Float64Array(n).map(() => r() + 0.1); const sa = a.reduce((p, q) => p + q); for (let i = 0; i < n; i++) a[i] /= sa;
   const b = new Float64Array(n).map(() => r() + 0.1); const sb = b.reduce((p, q) => p + q); for (let j = 0; j < n; j++) b[j] /= sb;
-  return { x, y, d, a, b };
+  return { x, y, a, b };
 }
 const q = new URLSearchParams(location.search);
 const RUNS = +(q.get("runs") ?? 7);
 const SIZES = (q.get("sizes") ?? "2048,4096,8192").split(",").map(Number);
 try {
-  await initOt();
+  await load();
   const gpu = await GpuSinkhorn.create();
   for (const n of SIZES) {
     const pr = problem(n, 2, 99 + n);
@@ -29,8 +29,8 @@ try {
     for (let r = 0; r < RUNS; r++) { g = await gpu.solve(pr, opts); t.push(g.timeMs); }
     t.sort((u, v) => u - v);
     let cpuCost = null;
-    if (n <= 2048) cpuCost = sinkhorn(pr.a, pr.b, pairwiseCost(pr.x, pr.y, 2), { reg: 0.01, tol: 1e-9, maxIter: 20000 }).transportCost;
-    await log({ kind: "bench", n, min_ms: +t[0].toFixed(2), median_ms: +t[t.length >> 1].toFixed(2), iters: g.iterations, converged: g.converged, cost: g.transportCost, cpuCost, relCostErr: cpuCost === null ? null : Math.abs(g.transportCost - cpuCost) / cpuCost });
+    if (n <= 2048) cpuCost = sinkhorn(pr.a, pr.b, pairwiseCost(pr.x, pr.y), { reg: 0.01, tol: 1e-9, maxIter: 20000 }).cost;
+    await log({ kind: "bench", n, min_ms: +t[0].toFixed(2), median_ms: +t[t.length >> 1].toFixed(2), iters: g.iterations, converged: g.converged, cost: g.cost, cpuCost, relCostErr: cpuCost === null ? null : Math.abs(g.cost - cpuCost) / cpuCost });
   }
   await log({ done: true });
 } catch (e) { await log({ error: String(e && e.stack || e) }); }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import * as api from '../dist/src/index.js';
-await api.initOt(await readFile(new URL('../pkg/ot_wasm_bg.wasm',import.meta.url)));
+await api.load(await readFile(new URL('../pkg/ot_wasm_bg.wasm',import.meta.url)));
 const path=process.env.OT_ORACLE_DIR?resolve(process.env.OT_ORACLE_DIR,'experimental.json'):new URL('../../../test/fixtures/experimental.json',import.meta.url);
 const fx=JSON.parse(await readFile(path,'utf8'));
 const maxDiff=(a,b)=>Math.max(...a.map((v,i)=>Math.abs(v-b[i])));
@@ -25,36 +25,41 @@ test('drifting debiased case preserves a starved iterate and its residual',()=>{
   assert.ok(Number.isFinite(r.residual) && r.residual>1e-12);
 });
 fx.gromov.forEach((c,i)=>test(`local GW vs POT, ${c.name}, reg=${c.reg}, #${i}`,()=>{
-  const r=api.gromovWasserstein(c.cost,c.weights,c.cost,c.weights,{reg:c.reg,tol:1e-12,maxIter:10000,innerMaxIter:5000,initialPlan:c.initial});
+  const r=api.gromovWasserstein(c.cost,c.cost,c.weights,c.weights,{reg:c.reg,tol:1e-12,maxIter:10000,innerMaxIter:5000,initialPlan:c.initial});
   assert.ok(r.converged && r.change<=1e-12 && r.marginalError<=1e-12);
   assert.ok(maxDiff(r.plan,c.plan)<1e-8);
   let objective=0;
   for(let i=0;i<c.n;i++) for(let j=0;j<c.n;j++) for(let k=0;k<c.n;k++) for(let l=0;l<c.n;l++) objective+=(c.cost[i*c.n+k]-c.cost[j*c.n+l])**2*r.plan[i*c.n+j]*r.plan[k*c.n+l];
-  assert.ok(Math.abs(objective-r.gwDist)<1e-12);
-  assert.ok(Math.abs(r.gwDist-c.objective)<1e-8);
+  assert.ok(Math.abs(objective-r.cost)<1e-12);
+  assert.ok(Math.abs(r.cost-c.objective)<1e-8);
 }));
 test('GW initializations expose distinct stationary solutions and budget exhaustion',()=>{
   const C=[0,1,1,0], w=[.5,.5];
-  const uniform=api.gromovWasserstein(C,w,C,w,{reg:.05});
-  const aligned=api.gromovWasserstein(C,w,C,w,{reg:.05,initialPlan:[.5,0,0,.5]});
-  assert.ok(uniform.converged && aligned.converged && uniform.gwDist>aligned.gwDist+.1);
-  const starved=api.gromovWasserstein([0,1,1,0],[.8,.2],[0,2,2,0],[.3,.7],{reg:.01,maxIter:2,innerMaxIter:0,tol:10});
+  const uniform=api.gromovWasserstein(C,C,w,w,{reg:.05});
+  const aligned=api.gromovWasserstein(C,C,w,w,{reg:.05,initialPlan:[.5,0,0,.5]});
+  assert.ok(uniform.converged && aligned.converged && uniform.cost>aligned.cost+.1);
+  const starved=api.gromovWasserstein([0,1,1,0],[0,2,2,0],[.8,.2],[.3,.7],{reg:.01,maxIter:2,innerMaxIter:0,tol:10});
   assert.equal(starved.converged,false,'a loose outer tolerance must not hide failed inner solves');
-  const mass=api.gromovWasserstein(C,[1,1],C,[1,1],{reg:.1,maxIter:0});
+  const mass=api.gromovWasserstein(C,C,[1,1],[1,1],{reg:.1,maxIter:0});
   assert.equal(mass.converged,false);
   assert.deepEqual(Array.from(mass.plan),[.5,.5,.5,.5]);
 });
 test('experimental solvers reject invalid controls and infeasible initial plans',()=>{
   const C=[0,1,1,0], w=[.5,.5];
+  const range=(f,re)=>assert.throws(f,(e)=>e instanceof RangeError && re.test(e.message),String(re));
   for(const bad of [NaN,Infinity,-1]) {
-    assert.throws(()=>api.barycenter(w,2,C,[1],{reg:.5,tol:bad}),/tol/);
-    assert.throws(()=>api.gromovWasserstein(C,w,C,w,{reg:.5,tol:bad}),/tol/);
+    range(()=>api.barycenter(w,2,C,[1],{reg:.5,tol:bad}),/^invalid parameter tol=/);
+    range(()=>api.gromovWasserstein(C,C,w,w,{reg:.5,tol:bad}),/^invalid parameter tol=/);
   }
   for(const maxIter of [-1,.5,NaN,Infinity,2**32]) {
-    assert.throws(()=>api.barycenter(w,2,C,[1],{reg:.5,maxIter}),/maxIter/);
-    assert.throws(()=>api.gromovWasserstein(C,w,C,w,{reg:.5,maxIter}),/maxIter/);
+    range(()=>api.barycenter(w,2,C,[1],{reg:.5,maxIter}),/^maxIter must be an integer/);
+    range(()=>api.gromovWasserstein(C,C,w,w,{reg:.5,maxIter}),/^maxIter must be an integer/);
+    range(()=>api.gromovWasserstein(C,C,w,w,{reg:.5,innerMaxIter:maxIter}),/^innerMaxIter must be an integer/);
   }
-  for(const initialPlan of [[1],[1,0,0,0],[NaN,0,0,.5],[-.5,1,1,-.5]]) assert.throws(()=>api.gromovWasserstein(C,w,C,w,{reg:.5,initialPlan}),/initial_plan/);
-  assert.throws(()=>api.gromovWasserstein([0,2,1,0],w,C,w,{reg:.5}),/symmetric/);
-  assert.throws(()=>api.barycenter([1,0,1,1],2,C,w,{reg:.5}),/equal mass/);
+  range(()=>api.gromovWasserstein(C,C,w,w,{reg:.5,initialPlan:[1]}),/^initialPlan: expected length 4, got 1$/);
+  for(const initialPlan of [[1,0,0,0],[NaN,0,0,.5],[-.5,1,1,-.5]]) range(()=>api.gromovWasserstein(C,C,w,w,{reg:.5,initialPlan}),/^invalid parameter initialPlan \(marginal error\)=/);
+  range(()=>api.gromovWasserstein([0,2,1,0],C,w,w,{reg:.5}),/^invalid parameter C1 or C2 \(not symmetric\)=/);
+  range(()=>api.gromovWasserstein(C,C,[-1,2],w,{reg:.5}),/^a: weights must be finite/);
+  range(()=>api.gromovWasserstein(C,C,w,[1,NaN],{reg:.5}),/^b: weights must be finite/);
+  range(()=>api.barycenter([1,0,1,1],2,C,w,{reg:.5}),/equal mass/);
 });

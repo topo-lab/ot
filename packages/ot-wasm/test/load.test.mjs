@@ -1,0 +1,73 @@
+// load(), unload() and isLoaded(): load is idempotent and can be retried
+// after a failure; unload drops the instance so its memory can be reclaimed,
+// and functions that need the module say so until the next load. The tests
+// run in order on one module graph (this file's process).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import * as api from "../dist/src/index.js";
+
+const wasm = await readFile(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url));
+const notLoaded = { name: "Error", message: "@topolab/ot-wasm is not loaded: await load() first" };
+const H = [0.5, 0.5], C = [0, 1, 1, 0];
+
+test("before load: functions that need the module throw an Error; pure TypeScript ones work", () => {
+  assert.equal(api.isLoaded(), false);
+  assert.throws(() => api.version(), notLoaded);
+  assert.throws(() => api.sinkhorn(H, H, C, { reg: 1 }), notLoaded);
+  assert.throws(() => api.emd(H, H, C), notLoaded);
+  assert.throws(() => api.pairwiseCost({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(1), d: 1 }), notLoaded);
+  assert.equal(api.randomDirections(2, 3).length, 6);
+  assert.equal(api.pointCloud([[1, 2]]).d, 2);
+  assert.equal(api.emdVerify([1], [1], [0], { plan: [1], cost: 0, u: [0], v: [0] }).ok, true);
+});
+
+test("a failed load is not kept: a later call retries; a successful one is", async () => {
+  await assert.rejects(() => api.load(new Uint8Array([0, 1, 2, 3])), WebAssembly.CompileError);
+  assert.equal(api.isLoaded(), false);
+  const first = api.load(wasm);
+  assert.equal(api.load(new Uint8Array([9, 9, 9])), first, "a load in progress is shared, its source kept");
+  await first;
+  assert.equal(api.isLoaded(), true);
+  // loaded: a second call with garbage neither reloads nor throws
+  await api.load(new Uint8Array([9, 9, 9]));
+  assert.match(api.version(), /^\d+\.\d+\.\d+$/);
+});
+
+test("unload drops the module; results already returned stay valid; load brings it back", async () => {
+  // a large emd keeps nothing (its scratch is released), a small one keeps its scratch address
+  const big = api.emd(new Float64Array(400).fill(1 / 400), new Float64Array(400).fill(1 / 400), new Float64Array(400 * 400).map((_, e) => (e % 401) / 401));
+  const small = api.emd([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 1]);
+  const s = api.sinkhorn(H, H, C, { reg: 0.5 });
+  api.unload();
+  assert.equal(api.isLoaded(), false);
+  assert.throws(() => api.emd(H, H, C), notLoaded);
+  assert.throws(() => api.sinkhornPlan(H, H, C, s.f, s.g, 0.5), notLoaded);
+  api.unload(); // a second unload does nothing
+  // copies, not views of the dropped memory
+  assert.ok(Math.abs(small.cost - 1.1) < 1e-12 && small.plan.length === 4 && big.plan.length === 160000);
+  assert.ok(s.f.every(Number.isFinite));
+  await api.load(wasm);
+  assert.equal(api.isLoaded(), true);
+  // a fresh instance: emd reserves its scratch again instead of writing to the old address
+  const again = api.emd([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 1]);
+  assert.deepEqual([again.cost, Array.from(again.plan)], [small.cost, Array.from(small.plan)]);
+  assert.equal(api.emdVerify([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 1], again).ok, true);
+});
+
+test("unload while a load is in progress: that load rejects and drops its instance; the next one works", async () => {
+  api.unload();
+  const pending = api.load(wasm);
+  api.unload();
+  await assert.rejects(pending, { name: "Error", message: "@topolab/ot-wasm: unload() was called while load() was in progress" });
+  assert.equal(api.isLoaded(), false);
+  assert.throws(() => api.version(), notLoaded);
+  // a load started right after the unload waits for the overtaken one, then instantiates afresh
+  const p1 = api.load(wasm);
+  api.unload();
+  const p2 = api.load(wasm);
+  await assert.rejects(p1);
+  await p2;
+  assert.equal(api.isLoaded(), true);
+  assert.ok(Math.abs(api.emd([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 1]).cost - 1.1) < 1e-12);
+});
