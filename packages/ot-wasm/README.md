@@ -48,7 +48,7 @@ commands.
 | Rust validation, audit and transport regression tests | 25 | every error path of every public function; non-finite controls, unbounded ε schedules and derived overflow; barycenter and GW stopping certificates, initial plans and starts that differ; small residual masses on the line; certificates of unequal masses |
 | Binding logic tests (`ot-wasm::api`, native) | 9 | every export and error path, the packed layouts of the plain and detailed exports |
 | wasm-bindgen wrapper tests (real wasm in Node) | 4 | every `#[wasm_bindgen]` export, JS `Error` mapping, the assignment kernels |
-| Node package tests | 77 | all 105 fixture cases again through the compiled wasm and the TypeScript API (SciPy `cdist` for every metric included); the experimental POT corpus; integer controls, fail-closed `emdVerify`, `initOt` after a failed load, convergence diagnostics, budget exhaustion, GPU host preflight, JavaScript's spelling of numbers in wasm errors |
+| Node package tests | 78 | all 105 fixture cases again through the compiled wasm and the TypeScript API (SciPy `cdist` for every metric included); the experimental POT corpus; integer controls, fail-closed `emdVerify`, `initOt` after a failed load, convergence diagnostics, budget exhaustion, GPU host preflight, JavaScript's spelling of numbers in wasm errors |
 | Experimental POT corpus (`test/fixtures/experimental.json`) | 15 accepted debiased barycenters, 12 GW plans | 2 unresolved debiased references kept; full GW plans, independently summed quadratic objectives, three shared initial plans |
 | WebGPU parity (headless Chrome) | 19 checks, 17 safety assertions | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths; f64 product: `GpuMatmul` on both paths (wasm, GPU) with padded shapes and non-f32 inputs, chains, resident matrices, error paths; invalid controls, input f32 cannot hold and unequal balanced masses fail before any buffer is allocated, and no solve leaves a buffer behind |
 
@@ -166,7 +166,11 @@ Behaviour worth knowing:
 - `emdVerify` returns `""` only when the LP-duality certificate holds. A
   non-finite weight, cost, plan entry, potential, reported cost or tolerance,
   a negative tolerance, and input masses that differ by more than the
-  solver's relative 1e-9 are reported as violations that name the field.
+  solver's relative 1e-9 are reported as violations that name the field, and
+  so is a result without `plan`, `u` or `v`.
+- `emd` returns a class instance whose `support`, `mass`, `u`, `v` and `plan`
+  are getters: a spread (`{ ...r }`) or a structured clone (`postMessage` to a
+  Worker) keeps only `cost` and `pivots`. Copy the arrays by name.
 - `barycenter` returns `{ barycenter, iterations, converged, change, residual }`.
   Success requires both the histogram change and the coupling residual to meet
   `tol`. A false status returns the last iterate; `maxIter: 0` is an error,
