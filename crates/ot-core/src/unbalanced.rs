@@ -51,7 +51,7 @@
 use crate::kernel::{self, Kernel};
 use crate::relax::{self, Relax};
 use crate::sinkhorn::{plan_stats, LogState};
-use crate::util::{check_cost, check_weights};
+use crate::util::{check_balanced, check_cost, check_tolerance, check_weights};
 use crate::OtError;
 
 /// Options for the unbalanced solver.
@@ -59,7 +59,8 @@ use crate::OtError;
 pub struct UnbalancedOptions {
     /// Entropic regularisation ε > 0.
     pub reg: f64,
-    /// Marginal relaxation ρ > 0 ("reach"). Larger = closer to balanced; `∞` is balanced.
+    /// Marginal relaxation ρ > 0 ("reach"). Larger = closer to balanced; `∞` is
+    /// balanced, so `a` and `b` must then have equal mass (up to `MASS_TOL`).
     pub reg_m: f64,
     /// Maximum sweeps at the final ε.
     pub max_iter: usize,
@@ -127,21 +128,27 @@ pub fn sinkhorn_unbalanced(
 ) -> Result<UnbalancedResult, OtError> {
     let n = a.len();
     let m = b.len();
-    check_weights(a, "a")?;
-    check_weights(b, "b")?;
+    let sa = check_weights(a, "a")?;
+    let sb = check_weights(b, "b")?;
     check_cost(cost, n, m)?;
+    check_tolerance(opts.tol)?;
     if !(opts.reg > 0.0) || !opts.reg.is_finite() {
         return Err(OtError::InvalidParameter("reg", opts.reg));
     }
     if !(opts.reg_m > 0.0) {
         return Err(OtError::InvalidParameter("reg_m", opts.reg_m));
     }
+    // ρ = ∞ is balanced Sinkhorn, which has no fixed point for unequal
+    // masses: the potentials drift by a constant every sweep.
+    if opts.reg_m == f64::INFINITY {
+        check_balanced(sa, sb)?;
+    }
     if let Some(r) = opts.epsilon_scaling {
         if !(r > 0.0 && r < 1.0) {
             return Err(OtError::InvalidParameter("epsilon_scaling", r));
         }
     }
-    let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, opts.overrelaxation);
+    let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, opts.overrelaxation)?;
     let state = LogState::new(a, b, cost);
     let mut f = vec![0.0; n];
     let mut g = vec![0.0; m];

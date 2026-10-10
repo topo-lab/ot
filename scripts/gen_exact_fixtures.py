@@ -15,7 +15,9 @@ uniform masses, `assignment[i] = j`). SciPy's linear_sum_assignment is run as
 a second oracle on the uniform cases and recorded when it disagrees.
 
     python3 scripts/gen_exact_fixtures.py      # needs numpy, scipy, networkx
+    python3 scripts/gen_exact_fixtures.py --out /tmp/x/emd_exact.json   # elsewhere, fixtures untouched
 """
+import argparse
 import json
 import math
 import os
@@ -26,7 +28,10 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "test", "fixtures", "emd_exact.json")
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("--out", default=os.path.join(HERE, "..", "test", "fixtures", "emd_exact.json"),
+                    help="Write here instead (to check live oracles without overwriting the committed fixture)")
+OUT = parser.parse_args().out
 
 
 def cost(x, y, q, scale):

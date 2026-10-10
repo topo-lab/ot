@@ -16,6 +16,10 @@ pub enum Metric {
 
 /// Dense `n × m` cost matrix between `x` (`n` points, row-major, `d` columns)
 /// and `y` (`m` points). The output has `n*m` entries, `C[i*m + j] = c(x_i, y_j)`.
+///
+/// Coordinates must be finite (`InvalidParameter("x" | "y", value)`), a
+/// Minkowski exponent finite and at least 1, and every cost representable:
+/// a cost that overflows (points 10²⁰⁰ apart) is `InvalidCost`, not `∞`.
 pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f64>, OtError> {
     if d == 0 {
         return Err(OtError::InvalidParameter("d", 0.0));
@@ -40,10 +44,18 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
         return Err(OtError::Empty("points"));
     }
     if let Metric::MinkowskiP(p) = metric {
-        if !(p >= 1.0) {
+        if !(p >= 1.0 && p.is_finite()) {
             return Err(OtError::InvalidParameter("p", p));
         }
     }
+    // No cost exceeds d · (2 max |coordinate|)^q (q = 2, or p): below half of
+    // f64::MAX nothing can overflow and the rows need no check.
+    let reach = 2.0 * coordinate_bound(x, "x")?.max(coordinate_bound(y, "y")?);
+    let bound = match metric {
+        Metric::MinkowskiP(p) => reach.powf(p),
+        _ => reach * reach,
+    } * d as f64;
+    let check_rows = !(bound <= f64::MAX / 2.0);
     // Each row is computed in a buffer that stays in cache and appended, so
     // the n·m output is written once (no zero-fill pass first).
     let mut c = Vec::with_capacity(n * m);
@@ -79,9 +91,39 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
                 }
             }
         }
+        if check_rows && row.iter().any(|v| !v.is_finite()) {
+            return Err(OtError::InvalidCost);
+        }
         c.extend_from_slice(row);
     }
     Ok(c)
+}
+
+/// `max |v|` when every entry of `v` is finite, else
+/// `InvalidParameter(what, first non-finite entry)`. Four independent lanes,
+/// so the scan vectorises (`x · 0` is 0 for a finite `x` and NaN otherwise).
+/// Out of line: inlined for `x` and for `y` it cost 1.1 KB more wasm.
+#[inline(never)]
+fn coordinate_bound(v: &[f64], what: &'static str) -> Result<f64, OtError> {
+    let (mut big, mut z) = ([0.0f64; 4], [0.0f64; 4]);
+    let mut ch = v.chunks_exact(4);
+    for q in &mut ch {
+        for l in 0..4 {
+            let a = q[l].abs();
+            big[l] = if a > big[l] { a } else { big[l] };
+            z[l] += q[l] * 0.0;
+        }
+    }
+    let (mut b, mut t) = (big[0].max(big[1]).max(big[2].max(big[3])), 0.0);
+    for &x in ch.remainder() {
+        b = b.max(x.abs());
+        t += x * 0.0;
+    }
+    if (z[0] + z[1] + z[2] + z[3] + t).is_nan() {
+        let bad = v.iter().find(|x| !x.is_finite()).copied();
+        return Err(OtError::InvalidParameter(what, bad.unwrap_or(f64::NAN)));
+    }
+    Ok(b)
 }
 
 /// `row_j = Σ_k (x_k − y_kj)²` over the columns of `yt` (d × m), summed in
@@ -186,5 +228,49 @@ mod tests {
     fn rejects_bad_shapes() {
         assert!(pairwise(&[1.0, 2.0, 3.0], &[1.0, 2.0], 2, Metric::SqEuclidean).is_err());
         assert!(pairwise(&[], &[1.0], 1, Metric::SqEuclidean).is_err());
+    }
+
+    #[test]
+    fn non_finite_coordinates_and_overflowing_costs_are_refused() {
+        // the first non-finite coordinate is named, in the 4-lane part and the tail
+        let mut x = vec![0.5; 9];
+        for (at, bad) in [(2, f64::NAN), (5, f64::INFINITY), (8, f64::NEG_INFINITY)] {
+            let mut xb = x.clone();
+            xb[at] = bad;
+            let e = pairwise(&xb, &x, 3, Metric::Euclidean).unwrap_err();
+            assert!(matches!(e, OtError::InvalidParameter("x", v) if v.to_bits() == bad.to_bits()));
+            let e = pairwise(&x, &xb, 3, Metric::Euclidean).unwrap_err();
+            assert!(matches!(e, OtError::InvalidParameter("y", _)));
+        }
+        // costs that overflow, for each metric; the same points scaled down are fine
+        x[0] = 1e200;
+        for metric in [
+            Metric::SqEuclidean,
+            Metric::Euclidean,
+            Metric::MinkowskiP(2.5),
+        ] {
+            assert_eq!(
+                pairwise(&x, &[0.0; 3], 3, metric).unwrap_err(),
+                OtError::InvalidCost
+            );
+            assert_eq!(
+                pairwise(&[0.0; 3], &x, 3, metric).unwrap_err(),
+                OtError::InvalidCost
+            );
+        }
+        let h = 2f64.powi(500);
+        assert_eq!(
+            pairwise(&[h], &[-h], 1, Metric::Euclidean),
+            Ok(vec![2.0 * h])
+        );
+        // a large exponent overflows only beyond distance 1
+        assert_eq!(
+            pairwise(&[0.0], &[0.9], 1, Metric::MinkowskiP(1e4)).unwrap()[0],
+            0.9f64.powf(1e4)
+        );
+        assert_eq!(
+            pairwise(&[0.0], &[1.1], 1, Metric::MinkowskiP(1e4)).unwrap_err(),
+            OtError::InvalidCost
+        );
     }
 }

@@ -19,6 +19,7 @@ ot-wasm/
 │   │   ├── src/barycenter.rs   # fixed-support IBP barycenters on stabilised kernels (log-domain fallback), Janati debiasing
 │   │   ├── src/gromov.rs       # entropic Gromov–Wasserstein (experimental; f32 products early, then an f64 product updated by f32 products of the plan's change, f64 to close)
 │   │   ├── tests/oracle.rs     # POT / SciPy / GUDHI / Hera fixture comparisons
+│   │   ├── tests/*validation.rs, transport_regressions.rs # error paths, audit fixes, stopping certificates, initial plans
 │   │   └── benches/solvers.rs  # criterion
 │   └── ot-wasm/                # wasm-bindgen surface (flat Float64Array in/out)
 ├── packages/ot-wasm/           # npm package
@@ -30,14 +31,18 @@ ot-wasm/
 │   ├── gpu/sinkhorn.ts         # GPU driver (buffers, ε schedule, readbacks)
 │   ├── gpu/matmul.wgsl         # f32 GEMM: 32×64 tile per 64 threads, 4×8 per thread, vec4 (ADR-013)
 │   ├── gpu/matmul.ts           # GpuMatmul: wasm below the GPU round trip, staged uploads, resident GpuMatrix
-│   └── test/                   # node smoke/fixture tests + headless-Chrome GPU parity and bench pages
+│   ├── scripts/check_package_docs.mjs # LICENSE, THIRD_PARTY_LICENSES.md, README.md, docs/NUMERICAL_CONTRACTS.md: byte-identical copies of the repo-root files (npm test fails on drift; npm run sync:docs)
+│   └── test/                   # node smoke/fixture/validation tests + headless-Chrome GPU parity (with the safety result) and bench pages
 ├── scripts/
-│   ├── build_wasm.sh           # cargo → wasm-bindgen (result copies rewritten to the Float64Array copy constructor) → wasm-opt
-│   ├── gen_fixtures.py         # POT oracle fixtures → test/fixtures/*.json
-│   └── gen_exact_fixtures.py   # exact optima (integer min-cost flow) → test/fixtures/emd_exact.json
+│   ├── build_wasm.sh           # cargo → wasm-bindgen (result copies rewritten to the Float64Array copy constructor) → wasm-opt (metadata sections stripped), staged so pkg/ is replaced whole
+│   ├── gen_fixtures.py         # POT / SciPy / GUDHI oracle fixtures → test/fixtures/*.json (or --out-dir)
+│   ├── gen_exact_fixtures.py   # exact optima (integer min-cost flow) → test/fixtures/emd_exact.json (or --out)
+│   ├── generate_experimental_oracles.py # POT debiased barycenters and GW plans with shared starts → test/fixtures/experimental.json
+│   ├── check_python_oracles.py # regenerates every Python oracle in a temporary directory and runs the Node comparisons on it
+│   └── requirements-oracles.txt # pinned oracle versions
 ├── test/fixtures/              # oracle JSON (committed)
 ├── benchmarks/                 # recorded numbers; python_comparison/ (vs Python libraries), gpu_matmul/ (GEMM kernels)
-└── docs/                       # research memos, ADRs, team, roadmap
+└── docs/                       # research memos, ADRs, numerical contracts, team, roadmap
 ```
 
 ## Data flow
@@ -47,15 +52,28 @@ ot-wasm/
    returns plain numbers or one flat `Float64Array` (no wasm-bindgen
    classes, so no handles to free); multi-part results are packed
    (`sinkhorn_solve`: `[transportCost, dualValue, marginalError,
-   iterations, converged, f, g]`) and the wrapper unpacks them into the
-   typed results. `emd` instead works in a scratch region of wasm memory
+   iterations, converged, f, g]`; `barycenter_detailed`: `[iterations,
+   converged, change, residual, p]`; `gromov_detailed` and
+   `sinkhorn_divergence_detailed` likewise lead with their status) and the
+   wrapper unpacks them into the typed results. Integer controls are
+   checked in the wrapper (safe integers within u32) before they reach a
+   `usize` parameter, which would truncate or wrap them. Errors become JS
+   `Error`s whose text is `OtError::message_with` with numbers spelled by
+   an imported `String` (JavaScript's spelling), so the wasm links no float
+   formatting (about 25 KB). `emd` instead
+   works in a scratch region of wasm memory
    that the module keeps (`emd_reserve`): the wrapper writes `a`, `b` and
    the costs there through a cached `Float64Array` view (rebuilt when memory
    growth detaches it, ADR-004), `emd_run` writes `[cost, pivots, k,
    support, mass, u, v]` after them (the plan's non-zero entries only), and
    the wrapper copies that out once; the dense plan is built in JS on first
    access.
-3. GPU path: `GpuSinkhorn.solve` uploads points (padded to `vec4<f32>`), log
+3. GPU path: `GpuSinkhorn.solve` first validates and derives everything on the
+   host (`prepare`: integer controls, f32-finite coordinates, squared diameter
+   within f32, `reg` a normal f32, equal masses when balanced, an ε schedule
+   of at most 1024 levels) so a rejected problem allocates nothing;
+   `execute` then registers every buffer it creates and `solve` destroys them
+   in a `finally`. It uploads points (padded to `vec4<f32>`), log
    weights and zeroed potentials; runs `levelSweeps` sweeps per coarse ε
    level and checks the target level every `checkEvery` sweeps (one compute
    pass per submit, 64 threads per output row); reads back an n-vector of
@@ -68,7 +86,14 @@ ot-wasm/
 ## Invariants
 
 - `ot-core` has `#![forbid(unsafe_code)]`, no dependencies, and never panics
-  on user input: every solver validates and returns `OtError`.
+  on user input: every solver validates and returns `OtError`, including
+  non-finite controls (`reg`, `tol`, exponents), ε schedules over 1024
+  levels and costs or kernels that overflow.
+- `converged` is reported only when the solver's stopping certificate holds:
+  the barycenter's histogram change and coupling residual, Gromov–
+  Wasserstein's f64 step with a converged inner solve and a feasible plan,
+  all three solves of the Sinkhorn divergence. `emd::verify` and `emdVerify`
+  fail closed: a non-finite input or tolerance is a violation, never a pass.
 - Solvers are deterministic given inputs (no RNG; sliced directions are
   supplied by the caller, `randomDirections` in TS is a seeded generator,
   xoshiro128** since 2026-10-05).

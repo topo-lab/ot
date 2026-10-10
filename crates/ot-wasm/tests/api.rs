@@ -5,8 +5,42 @@ use ot_core::cost::Metric;
 use ot_core::OtError;
 use ot_wasm::api::*;
 
+#[test]
+fn detailed_solver_layouts_preserve_diagnostics_and_old_exports() {
+    let h = [0.5, 0.5];
+    let c = [0.0, 1.0, 1.0, 0.0];
+    let detailed = barycenter_detailed(&h, 2, &c, &[1.0], 0.5, 10000, 1e-12, true).unwrap();
+    let old = barycenter_solve(&h, 2, &c, &[1.0], 0.5, 10000, 1e-12, true).unwrap();
+    assert_eq!(&detailed[..2], &old[..2]);
+    assert_eq!(&detailed[4..], &old[2..]);
+    assert!(detailed[2] <= 1e-12 && detailed[3] <= 1e-12);
+    for initial in [&[][..], &[0.5, 0.0, 0.0, 0.5][..]] {
+        let r = gromov_detailed(&c, &h, &c, &h, 0.05, 1000, 1e-12, 1000, initial).unwrap();
+        assert_eq!(r.len(), 9);
+        assert_eq!(r[2], 1.0);
+        assert!(r[3] <= 1e-12 && r[4] <= 1e-12);
+    }
+    assert!(barycenter_detailed(&h, 2, &c, &[1.0], f64::INFINITY, 10, 1e-12, true).is_err());
+    assert!(gromov_detailed(&c, &h, &c, &h, 0.05, 10, f64::NAN, 10, &[]).is_err());
+}
+
 const H: [f64; 2] = [0.5, 0.5];
 const C2: [f64; 4] = [0.0, 1.0, 1.0, 0.0];
+
+#[test]
+fn divergence_diagnostics_preserve_legacy_prefix_and_budget_status() {
+    let d = sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.5, 1000, 1e-12, 0.5).unwrap();
+    let old = sinkhorn_divergence_solve(&H, &H, &C2, &C2, &C2, 0.5, 1000, 1e-12, 0.5).unwrap();
+    assert_eq!(&d[..4], &old);
+    assert_eq!(d[4], 1.0);
+    assert!(d[5] <= 1e-12 && d[6] > 0.0);
+    let starved = sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.5, 0, 1e-12, 0.0).unwrap();
+    assert_eq!(starved[4], 0.0);
+    assert_eq!(starved[6], 0.0);
+    assert!(sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.0, 10, 1e-12, 0.0).is_err());
+    assert!(sinkhorn_divergence_detailed(&H, &H, &C2, &[1.0], &C2, 0.5, 10, 1e-12, 0.0).is_err());
+    assert!(sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &[1.0], 0.5, 10, 1e-12, 0.0).is_err());
+}
 
 #[test]
 fn metric_codes() {
@@ -93,6 +127,7 @@ fn emd_in(
 fn emd_scratch_paths() {
     // [cost, pivots, k, support (k), mass (k), u (n), v (m)] after the inputs
     let mut s = EmdScratch::new();
+    assert_eq!(s.error(), "");
     let c = [1.0, 3.0, 2.0, 1.0];
     let (k, r) = emd_in(&mut s, &[0.4, 0.6], &H, &c, 0);
     assert_eq!(k, 3);
@@ -175,6 +210,8 @@ fn unbalanced_barycenter_gromov_paths() {
     assert_eq!(out[3], 0.0);
     assert!(unbalanced_solve(&H, &H, &C2, 0.0, 1.0, 10, 1e-9, 0.5).is_err());
 
+    // Packed as [iterations, converged, barycenter...] (same convention as the
+    // unbalanced and Gromov exports) so convergence is never hidden from JS.
     let b = barycenter_solve(
         &[1.0, 0.0, 0.0, 1.0],
         2,
@@ -186,7 +223,10 @@ fn unbalanced_barycenter_gromov_paths() {
         false,
     )
     .unwrap();
-    assert!((b[0] - b[1]).abs() < 1e-9);
+    assert_eq!(b.len(), 2 + 2);
+    assert!(b[0] >= 1.0 && b[0] <= 1000.0);
+    assert_eq!(b[1], 1.0);
+    assert!((b[2] - b[3]).abs() < 1e-9);
     let b = barycenter_solve(
         &[1.0, 0.0, 0.0, 1.0],
         2,
@@ -198,7 +238,37 @@ fn unbalanced_barycenter_gromov_paths() {
         true,
     )
     .unwrap();
-    assert!((b[0] - b[1]).abs() < 1e-9);
+    assert!((b[2] - b[3]).abs() < 1e-9);
+    // a starved budget returns the iterate and says it did not converge
+    let b = barycenter_solve(
+        &[0.9, 0.1, 0.1, 0.9],
+        2,
+        &C2,
+        &[0.9, 0.1],
+        0.1,
+        1,
+        1e-12,
+        false,
+    )
+    .unwrap();
+    assert_eq!(b[0], 1.0);
+    assert_eq!(b[1], 0.0);
+    assert!(b[2].is_finite() && b[3].is_finite());
+    // a zero budget has no iterate to return: error, not NaN
+    assert_eq!(
+        barycenter_solve(
+            &[1.0, 0.0, 0.0, 1.0],
+            2,
+            &C2,
+            &[0.5, 0.5],
+            0.5,
+            0,
+            1e-12,
+            false
+        )
+        .unwrap_err(),
+        OtError::InvalidParameter("max_iter", 0.0)
+    );
     assert!(barycenter_solve(&[1.0], 2, &C2, &[1.0], 0.5, 10, 1e-9, false).is_err());
 
     let d1 = [0.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 1.0, 0.0];

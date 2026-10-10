@@ -16,6 +16,24 @@ const H: [f64; 2] = [0.5, 0.5];
 
 #[test]
 fn cost_validation() {
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(matches!(
+            pairwise(&[value], &[0.0], 1, Metric::SqEuclidean),
+            Err(OtError::InvalidParameter("x", _))
+        ));
+        assert!(matches!(
+            pairwise(&[0.0], &[value], 1, Metric::SqEuclidean),
+            Err(OtError::InvalidParameter("y", _))
+        ));
+        assert!(matches!(
+            pairwise(&[0.0], &[1.0], 1, Metric::MinkowskiP(value)),
+            Err(OtError::InvalidParameter("p", _))
+        ));
+    }
+    assert_eq!(
+        pairwise(&[1e200], &[0.0], 1, Metric::SqEuclidean).unwrap_err(),
+        OtError::InvalidCost
+    );
     assert_eq!(
         pairwise(&[1.0], &[1.0], 0, Metric::SqEuclidean).unwrap_err(),
         OtError::InvalidParameter("d", 0.0)
@@ -513,6 +531,22 @@ fn barycenter_validation() {
     assert_eq!(
         barycenter(&[0.0, 0.0], 2, &c, &[1.0], &BarycenterOptions::default()).unwrap_err(),
         OtError::InvalidWeights("hists")
+    );
+    // A zero iteration budget never produces an iterate: the old code returned
+    // an all-NaN histogram. It is a parameter error, like a non-positive reg.
+    assert_eq!(
+        barycenter(
+            &H,
+            2,
+            &c,
+            &[1.0],
+            &BarycenterOptions {
+                max_iter: 0,
+                ..Default::default()
+            }
+        )
+        .unwrap_err(),
+        OtError::InvalidParameter("max_iter", 0.0)
     );
     // max_iter hit
     let r = barycenter(

@@ -12,13 +12,24 @@
 //!
 //! costing two matrix products instead of `O(n²m²)`. Each outer step solves
 //! entropic OT with cost `∇ = 2 (L ⊗ P)` (Sinkhorn, Cuturi 2013), starting from
-//! `P⁰ = p qᵀ`; the products are register-tiled ([`crate::linalg`]) and each
+//! `P⁰ = p qᵀ / Σp` (a coupling of `p` and `q` whatever their common mass) or
+//! from [`GromovOptions::initial_plan`]; the products are register-tiled ([`crate::linalg`]) and each
 //! inner Sinkhorn is warm-started from the previous step's potentials and
 //! runs to an L¹ marginal error of a tenth of the previous outer step
 //! (`1e-4` at most, `1e-12` at least): an inner solve far more accurate than
 //! the step it feeds only costs sweeps (6–36 % of the time at n = 64–512). This is a non-convex problem: the result is a stationary point
 //! that depends on the initialisation, and agreement with other implementations
 //! is expected only up to that caveat.
+//!
+//! **Stopping.** `converged` requires an f64 outer step within `tol`, the
+//! last inner Sinkhorn solve to have converged, and the returned plan's
+//! marginals to be within that solve's tolerance (L¹): a loose outer `tol`
+//! cannot hide an inner solve that ran out of sweeps
+//! ([`GromovOptions::inner_max_iter`]). [`GromovResult::change`] and
+//! [`GromovResult::marginal_error`] report the last step and the returned
+//! plan's feasibility. The structures must be symmetric (the gradient formula
+//! above assumes it). The 2026-10-04 study compares 12 full plans against
+//! POT with shared initial plans (`test/fixtures/experimental.json`).
 //!
 //! **Mixed precision** ([`GromovOptions::mixed_precision`], default). The
 //! outer iteration is a contraction near its fixed point, so the gradient of
@@ -42,7 +53,7 @@
 
 use crate::linalg::{matmul, matmul_f32_into, transpose};
 use crate::sinkhorn::{scaling_plan_warm, Method, SinkhornOptions};
-use crate::util::{check_cost, check_weights};
+use crate::util::{check_balanced, check_cost, check_tolerance, check_weights};
 use crate::OtError;
 
 /// Options for entropic GW.
@@ -52,10 +63,16 @@ pub struct GromovOptions {
     pub reg: f64,
     /// Maximum outer iterations.
     pub max_iter: usize,
-    /// Stop when `‖P_new − P‖_F ≤ tol`.
+    /// Stop when `‖P_new − P‖_F ≤ tol` (and the plan is feasible, see the
+    /// module notes).
     pub tol: f64,
     /// Inner Sinkhorn sweeps per outer step.
     pub inner_max_iter: usize,
+    /// Optional initial coupling (n×m, row-major) with the marginals `p` and
+    /// `q` (within `1e-10 · max(Σp, 1)`, L¹) and no negative entry; `None`
+    /// starts from `p qᵀ / Σp`. Different starts may reach different
+    /// stationary points.
+    pub initial_plan: Option<Vec<f64>>,
     /// Compute the gradient products in f32 until the plan moves by less
     /// than 1e-7 per outer step, then update an f64 product with f32
     /// products of the plan's change, and finish with f64 products (see the
@@ -72,6 +89,7 @@ impl Default for GromovOptions {
             tol: 1e-9,
             inner_max_iter: 1000,
             mixed_precision: true,
+            initial_plan: None,
         }
     }
 }
@@ -85,8 +103,13 @@ pub struct GromovResult {
     pub gw_dist: f64,
     /// Outer iterations.
     pub iterations: usize,
-    /// Converged flag.
+    /// Whether the outer step met `tol` with a converged inner solve and a
+    /// feasible plan (see the module notes).
     pub converged: bool,
+    /// `‖P_new − P‖_F` of the last outer step; `∞` when none ran.
+    pub change: f64,
+    /// Largest L¹ error of the returned plan's row and column marginals.
+    pub marginal_error: f64,
 }
 
 /// Entropic GW between metric-measure spaces `(D, p)` (n×n) and `(D', q)` (m×m).
@@ -101,12 +124,27 @@ pub fn entropic_gromov_wasserstein(
     let m = q.len();
     let sp = check_weights(p, "p")?;
     let sq = check_weights(q, "q")?;
-    crate::util::check_balanced(sp, sq)?;
+    check_balanced(sp, sq)?;
     check_cost(d1, n, n)?;
     check_cost(d2, m, m)?;
-    if !(opts.reg > 0.0) {
+    // The gradient below is that of the square loss for symmetric D, D'.
+    for (d, size) in [(d1, n), (d2, m)] {
+        for i in 0..size {
+            for j in 0..i {
+                let (x, y) = (d[i * size + j], d[j * size + i]);
+                if (x - y).abs() > 1e-12 * x.abs().max(y.abs()).max(1.0) {
+                    return Err(OtError::InvalidParameter(
+                        "GW_requires_symmetric_structures",
+                        x,
+                    ));
+                }
+            }
+        }
+    }
+    if !(opts.reg > 0.0) || !opts.reg.is_finite() {
         return Err(OtError::InvalidParameter("reg", opts.reg));
     }
+    check_tolerance(opts.tol)?;
     // Constant part: [D² p]_i + [D'² q]_j
     let mut const_c = vec![0.0; n * m];
     let mut d1sq_p = vec![0.0; n];
@@ -130,8 +168,26 @@ pub fn entropic_gromov_wasserstein(
             const_c[i * m + j] = d1sq_p[i] + d2sq_q[j];
         }
     }
+    // D² p and D'² q overflow before the gradient does
+    check_cost(&const_c, n, m)?;
     let d2t = transpose(d2, m, m);
-    let mut plan: Vec<f64> = (0..n * m).map(|e| p[e / m] * q[e % m]).collect();
+    let mut plan: Vec<f64> = match &opts.initial_plan {
+        None => (0..n * m).map(|e| (p[e / m] / sp) * q[e % m]).collect(),
+        Some(initial) => {
+            if initial.len() != n * m {
+                return Err(OtError::Shape {
+                    expected: n * m,
+                    got: initial.len(),
+                    what: "initial_plan",
+                });
+            }
+            let err = marginal_error(initial, p, q);
+            if initial.iter().any(|&x| !(x >= 0.0)) || !(err <= 1e-10 * sp.max(1.0)) {
+                return Err(OtError::InvalidParameter("initial_plan_marginals", err));
+            }
+            initial.clone()
+        }
+    };
     let mut tens = vec![0.0; n * m];
     let mut tmp = vec![0.0; n * m]; // D P
     let mut sk_opts = SinkhornOptions {
@@ -164,7 +220,8 @@ pub fn entropic_gromov_wasserstein(
         check_cost(&tens, n, m)?;
         // the inner solve to a tenth of the last outer step (1e-12 at least)
         sk_opts.tol = (0.1 * last_step).clamp(1e-12, 1e-4);
-        scaling_plan_warm(p, q, &tens, &sk_opts, &mut fp, &mut gp, &mut new_plan);
+        let (_, inner_converged) =
+            scaling_plan_warm(p, q, &tens, &sk_opts, &mut fp, &mut gp, &mut new_plan);
         let mut delta = 0.0;
         for e in 0..n * m {
             let d = new_plan[e] - plan[e];
@@ -173,7 +230,12 @@ pub fn entropic_gromov_wasserstein(
         std::mem::swap(&mut plan, &mut new_plan);
         iters += 1;
         last_step = delta.sqrt();
-        if phase.observe(delta.sqrt(), opts.tol) {
+        // only an f64 step within `tol` ends the iteration, and only with a
+        // converged inner solve whose plan is feasible to its tolerance
+        if phase.observe(delta.sqrt(), opts.tol)
+            && inner_converged
+            && marginal_error(&plan, p, q) <= sk_opts.tol
+        {
             converged = true;
             break;
         }
@@ -181,12 +243,35 @@ pub fn entropic_gromov_wasserstein(
     gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut tmp, &mut tens);
     // ⟨L ⊗ P, P⟩ = Σ_ijkl L(D_ik, D'_jl) P_ij P_kl  (tens holds the gradient 2·L⊗P)
     let gw: f64 = 0.5 * tens.iter().zip(&plan).map(|(t, pp)| t * pp).sum::<f64>();
+    let marginal_error = marginal_error(&plan, p, q);
     Ok(GromovResult {
         plan,
         gw_dist: gw,
         iterations: iters,
         converged,
+        change: last_step,
+        marginal_error,
     })
+}
+
+/// `max(‖P1 − p‖₁, ‖Pᵀ1 − q‖₁)`, `∞` if `P` has a non-finite entry.
+fn marginal_error(plan: &[f64], p: &[f64], q: &[f64]) -> f64 {
+    let m = q.len();
+    if !plan.iter().all(|x| x.is_finite()) {
+        return f64::INFINITY;
+    }
+    let mut cols = vec![0.0; m];
+    let mut rows = 0.0;
+    for (row, &pi) in plan.chunks_exact(m).zip(p) {
+        let mut s = 0.0;
+        for (c, &x) in cols.iter_mut().zip(row) {
+            s += x;
+            *c += x;
+        }
+        rows += (s - pi).abs();
+    }
+    let cols: f64 = cols.iter().zip(q).map(|(c, qj)| (c - qj).abs()).sum();
+    rows.max(cols)
 }
 
 /// Below this outer step `‖P_new − P‖_F` the f32 products of the whole

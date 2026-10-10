@@ -8,6 +8,13 @@
  *
  * CPU reference: crates/ot-core/src/sinkhorn.rs (f64). This runs in f32; the
  * usable floor is roughly ε / max|C| ≥ 1e-4. Points must have d ≤ 4.
+ *
+ * Input that f32 cannot hold is rejected before any GPU allocation: a
+ * coordinate that is not finite as f32 (|v| > 3.4e38 included), a squared
+ * point-cloud diameter above f32 max, a `reg` that is not a normal positive
+ * f32, and an ε-scaling schedule longer than 1024 levels; so are integer
+ * controls that are not u32 integers and, for balanced OT, unequal masses.
+ * Every buffer a solve creates is destroyed on every exit path.
  */
 import { SINKHORN_WGSL } from "./sinkhorn_wgsl.js";
 
@@ -27,17 +34,17 @@ export interface GpuSinkhornProblem {
 export interface GpuSinkhornOptions {
   /** Entropic regularisation ε (in units of squared distance). */
   reg: number;
-  /** Max sweeps at the final ε. Default 1000. */
+  /** Max sweeps at the final ε (a u32 integer). Default 1000. */
   maxIter?: number;
   /** Balanced: stop when ‖P1 − a‖₁ ≤ tol. Unbalanced: stop when max|Δf|/ε ≤ tol. Default 1e-4 (f32). */
   tol?: number;
   /** ε-scaling ratio in (0,1); 0 disables. Default 0.5. */
   epsilonScaling?: number;
-  /** Check convergence every k sweeps (each check is a GPU readback). Default 10. */
+  /** Check convergence every k sweeps (each check is a GPU readback; a positive u32 integer). Default 10. */
   checkEvery?: number;
-  /** Sweeps per ε level above the target (warm starts only; the target level runs to `tol`). Default 5. */
+  /** Sweeps per ε level above the target (warm starts only; the target level runs to `tol`; a positive u32 integer). Default 5. */
   levelSweeps?: number;
-  /** Unbalanced KL reach ρ; Infinity (default) = balanced. */
+  /** Unbalanced KL reach ρ > 0; Infinity (default) = balanced, which needs equal masses (relative 1e-9, as on the CPU). */
   reach?: number;
   /** Over-relaxation ω ∈ [1, 2). Default 1. */
   omega?: number;
@@ -62,6 +69,35 @@ const WG = 256;
 const ROW_THREADS = 64;
 /** WebGPU's guaranteed `maxComputeWorkgroupsPerDimension`. */
 const MAX_GROUPS = 65535;
+/** Largest finite f32. Squared distances and ε live in f32 on the GPU. */
+const F32_MAX = 3.4028234663852886e38;
+/** Smallest normal f32: GPUs flush subnormals, so ε below this is 0 on the device. */
+const F32_MIN_NORMAL = 1.1754943508222875e-38;
+/** Most ε levels, the target included (as `kernel::MAX_LEVELS` on the CPU): more is a configuration error, not a long run. */
+const MAX_EPS_LEVELS = 1024;
+
+/** Everything `solve` derives from its arguments without touching the GPU. */
+interface PreparedSolve {
+  n: number;
+  m: number;
+  d: number;
+  xs: Float32Array;
+  ys: Float32Array;
+  logA: Float32Array;
+  logB: Float32Array;
+  a: GpuSinkhornProblem["a"];
+  schedule: number[];
+  reg: number;
+  maxIter: number;
+  tol: number;
+  checkEvery: number;
+  levelSweeps: number;
+  reach: number;
+  omega: number;
+}
+
+/** A safe integer in `[min, 2³² − 1]`. */
+const isU32 = (v: number, min: number): boolean => Number.isSafeInteger(v) && v >= min && v <= 0xffffffff;
 
 export class GpuSinkhorn {
   private constructor(
@@ -111,24 +147,58 @@ export class GpuSinkhorn {
 
   async solve(problem: GpuSinkhornProblem, opts: GpuSinkhornOptions): Promise<GpuSinkhornResult> {
     const t0 = performance.now();
+    // All validation and derivation happens before the first GPU allocation, so
+    // a rejected problem costs nothing on the device.
+    const prepared = this.prepare(problem, opts);
+    // Every buffer `execute` creates is registered here and destroyed on every
+    // exit path, including a rejected mapAsync or a lost device.
+    const owned: GPUBuffer[] = [];
+    try {
+      return await this.execute(prepared, owned, t0);
+    } finally {
+      for (const b of owned) b.destroy();
+    }
+  }
+
+  /** Validate the problem and derive host-side data (no GPU access). */
+  private prepare(problem: GpuSinkhornProblem, opts: GpuSinkhornOptions): PreparedSolve {
     const { d } = problem;
-    if (!(d >= 1 && d <= 4)) throw new Error("GpuSinkhorn: d must be 1..4");
+    if (!Number.isInteger(d) || !(d >= 1 && d <= 4)) throw new Error("GpuSinkhorn: d must be an integer in 1..4");
     const n = problem.a.length;
     const m = problem.b.length;
     if (problem.x.length !== n * d || problem.y.length !== m * d) throw new Error("GpuSinkhorn: point/weight length mismatch");
-    if (!(opts.reg > 0)) throw new Error("GpuSinkhorn: reg must be > 0");
+    // ε lives in f32 on the device: NaN, ±Infinity, a value that rounds to 0 or
+    // a subnormal would make the kernels divide by zero.
+    if (!(opts.reg > 0) || !(Math.fround(opts.reg) >= F32_MIN_NORMAL) || !Number.isFinite(Math.fround(opts.reg))) {
+      throw new Error(`GpuSinkhorn: reg must be > 0 and finite in f32 (between ${F32_MIN_NORMAL} and ${F32_MAX}), got ${opts.reg}`);
+    }
     const maxIter = opts.maxIter ?? 1000;
     const tol = opts.tol ?? 1e-4;
     const scaling = opts.epsilonScaling ?? 0.5;
-    const checkEvery = Math.max(1, opts.checkEvery ?? 10);
-    const levelSweeps = Math.max(1, opts.levelSweeps ?? 5);
+    const checkEvery = opts.checkEvery ?? 10;
+    const levelSweeps = opts.levelSweeps ?? 5;
     const reach = opts.reach ?? Infinity;
     const omega = opts.omega ?? 1;
-    const dev = this.device;
+    if (!isU32(maxIter, 0)) throw new Error("GpuSinkhorn: maxIter must be a finite non-negative u32 integer");
+    if (!isU32(checkEvery, 1)) throw new Error("GpuSinkhorn: checkEvery must be a finite positive u32 integer");
+    if (!isU32(levelSweeps, 1)) throw new Error("GpuSinkhorn: levelSweeps must be a finite positive u32 integer");
+    if (!Number.isFinite(tol) || tol < 0) throw new Error("GpuSinkhorn: tol must be finite and non-negative");
+    if (!(scaling === 0 || (scaling > 0 && scaling < 1))) throw new Error("GpuSinkhorn: epsilonScaling must be 0 or in (0,1)");
+    if (!(reach === Infinity || (Number.isFinite(reach) && reach > 0))) throw new Error("GpuSinkhorn: reach must be positive and finite or Infinity for balanced OT");
+    if (!Number.isFinite(omega) || !(omega >= 1 && omega < 2)) throw new Error("GpuSinkhorn: omega must be finite and in [1,2)");
 
-    const pad4 = (pts: ArrayLike<number>, k: number) => {
+    // Coordinates are stored as f32: a value that is finite as a double but
+    // overflows f32 (1e40) becomes Infinity on the device, so test the f32 image.
+    const pad4 = (pts: ArrayLike<number>, k: number, name: string) => {
       const out = new Float32Array(k * 4);
-      for (let i = 0; i < k; i++) for (let c = 0; c < d; c++) out[i * 4 + c] = pts[i * d + c];
+      for (let i = 0; i < k; i++) for (let c = 0; c < d; c++) {
+        const v = pts[i * d + c];
+        const f = Math.fround(v);
+        if (!Number.isFinite(f)) {
+          throw new Error(`GpuSinkhorn: ${name}[${i * d + c}] = ${v} is not finite as f32 (coordinates must be finite and within ±${F32_MAX})`);
+        }
+        out[i * 4 + c] = f;
+      }
       return out;
     };
     const logw = (w: ArrayLike<number>) => {
@@ -140,14 +210,19 @@ export class GpuSinkhorn {
         sum += v;
         out[i] = v > 0 ? Math.log(v) : -1e30;
       }
-      if (sum <= 0) throw new Error("GpuSinkhorn: weights must have positive mass");
-      return out;
+      if (!(sum > 0) || !Number.isFinite(sum)) throw new Error("GpuSinkhorn: weights must have finite positive total mass");
+      return { logs: out, sum };
     };
-    const xs = pad4(problem.x, n);
-    const ys = pad4(problem.y, m);
+    const xs = pad4(problem.x, n, "x");
+    const ys = pad4(problem.y, m, "y");
+    const { logs: logA, sum: massA } = logw(problem.a);
+    const { logs: logB, sum: massB } = logw(problem.b);
+    if (reach === Infinity && Math.abs(massA - massB) > 1e-9 * Math.max(massA, massB, 1e-300)) {
+      throw new Error(`GpuSinkhorn: balanced OT requires equal source and target mass, got ${massA} vs ${massB}`);
+    }
     // ε₀ = max C estimate: diameter² of the union bounding box.
-    let lo = [Infinity, Infinity, Infinity, Infinity];
-    let hi = [-Infinity, -Infinity, -Infinity, -Infinity];
+    const lo = [Infinity, Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity, -Infinity];
     for (const arr of [xs, ys]) {
       for (let i = 0; i < arr.length; i += 4) for (let c = 0; c < 4; c++) {
         lo[c] = Math.min(lo[c], arr[i + c]);
@@ -156,26 +231,63 @@ export class GpuSinkhorn {
     }
     let diam2 = 0;
     for (let c = 0; c < 4; c++) diam2 += (hi[c] - lo[c]) ** 2;
+    // Every pairwise ‖x−y‖² is ≤ diam2; if diam2 is not representable the
+    // kernels would overflow to Infinity on the device.
+    if (!(diam2 <= F32_MAX)) {
+      throw new Error(`GpuSinkhorn: squared diameter of the point cloud (${diam2}) overflows f32 (max ${F32_MAX}); rescale the points`);
+    }
+
+    // ε-scaling schedule: geometric from ε₀ down to reg. Bounded: a ratio so
+    // close to 1 that the loop would not finish in any useful time (or never
+    // moves, as for 1 − 1e-16) is rejected instead of looping.
+    const schedule: number[] = [];
+    if (scaling > 0 && scaling < 1) {
+      let e = Math.max(diam2, opts.reg);
+      while (e > opts.reg * (1 + 1e-6)) {
+        if (schedule.length >= MAX_EPS_LEVELS - 1) {
+          throw new Error(
+            `GpuSinkhorn: the ε-scaling schedule from ${diam2} down to reg=${opts.reg} needs more than ${MAX_EPS_LEVELS} levels at epsilonScaling=${scaling}; use a smaller epsilonScaling (e.g. 0.5), 0 to disable scaling, or a larger reg`,
+          );
+        }
+        schedule.push(e);
+        e *= scaling;
+      }
+    }
+    schedule.push(opts.reg);
+
+    return { n, m, d, xs, ys, logA, logB, a: problem.a, schedule, reg: opts.reg, maxIter, tol, checkEvery, levelSweeps, reach, omega };
+  }
+
+  /** Run a prepared solve; every buffer it creates goes into `owned` (destroyed by `solve`). */
+  private async execute(p: PreparedSolve, owned: GPUBuffer[], t0: number): Promise<GpuSinkhornResult> {
+    const { n, m, d, xs, ys, schedule, maxIter, tol, checkEvery, levelSweeps, reach, omega } = p;
+    const dev = this.device;
 
     const mk = (data: Float32Array, usage: number) => {
       const buf = dev.createBuffer({ size: Math.max(16, data.byteLength), usage, mappedAtCreation: true });
+      owned.push(buf);
       new Float32Array(buf.getMappedRange()).set(data);
       buf.unmap();
+      return buf;
+    };
+    const mkEmpty = (size: number, usage: number) => {
+      const buf = dev.createBuffer({ size, usage });
+      owned.push(buf);
       return buf;
     };
     const S = GPUBufferUsage.STORAGE;
     const bufX = mk(xs, S);
     const bufY = mk(ys, S);
-    const bufLogA = mk(logw(problem.a), S);
-    const bufLogB = mk(logw(problem.b), S);
+    const bufLogA = mk(p.logA, S);
+    const bufLogB = mk(p.logB, S);
     const bufF = mk(new Float32Array(n), S | GPUBufferUsage.COPY_SRC);
     const bufG = mk(new Float32Array(m), S | GPUBufferUsage.COPY_SRC);
     const auxLen = 2 * Math.max(n, m);
     const bufAux = mk(new Float32Array(auxLen), S | GPUBufferUsage.COPY_SRC);
-    const bufU = dev.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const readAux = dev.createBuffer({ size: auxLen * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    const readF = dev.createBuffer({ size: Math.max(16, n * 4), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    const readG = dev.createBuffer({ size: Math.max(16, m * 4), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const bufU = mkEmpty(32, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    const readAux = mkEmpty(auxLen * 4, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ);
+    const readF = mkEmpty(Math.max(16, n * 4), GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ);
+    const readG = mkEmpty(Math.max(16, m * 4), GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ);
 
     const bind = (out: GPUBuffer, inp: GPUBuffer, logIn: GPUBuffer, potIn: GPUBuffer, potOut: GPUBuffer, logOut: GPUBuffer) =>
       dev.createBindGroup({
@@ -196,7 +308,7 @@ export class GpuSinkhorn {
 
     // Uniforms are per-half-step (n_out/n_in swap), so keep two uniform
     // buffers rather than rewriting between dispatches inside one submit.
-    const bufU2 = dev.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const bufU2 = mkEmpty(32, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     const bgCol2 = dev.createBindGroup({
       layout: this.layout,
       entries: [
@@ -222,16 +334,6 @@ export class GpuSinkhorn {
       dev.queue.writeBuffer(buf, 0, bytes);
     };
 
-    const schedule: number[] = [];
-    if (scaling > 0 && scaling < 1) {
-      let e = Math.max(diam2, opts.reg);
-      while (e > opts.reg * (1 + 1e-6)) {
-        schedule.push(e);
-        e *= scaling;
-      }
-    }
-    schedule.push(opts.reg);
-
     // `softmin` handles WG / ROW_THREADS rows per workgroup; a grid wider
     // than the per-dimension limit wraps into a second dimension.
     const softminGroups = (rows: number): [number, number] => {
@@ -254,7 +356,7 @@ export class GpuSinkhorn {
       pass.end();
     };
 
-    const a = problem.a;
+    const a = p.a;
     let iterations = 0;
     let err = Infinity;
     let converged = false;
@@ -284,7 +386,7 @@ export class GpuSinkhorn {
           if (Number.isFinite(reach)) {
             // Unbalanced: marginals are free; stop on the fixed-point residual max|Δf|/ε.
             for (let i = 0; i < n; i++) e = Math.max(e, r[n + i]);
-            e /= opts.reg;
+            e /= p.reg;
           } else {
             for (let i = 0; i < n; i++) e += a[i] * r[i];
           }
@@ -328,7 +430,6 @@ export class GpuSinkhorn {
     readAux.unmap();
     readF.unmap();
     readG.unmap();
-    for (const b of [bufX, bufY, bufLogA, bufLogB, bufF, bufG, bufAux, bufU, bufU2, readAux, readF, readG]) b.destroy();
     return { f, g, transportCost: cost, mass, marginalError: err, iterations, converged, timeMs: performance.now() - t0 };
   }
 }

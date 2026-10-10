@@ -4,12 +4,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import * as api from "../dist/src/index.js";
 
 const wasm = await readFile(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url));
 await api.initOt(wasm);
-const fx = async (name) => JSON.parse(await readFile(new URL(`../../../test/fixtures/${name}.json`, import.meta.url), "utf8")).cases;
+const fixturePath = (name) => process.env.OT_ORACLE_DIR ? resolve(process.env.OT_ORACLE_DIR, `${name}.json`) : new URL(`../../../test/fixtures/${name}.json`, import.meta.url);
+const fx = async (name) => JSON.parse(await readFile(fixturePath(name), "utf8")).cases;
 const maxDiff = (a, b) => { let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m; };
+
+test("all pairwise metrics match independent SciPy cdist", async () => {
+  for (const c of await fx("pairwise_cost")) {
+    for (const [x, y] of [[c.x, c.y], [Float64Array.from(c.x), Float64Array.from(c.y)]]) {
+      const cost = api.pairwiseCost(x, y, c.d, c.metric, c.p);
+      assert.equal(cost.length, c.cost.length);
+      assert.ok(maxDiff(cost, c.cost) < 1e-11, `${c.metric} p=${c.p}`);
+    }
+  }
+});
 
 test("sinkhorn fixtures (POT sinkhorn_log)", async () => {
   for (const c of await fx("sinkhorn")) {
@@ -21,6 +33,19 @@ test("sinkhorn fixtures (POT sinkhorn_log)", async () => {
       const P = api.sinkhornPlan(c.a, c.b, C, r.f, r.g, c.reg);
       assert.ok(maxDiff(P, c.plan) < 1e-8, `plan diff n=${c.n}`);
       assert.ok(Math.abs(r.transportCost - c.transport_cost) < 1e-8);
+    }
+  }
+});
+
+test("zero-mass Sinkhorn fixtures use the converged POT log reference", async () => {
+  for (const c of await fx("sinkhorn_zero_weights")) {
+    for (const method of ["log", "dense"]) {
+      const r = api.sinkhorn(c.a, c.b, c.cost, {reg:c.reg,tol:1e-12,maxIter:100000,method});
+      assert.ok(r.converged, method);
+      const plan = api.sinkhornPlan(c.a,c.b,c.cost,r.f,r.g,c.reg);
+      assert.equal(plan.length,c.plan.length);
+      assert.ok(maxDiff(plan,c.plan)<1e-8, `${method}: plan`);
+      assert.ok(Math.abs(r.transportCost-c.transport_cost)<1e-8);
     }
   }
 });
@@ -131,7 +156,7 @@ test("emdVerify: each condition, as in the Rust verify tests", () => {
   assert.match(api.emdVerify(a, b, c, tamper((t) => { t.u[0] += 10; }), 1e-12), /^dual infeasible at/);
   assert.match(api.emdVerify(a, b, c, tamper((t) => { t.cost += 1; }), 1e-12), /^reported cost/);
   assert.match(api.emdVerify(a, b, c, tamper((t) => { t.u.fill(-100); }), 1e-12), /^duality gap/);
-  assert.equal(api.emdVerify(a, b, c, tamper((t) => { t.v[1] = NaN; }), 1e-12), "non-finite cost or potential");
+  assert.equal(api.emdVerify(a, b, c, tamper((t) => { t.v[1] = NaN; }), 1e-12), "potential v contains a non-finite entry");
   const neg = { plan: [0.6, -0.1, -0.1, 0.6], cost: 0, u: [0, 0], v: [0, 0], pivots: 0 };
   assert.match(api.emdVerify([0.5, 0.5], [0.5, 0.5], [0, 1, 1, 0], neg, 1e-12), /^negative plan entry at \(0,1\)/);
   // tolerances follow the costs plans move, not a far pair's 1e18
@@ -168,7 +193,8 @@ test("randomDirections: unit vectors, isotropic, pinned stream", () => {
   // the stream for seed 1 (xoshiro128**, splitmix32 seeding): changing it is an API change
   assert.deepEqual(Array.from(api.randomDirections(2, 3, 1)), PINNED_D3);
   assert.deepEqual(Array.from(api.randomDirections(1, 5, 1)), PINNED_D5);
-  assert.equal(api.randomDirections(3, 0, 1).length, 0);
+  // d = 0 has no unit sphere: an error, not an empty array
+  assert.throws(() => api.randomDirections(3, 0, 1), /parameter d/);
 });
 
 test("unbalanced fixtures (POT sinkhorn_unbalanced)", async () => {
@@ -184,10 +210,11 @@ test("unbalanced fixtures (POT sinkhorn_unbalanced)", async () => {
 test("barycenter fixtures (POT IBP and debiased)", async () => {
   for (const c of await fx("barycenter")) {
     const b = api.barycenter(c.hists, c.n, c.cost, c.weights, { reg: c.reg, tol: 1e-12, maxIter: 100000 });
-    assert.ok(maxDiff(b, c.barycenter) < 1e-7);
+    assert.ok(b.converged && b.iterations >= 1, "fixture barycenters must report convergence");
+    assert.ok(maxDiff(b.barycenter, c.barycenter) < 1e-7);
   }
   // debiased: no external oracle (see barycenter.rs); invariant only
-  const b = api.barycenter([1, 0, 0, 0, 0, 1], 3, api.pairwiseCost([0, 1, 2], [0, 1, 2], 1), [0.5, 0.5], { reg: 0.5, tol: 1e-12, debiased: true });
+  const { barycenter: b } = api.barycenter([1, 0, 0, 0, 0, 1], 3, api.pairwiseCost([0, 1, 2], [0, 1, 2], 1), [0.5, 0.5], { reg: 0.5, tol: 1e-12, debiased: true });
   assert.ok(Math.abs(b[0] - b[2]) < 1e-9 && Math.abs(b[0] + b[1] + b[2] - 1) < 1e-9);
 });
 
@@ -244,4 +271,13 @@ test("errors surface as JS Errors from every export", () => {
   const r = api.emd([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 1]);
   assert.ok(Math.abs(r.cost - 1.1) < 1e-12 && r.pivots === 0 && r.u.length === 2 && r.v.length === 2); // greedy start optimal
   assert.match(api.emdVerify([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 9], r, 1e-12), /differs from|duality gap|dual infeasible/);
+});
+
+test("wasm errors spell numbers as JavaScript's String(x), with OtError's wording", () => {
+  const H = [0.5, 0.5], C = [0, 1, 1, 0];
+  // a non-finite value (Rust's spelling was `inf`)
+  assert.throws(() => api.sinkhorn(H, H, C, { reg: Infinity }), { message: "invalid parameter reg=Infinity" });
+  // a small value (Rust's spelling was `-0.0000001`), and the same through emd's scratch exports
+  assert.throws(() => api.sinkhorn(H, H, C, { reg: 0.1, tol: -1e-7 }), { message: "invalid parameter tol=-1e-7" });
+  assert.throws(() => api.emd([1e-7], [2e-7], [1]), { message: "balanced OT needs equal mass: sum(a)=1e-7, sum(b)=2e-7" });
 });

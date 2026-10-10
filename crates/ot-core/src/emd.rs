@@ -1363,14 +1363,20 @@ fn scale2(mut x: f64, mut k: i32) -> f64 {
 /// mass a plan with these marginals can put on the arc). The result is
 /// accepted if and only if
 ///
-/// 1. the shapes match and every `C_ij`, `u_i`, `v_j` is finite;
+/// 1. `tol` is finite and non-negative, the shapes match, `a` and `b` are
+///    valid weights (finite, non-negative, with a positive finite total) whose
+///    totals agree within the solver's relative `MASS_TOL` (1e-9; only such a
+///    difference is rescaled away by `b'`), and every `C_ij`, `P_ij`, `u_i`,
+///    `v_j` and the reported cost are finite;
 /// 2. `|r_i − a_i| < tol` for every `i` and `|c_j − b'_j| < tol` for every
 ///    `j` (masses, absolute);
 /// 3. `P_ij ≥ 0` for every `(i, j)`;
 /// 4. `|⟨P, C⟩ − cost| ≤ tol · S`;
 /// 5. `G + V ≤ tol · S`.
 ///
-/// Every comparison fails on `NaN`. Then every plan `Q ≥ 0` with the
+/// The verifier fails closed: every comparison fails on `NaN`, and a
+/// non-finite input is refused with a message naming it before any
+/// comparison (a `NaN` or infinite `tol` would otherwise waive the checks). Then every plan `Q ≥ 0` with the
 /// marginals of `P` has `⟨P, C⟩ ≤ ⟨Q, C⟩ + tol · (S + ⟨Q, |C|⟩)`: the
 /// potentials cancel (`Σ_ij (P_ij − Q_ij)(u_i + v_j) = 0`), so
 /// `⟨P, C⟩ − ⟨Q, C⟩ = ⟨P, R⟩ − ⟨Q, R⟩ ≤ G + V + tol · ⟨Q, |C|⟩`, using
@@ -1389,15 +1395,40 @@ fn scale2(mut x: f64, mut k: i32) -> f64 {
 /// (`|C| = 10¹⁸`, a cost no plan uses) let plans up to 1.9 % above the
 /// optimum, with `u = v = 0`, be certified.
 pub fn verify(a: &[f64], b: &[f64], cost: &[f64], r: &EmdResult, tol: f64) -> Result<(), String> {
+    if !(tol >= 0.0 && tol.is_finite()) {
+        return Err(format!(
+            "tolerance must be finite and non-negative, got {tol}"
+        ));
+    }
     let n = a.len();
     let m = b.len();
     if r.plan.len() != n * m || r.u.len() != n || r.v.len() != m || cost.len() != n * m {
         return Err("shape mismatch".into());
     }
-    if !cost.iter().chain(&r.u).chain(&r.v).all(|x| x.is_finite()) {
-        return Err("non-finite cost or potential".into());
+    let Ok(sa) = check_weights(a, "a") else {
+        return Err("source weights must be finite and non-negative with positive mass".into());
+    };
+    let Ok(sb) = check_weights(b, "b") else {
+        return Err("target weights must be finite and non-negative with positive mass".into());
+    };
+    let finite = |v: &[f64]| v.iter().all(|x| x.is_finite());
+    for (v, what) in [
+        (cost, "cost matrix"),
+        (&r.plan[..], "plan"),
+        (&r.u[..], "potential u"),
+        (&r.v[..], "potential v"),
+    ] {
+        if !finite(v) {
+            return Err(format!("{what} contains a non-finite entry"));
+        }
     }
-    let scale = a.iter().sum::<f64>() / b.iter().sum::<f64>();
+    if !r.cost.is_finite() {
+        return Err(format!("reported cost {} is not finite", r.cost));
+    }
+    if check_balanced(sa, sb).is_err() {
+        return Err(format!("source and target mass differ: {sa} vs {sb}"));
+    }
+    let scale = sa / sb;
     let mut rows = vec![0.0; n];
     let mut cols = vec![0.0; m];
     for i in 0..n {
@@ -1854,8 +1885,90 @@ mod tests {
         bad.v[1] = f64::NAN;
         assert_eq!(
             verify(&a, &b, &c, &bad, 1e-12).unwrap_err(),
-            "non-finite cost or potential"
+            "potential v contains a non-finite entry"
         );
+    }
+
+    /// NaN fails every `<` and `>=` comparison, so a verifier written as
+    /// "return Err if x >= tol" accepts an all-NaN certificate. Every
+    /// non-finite input, and a tolerance that would waive the checks, must be
+    /// a rejection with a message that names the culprit.
+    #[test]
+    fn verify_fails_closed_on_non_finite_values() {
+        let a = [0.4, 0.6];
+        let b = [0.5, 0.5];
+        let c = [1.0, 3.0, 2.0, 1.0];
+        let r = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+        assert!(verify(&a, &b, &c, &r, 1e-12).is_ok());
+
+        // the exact case from the pre-production audit: one all-NaN "result"
+        let nan = EmdResult {
+            plan: vec![f64::NAN],
+            cost: f64::NAN,
+            u: vec![f64::NAN],
+            v: vec![f64::NAN],
+            pivots: 0,
+        };
+        assert!(verify(&[1.0], &[1.0], &[0.0], &nan, 1e-9)
+            .unwrap_err()
+            .contains("plan"));
+
+        for bad_value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut bad = r.clone();
+            bad.plan[0] = bad_value;
+            assert!(verify(&a, &b, &c, &bad, 1e-12)
+                .unwrap_err()
+                .contains("plan"));
+            let mut bad = r.clone();
+            bad.u[1] = bad_value;
+            assert!(verify(&a, &b, &c, &bad, 1e-12)
+                .unwrap_err()
+                .contains("potential u"));
+            let mut bad = r.clone();
+            bad.v[0] = bad_value;
+            assert!(verify(&a, &b, &c, &bad, 1e-12)
+                .unwrap_err()
+                .contains("potential v"));
+            let mut bad = r.clone();
+            bad.cost = bad_value;
+            assert!(verify(&a, &b, &c, &bad, 1e-12)
+                .unwrap_err()
+                .contains("reported cost"));
+            let mut cc = c;
+            cc[2] = bad_value;
+            assert!(verify(&a, &b, &cc, &r, 1e-12)
+                .unwrap_err()
+                .contains("cost matrix"));
+            assert!(verify(&[bad_value, 0.6], &b, &c, &r, 1e-12)
+                .unwrap_err()
+                .contains("source weights"));
+            assert!(verify(&a, &[0.5, bad_value], &c, &r, 1e-12)
+                .unwrap_err()
+                .contains("target weights"));
+            // a non-finite tolerance would waive every check
+            assert!(verify(&a, &b, &c, &r, bad_value)
+                .unwrap_err()
+                .contains("tolerance"));
+        }
+        // zero-mass or negative weights make the mass ratio meaningless
+        assert!(verify(&a, &[0.0, 0.0], &c, &r, 1e-12)
+            .unwrap_err()
+            .contains("target weights"));
+        assert!(verify(&[-0.4, 0.6], &b, &c, &r, 1e-12)
+            .unwrap_err()
+            .contains("source weights"));
+        assert!(verify(&a, &b, &c, &r, -1e-12)
+            .unwrap_err()
+            .contains("tolerance"));
+        // the consequence the audit cared about: a zero plan for positive
+        // marginals must not pass under a NaN tolerance
+        let mut zero = r.clone();
+        zero.plan = vec![0.0; 4];
+        assert!(verify(&a, &b, &c, &zero, f64::NAN).is_err());
+        // masses beyond the solver's tolerance are not rescaled into another problem
+        assert!(verify(&a, &[1.0, 1.0], &c, &r, 1e-12)
+            .unwrap_err()
+            .contains("mass differ"));
     }
 
     #[test]

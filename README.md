@@ -11,13 +11,13 @@ with a WebGPU kernel for large entropic problems. Private (topo-lab), MIT.
 
 | Solver | Where | Status | Oracle |
 |---|---|---|---|
-| Pairwise costs (sq-Euclidean, Euclidean, Minkowski-p) | `ot-core::cost` | stable | hand-computed |
+| Pairwise costs (sq-Euclidean, Euclidean, Minkowski-p) | `ot-core::cost` | stable | SciPy `cdist`; hand-computed |
 | Entropic OT: stabilised kernel scaling with absorption (Schmitzer 2019) and safeguarded over-relaxation (Thibault et al. 2021) by default, log-domain fallback, ε-scaling for large cost spread / ε, dense method, Sinkhorn divergence `S_ε` | `ot-core::sinkhorn` | stable | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms |
 | Exact OT (transportation LP) by network simplex; square problems with equal masses (n ≤ 512) first as assignments (Jonker–Volgenant shortest augmenting paths), returned with an exact optimality certificate | `ot-core::emd` | stable | POT `emd`; LP-duality certificate on random instances; brute force and exact integer optima |
 | 1-D closed form (`W_p^p`) and sliced Wasserstein | `ot-core::one_d` | stable | POT `wasserstein_1d`, `sliced_wasserstein_distance`; exact EMD on 1-D inputs |
 | KL-unbalanced Sinkhorn (same stabilised kernel, over-relaxed) | `ot-core::unbalanced` | stable | POT `sinkhorn_unbalanced` |
-| Fixed-support entropic barycenters (IBP on stabilised kernels, over-relaxed); debiased variant (Janati et al. 2020, log domain) | `ot-core::barycenter` | stable (plain IBP) / **experimental** (`debiased=true`) | POT `bregman.barycenter` for plain IBP; log-domain IBP; symmetry tests; debiased is not under the 1e-7 POT claim |
-| Entropic Gromov–Wasserstein (f32 gradient products for the early outer steps, f64 to the tolerance) | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init); all-f64 run |
+| Fixed-support entropic barycenters (IBP on stabilised kernels, over-relaxed); debiased variant (Janati et al. 2020, log domain) | `ot-core::barycenter` | stable (plain IBP) / **experimental** (`debiased=true`) | POT `bregman.barycenter` for plain IBP; log-domain IBP; symmetry tests; debiased: 15 accepted small-support POT references, unresolved cases kept, not under the 1e-7 POT claim |
+| Entropic Gromov–Wasserstein (f32 gradient products for the early outer steps, f64 to the tolerance) | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init); 12 full plans with three shared initial plans; all-f64 run |
 | Persistence-diagram distances: exact `W_q` (`L_p` ground metric, `q ≥ 1`) and exact bottleneck, essential points matched by kind | `ot-core::persistence` | stable | GUDHI `wasserstein_distance` (POT exact) and `bottleneck_distance(e=0)`, Hera bottleneck (δ=0), brute force over partial matchings; metric axioms (proptest) |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver, `benchmarks/gpu_parity_*.md` |
 | **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU; imported from `ot-wasm/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
@@ -27,21 +27,26 @@ fixtures (`cargo test --release`); the persistence-diagram distances match
 GUDHI to 1e-12 relative (`W_q`) and GUDHI and Hera to 4 ulp (bottleneck). Entropic Gromov–Wasserstein is experimental
 and non-convex: the oracle gate is ~1e-4 relative on `gw_dist` with a shared
 init (`gromov_matches_pot_loosely`), not 1e-7. Debiased barycenters
-(`debiased=true`) are experimental and are not under the 1e-7 POT claim. The
-GPU kernel matches the f64 solver to ~1e-6 relative in transport cost.
+(`debiased=true`) are experimental and are not under the 1e-7 POT claim. On
+the parity scenarios the GPU kernel's transport costs are within 1e-5 relative
+of the f64 solver; the parity gate allows 2e-3. See
+[numerical contracts](docs/NUMERICAL_CONTRACTS.md) for what each result
+certifies, residuals, initialization, experimental scope and fresh-reference
+commands.
 
 ## Tests and oracles
 
 | Suite | Count | Oracle |
 |---|---|---|
-| Rust unit tests (`ot-core`) | 60 | closed forms, hand-solved instances, LP-duality certificate, pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks |
+| Rust unit tests (`ot-core`) | 73 | closed forms, hand-solved instances, LP-duality certificate (failing closed on non-finite input), pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks, the ε-schedule cap |
 | Rust oracle tests | 23 functions, 81 fixture cases | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`linear_sum_assignment`, HiGHS LP), exact integer min-cost flow (networkx, for tiny cost scales and separated clusters), 1-D Gaussian closed form, GUDHI 3.12 and Hera (persistence diagrams; also scaled by 10^±60, and with a shifted copy 10^3 or 10^6 away whose share is solved on its own), brute force |
 | Rust property tests (proptest) | 7 properties × 300–400 cases | duality certificate, transpose symmetry, scale invariance of `emd` (k = 10^-150 … 10^150), marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds, diagram distances = brute force with metric axioms |
-| Rust validation tests | 11 | every error path of every public function |
-| Binding logic tests (`ot-wasm::api`, native) | 7 | every export and error path |
-| wasm-bindgen wrapper tests (real wasm in Node) | 2 | every `#[wasm_bindgen]` export, JS `Error` mapping |
-| Node package tests | 20 | 79 of the 81 fixture cases again (all but `sinkhorn_zero_weights`) through the compiled wasm and the TypeScript API |
-| WebGPU parity (headless Chrome) | 19 checks | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths; f64 product: `GpuMatmul` on both paths (wasm, GPU) with padded shapes and non-f32 inputs, chains, resident matrices, error paths |
+| Rust validation, audit and transport regression tests | 25 | every error path of every public function; non-finite controls, unbounded ε schedules and derived overflow; barycenter and GW stopping certificates, initial plans and starts that differ; small residual masses on the line; certificates of unequal masses |
+| Binding logic tests (`ot-wasm::api`, native) | 9 | every export and error path, the packed layouts of the plain and detailed exports |
+| wasm-bindgen wrapper tests (real wasm in Node) | 4 | every `#[wasm_bindgen]` export, JS `Error` mapping, the assignment kernels |
+| Node package tests | 77 | all 105 fixture cases again through the compiled wasm and the TypeScript API (SciPy `cdist` for every metric included); the experimental POT corpus; integer controls, fail-closed `emdVerify`, `initOt` after a failed load, convergence diagnostics, budget exhaustion, GPU host preflight, JavaScript's spelling of numbers in wasm errors |
+| Experimental POT corpus (`test/fixtures/experimental.json`) | 15 accepted debiased barycenters, 12 GW plans | 2 unresolved debiased references kept; full GW plans, independently summed quadratic objectives, three shared initial plans |
+| WebGPU parity (headless Chrome) | 19 checks, 17 safety assertions | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths; f64 product: `GpuMatmul` on both paths (wasm, GPU) with padded shapes and non-f32 inputs, chains, resident matrices, error paths; invalid controls, input f32 cannot hold and unequal balanced masses fail before any buffer is allocated, and no solve leaves a buffer behind |
 
 Line coverage of the Rust workspace is **100%** (`cargo llvm-cov`, CI-gated), excluding
 the `#[wasm_bindgen]` wrappers in `crates/ot-wasm/src/lib.rs`, which cannot run
@@ -49,9 +54,10 @@ natively and are instead executed as wasm in Node by the wrapper tests.
 
 Two findings from the oracle work are recorded in the code rather than hidden by
 loose tolerances: POT's classical `method='sinkhorn'` does not reach the
-`sinkhorn_log` fixed point on zero-mass atoms, and POT's `barycenter_debiased`
-does not converge on our 1-D fixtures (neither does ours: `debiased` is
-experimental, see `crates/ot-core/src/barycenter.rs`).
+`sinkhorn_log` fixed point on zero-mass atoms, and some POT `barycenter_debiased`
+references fail convergence or doubled-budget drift checks. Those unresolved
+cases are kept alongside the 15 accepted small-support references;
+`debiased` remains experimental (`crates/ot-core/src/barycenter.rs`).
 
 ## Numbers (2026-10-05, Apple M2 Ultra, one core)
 
@@ -120,7 +126,11 @@ npm run test:gpu                             # headless Chrome with WebGPU (macO
 npm run bench:gpu                            # GPU timings, repeated runs
 ```
 
-Regenerate oracles (needs Python with `pot`, `numpy`, `scipy`, `gudhi`): `python3 scripts/gen_fixtures.py`.
+Fresh temporary oracle checks: install `scripts/requirements-oracles.txt`, then
+run `python scripts/check_python_oracles.py`; the optional manual CI job
+`oracle-check` runs the same check. To replace fixtures on purpose, use
+`scripts/gen_fixtures.py`, `scripts/gen_exact_fixtures.py` and
+`scripts/generate_experimental_oracles.py`.
 
 ## Usage
 
@@ -141,12 +151,48 @@ const bn = diagramBottleneck(dgm1, dgm2);                // matching: Int32Array
 ```
 
 Weights must be finite and non-negative; balanced solvers need equal total
-mass. Errors are thrown as JS `Error`s with a message, never wasm traps.
+mass. Errors are thrown as JS `Error`s with a message, never wasm traps; the
+numbers in a message are spelled as JavaScript spells them (`String(x)`:
+`invalid parameter reg=Infinity`, `invalid parameter tol=-1e-7`).
+
+Behaviour worth knowing:
+
+- `initOt` caches a successful load only. If the load fails (bad URL, truncated
+  binary) the next call retries instead of returning the first error again.
+- `emdVerify` returns `""` only when the LP-duality certificate holds. A
+  non-finite weight, cost, plan entry, potential, reported cost or tolerance,
+  a negative tolerance, and input masses that differ by more than the
+  solver's relative 1e-9 are reported as violations that name the field.
+- `barycenter` returns `{ barycenter, iterations, converged, change, residual }`.
+  Success requires both the histogram change and the coupling residual to meet
+  `tol`. A false status returns the last iterate; `maxIter: 0` is an error,
+  and so are histograms of different masses.
+- `gromovWasserstein` accepts `initialPlan` and `innerMaxIter` and returns
+  `change` and `marginalError`; the structures must be symmetric. Its status
+  describes local stopping and feasibility; different initializations can
+  yield different results.
+- `sinkhornDivergence` adds aggregate `converged`, `marginalError` and
+  `iterations` for all three solves. Inspect these before using its value.
+- `sinkhornUnbalanced` with `regM: Infinity` is balanced Sinkhorn and needs
+  equal masses.
+- Integer controls (`d`, `n`, `l`, `maxIter`, `innerMaxIter`, `maxPivots`,
+  `seed`) must be integers in range; a fraction or a value that would wrap at
+  the wasm boundary is an error, not a truncated value.
 
 ## Precision
 
 CPU is f64. WebGPU is f32: scale coordinates to O(1) and keep
 `ε / max C ≳ 1e-4`; for smaller ε or a sparse plan use `emd`.
+
+`GpuSinkhorn.solve` rejects, before allocating any GPU buffer, input the f32
+kernels cannot represent: a coordinate that is not finite as f32 (NaN, ±∞, or
+|v| > 3.4e38, so `1e40` is an error), a squared point-cloud diameter above
+3.4e38, and a `reg` that is not finite or is below the smallest normal f32
+(1.2e-38); also integer controls that are not u32 integers (`maxIter`,
+`checkEvery`, `levelSweeps`) and, for balanced OT, masses that differ by more
+than a relative 1e-9. The ε-scaling schedule has at most 1024 levels (as on
+the CPU); a ratio so close to 1 that it would need more throws and names the
+cap. Buffers are released on every exit path, including failures.
 
 ## Roadmap
 

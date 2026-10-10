@@ -2,6 +2,169 @@
 
 ## Unreleased
 
+Audit fixes and numerical validation, ported (2026-10-10). The fixes of the
+2026-09-26 pre-production audit (made 2026-10-01) and the numerical
+validation of 2026-10-04/07 were written on 175a977 and kept uncommitted
+(snapshot `wip/ot-audit-2026-10`); here they are re-implemented on the
+solvers rewritten since. Tests: cargo 123 → 143, wasm-bindgen 3 → 4, npm
+25 → 77, WebGPU parity 19 checks plus a `safety` result of 17 assertions.
+wasm 261,546 → 245,729 bytes, 16,415 under the 262,144-byte budget: error
+messages now spell their numbers in JavaScript, which keeps Rust's float
+formatting out of the wasm (below).
+Size sweep against 86b0808 (alternating rounds, medians): `emd` within
++2.4% at every size (minimum times within 2%), Sinkhorn, the divergence,
+unbalanced Sinkhorn, GW, 1-D, sliced and `randomDirections` within the
+noise (±5%); `pairwiseCost` 45 ns (11%) slower at n = 8 (the coordinate
+checks), unchanged from n = 32; the barycenter as below.
+
+From the audit:
+
+- **Breaking:** `barycenter` returns `{ barycenter, iterations, converged,
+  change, residual }` instead of a bare `Float64Array`, so an exhausted
+  `maxIter` is no longer indistinguishable from a solution; the wasm export
+  `barycenter_solve` packs `[iterations, converged, barycenter...]`, and
+  `max_iter = 0` is `InvalidParameter("max_iter")` (it returned NaN).
+- `emd::verify` / `emdVerify` fail closed: a tolerance that is not finite
+  and non-negative, weights that are not finite and non-negative with a
+  positive finite total, input masses that differ by more than the solver's
+  relative 1e-9 (only such a difference is rescaled by `b'`), and a
+  non-finite cost, plan entry, potential or reported cost are each refused
+  with a message naming the field (`"potential v contains a non-finite
+  entry"` replaces `"non-finite cost or potential"`). The certificate rule
+  of 2026-10-05 (tolerances scaled by `S = Σ P |C|`) is kept: it is stricter
+  than the `tol · max |C|` rule the audit branch still had.
+- `initOt` (`src/init.ts`) no longer caches a rejected load; a later call
+  retries.
+- `GpuSinkhorn.solve` validates everything before its first allocation and
+  destroys its buffers in a `finally` (a rejected input used to leave 2 to
+  12 buffers behind): coordinates must be finite as f32 (`1e40` was ∞ on the
+  device and the ε schedule never ended), the squared diameter within f32,
+  `reg` a normal positive f32, `maxIter`, `checkEvery` and `levelSweeps` u32
+  integers (`checkEvery` and `levelSweeps` at least 1, where 0 was clamped to
+  1), balanced masses equal within a relative 1e-9; the ε schedule has at
+  most 1024 levels, the target included (as on the CPU; the audit branch
+  allowed 1024 coarse levels). `npm run test:gpu` adds a `safety` result
+  (17 assertions, each case in a worker on its own device with
+  `createBuffer`/`destroy` counted) and fails when it is missing.
+- The npm package carries `LICENSE`, `THIRD_PARTY_LICENSES.md`, `README.md`
+  and `docs/NUMERICAL_CONTRACTS.md`, byte-identical copies of the repo-root
+  files (`npm test` fails on drift, `npm run sync:docs` refreshes them).
+  `"private": true` stays (the audit snapshot dropped it without a note; the
+  package is not to be published under its unscoped name).
+
+From the numerical validation:
+
+- **Barycenter:** `BarycenterResult::{change, residual}`; `converged` now
+  requires both the histogram change and the largest L¹ marginal residual
+  of the couplings (rows against each histogram, columns against `p`, which
+  the over-relaxed `v`-step of ADR-010 leaves inexact, and for debiasing the
+  self-coupling) to meet `tol`. Plain IBP reads the rows off the next
+  iteration's `u`-pass and the columns off the `v`-step, so the test costs
+  no pass over the kernels, but it takes more iterations: on the size
+  sweep's inputs the residual was 1.5 to 730 times the change where the
+  change alone stopped, and the certified stop takes 4–17 more iterations.
+  At the sweep's `tol` (calibrated with the old rule) a call takes
+  1.11–1.73× as long (n = 8 to 1024); at matched accuracy
+  (`‖p − p_ref‖₁ ≤ 1e-6`, `tol` recalibrated by the sweep's rule: 3e-6 to
+  1e-4 instead of 1e-7 to 3e-6) 0.94–1.10× (three alternating rounds each,
+  medians). Histograms of different masses are refused, a problem of
+  weight 0 no longer turns `log p` into NaN, `C/ε` and `1/ε` must be
+  representable (`reg_numerical_range`), and a NaN iterate is an error.
+  wasm `barycenter_detailed` returns `[iterations, converged, change,
+  residual, p]`.
+- **Gromov–Wasserstein:** **new** `GromovOptions::initial_plan` (a coupling
+  of `p` and `q`; Rust struct literals need the field or
+  `..Default::default()`) and `GromovResult::{change, marginal_error}`;
+  `converged` also requires the last inner solve to have converged and the
+  plan to be within its tolerance (a tenth of the previous outer step, 1e-12
+  to 1e-4, as ADR-011 amended sets it; the validation branch had a fixed
+  1e-12), so a loose outer `tol` cannot hide an exhausted
+  `inner_max_iter`; the product start is divided by the total mass;
+  asymmetric structures and overflowing `D²p` are refused. wasm
+  `gromov_detailed` takes the inner budget and the initial plan; TypeScript
+  `innerMaxIter`, `initialPlan`.
+- **Sinkhorn divergence:** `sinkhornDivergence` returns `converged` (all
+  three solves), `marginalError` (their largest) and `iterations` (their
+  sum); wasm `sinkhorn_divergence_detailed`. `sinkhorn_divergence_solve`,
+  `gromov_solve` and `barycenter_solve` stay, as thin wrappers over the
+  detailed functions (one copy of each solver in the wasm).
+- **Controls:** `tol` must be finite and non-negative in every iterative
+  solver; every CPU ε schedule has at most 1024 levels
+  (`epsilon_scaling_schedule_exceeds_1024`), also when the over-relaxed
+  solvers skip ε-scaling (ADR-009), so whether a ratio is accepted does not
+  depend on the costs; `reg` finite for barycenters and GW; Minkowski, 1-D
+  and sliced exponents finite; weights whose total overflows refused.
+  `UnbalancedOptions::reg_m = ∞` stays balanced Sinkhorn (2026-10-04; the
+  audit branch refused it because it produced NaN there) and is now refused
+  with `MassMismatch` for unequal masses, where the potentials drifted.
+- **Costs and 1-D:** `pairwiseCost` refuses non-finite coordinates
+  (`InvalidParameter("x" | "y")`) and costs that overflow (`InvalidCost`,
+  checked row by row only when `d · (2 max |coordinate|)^q` could
+  overflow); the 1-D quantile merge keeps every positive residual mass (the
+  `MASS_TOL` threshold dropped slivers whose cost can be large); 1-D costs
+  that overflow are refused; the sliced mean is taken incrementally.
+- **TypeScript controls:** `d`, `n`, `l`, `maxIter`, `innerMaxIter`,
+  `maxPivots` and `seed` must be integers in range (u32; `seed` a safe
+  integer) instead of being truncated or wrapped at the wasm boundary;
+  unknown metrics and methods are refused; `randomDirections` with `d = 0`
+  is an error (it returned an empty array).
+- **Oracles:** `test/fixtures/experimental.json` (POT 0.9.6: 16 debiased
+  barycenters, 15 accepted and agreeing to 1e-7, one unresolved, plus a
+  drifting stress case; 12 GW plans from three shared starts, agreeing to
+  1e-8 in plan and objective with the mixed-precision GW of ADR-011) and
+  `pairwise_cost.json` (SciPy `cdist`, every metric), both run in Node;
+  `scripts/check_python_oracles.py` regenerates every Python oracle
+  (POT, SciPy, GUDHI, networkx; pins in `scripts/requirements-oracles.txt`)
+  in a temporary directory and runs the Node comparisons on it, and the
+  manual CI job `oracle-check` runs it; `.github/actionlint.yaml`;
+  `docs/NUMERICAL_CONTRACTS.md`.
+- `scripts/build_wasm.sh` builds into a staging directory (the previous
+  `pkg/` stays intact until both files are ready), honours
+  `CARGO_TARGET_DIR`, refuses unknown modes, and strips the `producers` and
+  `target_features` sections (250 bytes, no engine reads them).
+
+Added by the port, to fit the wasm budget:
+
+- **Error messages from wasm spell numbers as JavaScript does**
+  (`String(x)`), with the same wording: `invalid parameter reg=inf` →
+  `invalid parameter reg=Infinity`, `invalid parameter tol=-0.0000001` →
+  `invalid parameter tol=-1e-7`, `balanced OT needs equal mass:
+  sum(a)=0.0000001, sum(b)=0.0000002` → `… sum(a)=1e-7, sum(b)=2e-7`,
+  `invalid parameter reg_numerical_range=0.000…0001` (307 zeros) →
+  `…=1e-308`. The spelling differs only for ±∞, magnitudes below 1e-6 or
+  from 1e21 (exponent notation) and −0 (now `0`); `NaN`, `0.5` and `2` are
+  unchanged. `OtError::message_with(num)` holds the wording once: `Display`
+  passes Rust's spelling (native messages are unchanged), the wasm bindings
+  pass the imported global `String`, and `emd_error()` formats its stored
+  error the same way. Every wasm error goes through these two paths; the
+  TypeScript and GPU messages were already JavaScript's.
+
+Tests adapted to this code's API: the spread copies of `emd` results in
+`wrapper-honesty.test.mjs` (an `EmdResult` is a class whose `plan`, `u` and
+`v` are getters, which a spread drops) now copy the fields; the `reg_m = ∞`
+rejections (Rust and Node) assert balanced Sinkhorn for equal masses and
+`MassMismatch` otherwise; this code's own tests expect the new `emdVerify`
+message and the `d = 0` error of `randomDirections`. No test asserted a
+number's spelling in a wasm message; a new one in `fixtures.test.mjs` pins
+`Infinity`, `-1e-7` and the `emd` path, and `error.rs` pins that the caller
+spells the numbers.
+
+**wasm size: 245,729 bytes, 16,415 under the 262,144-byte budget** (Rust
+1.98.1, binaryen 123), 15,817 less than 86b0808. Before the change above
+the port was at 270,708 bytes (+9,162 over 86b0808: the barycenter +4,370
+for its stopping certificate, validation and a second export, pairwise costs
++1,670, Gromov–Wasserstein +1,160, the divergence +710, data +584). The
+change removed Rust's float formatting from the wasm: `<&f64 as
+Display>::fmt` (14,031 bytes), `flt2dec`'s Dragon (`mul_pow10`, bignum
+`mul_digits` and `mul_pow2`) and Grisu (`possibly_round`) pieces,
+`digits_to_dec_str`, `Formatter::pad_formatted_parts` and
+`write_formatted_parts`, `<OtError as Display>::fmt` and 3.7 KB of their
+tables (−24,979 bytes in all; `OtError::message_with` adds 850). Also made
+smaller without changing results or timings: the weight, balance and
+tolerance checks out of line (−2.9 KB), the coordinate scan out of line
+(−1.1 KB), the metadata sections (−250 B), and each plain-layout export
+calls its detailed one, so every solver is compiled once.
+
 `GpuMatmul` (2026-10-06, ADR-013, `benchmarks/gpu_matmul_2026-10-06.md`):
 products too small for a GPU round trip run in wasm, the WGSL kernel is
 about 1.5× faster, transfers are staged, and matrices can stay on the GPU.

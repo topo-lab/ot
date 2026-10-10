@@ -32,16 +32,20 @@
     "pkg/",
     "gpu/sinkhorn.wgsl",
     "gpu/matmul.wgsl",
-    "README.md"
+    "LICENSE",
+    "THIRD_PARTY_LICENSES.md",
+    "README.md",
+    "docs/NUMERICAL_CONTRACTS.md"
   ],
   "scripts": {
     "build": "npm run build:wasm && npm run build:ts",
     "build:wasm": "../../scripts/build_wasm.sh",
     "build:ts": "node scripts/embed_wgsl.mjs && tsc -p tsconfig.json && rm -rf dist/pkg && cp -R pkg dist/pkg",
     "typecheck": "node scripts/embed_wgsl.mjs && tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/*.test.mjs",
+    "test": "node scripts/check_package_docs.mjs && node --test test/*.test.mjs",
     "test:gpu": "node test/run_gpu_parity.mjs",
-    "bench:gpu": "GPU_PAGE=test/gpu_bench.html node test/run_gpu_parity.mjs"
+    "bench:gpu": "GPU_PAGE=test/gpu_bench.html node test/run_gpu_parity.mjs",
+    "sync:docs": "node scripts/check_package_docs.mjs --write"
   },
   "engines": {
     "node": ">=20"

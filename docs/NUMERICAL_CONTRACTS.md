@@ -1,0 +1,109 @@
+# Numerical contracts and reference checks
+
+CPU arithmetic is f64; WebGPU arithmetic is f32. An iterative solver's
+`converged` field certifies its stopping rules on this problem and tolerance.
+It is not a general accuracy or global optimality certificate. Inspect the
+status before using a budget-exhausted result as a solution.
+
+## Returned quantities and stopping rules
+
+| API | Quantity | How to assess the result |
+|---|---|---|
+| `emd` | Unregularized transport cost, the plan (non-zero entries and the dense plan) and dual potentials | `emdVerify` checks feasibility, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves; it returns an empty string only for a valid certificate at the supplied tolerance |
+| `sinkhorn` | Transport cost under the entropic plan; separate dual objective and potentials | Check `converged` and L1 `marginalError`; regularization changes the problem |
+| `sinkhornDivergence` | Cross transport cost minus half the two self transport costs | This is the transport-cost form, not the dual-objective form; `converged` requires all three solves to pass, `marginalError` is their maximum, and `iterations` their sum |
+| `wasserstein1d` | `W_p^p` | Take the p-th root when a distance is needed |
+| `slicedWasserstein` | Rooted p-distance averaged over the supplied projections | Supplied directions determine the approximation; `randomDirections` has a deterministic seed |
+| `sinkhornUnbalanced` | Transport cost and resulting mass under KL marginal penalties | Check status; relaxed marginal equality is part of the problem. `regM = Infinity` is balanced OT and needs equal masses |
+| `barycenter` | Last fixed-support histogram | `converged` requires the L1 histogram `change` and the largest L1 coupling `residual` (rows against each histogram, columns against the barycenter, and for debiasing the self-coupling) to meet `tol`; `maxIter` must be at least 1 |
+| `gromovWasserstein` | Square-loss quadratic objective `gwDist` and local plan | `change` is the Frobenius plan change; `marginalError` is the maximum L1 marginal error. Success also requires the last inner Sinkhorn solve to converge, to a tenth of the previous outer step (between 1e-12 and 1e-4), and the returned plan to be within that tolerance. The value is not a square-root distance or proof of a global minimum |
+| `diagramWasserstein`, `diagramBottleneck` | Exact `W_q` and bottleneck distance between persistence diagrams, with a matching | Exact (no tolerance); `Infinity` when the essential parts cannot be matched |
+
+The `sinkhorn_divergence_solve` and `gromov_solve` WASM exports keep their
+packed layouts; `barycenter_solve` packs `[iterations, converged,
+barycenter...]`. The `barycenter_detailed`, `gromov_detailed` and
+`sinkhorn_divergence_detailed` exports carry the diagnostics used by the
+TypeScript wrapper. Ship the rebuilt JS and WASM together. Rust
+`GromovOptions` adds `initial_plan`; consumers with explicit full struct
+literals must add it or use `..Default::default()`.
+
+The 1D quantile merge retains every positive representable residual mass; a
+small mass can still carry a large cost across a distant support gap. Both 1D
+and sliced APIs require finite `p >= 1` and reject unrepresentable derived
+costs. Sliced costs are averaged without first forming an overflowing sum.
+EMD certificates enforce the same relative mass-balance tolerance (1e-9) as
+the solver before applying its small target-mass correction; a certificate
+cannot normalize an infeasible unequal-mass problem into a different one.
+Pairwise costs reject non-finite coordinates, a non-finite Minkowski exponent
+and costs that overflow.
+
+## Scope and comparison evidence
+
+Plain barycenters and the ordinary CPU solver fixtures keep their existing
+POT/SciPy comparison gates. These are finite-corpus tests, not uniform error
+bounds over arbitrary inputs. Exact EMD additionally has independently checked
+LP feasibility and duality certificates, including randomized property tests,
+and exact optima from integer min-cost flow.
+
+Debiased barycenters remain **experimental**. The corpus contains 16
+smooth-histogram cases on 3/5-point 1D supports at regularization 0.01/0.05.
+Fifteen POT references pass stopping, mass and doubled-budget drift checks;
+their histograms agree to 1e-7. One reference fails that acceptance rule and is
+kept explicitly unresolved. A separate regularization-0.5 reference changes by
+about 0.0099 between 10,000 and 20,000 iterations, so it supplies no accepted
+histogram oracle. That stress case and budget exhaustion remain visible tests.
+Small-support agreement does not establish general debiased stability.
+
+Entropic GW remains **experimental and nonconvex**. Twelve POT comparisons use
+2/3-point structures, two regularizations and three shared feasible initial
+plans (product, diagonal, reversed diagonal). Full plans and independently
+summed O(n^4) objectives agree to 1e-8 on this corpus, with the default mixed
+precision (f32 gradient products for the early outer steps). Distinct
+initializations can converge to distinct stationary results; product
+initialization alone is insufficient evidence. `initialPlan` permits a
+reproducible comparison; `innerMaxIter` makes an exhausted inner budget
+observable. Non-unit mass uses the normalized product initialization
+`p*q/totalMass`.
+
+Structure matrices for GW must be finite and symmetric. The experimental
+solvers reject nonfinite controls and numerical overflow in derived
+kernels/objectives. JS dimension and iteration controls reject fractional
+values and u32 wraparound instead of allowing WASM conversion to truncate
+them. Barycenter input histograms must have equal mass; zero-weight
+histograms do not contribute to its geometric mean.
+
+WebGPU's current parity gate allows 2e-3 relative transport-cost difference
+from CPU f64 on its named scenarios. This is a tested gate, not a universal
+f32 accuracy bound. Scale coordinates and regularization sensibly; inspect
+convergence, especially near underflow. Existing f32 range checks, bounded
+epsilon schedules and buffer cleanup remain required.
+GPU solve controls are validated before buffer allocation: integer dimensions,
+budgets, check intervals and level sweeps, finite nonnegative stopping
+tolerances, a scaling ratio of 0 or in (0,1), positive KL reach (or Infinity
+for balanced OT), and relaxation in [1,2). Balanced source/target masses must
+agree within the same relative 1e-9 input tolerance as the CPU; finite reach
+permits unequal masses. The CPU and GPU ε schedules have at most 1024 levels.
+
+## Fresh references and other checks
+
+```sh
+python -m pip install -r scripts/requirements-oracles.txt
+python scripts/check_python_oracles.py
+```
+
+The runner generates the 97 ordinary POT/SciPy/GUDHI/networkx cases and the
+experimental corpus in a temporary directory, copies the recorded v0.1.1
+far-pair plans (`emd_far_pair.json`, which no Python library produces), then
+compares them through the current built WASM and TypeScript package. It
+preserves committed fixtures. The manual CI `oracle-check` job performs this
+after downloading that run's built package; local success and remote CI
+success are separate evidence.
+
+Run native Rust unit/property/validation/API tests, real wasm-bindgen tests in
+Node, package tests, typechecks and clippy with the commands in the README.
+Rust's 100% line coverage gate excludes the thin `lib.rs` JS wrappers, which
+must run as actual WASM. High coverage does not establish mathematical
+correctness; it complements the independent comparisons and certificates.
+
+References: [POT barycenters](https://pythonot.github.io/gen_modules/ot.bregman.html),
+[POT Gromov–Wasserstein](https://pythonot.github.io/gen_modules/ot.gromov.html).

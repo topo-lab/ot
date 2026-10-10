@@ -49,6 +49,12 @@ for (const r of results) {
   if ((r.kind === "matmul" || r.kind === "matmul-chain" || r.kind === "matmul-device") && !(r.relErr < 1e-5 && (r.gpuRelErr ?? 0) < 1e-5)) ok = false;
   if (r.kind === "matmul-errors" && !r.allThrew) ok = false;
   if (r.kind === "budget-and-zero" && !(r.shortConverged === false && r.shortIters >= 3 && r.zeroRelErr < 2e-3 && r.available === true)) ok = false;
+  if (r.kind === "safety") {
+    for (const [name, pass] of Object.entries(r.checks ?? {})) if (!pass) console.log(`safety check failed: ${name} ${JSON.stringify(r.cases)}`);
+    if (!r.ok) ok = false;
+  }
 }
+// The safety result must be present: a page that never reached it is a failure, not a pass.
+if (!results.some((r) => r.kind === "safety")) { console.log("safety result missing"); ok = false; }
 console.log(ok ? "GPU parity: PASS" : "GPU parity: FAIL");
 process.exit(ok ? 0 : 1);

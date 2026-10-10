@@ -81,6 +81,26 @@ jobs:
             packages/ot-wasm/pkg
             packages/ot-wasm/dist
 
+  oracle-check:
+    name: Fresh POT, SciPy, GUDHI and networkx references (optional)
+    if: github.event_name == 'workflow_dispatch'
+    needs: wasm
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ot-wasm-pkg
+          path: packages/ot-wasm
+      - run: python -m pip install -r scripts/requirements-oracles.txt
+      - run: python scripts/check_python_oracles.py
+
   # GPU parity needs a WebGPU adapter; hosted macOS runners have no Metal GPU
   # and Linux runners need SwiftShader. Run on a self-hosted GPU runner when
   # one is labelled `gpu`, otherwise skip (the CPU oracle tests still gate).

@@ -8,14 +8,15 @@
 //! Sliced Wasserstein (Rabin, Peyré, Delon, Bernot 2011; Bonneel, Rabin,
 //! Peyré, Pfister 2015) averages this 1-D cost over projection directions.
 
-use crate::util::{check_weights, sort_pairs, MASS_TOL};
+use crate::util::{check_weights, sort_pairs};
 use crate::OtError;
 
 /// `W_p^p` between the discrete measures `Σ a_i δ_{x_i}` and `Σ b_j δ_{y_j}` on ℝ.
 ///
 /// Weights are normalised to probability measures internally, so `a` and `b`
 /// need not sum to one (they must have positive mass). Returns the transport
-/// *cost* (`W_p` to the power `p`), matching POT's `wasserstein_1d`.
+/// *cost* (`W_p` to the power `p`), matching POT's `wasserstein_1d`. `p` must
+/// be finite and at least 1, and a cost that overflows is `InvalidCost`.
 pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Result<f64, OtError> {
     if x.len() != a.len() {
         return Err(OtError::Shape {
@@ -31,7 +32,7 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
             what: "y",
         });
     }
-    if !(p >= 1.0) {
+    if !(p >= 1.0 && p.is_finite()) {
         return Err(OtError::InvalidParameter("p", p));
     }
     let sa = check_weights(a, "a")?;
@@ -39,7 +40,11 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
     if x.iter().chain(y).any(|v| !v.is_finite()) {
         return Err(OtError::InvalidCost);
     }
-    Ok(sorted_cost(&argsort(x), &argsort(y), x, y, a, b, sa, sb, p))
+    let cost = sorted_cost(&argsort(x), &argsort(y), x, y, a, b, sa, sb, p);
+    if !cost.is_finite() {
+        return Err(OtError::InvalidCost);
+    }
+    Ok(cost)
 }
 
 /// Indices of `v` in increasing order (ties by index, i.e. a stable argsort).
@@ -85,22 +90,24 @@ fn sorted_cost(
         }
         ra -= w;
         rb -= w;
-        // Advance whichever atom is exhausted (both, if equal). Use a tolerance
-        // so accumulated rounding cannot strand a sliver of mass.
-        let tol = MASS_TOL;
-        if ra <= tol {
+        // Subtracting min(ra, rb) leaves at least one residual exactly zero;
+        // advance whichever atom is exhausted (both, if equal). Every positive
+        // residual is kept: a tiny mass can carry a large cost between
+        // distant supports, so a mass tolerance (it was 1e-9) is no bound on
+        // the error in the cost.
+        if ra <= 0.0 {
             i += 1;
         }
-        if rb <= tol {
+        if rb <= 0.0 {
             j += 1;
         }
         if i == ix.len() || j == iy.len() {
             break;
         }
-        if ra <= tol {
+        if ra <= 0.0 {
             ra = a[ix[i]] / sa;
         }
-        if rb <= tol {
+        if rb <= 0.0 {
             rb = b[iy[j]] / sb;
         }
     }
@@ -111,7 +118,8 @@ fn sorted_cost(
 ///
 /// `projections` is `l × d` row-major (one unit direction per row). Returns
 /// `( (1/l) Σ_l W_p^p(P_l# α, P_l# β) )^{1/p}`, matching POT's
-/// `sliced_wasserstein_distance`. Callers who want random directions should
+/// `sliced_wasserstein_distance`; the mean is taken incrementally, so
+/// representable costs do not overflow in their sum. Callers who want random directions should
 /// draw them (e.g. Gaussian, normalised) and pass them in: this crate has no
 /// RNG dependency and results must be reproducible across CPU and GPU.
 pub fn sliced_wasserstein(
@@ -149,7 +157,7 @@ pub fn sliced_wasserstein(
             what: "projections",
         });
     }
-    if !(p >= 1.0) {
+    if !(p >= 1.0 && p.is_finite()) {
         return Err(OtError::InvalidParameter("p", p));
     }
     check_weights(a, "a")?;
@@ -166,9 +174,10 @@ pub fn sliced_wasserstein(
         for j in 0..m {
             py[j] = dot(&y[j * d..(j + 1) * d], dir);
         }
-        acc += wasserstein_1d(&px, &py, a, b, p)?;
+        // each W_p^p is finite (else the `?` returned), and so is their mean
+        acc += (wasserstein_1d(&px, &py, a, b, p)? - acc) / (k + 1) as f64;
     }
-    Ok((acc / l as f64).powf(1.0 / p))
+    Ok(acc.powf(1.0 / p))
 }
 
 #[inline]

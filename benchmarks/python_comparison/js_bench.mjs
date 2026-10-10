@@ -170,7 +170,7 @@ function build(c, label, tol) {
     }
     case "barycenter": {
       const H = load(`bary_hists_${n}`), C = load(`bary_cost_${n}`), w = uniform(c.k);
-      return { call: () => api.barycenter(H, n, C, w, { reg: c.reg, tol, maxIter: 100000 }), keep: (p) => ({ p }) };
+      return { call: () => api.barycenter(H, n, C, w, { reg: c.reg, tol, maxIter: 100000 }), keep: (r) => ({ p: r.barycenter }) };
     }
     case "gromovWasserstein": {
       const d1 = load(`gw_d1_${n}`), d2 = load(`gw_d2_${n}`), p = uniform(n);

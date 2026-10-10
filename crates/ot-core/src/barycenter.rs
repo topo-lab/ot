@@ -41,20 +41,40 @@
 //! `y_k = ln(p_j/q_k)`. Writing `q_k = p e^{−y_k}` and using `Σ_k λ_k y_k = 0`,
 //! that sum is `p [(ω²/2 − ω) Σλy² + ((ω−1)³ + 1)/6 Σλy³ + …]`, negative for
 //! `ω ≤ 1.9` and `max |y_k| < 0.1`, so it is only evaluated outside that band.
-//! Same fixed point and stopping rule `‖p_new − p‖₁ ≤ tol`.
+//! Same fixed point and stopping rule (below).
+//!
+//! **Stopping.** `‖p_new − p‖₁ ≤ tol` alone does not make the iterate a
+//! solution, so it is checked independently whenever the step passes (and
+//! after the last iteration): the couplings `diag(u_k) K̂_k diag(v_k)` must
+//! have row marginals within `tol` of `b_k` and column marginals within `tol`
+//! of `p` (exact after a plain `v`-step, not after a relaxed one), and for
+//! debiasing the self-coupling `diag(d) K diag(d)` must have marginals within
+//! `tol` of `p`. [`BarycenterResult::change`] and
+//! [`BarycenterResult::residual`] report both quantities; `converged` means
+//! both met `tol`. Plain IBP reads the row marginals off the next
+//! iteration's `u`-pass (`u_i (K̂ v)_i` before `u` moves) and the column
+//! marginals off the `v`-step, so the test costs no pass over the kernels; an
+//! iterate that passes is returned without that next iteration. On the size
+//! sweep's inputs (n = 8–1024, k = 4, ε = 0.002, its calibrated `tol`) the
+//! residual was 1.5 to 730 times the histogram change when the change alone
+//! first met `tol`, so the certified stop takes 4–17 iterations more than the
+//! step test alone (the histogram then moves by 7e-8 to 8e-7 in L¹).
 //!
 //! **Debiased status (experimental).** On 1-D fixtures with ε ≳ 0.05·diam²
 //! the debiased fixed-point iteration drifts for > 10⁵ iterations, both here
 //! and in POT's `barycenter_debiased` (checked 2026-09-15 with `stopThr=0`:
 //! POT's output still moves by 2e-2 between 20k and 60k iterations). So there
-//! is no independent oracle for `debiased = true`; it is tested on invariants
-//! only (single-histogram fixed point, symmetry, mass) and `converged` must be
-//! consulted. See docs/ROADMAP.md (M2) for the planned convergence study.
+//! is no general accuracy claim for `debiased = true`. The 2026-10-04 study
+//! adds 15 accepted, independently converged POT comparisons on smooth small
+//! 1-D supports at ε = 0.01 and 0.05; two unresolved reference cases remain
+//! recorded (`scripts/generate_experimental_oracles.py`,
+//! `test/fixtures/experimental.json`). Consult `converged` and the
+//! diagnostics; broader stability remains experimental.
 
 use crate::fastmath::{self, ExpK};
 use crate::kernel::{self, Kernel, TAU};
 use crate::relax::{self, Relax};
-use crate::util::{check_cost, check_weights, safe_ln};
+use crate::util::{check_balanced, check_cost, check_tolerance, check_weights, max_abs, safe_ln};
 use crate::OtError;
 
 /// Options for the barycenter solver.
@@ -62,9 +82,10 @@ use crate::OtError;
 pub struct BarycenterOptions {
     /// Entropic regularisation ε > 0.
     pub reg: f64,
-    /// Maximum IBP iterations.
+    /// Maximum IBP iterations (at least 1).
     pub max_iter: usize,
-    /// Stop when `‖p_new − p‖₁ ≤ tol`.
+    /// Stop when `‖p_new − p‖₁ ≤ tol` and every coupling's marginals are
+    /// within `tol` (L¹) of `b_k` and `p` (see the module notes).
     pub tol: f64,
     /// Debiased barycenter (Janati et al. 2020). **Experimental.** Off = plain IBP (POT-compatible, under the 1e-7 oracle); `true` is not under that claim.
     pub debiased: bool,
@@ -88,12 +109,20 @@ impl Default for BarycenterOptions {
 /// Result of the barycenter solver.
 #[derive(Clone, Debug)]
 pub struct BarycenterResult {
-    /// The barycenter histogram (length n, sums to the common mass).
+    /// The barycenter histogram (length n, sums to the common mass): the
+    /// last iterate, a solution only when `converged`.
     pub barycenter: Vec<f64>,
     /// Iterations used.
     pub iterations: usize,
-    /// Converged flag.
+    /// Whether `change` and `residual` both met `tol`.
     pub converged: bool,
+    /// L¹ change `‖p_new − p‖₁` of the last iteration; `∞` after a single one.
+    pub change: f64,
+    /// Largest L¹ marginal residual of the couplings at the returned iterate
+    /// (rows against `b_k`, columns against `p`, and for debiasing the
+    /// self-coupling against `p`); evaluated whenever `change` met `tol` and
+    /// after the last iteration.
+    pub residual: f64,
 }
 
 /// Compute the entropic barycenter of `k` histograms (`hists` is `k × n`
@@ -126,24 +155,42 @@ pub fn barycenter(
     }
     let sw = check_weights(weights, "weights")?;
     check_cost(cost, n, n)?;
-    if !(opts.reg > 0.0) {
+    if !(opts.reg > 0.0) || !opts.reg.is_finite() {
         return Err(OtError::InvalidParameter("reg", opts.reg));
     }
+    check_tolerance(opts.tol)?;
+    // With no iteration there is no iterate to return (it would be NaN).
+    if opts.max_iter == 0 {
+        return Err(OtError::InvalidParameter("max_iter", 0.0));
+    }
     let lam: Vec<f64> = weights.iter().map(|w| w / sw).collect();
+    // The histograms must carry one mass: the barycenter has it, and the
+    // couplings cannot match histograms of different masses to one `p`.
+    let mass = check_weights(&hists[..n], "hists")?;
     for kk in 0..k {
-        check_weights(&hists[kk * n..(kk + 1) * n], "hists")?;
+        check_balanced(mass, check_weights(&hists[kk * n..(kk + 1) * n], "hists")?)?;
+    }
+    // The kernels and their logarithms are built from `C/ε` and `1/ε`.
+    if !(max_abs(cost).max(1.0) / opts.reg).is_finite() {
+        return Err(OtError::InvalidParameter("reg_numerical_range", opts.reg));
     }
     let mut p = vec![f64::NAN; n];
     let mut iters = 0;
     let mut converged = false;
+    let mut change = f64::INFINITY;
+    let mut residual = f64::INFINITY;
     if opts.debiased {
         let mut s = LogIbp::new(hists, n, cost, &lam, opts.reg);
         while iters < opts.max_iter {
             s.iterate(true);
             iters += 1;
-            if p_step(&mut p, &s.log_p) <= opts.tol {
-                converged = true;
-                break;
+            change = p_step(&mut p, &s.log_p);
+            if change <= opts.tol || iters == opts.max_iter {
+                residual = s.residual(hists, &p);
+                if change <= opts.tol && residual <= opts.tol {
+                    converged = true;
+                    break;
+                }
             }
         }
     } else {
@@ -151,23 +198,56 @@ pub fn barycenter(
         let mut relax = opts.overrelaxation.then(Relax::new);
         while iters < opts.max_iter {
             let omega = relax.as_ref().map_or(1.0, Relax::omega);
-            s.iterate(omega);
-            iters += 1;
-            let delta = p_step(&mut p, &s.log_p);
-            if delta <= opts.tol {
-                converged = true;
-                break;
+            // The `u`-pass of the next iteration measures the rows of the
+            // iterate in `p` (its columns were measured by its `v`-step).
+            if let Some(rows) = s.start(omega) {
+                if change <= opts.tol {
+                    residual = max_or_nan(rows, s.col_err());
+                    if residual <= opts.tol {
+                        converged = true;
+                        break;
+                    }
+                }
+                s.finish(omega);
             }
+            iters += 1;
+            change = p_step(&mut p, &s.log_p);
             if let Some(r) = relax.as_mut() {
-                r.observe(delta);
+                r.observe(change);
             }
         }
+        if !converged {
+            // the budget ran out: the last iterate's residual, by one pass
+            residual = s.residual(&p);
+            converged = change <= opts.tol && residual <= opts.tol;
+        }
     }
+    // A NaN or overflowing iterate is an error, not a histogram.
+    check_weights(&p, "barycenter")?;
     Ok(BarycenterResult {
         barycenter: p,
         iterations: iters,
         converged,
+        change,
+        residual,
     })
+}
+
+/// `a.max(b)`, but NaN if either is NaN (`f64::max` drops a NaN operand).
+fn max_or_nan(a: f64, b: f64) -> f64 {
+    if b > a || b.is_nan() {
+        b
+    } else {
+        a
+    }
+}
+
+/// `LSE_j(row_j + v_j)` with the vectorised `exp` (`buf` is scratch).
+fn lse(row: &[f64], v: &[f64], buf: &mut [f64]) -> f64 {
+    for ((x, &r), &vj) in buf.iter_mut().zip(row).zip(v) {
+        *x = r + vj;
+    }
+    fastmath::logsumexp_in_place(buf)
 }
 
 /// `p ← exp(log_p)`; returns `‖p_new − p_old‖₁` (∞ on the first call).
@@ -231,13 +311,6 @@ impl<'a> LogIbp<'a> {
     /// One IBP iteration (plain or debiased); leaves `log p` in `log_p`.
     fn iterate(&mut self, debiased: bool) {
         let (n, k) = (self.n, self.lam.len());
-        // LSE_j(row_j + v_j) with the vectorised exp (`buf` is scratch).
-        let lse = |row: &[f64], v: &[f64], buf: &mut [f64]| -> f64 {
-            for ((x, &r), &vj) in buf.iter_mut().zip(row).zip(v) {
-                *x = r + vj;
-            }
-            fastmath::logsumexp_in_place(buf)
-        };
         // u_k = b_k / (K v_k)  →  log u = log b − LSE_j(log K_ij + log v_j)
         for kk in 0..k {
             let lv = &self.log_v[kk * n..(kk + 1) * n];
@@ -254,9 +327,13 @@ impl<'a> LogIbp<'a> {
             }
         }
         // log p = Σ_k λ_k (log v_k + log Kᵀu_k)   [+ log d if debiased, without the v factor]
+        // (a problem of weight 0 is left out: 0 · (−∞) would be NaN)
         for j in 0..n {
             let mut s = 0.0;
             for kk in 0..k {
+                if self.lam[kk] == 0.0 {
+                    continue;
+                }
                 s += self.lam[kk]
                     * if debiased {
                         self.ktu[kk * n + j]
@@ -283,6 +360,30 @@ impl<'a> LogIbp<'a> {
             self.log_d.copy_from_slice(&self.ktu[..n]);
         }
     }
+
+    /// Largest L¹ marginal residual of the debiased solver's couplings: the
+    /// rows of `diag(u_k) K diag(v_k)` against `b_k` (its columns are `p`
+    /// after the `v`-step) and the marginal of the self-coupling
+    /// `diag(d) K diag(d)` against `p`. NaN if any is.
+    fn residual(&mut self, hists: &[f64], p: &[f64]) -> f64 {
+        let (n, k) = (self.n, self.lam.len());
+        let mut worst = 0.0;
+        for kk in 0..k {
+            let lv = &self.log_v[kk * n..(kk + 1) * n];
+            let mut err = 0.0;
+            for i in 0..n {
+                let l = lse(&self.log_k[i * n..(i + 1) * n], lv, &mut self.buf);
+                err += ((self.log_u[kk * n + i] + l).exp() - hists[kk * n + i]).abs();
+            }
+            worst = max_or_nan(worst, err);
+        }
+        let mut err = 0.0;
+        for i in 0..n {
+            let l = lse(&self.log_k[i * n..(i + 1) * n], &self.log_d, &mut self.buf);
+            err += ((self.log_d[i] + l).exp() - p[i]).abs();
+        }
+        max_or_nan(worst, err)
+    }
 }
 
 /// Plain IBP on stabilised kernels (see the module notes).
@@ -303,6 +404,9 @@ struct KernelIbp<'a> {
     t: Vec<f64>,
     log_q: Vec<f64>,
     log_p: Vec<f64>,
+    /// `Σ_j |v_kj t_kj − p_j|` per problem: the L¹ column error of each
+    /// coupling, set by the last `v`-step.
+    cols: Vec<f64>,
     scratch: Vec<f64>,
     fallback: Option<LogIbp<'a>>,
 }
@@ -329,17 +433,26 @@ impl<'a> KernelIbp<'a> {
             t: vec![0.0; k * n],
             log_q: vec![0.0; k * n],
             log_p: vec![0.0; n],
+            cols: vec![0.0; k],
             scratch,
             fallback: None,
         }
     }
 
-    /// One IBP iteration relaxed by `omega`; leaves `log p` in `log_p`.
-    fn iterate(&mut self, omega: f64) {
-        if !self.half_step_u(omega) {
+    /// The `u`-pass of an iteration ([`Self::half_step_u`]), returning the
+    /// rows' error of the couplings it started from; `None` after a whole
+    /// log-domain iteration instead (a kernel row or column sum vanished).
+    fn start(&mut self, omega: f64) -> Option<f64> {
+        let rows = self.half_step_u(omega);
+        if rows.is_none() {
             self.log_iteration();
-            return;
         }
+        rows
+    }
+
+    /// The rest of an iteration after [`Self::half_step_u`]: the `v`-step and
+    /// the absorptions it calls for.
+    fn finish(&mut self, omega: f64) {
         self.half_step_v(omega);
         for kk in 0..self.lam.len() {
             let r = kk * self.n..(kk + 1) * self.n;
@@ -355,17 +468,22 @@ impl<'a> KernelIbp<'a> {
     }
 
     /// `u_k ← b_k / (K̂_k v_k)` (relaxed) and `t_k = K̂_kᵀ u_k` for every
-    /// problem; `false` if a kernel row or column sum vanished.
-    fn half_step_u(&mut self, omega: f64) -> bool {
+    /// problem. Returns the largest L¹ row error `Σ_i |u_i (K̂ v)_i − b_i|` of
+    /// the couplings it started from (read off the same pass, before `u`
+    /// moves), or `None` if a kernel row or column sum vanished.
+    fn half_step_u(&mut self, omega: f64) -> Option<f64> {
         let n = self.n;
         let ek = ExpK::new();
+        let mut worst = 0.0;
         for kk in 0..self.lam.len() {
             let r = kk * n..(kk + 1) * n;
             let kern = self.own[kk].as_ref().unwrap_or(&self.base);
             let b = &self.hists[r.clone()];
             let u = &mut self.u[r.clone()];
             let t = &mut self.t[r.clone()];
+            let mut rows = 0.0;
             let ok = kern.fused(&self.v[r], t, |i, s| {
+                rows += (u[i] * s - b[i]).abs();
                 if b[i] > 0.0 {
                     if !(s > 0.0 && s.is_finite()) {
                         return None;
@@ -377,16 +495,23 @@ impl<'a> KernelIbp<'a> {
                 Some(u[i])
             });
             if !ok || !t.iter().all(|&x| x > 0.0 && x.is_finite()) {
-                return false;
+                return None;
             }
+            worst = max_or_nan(worst, rows);
         }
-        true
+        Some(worst)
+    }
+
+    /// The largest column error of the couplings after the last `v`-step.
+    fn col_err(&self) -> f64 {
+        self.cols.iter().fold(0.0, |m, &x| max_or_nan(m, x))
     }
 
     /// `p = Π_k (v_k ∘ t_k)^{λ_k}`, then `v_k ← p / t_k` (relaxed per column,
     /// see the module notes).
     fn half_step_v(&mut self, omega: f64) {
         let (n, k) = (self.n, self.lam.len());
+        self.cols.fill(0.0);
         for kk in 0..k {
             for j in 0..n {
                 self.log_q[kk * n + j] = (self.v[kk * n + j] * self.t[kk * n + j]).ln();
@@ -395,7 +520,10 @@ impl<'a> KernelIbp<'a> {
         for j in 0..n {
             let mut s = 0.0;
             for kk in 0..k {
-                s += self.lam[kk] * self.log_q[kk * n + j];
+                // a problem of weight 0 is left out: 0 · (−∞) would be NaN
+                if self.lam[kk] != 0.0 {
+                    s += self.lam[kk] * self.log_q[kk * n + j];
+                }
             }
             self.log_p[j] = s;
         }
@@ -423,8 +551,40 @@ impl<'a> KernelIbp<'a> {
                 } else {
                     p / self.t[e]
                 };
+                // the coupling's column j is now v_kj t_kj
+                self.cols[kk] += (self.v[e] * self.t[e] - p).abs();
             }
         }
+    }
+
+    /// Largest L¹ marginal residual of the couplings `diag(u_k) K̂_k diag(v_k)`:
+    /// rows against `b_k`, columns against `p` (not exact after a relaxed
+    /// `v`-step). Both marginals come from one pass over each kernel (for the
+    /// last iterate, which no further `u`-pass measures). NaN if any is.
+    fn residual(&mut self, p: &[f64]) -> f64 {
+        let n = self.n;
+        let mut worst = 0.0;
+        for kk in 0..self.lam.len() {
+            let r = kk * n..(kk + 1) * n;
+            let kern = self.own[kk].as_ref().unwrap_or(&self.base);
+            let (b, u, v) = (&self.hists[r.clone()], &self.u[r.clone()], &self.v[r]);
+            let col = &mut self.scratch;
+            col.fill(0.0);
+            let mut rows = 0.0;
+            for i in 0..n {
+                let row = kern.row(i);
+                rows += (u[i] * fastmath::dot(row, v) - b[i]).abs();
+                for (c, &x) in col.iter_mut().zip(row) {
+                    *c += u[i] * x;
+                }
+            }
+            let mut cols = 0.0;
+            for ((&c, &vj), &pj) in col.iter().zip(v).zip(p) {
+                cols += (vj * c - pj).abs();
+            }
+            worst = max_or_nan(max_or_nan(worst, rows), cols);
+        }
+        worst
     }
 
     /// Absorb problem `kk`'s scalings into its potentials and rebuild its own kernel.
@@ -463,6 +623,8 @@ impl<'a> KernelIbp<'a> {
             self.v[e] = 1.0;
         }
         self.log_p.copy_from_slice(&fb.log_p);
+        // a log-domain `v`-step is plain: the columns are `p` up to rounding
+        self.cols.fill(0.0);
         for kk in 0..k {
             let r = kk * n..(kk + 1) * n;
             let kern = self.own[kk].get_or_insert_with(|| Kernel::new(n, n));
@@ -587,7 +749,9 @@ mod tests {
         );
         for _ in 0..40 {
             lg.iterate(false);
-            kn.iterate(1.0);
+            // no kernel row or column vanishes here: no log-domain iteration
+            assert!(kn.half_step_u(1.0).is_some());
+            kn.finish(1.0);
         }
         for (a, b) in lg.log_p.iter().zip(&kn.log_p) {
             assert!((a.exp() - b.exp()).abs() < 1e-13, "{a} vs {b}");
@@ -682,6 +846,14 @@ mod tests {
             .zip(&reference)
             .fold(0.0_f64, |m, (a, b)| m.max((a - b).abs()));
         assert!(d < 1e-10, "{d}");
+    }
+
+    #[test]
+    fn residuals_propagate_nan() {
+        assert_eq!(max_or_nan(1.0, 2.0), 2.0);
+        assert_eq!(max_or_nan(2.0, 1.0), 2.0);
+        assert!(max_or_nan(f64::NAN, 1.0).is_nan());
+        assert!(max_or_nan(1.0, f64::NAN).is_nan());
     }
 
     #[test]

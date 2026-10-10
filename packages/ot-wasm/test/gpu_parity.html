@@ -63,6 +63,90 @@ try {
     const cpuZero = sinkhorn(az, pr.b, C, { reg: 0.02, tol: 1e-10, maxIter: 20000 });
     results.push({ kind: "budget-and-zero", shortConverged: short.converged, shortIters: short.iterations, zeroRelErr: Math.abs(zero.transportCost - cpuZero.transportCost) / cpuZero.transportCost, zeroF3: zero.f[3], available: GpuSinkhorn.available });
   }
+  // Safety (2026-09-26 audit): rejected or pathological input must fail fast
+  // with a clear error and leave no GPU buffer behind. Every case runs in its
+  // own module worker on its own device, with createBuffer/destroy counted, and
+  // a hard timeout so a regression (non-terminating epsilon schedule) fails the
+  // gate instead of hanging it.
+  {
+    const sinkhornUrl = new URL("../dist/gpu/sinkhorn.js", import.meta.url).href;
+    const workerSrc = `
+      onmessage = async (ev) => {
+        const { problem, opts } = ev.data;
+        const t0 = performance.now();
+        const out = { allocated: 0, destroyed: 0 };
+        try {
+          const { GpuSinkhorn } = await import(${JSON.stringify(sinkhornUrl)});
+          const adapter = await navigator.gpu.requestAdapter();
+          const device = await adapter.requestDevice();
+          const origCreate = device.createBuffer.bind(device);
+          device.createBuffer = (desc) => {
+            const b = origCreate(desc); out.allocated++;
+            const od = b.destroy.bind(b); b.destroy = (...a) => { out.destroyed++; return od(...a); };
+            return b;
+          };
+          const sink = await GpuSinkhorn.create(device);
+          out.allocated = 0; out.destroyed = 0; // count only what solve() does
+          try { const r = await sink.solve(problem, opts); out.threw = false; out.converged = r.converged; out.iterations = r.iterations; }
+          catch (e) { out.threw = true; out.message = String((e && e.message) || e).slice(0, 160); }
+        } catch (e) { out.setupError = String((e && e.stack) || e); }
+        out.ms = Math.round(performance.now() - t0);
+        postMessage(out);
+      };`;
+    const runCase = (problem, opts, timeoutMs = 20000) => new Promise((resolve) => {
+      const w = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" })), { type: "module" });
+      const to = setTimeout(() => { w.terminate(); resolve({ timeout: true, timeoutMs }); }, timeoutMs);
+      w.onmessage = (e) => { clearTimeout(to); w.terminate(); resolve(e.data); };
+      w.onerror = (e) => { clearTimeout(to); w.terminate(); resolve({ workerError: e.message || "error" }); };
+      w.postMessage({ problem, opts });
+    });
+    const base = { x: [0, 0, 1, 0], y: [0, 1, 1, 1], d: 2, a: [0.5, 0.5], b: [0.5, 0.5] };
+    const cases = {
+      // a normal solve allocates and destroys the same buffers (success path of the finally)
+      sane: await runCase(base, { reg: 0.1 }),
+      // the audit's two defects
+      overflowPoint: await runCase({ x: [0], y: [1e40], d: 1, a: [1], b: [1] }, { reg: 0.1 }),
+      negativeWeightLeak: await runCase({ ...base, x: [0, 0, 0, 0], y: [0, 0, 0, 0], a: [-1, 2] }, { reg: 0.1 }),
+      // neighbours of the same failure class
+      nanPoint: await runCase({ ...base, x: [0, NaN, 1, 0] }, { reg: 0.1 }),
+      infinitePoint: await runCase({ ...base, y: [0, 1, Infinity, 1] }, { reg: 0.1 }),
+      squaredDiameterOverflow: await runCase({ x: [-3e38], y: [3e38], d: 1, a: [1], b: [1] }, { reg: 0.1 }),
+      regBelowF32: await runCase(base, { reg: 1e-50 }),
+      regInfinite: await runCase(base, { reg: Infinity }),
+      budgetInfinite: await runCase(base, { reg: 0.1, maxIter: Infinity }),
+      toleranceInfinite: await runCase(base, { reg: 0.1, tol: Infinity }),
+      checkEveryFractional: await runCase(base, { reg: 0.1, checkEvery: 0.5 }),
+      levelSweepsZero: await runCase(base, { reg: 0.1, levelSweeps: 0 }),
+      reachNegative: await runCase(base, { reg: 0.1, reach: -1 }),
+      omegaNaN: await runCase(base, { reg: 0.1, omega: NaN }),
+      scalingInvalid: await runCase(base, { reg: 0.1, epsilonScaling: Infinity }),
+      balancedMassMismatch: await runCase({ ...base, b: [1, 1] }, { reg: 0.1 }),
+      scalingNearOne: await runCase(base, { reg: 0.01, epsilonScaling: 1 - 1e-16, maxIter: 50 }, 30000),
+    };
+    const noLeak = (c) => c.allocated === c.destroyed;
+    const rejects = (c, re, maxMs = 5000) => c.threw === true && re.test(c.message) && c.ms < maxMs && noLeak(c);
+    const checks = {
+      successDestroysWhatItAllocates: cases.sane.threw === false && cases.sane.allocated > 0 && noLeak(cases.sane),
+      overflowPointRejected: rejects(cases.overflowPoint, /finite|f32|overflow/i),
+      negativeWeightNoLeak: cases.negativeWeightLeak.threw === true && noLeak(cases.negativeWeightLeak),
+      nanPointRejected: rejects(cases.nanPoint, /finite/i),
+      infinitePointRejected: rejects(cases.infinitePoint, /finite/i),
+      squaredDiameterOverflowRejected: rejects(cases.squaredDiameterOverflow, /overflow|f32/i),
+      regBelowF32Rejected: rejects(cases.regBelowF32, /reg/i),
+      regInfiniteRejected: rejects(cases.regInfinite, /reg/i),
+      infiniteBudgetRejected: rejects(cases.budgetInfinite, /maxIter/i),
+      infiniteToleranceRejected: rejects(cases.toleranceInfinite, /tol/i),
+      fractionalCheckRejected: rejects(cases.checkEveryFractional, /checkEvery/i),
+      zeroLevelSweepsRejected: rejects(cases.levelSweepsZero, /levelSweeps/i),
+      negativeReachRejected: rejects(cases.reachNegative, /reach/i),
+      nanOmegaRejected: rejects(cases.omegaNaN, /omega/i),
+      invalidScalingRejected: rejects(cases.scalingInvalid, /epsilonScaling/i),
+      balancedMassMismatchRejected: rejects(cases.balancedMassMismatch, /mass/i),
+      // terminates either way (error naming the level cap, or a solve), no leak
+      scalingNearOneTerminates: cases.scalingNearOne.timeout !== true && cases.scalingNearOne.setupError === undefined && cases.scalingNearOne.ms < 20000 && noLeak(cases.scalingNearOne),
+    };
+    results.push({ kind: "safety", ok: Object.values(checks).every(Boolean), checks, cases });
+  }
   // Experimental f32 matrix product (GW gradient building block) vs the f64 product:
   // the wasm path (default below the crossover), the GPU path (forced with cpuMaxFlops: 0)
   // and the device-resident API.
