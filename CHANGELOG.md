@@ -1,6 +1,142 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (unreleased)
+
+### The public API of the 2026-10 review (breaking)
+
+The npm package is now `@topolab/ot-wasm` 0.2.0 (still `"private": true`;
+crates stay unpublished), with the API approved on 2026-10-10 (rows s1–s5,
+g1–g14, u1–u4, o1–o9, p1–p5 of the review) and no aliases or shims; the
+reasons, and the conventions kept from POT, SciPy and GUDHI and those
+dropped, are ADR-015 in `docs/DECISIONS.md`. `docs/MIGRATION-0.2.md` has the
+table below with notes for apps.
+
+- **Module.** `load(source?)` replaces `initOt` (async, idempotent, a failed
+  load is retried); `unload()` drops the instance so its memory can be
+  reclaimed (scripts/build_wasm.sh adds `__ot_unload` to the wasm-bindgen
+  glue for it); `isLoaded()`; `version()` reports the package's version
+  (workspace 0.1.0 → 0.2.0). A function that needs the module throws an
+  `Error` before `load`.
+- **Entry points.** `.`, `./experimental`, `./ot.wasm` (the binary) and
+  `./package.json`; `./pkg/*` and `./gpu` are gone. Each entry point exports
+  exactly the functions and types its README table lists, pinned by
+  `test/exports.test.mjs`. `keywords` added.
+- **Results are plain data.** `emd` returns own properties (views of one
+  buffer) instead of a class whose arrays were getters, so a spread,
+  `structuredClone` and `postMessage` keep `support`, `mass`, `u`, `v` and
+  `plan`. This adds about 0.3 µs a call: at n = 8, 0.37 → 0.69 µs reading
+  only the cost and 0.67 → 0.72 µs reading the plan; 4.8 → 5.4 µs at
+  n = 32; at most 6 % from n = 128 to 2048 (Node 24.4, Apple M2 Ultra, the
+  two builds in alternating rounds, medians of 7). Against SciPy's
+  `linear_sum_assignment` (0.87 µs at n = 8 in the 2026-10-06 sweep) that
+  makes n = 8 a tie. Getters on the result object itself, which a clone
+  would read, measured slower (0.86–1.0 µs at n = 8).
+- **Errors.** A wrong type is a `TypeError`, a value out of range a
+  `RangeError`, both naming the parameter as the API does; the wasm layer
+  translates ot-core's names (`cost` → `M`, `reg_m` → `regM`, `dgm1` → `D`,
+  …) per export. A failure inside the engine (the exact solver's pivot
+  guard, a missing WebGPU adapter) is an `Error`. GpuSinkhorn's and
+  GpuMatmul's checks follow the same rule.
+- **Names.** `M` for every cost matrix; `cost` for the objective
+  everywhere (`costXY`, `costXX`, `costYY` in the divergence); `a`, `b` for
+  weights (Gromov–Wasserstein's were `p`, `q`); `regM` on the GPU (was
+  `reach`); `order` for the diagram Wasserstein order, now required.
+- **Shapes.** Options objects for every optional argument; point clouds as
+  `{ coords: Float64Array, d }`, with `pointCloud(rows)`;
+  `gromovWasserstein(C1, C2, a, b, opts)` in POT's order;
+  `wasserstein1d(x, y, { a, b, p })` with POT's default `p = 1` and uniform
+  weights by default; `slicedWasserstein(x, y, { a, b, projections, p })`.
+- **`emdVerify`** returns `{ ok, reason }`. A defect of the result's values
+  is a violation in `reason`; a problem out of range (weights, masses, `M`,
+  `tol`) throws a `RangeError`, as `emd` does; a result without `plan`, `u`
+  or `v` is a `TypeError`.
+- **`dispose()`** replaces `GpuMatmul.release()` and `GpuMatrix.destroy()`;
+  both work with `using` in every engine (the method also sits under
+  `Symbol.for("Symbol.dispose")`, as @topolab/tda-wasm's handles do). A
+  disposed `GpuMatmul` refuses further calls and destroys the device its
+  `create` made. `GpuSinkhorn` keeps nothing between solves and has no
+  `dispose`.
+- **`epsilonScaling`** outside {0} ∪ (0, 1) is a `RangeError` on the CPU, as
+  it was on the GPU (a negative or NaN ratio silently meant no scaling).
+- **Removed wasm exports** the TypeScript API never called:
+  `sinkhorn_divergence_solve`, `barycenter_solve`, `gromov_solve`.
+- **Benchmarks.** `js_bench.mjs` and `gpu_bench.html` call the 0.2 API and
+  read the binary from `pkg/`; saved results keep their 0.1 field names for
+  `report.py`.
+
+wasm 245,713 → 247,228 bytes (binaryen 123), 14,916 under the 262,144-byte
+budget. Tests: cargo 143 (unchanged), wasm-bindgen 4 → 5, npm 78 → 105,
+WebGPU parity 19 → 21 checks plus the 17 safety assertions. Every POT,
+SciPy, GUDHI, Hera and networkx fixture runs through the new API.
+
+| 0.1 | 0.2 |
+|---|---|
+| **Package and loading** | |
+| `import … from "ot-wasm"` | `import … from "@topolab/ot-wasm"` |
+| `import { GpuSinkhorn } from "ot-wasm/gpu"` | `import { GpuSinkhorn } from "@topolab/ot-wasm"` |
+| `import { GpuMatmul, GpuMatrix } from "ot-wasm/experimental"` | `import { GpuMatmul, GpuMatrix } from "@topolab/ot-wasm/experimental"` |
+| `ot-wasm/pkg/ot_wasm_bg.wasm` (copied or imported by path) | `@topolab/ot-wasm/ot.wasm` |
+| `ot-wasm/pkg/ot_wasm.js` and its exports (`sinkhorn_solve`, `emd_run`, …) | not exported; use the functions below |
+| `await initOt()` | `await load()` |
+| `await initOt(url)`, `initOt(bytes)`, `initOt(module)`, `initOt({ module_or_path })` | `await load(url)`, `load(bytes)`, `load(module)` |
+| (none) | `unload()`, `isLoaded()` |
+| `version()` (worked before `initOt`) | `version()` after `load()`; it throws before |
+| **Point clouds and costs** | |
+| flat `x` with a separate `d` | `{ coords: Float64Array, d }`; `pointCloud(rows)` converts nested arrays |
+| `pairwiseCost(x, y, d)` | `pairwiseCost({ coords: x, d }, { coords: y, d })` |
+| `pairwiseCost(x, y, d, metric, p)` | `pairwiseCost({ coords: x, d }, { coords: y, d }, { metric, p })` |
+| **Entropic OT** | |
+| `sinkhorn(a, b, cost, opts).transportCost` | `sinkhorn(a, b, M, opts).cost` |
+| `opts.epsilonScaling` negative, NaN or ≥ 1 (no scaling, or an error for ≥ 1) | `RangeError`; pass `0` for no scaling |
+| `sinkhornPlan(a, b, cost, f, g, reg)` | `sinkhornPlan(a, b, M, f, g, reg)` (same positions) |
+| `sinkhornDivergence(a, b, cXY, cXX, cYY, opts)` | `sinkhornDivergence(a, b, MXY, MXX, MYY, opts)` (same positions) |
+| `.otXY`, `.otXX`, `.otYY` of the divergence | `.costXY`, `.costXX`, `.costYY` |
+| `method`, `overrelaxation` in the divergence's options (ignored) | not in `EntropicOptions` (still ignored at run time) |
+| `sinkhornUnbalanced(a, b, cost, opts).transportCost` | `sinkhornUnbalanced(a, b, M, opts).cost` |
+| `method`, `overrelaxation` in the unbalanced options (ignored) | not in `UnbalancedOptions` (still ignored at run time) |
+| **Exact OT** | |
+| `emd(a, b, cost)` | `emd(a, b, M)` |
+| `emd(a, b, cost, maxPivots)` | `emd(a, b, M, { maxPivots })` |
+| `EmdResult`, a class whose `support`, `mass`, `u`, `v`, `plan` were getters (a spread or `postMessage` kept only `cost` and `pivots`) | a plain object: a spread, `structuredClone` and `postMessage` keep every field |
+| `emdVerify(a, b, cost, r) === ""` | `emdVerify(a, b, M, r).ok` |
+| `emdVerify(a, b, cost, r)` (the violated condition) | `emdVerify(a, b, M, r).reason` |
+| `emdVerify(a, b, cost, r, tol)` | `emdVerify(a, b, M, r, { tol })` |
+| `emdVerify` with invalid weights, unequal masses or a bad `tol`: a violation string | `RangeError` naming the argument |
+| `emdVerify` on a result without `plan`, `u` or `v`: a violation string | `TypeError` |
+| **One-dimensional and sliced** | |
+| `wasserstein1d(x, y, a, b)` (p = 2) | `wasserstein1d(x, y, { a, b, p: 2 })` |
+| `wasserstein1d(x, y, a, b, p)` | `wasserstein1d(x, y, { a, b, p })`; omitted `a`, `b` are uniform |
+| `slicedWasserstein(x, y, d, a, b, projections)` | `slicedWasserstein({ coords: x, d }, { coords: y, d }, { a, b, projections })` |
+| `slicedWasserstein(x, y, d, a, b, projections, p)` | `slicedWasserstein({ coords: x, d }, { coords: y, d }, { a, b, projections, p })` |
+| `randomDirections(l, d)` | `randomDirections(count, d)` |
+| `randomDirections(l, d, seed)` | `randomDirections(count, d, { seed })` |
+| **Barycenters and Gromov–Wasserstein** | |
+| `barycenter(hists, n, cost, weights, opts)` | `barycenter(hists, n, M, weights, opts)` (same positions) |
+| `gromovWasserstein(d1, p, d2, q, opts)` | `gromovWasserstein(C1, C2, a, b, opts)` (`C1 = d1`, `C2 = d2`, `a = p`, `b = q`) |
+| `.gwDist` of the Gromov–Wasserstein result | `.cost` |
+| **Persistence diagrams** | |
+| `diagramWasserstein(dgm1, dgm2)` (order 1) | `diagramWasserstein(D, E, { order: 1 })`: `order` is required |
+| `diagramWasserstein(dgm1, dgm2, { order, internalP })` | `diagramWasserstein(D, E, { order, internalP })` |
+| `diagramBottleneck(dgm1, dgm2)` | `diagramBottleneck(D, E)` |
+| **WebGPU** | |
+| `solver.solve({ x, y, d, a, b }, opts)` | `solver.solve({ x: { coords: x, d }, y: { coords: y, d }, a, b }, opts)` |
+| `solve` option `reach` | `regM` (the same ρ as `sinkhornUnbalanced`'s `regM`, POT's `reg_m`) |
+| `.transportCost` of the GPU result | `.cost` |
+| `GpuMatmul.release()` (the instance stayed usable) | `GpuMatmul.dispose()` or `using`; later calls throw, and a device that `create` made is destroyed |
+| `GpuMatrix.destroy()` | `GpuMatrix.dispose()` or `using` |
+| **Errors** | |
+| every failure an `Error` | `TypeError` (wrong type), `RangeError` (out of range), `Error` (inside the engine, or before `load`) |
+| `invalid parameter maxIter (max_iter)=1.5` | `maxIter must be an integer from 0 to 4294967295, got 1.5` |
+| engine names in messages: `cost`, `reg_m`, `max_iter`, `epsilon_scaling`, `dgm1`, `dgm2`, `internal_p`, `p`/`q` (GW weights), `initial_plan` | the API's: `M`, `regM`, `maxIter`, `epsilonScaling`, `D`, `E`, `internalP`, `a`/`b`, `initialPlan` |
+| **Types** | |
+| `SinkhornResult.transportCost`, `UnbalancedResult.transportCost`, `GpuSinkhornResult.transportCost` | `.cost` |
+| `SinkhornDivergenceResult.otXY`, `.otXX`, `.otYY` | `.costXY`, `.costXX`, `.costYY` |
+| `GromovResult.gwDist` | `GromovResult.cost` |
+| `GpuSinkhornProblem.d` | `x.d` and `y.d` |
+| `GpuSinkhornOptions.reach` | `GpuSinkhornOptions.regM` |
+| options typed inline (`SinkhornOptions & { regM }`, `{ reg; maxIter?; … }`) | `UnbalancedOptions`, `EntropicOptions`, `EmdOptions`, `EmdVerifyOptions`, `Wasserstein1dOptions`, `SlicedWassersteinOptions`, `RandomDirectionsOptions`, `BarycenterOptions`, `GromovOptions`, `DiagramWassersteinOptions`, `PairwiseCostOptions` |
+
+### Earlier in 0.2.0
 
 Preparation for a public repository (2026-10-10):
 
