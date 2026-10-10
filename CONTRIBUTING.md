@@ -26,6 +26,11 @@ npm run test:gpu                 # WebGPU parity in headless Chrome; needs a GPU
 ```
 
 The wasm must stay within 262,144 bytes (`packages/ot-wasm/pkg/ot_wasm_bg.wasm`).
+
+`scripts/ci-local.sh` runs the pull-request jobs above in a fresh clone of one
+commit (`scripts/ci-local.sh <commit>`, or `scripts/ci-local.sh <number>` for a
+pull request's head), with the tool versions the repository pins;
+`CI_LOCAL_GPU=1` adds the WebGPU job. Its header lists the tools.
 `property.proptest-regressions` is not updated by pull requests.
 
 ## Public API
