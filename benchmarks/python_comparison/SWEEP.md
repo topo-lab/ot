@@ -325,7 +325,7 @@ Crossover: `numpy.matmul (f64)`: ot-wasm faster from between 128×128·128×128 
 # from the repository root
 scripts/build_wasm.sh && (cd packages/ot-wasm && npm ci && npm run build:ts)
 cd benchmarks/python_comparison
-PY=~/anaconda3/envs/AI/bin/python ROUNDS=3 ./run_sweep.sh   # gen_sweep → calibrate → rounds → report_sweep
+PY=/path/to/python ROUNDS=3 ./run_sweep.sh   # gen_sweep → calibrate → rounds → report_sweep
 OTB_SET=sweep OTB_BEFORE=results/sweep_e10e65f.json $PY report_sweep.py   # with an earlier run's medians
 # a partial re-run (ONLY=...) merged into the full report:
 # OTB_SET=sweep OTB_BEFORE=<that build's sweep json> OTB_KEEP=<earlier sweep.json> $PY report_sweep.py
