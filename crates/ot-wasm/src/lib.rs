@@ -46,7 +46,7 @@ pub fn version() -> String {
 }
 
 /// Dense pairwise cost matrix (n×m, row-major). `metric`: 0 = squared
-/// Euclidean, 1 = Euclidean, 2 = Minkowski-p (`|x−y|_p^p`).
+/// Euclidean, 1 = Euclidean, 2 = the Minkowski distance `|x−y|_p`.
 #[wasm_bindgen]
 pub fn pairwise_cost(
     x: &[f64],

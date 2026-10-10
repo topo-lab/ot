@@ -203,8 +203,8 @@ print("done")
 from scipy.optimize import linear_sum_assignment, linprog
 from scipy.spatial.distance import cdist
 
-# Independent cost checks for every metric, including fractional powers.
-# MinkowskiP returns |x-y|_p^p; SciPy cdist returns |x-y|_p.
+# Independent cost checks for every metric, including fractional exponents:
+# `minkowski` is the p-norm distance |x-y|_p in both SciPy's cdist and ot-core.
 cases = []
 for seed in range(24):
     rng = rnd(1200 + seed)
@@ -214,10 +214,8 @@ for seed in range(24):
     metric = ["sqeuclidean", "euclidean", "minkowski"][seed % 3]
     p = [1.0, 1.5, 3.0][(seed // 3) % 3]
     M = cdist(X, Y, metric=metric, **({"p": p} if metric == "minkowski" else {}))
-    if metric == "minkowski":
-        M = M ** p
     cases.append({"x": X.ravel().tolist(), "y": Y.ravel().tolist(), "d": d, "metric": metric, "p": p, "cost": M.ravel().tolist()})
-dump("pairwise_cost", {"oracle": "SciPy " + __import__("scipy").__version__ + " cdist; Minkowski output raised to p", "cases": cases})
+dump("pairwise_cost", {"oracle": "SciPy " + __import__("scipy").__version__ + " cdist", "cases": cases})
 
 # --- assignment (uniform weights, square): Jonker-Volgenant via SciPy
 cases = []

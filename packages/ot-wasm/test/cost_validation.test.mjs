@@ -31,7 +31,22 @@ test("pairwise costs take point clouds, not bare arrays", () => {
   assert.throws(() => pairwiseCost(cloud([0]), cloud([1]), { metric: "minkowski", p: "3" }), { name: "TypeError", message: "p must be a number, got string 3" });
   // a Minkowski exponent is read only for "minkowski"
   assert.deepEqual(Array.from(pairwiseCost(cloud([0]), cloud([3]), { metric: "euclidean", p: 0.5 })), [3]);
-  assert.deepEqual(Array.from(pairwiseCost(cloud([0]), cloud([3]), { metric: "minkowski", p: 3 })), [27]);
+});
+
+test('"minkowski" is the p-norm distance of SciPy\'s cdist and POT\'s ot.dist, not its p-th power', () => {
+  const o = cloud([0, 0], 2), q = cloud([3, 4], 2);
+  // (0,0) to (3,4): cityblock 7, Euclidean 5, p = 3: 91^(1/3)
+  assert.deepEqual(Array.from(pairwiseCost(o, q, { metric: "minkowski", p: 1 })), [7]);
+  assert.deepEqual(Array.from(pairwiseCost(o, q, { metric: "minkowski" })), [5], "p = 2 by default");
+  assert.ok(Math.abs(pairwiseCost(o, q, { metric: "minkowski", p: 3 })[0] - Math.cbrt(91)) < 1e-14);
+  // one coordinate: |x − y| for every p (0.1 returned 27 here)
+  assert.deepEqual(Array.from(pairwiseCost(cloud([0]), cloud([3]), { metric: "minkowski", p: 3 })), [3]);
+  // the W_p ground cost is its p-th power, which the caller takes
+  const W3 = pairwiseCost(o, q, { metric: "minkowski", p: 3 }).map((v) => v ** 3);
+  assert.ok(Math.abs(W3[0] - 91) < 1e-12);
+  // no overflow or underflow of the intermediate powers
+  assert.equal(pairwiseCost(cloud([0, 0], 2), cloud([1.1, 0], 2), { metric: "minkowski", p: 1e4 })[0], 1.1);
+  assert.equal(pairwiseCost(cloud([1e200], 1), cloud([0], 1), { metric: "minkowski", p: 2.5 })[0], 1e200);
 });
 
 test("pointCloud converts rows of coordinates", () => {

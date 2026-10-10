@@ -120,11 +120,12 @@ fn named(names: Names) -> impl Fn(OtError) -> Failure {
     move |error| Failure { error, names }
 }
 
-/// `metric` code: 0 = squared Euclidean, 1 = Euclidean, 2 = Minkowski-p.
+/// `metric` code: 0 = squared Euclidean, 1 = Euclidean, 2 = the Minkowski
+/// distance `|x − y|_p`.
 pub fn metric_from(code: u32, p: f64) -> Metric {
     match code {
         1 => Metric::Euclidean,
-        2 => Metric::MinkowskiP(p),
+        2 => Metric::Minkowski(p),
         _ => Metric::SqEuclidean,
     }
 }

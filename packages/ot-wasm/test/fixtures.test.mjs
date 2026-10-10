@@ -17,7 +17,7 @@ const fx = async (name) => JSON.parse(await readFile(fixturePath(name), "utf8"))
 const maxDiff = (a, b) => { let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m; };
 const cloud = (coords, d) => ({ coords: Float64Array.from(coords), d });
 
-test("all pairwise metrics match independent SciPy cdist", async () => {
+test("all pairwise metrics match independent SciPy cdist (minkowski: the p-norm distance)", async () => {
   for (const c of await fx("pairwise_cost")) {
     const cost = api.pairwiseCost(cloud(c.x, c.d), cloud(c.y, c.d), { metric: c.metric, p: c.p });
     assert.equal(cost.length, c.cost.length);

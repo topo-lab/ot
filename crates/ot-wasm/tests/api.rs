@@ -88,7 +88,12 @@ fn failures_carry_the_typescript_names_and_their_kind() {
 fn metric_codes() {
     assert_eq!(metric_from(0, 2.0), Metric::SqEuclidean);
     assert_eq!(metric_from(1, 2.0), Metric::Euclidean);
-    assert_eq!(metric_from(2, 3.0), Metric::MinkowskiP(3.0));
+    assert_eq!(metric_from(2, 3.0), Metric::Minkowski(3.0));
+    // the p-norm distance: |(0,0) − (3,4)|_1 = 7
+    assert_eq!(
+        pairwise_cost(&[0.0, 0.0], &[3.0, 4.0], 2, 2, 1.0).unwrap(),
+        vec![7.0]
+    );
     assert_eq!(metric_from(99, 2.0), Metric::SqEuclidean);
     assert_eq!(
         pairwise_cost(&[0.0, 0.0], &[3.0, 4.0], 2, 1, 2.0).unwrap(),

@@ -59,8 +59,9 @@ export type MetricName = "sqeuclidean" | "euclidean" | "minkowski";
 export interface PairwiseCostOptions {
   /**
    * `"sqeuclidean"` (default) `|x − y|²`, `"euclidean"` `|x − y|`, or
-   * `"minkowski"` `|x − y|_p^p` (the p-th power, the cost of `W_p`; SciPy's
-   * `minkowski` is its p-th root).
+   * `"minkowski"` the Minkowski distance `|x − y|_p = (Σ_k |x_k − y_k|^p)^(1/p)`,
+   * as in SciPy's `cdist` and POT's `ot.dist`. For the `W_p` ground cost
+   * `|x − y|_p^p`, raise the entries to `p`.
    */
   metric?: MetricName;
   /** Minkowski exponent, finite and at least 1. Default 2. Read only for `"minkowski"`. */
@@ -72,7 +73,9 @@ const METRICS = ["sqeuclidean", "euclidean", "minkowski"] as const;
 /**
  * The `n × m` cost matrix between two point clouds of the same dimension.
  * Coordinates must be finite and every cost representable (points `1e200`
- * apart squared are an error, not `Infinity`).
+ * apart are an error for `"sqeuclidean"` and `"euclidean"`, whose squares
+ * overflow, not `Infinity`; a Minkowski distance is an error only when it
+ * exceeds the largest double itself).
  */
 export function pairwiseCost(x: PointCloud, y: PointCloud, opts?: PairwiseCostOptions): Float64Array {
   need();
