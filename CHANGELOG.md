@@ -2,6 +2,17 @@
 
 ## 0.2.0 (unreleased)
 
+### Benchmarks: the size sweep against Python on 0.2 (2026-10-12)
+
+`benchmarks/python_comparison/results/sweep.json` and its generated `SWEEP.md`:
+the full CPU, Chrome WebGPU and torch MPS sweep on e74b564, through the 0.2
+API, with the same inputs and protocol and five rounds. Of 267 timed
+comparisons, 256 are faster and 11 are not; two faster ratios are below 1.1.
+The 1-minute load average ranged from 34.3 to 170.5 (median 70.9).
+Nine comparison rows have no ratio because their Python calls or calibration
+exceeded the time cap. Earlier medians retain the build that measured them,
+including rows the 2026-10-06 report retained from 2026-10-05.
+
 ### The public API of the 2026-10 review (breaking)
 
 The npm package is now `@topolab/ot-wasm` 0.2.0 (still `"private": true`;

@@ -139,8 +139,10 @@ def build():
                   "ours_param": param(case, case["ours"][0]), "python_param": param(case, py)}
             b = before_point(case["fn"], case.get("series", ""), our, py, case["id"])
             if b is not None:
+                # a point the OTB_BEFORE report had kept from an earlier run was measured on that run's build
                 pt["before"] = {"ours_median_ms": b["ours"]["median_ms"], "python_median_ms": b["python"]["median_ms"],
-                                "ratio_median": b["ratio_median"], "build": BEFORE["build"]}
+                                "ratio_median": b["ratio_median"],
+                                "build": BEFORE["kept"]["build"] if b.get("kept") and BEFORE.get("kept") else BEFORE["build"]}
             g.append(pt)
     out = []
     for (fn, series), pairs in groups.items():
@@ -281,6 +283,9 @@ def markdown(data):
             continue
         if BEFORE and build == BEFORE["build"]:
             what = f"{BEFORE['build']} ({BEFORE['generated']}, `{os.environ['OTB_BEFORE']}`)"
+        elif BEFORE and BEFORE.get("kept") and build == BEFORE["kept"]["build"]:
+            what = (f"{build} ({BEFORE['kept']['generated']}; the rows `{os.environ['OTB_BEFORE']}` kept from "
+                    f"that run)")
         else:
             what = f"{build} (the comparison in the run of {KEEP['generated']})"
         lines += ["", f"## Since {build}", "",
