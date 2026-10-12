@@ -68,7 +68,8 @@ python3 "$OT_HARNESS/report.py"
 publishing timings or waiting for low load. Smoke files are not benchmark evidence.
 The runner waits up to 30 minutes for load <6 **before each function/size group**,
 records `uptime`, and flags groups run after a timeout. Workers are persistent
-within a group. All parsing, file IO, result checks and sorting are outside timers.
+within a group. Input parsing, file IO, result checks and canonical comparison sorting are outside
+timers. Ordering performed by the measured API itself remains inside.
 Warmup is at least 200 ms, followed by seven alternating rounds. Short calls
 are batched to approximately 25 ms. Calls above about 10 s are excluded.
 Julia compiles on tiny inputs of matching types before signalling readiness; startup and precompile
