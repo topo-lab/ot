@@ -6,10 +6,12 @@
 
 `benchmarks/python_comparison/results/sweep.json` and its generated `SWEEP.md`:
 the full CPU, Chrome WebGPU and torch MPS sweep on e74b564, through the 0.2
-API, with the same inputs and protocol and five rounds. Of 267 timed
-comparisons, 256 are faster and 11 are not; two faster ratios are below 1.1.
-The 1-minute load average ranged from 34.3 to 170.5 (median 70.9).
-Nine comparison rows have no ratio because their Python calls or calibration
+API, with the same inputs and protocol and five rounds, each runner started
+only when the 1-minute load average was below 6. Of 271 timed comparisons,
+253 are faster and 18 are not, all of them `GpuMatmul` against NumPy at
+32 and 128 or against torch MPS; three faster ratios are below 1.1. The
+1-minute load average when results were recorded ranged from 2.8 to 12.3
+(median 4.2). Five comparison rows have no ratio because their Python calls
 exceeded the time cap. Earlier medians retain the build that measured them,
 including rows the 2026-10-06 report retained from 2026-10-05.
 
