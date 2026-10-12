@@ -18,6 +18,14 @@ Ratios are comparator median / Topolab median; above one favors Topolab.
   ruvector-math-wasm. An installed package is not necessarily a verified row.
 * GPU capability/accuracy evidence is separate in `GPU.md` (OT harness).
 
+Candidate search found [lophat](https://github.com/tomchaplin/lophat), a Rust
+reducer for arbitrary filtered chain complexes. Its own README labels it beta,
+with an unfixed API and limited tests; we do **not** call it a mature substitute
+for specialized Rips/cubical packages. Its serial reducer passes this sample.
+The npm candidates are `@manohar_maharshi/topojs` 1.2.0 (pure JS persistence)
+and `ruvector-math-wasm` 0.1.32 (wasm OT); these are measured packages, not a
+claim of an exhaustive npm survey. Package metadata identifies both as MIT.
+
 Three sizes per implemented function come from the original sweep generators.
 The manifest and input SHA-256 values identify the actual data. Diagram-distance
 inputs in TDA remove the dimension column, matching the original sweep's
