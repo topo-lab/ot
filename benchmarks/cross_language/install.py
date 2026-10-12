@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Isolated source/dependency installation; never edits global configuration."""
-import argparse,json,os,pathlib,subprocess,tarfile,urllib.request
+import argparse,json,os,pathlib,shutil,subprocess,tarfile,urllib.request
 p=argparse.ArgumentParser();p.add_argument('--env',required=True,type=pathlib.Path);a=p.parse_args();E=a.env.resolve();H=pathlib.Path(__file__).resolve().parent;lock=json.loads((H/'versions.json').read_text());E.mkdir(exist_ok=True)
 for d in ['src','bin','include/nlohmann','cache','tmp','r-library']:(E/d).mkdir(parents=True,exist_ok=True)
 os.environ.update({'MAMBA_ROOT_PREFIX':str(E/'mamba'),'PIP_CACHE_DIR':str(E/'cache/pip'),'npm_config_cache':str(E/'cache/npm'),'TMPDIR':str(E/'tmp'),'JULIA_DEPOT_PATH':str(E/'julia-depot'),'JULIA_NUM_THREADS':'1','JULIA_NUM_PRECOMPILE_TASKS':'1','R_LIBS_USER':str(E/'r-library')})
@@ -26,6 +26,8 @@ run(['cmake','--build',E/'lemon-build','-j','2']);run(['cmake','--install',E/'le
 run(['python3','-m','venv',E/'python']);run([E/'python/bin/pip','install','numpy==2.2.6','scipy==1.15.3','gudhi==3.11.0','POT==0.9.7.post1','torch==2.14.1','geomloss==0.3.1','pykeops==2.3'])
 fetch('https://julialang-s3.julialang.org/bin/mac/aarch64/1.11/julia-1.11.7-macaarch64.tar.gz',E/'julia.tar.gz')
 with tarfile.open(E/'julia.tar.gz') as t:t.extractall(E,filter='data')
-run([E/'julia-1.11.7/bin/julia','--project='+str(E/'julia-project'),'-e','using Pkg; Pkg.add(["Ripserer","PersistenceDiagrams","OptimalTransport","JSON3"]); Pkg.precompile()'])
+(E/'julia-project').mkdir(exist_ok=True)
+for src,dst in [('JuliaProject.toml','Project.toml'),('JuliaManifest.toml','Manifest.toml')]:shutil.copyfile(H/src,E/'julia-project'/dst)
+run([E/'julia-1.11.7/bin/julia','--project='+str(E/'julia-project'),'-e','using Pkg; Pkg.instantiate(); Pkg.precompile()'])
 run([E/'bin/micromamba','run','-p',E/'conda','Rscript','-e','options(repos=c(CRAN="https://cloud.r-project.org")); install.packages(c("jsonlite","TDA","TDAstats","transport"),Ncpus=1)'])
 run(['npm','install','--prefix',E/'npm','--ignore-scripts','--no-audit','--no-fund','@manohar_maharshi/topojs@1.2.0','ruvector-math-wasm@0.1.32'])

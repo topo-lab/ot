@@ -1,0 +1,1770 @@
+{
+  "meta": {
+    "kind": "ot",
+    "commit": "1c33a4cba65efe10de6a57d7c1f6a7bf8f430885",
+    "machine": "macOS-26.6.2-arm64-arm-64bit",
+    "cpu": "Apple M2 Ultra",
+    "threads": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1",
+      "VECLIB_NUM_THREADS": "1",
+      "NUMEXPR_NUM_THREADS": "1",
+      "JULIA_NUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "1",
+      "CRIPSER_NUM_THREADS": "1"
+    },
+    "rounds": 7,
+    "warm_ms": 200,
+    "batch_ms": 25,
+    "smoke": false,
+    "timestamp": "2026-10-13T02:15:10+0900",
+    "load_gate": "checked before every function/size group"
+  },
+  "rows": [
+    {
+      "gate": {
+        "initial_uptime": "2:15  up 15 days,  5:39, 1 user, load averages: 3.92 3.47 5.30",
+        "uptime": "2:15  up 15 days,  5:39, 1 user, load averages: 3.92 3.47 5.30",
+        "wait_seconds": 0.010746002197265625,
+        "load": [
+          3.9169921875,
+          3.46923828125,
+          5.29541015625
+        ],
+        "overloaded": false
+      },
+      "fn": "emd",
+      "n": 8,
+      "parameters": {
+        "fn": "emd",
+        "n": 8
+      },
+      "inputs": {
+        "x": {
+          "file": "C_8.bin",
+          "sha256": "6751f9a0ccd070533cf2cd07195a96f285a90c48eaeef524b3a21e7278e17ca1"
+        }
+      },
+      "load_before": [
+        3.9169921875,
+        3.46923828125,
+        5.29541015625
+      ],
+      "implementations": {
+        "wasm": {
+          "driver_sha256": null,
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "d6d18e8c01e8dd36f4d4c0f534c0e845fca125ad24179a13a55e827f90bc6e68",
+          "batch": 25000,
+          "samples_ms": [
+            0.0007500683599999956,
+            0.0007329149999999936,
+            0.0007270250000000033,
+            0.0007289699999999994,
+            0.0007249250000000029,
+            0.000753705000000009,
+            0.000741135000000013
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.0007329149999999936,
+          "ratios": {
+            "wasm": 1.0,
+            "native": 1.4673902467014999
+          }
+        },
+        "native": {
+          "driver_sha256": "cf2c39e430963aa7f81e0859beec89ffc560d339423d316bc5a0228c728f0dc5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "d6d18e8c01e8dd36f4d4c0f534c0e845fca125ad24179a13a55e827f90bc6e68",
+          "batch": 25000,
+          "samples_ms": [
+            0.0004994683600000001,
+            0.00050679832,
+            0.00050529832,
+            0.0005059566399999999,
+            0.000493015,
+            0.00049659332,
+            0.000499195
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.0004994683600000001,
+          "ratios": {
+            "wasm": 0.6814819726707796,
+            "native": 1.0
+          }
+        },
+        "pot": {
+          "driver_sha256": "a6e1750b31e57fd8d0e0ab9f3f60919c17842bb3779c6644d25dbded6a3d18c5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 6.938893903907228e-18
+          },
+          "output_sha256": "a0c5b947f3bc547754c07f816e2760e19a4fac870faf7891c6bf9fea16f6e4db",
+          "batch": 8320,
+          "samples_ms": [
+            0.0030702974759615385,
+            0.002962925721153846,
+            0.0029776040865384613,
+            0.003048707932692308,
+            0.0030033703125,
+            0.003022601081730769,
+            0.003019280889423077
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 6.938893903907228e-18
+          },
+          "median_ms": 0.003019280889423077,
+          "ratios": {
+            "wasm": 4.11955122957383,
+            "native": 6.044989295063808
+          }
+        },
+        "lemon": {
+          "driver_sha256": "c529d8f94284792d5f98fa9b95b333cf6470e50b7900fbfd81e7b4682b31fafa",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 6.938893903907228e-18
+          },
+          "output_sha256": "a0c5b947f3bc547754c07f816e2760e19a4fac870faf7891c6bf9fea16f6e4db",
+          "batch": 5961,
+          "samples_ms": [
+            0.004132115752390538,
+            0.004118184868310686,
+            0.004259457305821171,
+            0.00424106005703741,
+            0.004197303304814629,
+            0.004199917631269921,
+            0.004153050327126321
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 6.938893903907228e-18
+          },
+          "median_ms": 0.004197303304814629,
+          "ratios": {
+            "wasm": 5.726862330303876,
+            "native": 8.403541927690132
+          }
+        },
+        "R-transport": {
+          "driver_sha256": "dd5eda547bf43d81baa8302f2529a59844d3cb0ea816fd4b64e027c2e1379f29",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "d6d18e8c01e8dd36f4d4c0f534c0e845fca125ad24179a13a55e827f90bc6e68",
+          "batch": 158,
+          "samples_ms": [
+            0.15189873417721533,
+            0.1455696202531647,
+            0.16455696202531658,
+            0.15189873417721533,
+            0.1772151898734179,
+            0.15822784810126525,
+            0.16455696202531658
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.15822784810126525,
+          "ratios": {
+            "wasm": 215.8884019310106,
+            "native": 316.7925353695382
+          }
+        }
+      },
+      "wasm_native_ratio": 1.4673902467014999,
+      "load_after": [
+        4.00341796875,
+        3.49462890625,
+        5.29345703125
+      ]
+    },
+    {
+      "gate": {
+        "initial_uptime": "2:15  up 15 days,  5:39, 1 user, load averages: 4.00 3.49 5.29",
+        "uptime": "2:15  up 15 days,  5:39, 1 user, load averages: 4.00 3.49 5.29",
+        "wait_seconds": 0.012653112411499023,
+        "load": [
+          4.00341796875,
+          3.49462890625,
+          5.29345703125
+        ],
+        "overloaded": false
+      },
+      "fn": "emd",
+      "n": 128,
+      "parameters": {
+        "fn": "emd",
+        "n": 128
+      },
+      "inputs": {
+        "x": {
+          "file": "C_128.bin",
+          "sha256": "14da2a111b7cc7318e05a5eeeed174a6b58673a2fe63cda1881d45a59ec2d74f"
+        }
+      },
+      "load_before": [
+        4.00341796875,
+        3.49462890625,
+        5.29345703125
+      ],
+      "implementations": {
+        "wasm": {
+          "driver_sha256": null,
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "59cb411f22bf44f2c8058c978b516cd6f91596e5a66896ace75ce75685f06c63",
+          "batch": 156,
+          "samples_ms": [
+            0.16469310897435918,
+            0.1655633012820524,
+            0.17658680769230783,
+            0.16402591025640936,
+            0.16149118589743677,
+            0.16788942307692148,
+            0.1642590833333333
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.16469310897435918,
+          "ratios": {
+            "wasm": 1.0,
+            "native": 0.27319256315628004
+          }
+        },
+        "native": {
+          "driver_sha256": "cf2c39e430963aa7f81e0859beec89ffc560d339423d316bc5a0228c728f0dc5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "59cb411f22bf44f2c8058c978b516cd6f91596e5a66896ace75ce75685f06c63",
+          "batch": 42,
+          "samples_ms": [
+            0.592137880952381,
+            0.6028462380952382,
+            0.604904761904762,
+            0.5870684523809524,
+            0.5946369047619048,
+            0.6098125,
+            0.6209226190476191
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.6028462380952382,
+          "ratios": {
+            "wasm": 3.6604217495772358,
+            "native": 1.0
+          }
+        },
+        "pot": {
+          "driver_sha256": "a6e1750b31e57fd8d0e0ab9f3f60919c17842bb3779c6644d25dbded6a3d18c5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 1.0408340855860843e-17
+          },
+          "output_sha256": "9f0faf3a6aa5e0e3c8a709a16cf20c13cf25bb0dd0f2e18828023feff7b33ebd",
+          "batch": 25,
+          "samples_ms": [
+            1.00504668,
+            0.97045664,
+            0.96994664,
+            0.98439164,
+            0.9917149999999999,
+            0.9856033200000001,
+            1.032905
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 1.0408340855860843e-17
+          },
+          "median_ms": 0.9856033200000001,
+          "ratios": {
+            "wasm": 5.984484269790833,
+            "native": 1.6349165968325965
+          }
+        },
+        "lemon": {
+          "driver_sha256": "c529d8f94284792d5f98fa9b95b333cf6470e50b7900fbfd81e7b4682b31fafa",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 1.0408340855860843e-17
+          },
+          "output_sha256": "9f0faf3a6aa5e0e3c8a709a16cf20c13cf25bb0dd0f2e18828023feff7b33ebd",
+          "batch": 28,
+          "samples_ms": [
+            0.9222098214285713,
+            0.9381681785714286,
+            0.9230074642857142,
+            0.9163407857142857,
+            0.9686175714285714,
+            0.9087678571428571,
+            0.9288080357142857
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 1.0408340855860843e-17
+          },
+          "median_ms": 0.9230074642857142,
+          "ratios": {
+            "wasm": 5.604408527070892,
+            "native": 1.5310827304854089
+          }
+        },
+        "R-transport": {
+          "driver_sha256": "dd5eda547bf43d81baa8302f2529a59844d3cb0ea816fd4b64e027c2e1379f29",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "59cb411f22bf44f2c8058c978b516cd6f91596e5a66896ace75ce75685f06c63",
+          "batch": 15,
+          "samples_ms": [
+            1.4666666666666606,
+            1.5333333333333348,
+            1.7333333333333347,
+            1.4666666666666681,
+            1.5333333333333272,
+            1.7333333333333347,
+            1.6000000000000014
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 1.5333333333333348,
+          "ratios": {
+            "wasm": 9.310245843814005,
+            "native": 2.5434899256866514
+          }
+        }
+      },
+      "wasm_native_ratio": 0.27319256315628004,
+      "load_after": [
+        4.00341796875,
+        3.49462890625,
+        5.29345703125
+      ]
+    },
+    {
+      "gate": {
+        "initial_uptime": "2:15  up 15 days,  5:39, 1 user, load averages: 4.00 3.49 5.29",
+        "uptime": "2:15  up 15 days,  5:39, 1 user, load averages: 4.00 3.49 5.29",
+        "wait_seconds": 0.012167930603027344,
+        "load": [
+          4.00341796875,
+          3.49462890625,
+          5.29345703125
+        ],
+        "overloaded": false
+      },
+      "fn": "emd",
+      "n": 2048,
+      "parameters": {
+        "fn": "emd",
+        "n": 2048
+      },
+      "inputs": {
+        "x": {
+          "file": "C_2048.bin",
+          "sha256": "e8a04cd22d32c90ffbe40a88c0d0273f662a100307878359a9ba621d934d29df"
+        }
+      },
+      "load_before": [
+        4.00341796875,
+        3.49462890625,
+        5.29345703125
+      ],
+      "implementations": {
+        "wasm": {
+          "driver_sha256": null,
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "8434183af9ce9dca4cdf5577fee144f619331ad98f6e5a1bc7381ffcf8762354",
+          "batch": 1,
+          "samples_ms": [
+            102.59679200000028,
+            97.75083300000006,
+            99.47633300000052,
+            96.38562499999898,
+            94.60833300000013,
+            94.27929100000074,
+            94.3219169999993
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 96.38562499999898,
+          "ratios": {
+            "wasm": 1.0,
+            "native": 1.0232476841773002
+          }
+        },
+        "native": {
+          "driver_sha256": "cf2c39e430963aa7f81e0859beec89ffc560d339423d316bc5a0228c728f0dc5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "8434183af9ce9dca4cdf5577fee144f619331ad98f6e5a1bc7381ffcf8762354",
+          "batch": 1,
+          "samples_ms": [
+            96.469125,
+            92.332375,
+            94.195791,
+            98.052708,
+            91.118416,
+            91.04395799999999,
+            94.917083
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 94.195791,
+          "ratios": {
+            "wasm": 0.9772804917745878,
+            "native": 1.0
+          }
+        },
+        "pot": {
+          "driver_sha256": "a6e1750b31e57fd8d0e0ab9f3f60919c17842bb3779c6644d25dbded6a3d18c5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 1.0842021724855044e-18
+          },
+          "output_sha256": "d52f60bd9543937b6e8ac58d0663c1b2a018ba0d9737199cc59de6a886773d5b",
+          "batch": 1,
+          "samples_ms": [
+            330.337,
+            325.348167,
+            329.595708,
+            331.550959,
+            331.834333,
+            329.361667,
+            328.47875
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 1.0842021724855044e-18
+          },
+          "median_ms": 329.595708,
+          "ratios": {
+            "wasm": 3.419552531822079,
+            "native": 3.4990492091095664
+          }
+        },
+        "lemon": {
+          "driver_sha256": "c529d8f94284792d5f98fa9b95b333cf6470e50b7900fbfd81e7b4682b31fafa",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 1.0842021724855044e-18
+          },
+          "output_sha256": "d52f60bd9543937b6e8ac58d0663c1b2a018ba0d9737199cc59de6a886773d5b",
+          "batch": 1,
+          "samples_ms": [
+            599.023,
+            613.082375,
+            596.025667,
+            600.70025,
+            608.714125,
+            604.86875,
+            603.682459
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 1.0842021724855044e-18
+          },
+          "median_ms": 603.682459,
+          "ratios": {
+            "wasm": 6.263200129687455,
+            "native": 6.408805028241654
+          }
+        },
+        "R-transport": {
+          "driver_sha256": "dd5eda547bf43d81baa8302f2529a59844d3cb0ea816fd4b64e027c2e1379f29",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "8434183af9ce9dca4cdf5577fee144f619331ad98f6e5a1bc7381ffcf8762354",
+          "batch": 1,
+          "samples_ms": [
+            435.00000000000006,
+            468,
+            412.9999999999994,
+            372.0000000000008,
+            426.9999999999996,
+            386.000000000001,
+            372.9999999999993
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 412.9999999999994,
+          "ratios": {
+            "wasm": 4.28487131768875,
+            "native": 4.384484652822751
+          }
+        }
+      },
+      "wasm_native_ratio": 1.0232476841773002,
+      "load_after": [
+        3.5576171875,
+        3.4287109375,
+        5.22705078125
+      ]
+    },
+    {
+      "gate": {
+        "initial_uptime": "2:15  up 15 days,  5:40, 1 user, load averages: 3.56 3.43 5.23",
+        "uptime": "2:15  up 15 days,  5:40, 1 user, load averages: 3.56 3.43 5.23",
+        "wait_seconds": 0.01199793815612793,
+        "load": [
+          3.5576171875,
+          3.4287109375,
+          5.22705078125
+        ],
+        "overloaded": false
+      },
+      "fn": "bottleneck",
+      "n": 8,
+      "parameters": {
+        "fn": "bottleneck",
+        "n": 8
+      },
+      "inputs": {
+        "x": {
+          "file": "pd_a_8.bin",
+          "sha256": "d400c320705173fadd63c5111cfb72a7d816e45e8b8deaadd9d75d3ce4c1df03"
+        },
+        "y": {
+          "file": "pd_b_8.bin",
+          "sha256": "6da63855ba0f4ab1a7bd1f64df6c77dc9db2939dc4fd6e4b20c240b51e99942c"
+        }
+      },
+      "load_before": [
+        3.5576171875,
+        3.4287109375,
+        5.22705078125
+      ],
+      "implementations": {
+        "wasm": {
+          "driver_sha256": null,
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "6d2a4fde2955373ac9dfd503e8269092275823c1f56532c538a9728feaa77bbe",
+          "batch": 11204,
+          "samples_ms": [
+            0.002329313191717233,
+            0.002282547929311011,
+            0.0022596059443055583,
+            0.0023252112638344016,
+            0.002222175116029988,
+            0.002292194751874307,
+            0.0022612162620492754
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.002282547929311011,
+          "ratios": {
+            "wasm": 1.0,
+            "native": 1.9089902347400118
+          }
+        },
+        "native": {
+          "driver_sha256": "cf2c39e430963aa7f81e0859beec89ffc560d339423d316bc5a0228c728f0dc5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "6d2a4fde2955373ac9dfd503e8269092275823c1f56532c538a9728feaa77bbe",
+          "batch": 20840,
+          "samples_ms": [
+            0.0011833833013435702,
+            0.0012034869001919387,
+            0.0012030270153550865,
+            0.0011746821017274472,
+            0.0011956833973128598,
+            0.0011843369961612284,
+            0.0012154730326295585
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.0011956833973128598,
+          "ratios": {
+            "wasm": 0.523837147933966,
+            "native": 1.0
+          }
+        },
+        "hera": {
+          "driver_sha256": "968727dccef3bfe5b68b2368fca0e00df940d7af39cf3d344544efd315432cb5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 2.7755575615628914e-17
+          },
+          "output_sha256": "c7dd4cc29d052189904000f4edb5021a3c200653c3ce76a275806f0344a23248",
+          "batch": 232,
+          "samples_ms": [
+            0.11199030172413794,
+            0.10880944396551726,
+            0.10848293965517242,
+            0.10853825431034483,
+            0.11055154310344827,
+            0.10815319396551724,
+            0.10804921120689655
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 2.7755575615628914e-17
+          },
+          "median_ms": 0.10853825431034483,
+          "ratios": {
+            "wasm": 47.55135825038609,
+            "native": 90.77507854861094
+          }
+        },
+        "julia": {
+          "driver_sha256": "80e13703961a8e8a882e10af2e49e749cd21a07bd597a55936ac3e0b63ca7fa5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 2.7755575615628914e-17
+          },
+          "output_sha256": "c7dd4cc29d052189904000f4edb5021a3c200653c3ce76a275806f0344a23248",
+          "batch": 1028,
+          "samples_ms": [
+            0.02380394747081712,
+            0.02364417120622568,
+            0.024040451361867707,
+            0.023600032101167318,
+            0.023990353112840465,
+            0.022509079766536967,
+            0.024203834630350193
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 2.7755575615628914e-17
+          },
+          "median_ms": 0.02380394747081712,
+          "ratios": {
+            "wasm": 10.428673661193331,
+            "native": 19.908236180508435
+          }
+        }
+      },
+      "wasm_native_ratio": 1.9089902347400118,
+      "load_after": [
+        3.5126953125,
+        3.42138671875,
+        5.2138671875
+      ]
+    },
+    {
+      "gate": {
+        "initial_uptime": "2:15  up 15 days,  5:40, 1 user, load averages: 3.51 3.42 5.21",
+        "uptime": "2:15  up 15 days,  5:40, 1 user, load averages: 3.51 3.42 5.21",
+        "wait_seconds": 0.012594938278198242,
+        "load": [
+          3.5126953125,
+          3.42138671875,
+          5.2138671875
+        ],
+        "overloaded": false
+      },
+      "fn": "bottleneck",
+      "n": 128,
+      "parameters": {
+        "fn": "bottleneck",
+        "n": 128
+      },
+      "inputs": {
+        "x": {
+          "file": "pd_a_128.bin",
+          "sha256": "28fa8129ebd4d049b1fb9df9c26aaa7211d420666c3c3d4853f6e998dbdf4e85"
+        },
+        "y": {
+          "file": "pd_b_128.bin",
+          "sha256": "e6905f641003f94143bcef191c913cb30b2939af907a5804b34be364397fd001"
+        }
+      },
+      "load_before": [
+        3.5126953125,
+        3.42138671875,
+        5.2138671875
+      ],
+      "implementations": {
+        "wasm": {
+          "driver_sha256": null,
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "39151444eeeb12ee4a2d366b6da78c532b828c4135fd4073d4b67786dc92bf43",
+          "batch": 606,
+          "samples_ms": [
+            0.04264452805280526,
+            0.041258524752475774,
+            0.042708678217820574,
+            0.041806930693069365,
+            0.04223253630363027,
+            0.041597359735972984,
+            0.040940250825082534
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.041806930693069365,
+          "ratios": {
+            "wasm": 1.0,
+            "native": 2.072730982783175
+          }
+        },
+        "native": {
+          "driver_sha256": "cf2c39e430963aa7f81e0859beec89ffc560d339423d316bc5a0228c728f0dc5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "39151444eeeb12ee4a2d366b6da78c532b828c4135fd4073d4b67786dc92bf43",
+          "batch": 1285,
+          "samples_ms": [
+            0.019807230350194552,
+            0.020169974319066145,
+            0.019632717509727626,
+            0.02032302178988327,
+            0.02007110894941634,
+            0.02025262645914397,
+            0.02100989027237354
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.020169974319066145,
+          "ratios": {
+            "wasm": 0.48245527678524047,
+            "native": 1.0
+          }
+        },
+        "hera": {
+          "driver_sha256": "968727dccef3bfe5b68b2368fca0e00df940d7af39cf3d344544efd315432cb5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "39151444eeeb12ee4a2d366b6da78c532b828c4135fd4073d4b67786dc92bf43",
+          "batch": 3,
+          "samples_ms": [
+            6.418375,
+            6.377597333333333,
+            6.420139,
+            6.498125000000001,
+            6.449763999999999,
+            6.396764,
+            6.613583333333334
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 6.420139,
+          "ratios": {
+            "wasm": 153.5663798697452,
+            "native": 318.30179346987126
+          }
+        },
+        "julia": {
+          "driver_sha256": "80e13703961a8e8a882e10af2e49e749cd21a07bd597a55936ac3e0b63ca7fa5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "39151444eeeb12ee4a2d366b6da78c532b828c4135fd4073d4b67786dc92bf43",
+          "batch": 3,
+          "samples_ms": [
+            7.1735,
+            33.052430333333334,
+            21.457514,
+            9.687541666666666,
+            7.496833333333334,
+            7.234375,
+            7.152444666666667
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 7.496833333333334,
+          "ratios": {
+            "wasm": 179.32034734556913,
+            "native": 371.68283978660173
+          }
+        }
+      },
+      "wasm_native_ratio": 2.072730982783175,
+      "load_after": [
+        3.39111328125,
+        3.3974609375,
+        5.19482421875
+      ]
+    },
+    {
+      "gate": {
+        "initial_uptime": "2:15  up 15 days,  5:40, 1 user, load averages: 3.39 3.40 5.19",
+        "uptime": "2:15  up 15 days,  5:40, 1 user, load averages: 3.39 3.40 5.19",
+        "wait_seconds": 0.014008045196533203,
+        "load": [
+          3.39111328125,
+          3.3974609375,
+          5.19482421875
+        ],
+        "overloaded": false
+      },
+      "fn": "bottleneck",
+      "n": 2048,
+      "parameters": {
+        "fn": "bottleneck",
+        "n": 2048
+      },
+      "inputs": {
+        "x": {
+          "file": "pd_a_2048.bin",
+          "sha256": "8e586329706305374a50a62773750a1d0d3af0a3f85626b62f57fd34f7e480c2"
+        },
+        "y": {
+          "file": "pd_b_2048.bin",
+          "sha256": "8ecf0d6901fdc2373f3862585e215e805f0f748441061d5792628f7dbf6c3353"
+        }
+      },
+      "load_before": [
+        3.39111328125,
+        3.3974609375,
+        5.19482421875
+      ],
+      "implementations": {
+        "wasm": {
+          "driver_sha256": null,
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "953f68fd13720a74b77f47e8ed2f490be19b2df43376bc52e9a7c0ed61488af3",
+          "batch": 1,
+          "samples_ms": [
+            17.753082999999606,
+            17.120915999999852,
+            17.44458300000042,
+            17.577916999998706,
+            17.53429099999994,
+            17.25641700000051,
+            17.250583000000915
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 17.44458300000042,
+          "ratios": {
+            "wasm": 1.0,
+            "native": 1.3751457259693882
+          }
+        },
+        "native": {
+          "driver_sha256": "cf2c39e430963aa7f81e0859beec89ffc560d339423d316bc5a0228c728f0dc5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "953f68fd13720a74b77f47e8ed2f490be19b2df43376bc52e9a7c0ed61488af3",
+          "batch": 1,
+          "samples_ms": [
+            12.273708,
+            12.685625,
+            12.899917,
+            12.739125,
+            13.056459,
+            12.315375,
+            12.284208
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 12.685625,
+          "ratios": {
+            "wasm": 0.7271956572421189,
+            "native": 1.0
+          }
+        },
+        "hera": {
+          "driver_sha256": "968727dccef3bfe5b68b2368fca0e00df940d7af39cf3d344544efd315432cb5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "953f68fd13720a74b77f47e8ed2f490be19b2df43376bc52e9a7c0ed61488af3",
+          "batch": 1,
+          "samples_ms": [
+            270.803917,
+            273.0905,
+            275.936083,
+            283.790083,
+            270.628875,
+            268.499625,
+            270.185625
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 270.803917,
+          "ratios": {
+            "wasm": 15.523668120928628,
+            "native": 21.347305867862246
+          }
+        },
+        "julia": {
+          "driver_sha256": "80e13703961a8e8a882e10af2e49e749cd21a07bd597a55936ac3e0b63ca7fa5",
+          "error": "worker exceeded call budget"
+        }
+      },
+      "wasm_native_ratio": 1.3751457259693882,
+      "load_after": [
+        3.390625,
+        3.40185546875,
+        5.15380859375
+      ]
+    },
+    {
+      "gate": {
+        "initial_uptime": "2:16  up 15 days,  5:40, 1 user, load averages: 3.39 3.40 5.15",
+        "uptime": "2:16  up 15 days,  5:40, 1 user, load averages: 3.39 3.40 5.15",
+        "wait_seconds": 0.013979196548461914,
+        "load": [
+          3.390625,
+          3.40185546875,
+          5.15380859375
+        ],
+        "overloaded": false
+      },
+      "fn": "wasserstein",
+      "n": 8,
+      "parameters": {
+        "fn": "wasserstein",
+        "n": 8
+      },
+      "inputs": {
+        "x": {
+          "file": "pd_a_8.bin",
+          "sha256": "d400c320705173fadd63c5111cfb72a7d816e45e8b8deaadd9d75d3ce4c1df03"
+        },
+        "y": {
+          "file": "pd_b_8.bin",
+          "sha256": "6da63855ba0f4ab1a7bd1f64df6c77dc9db2939dc4fd6e4b20c240b51e99942c"
+        }
+      },
+      "load_before": [
+        3.390625,
+        3.40185546875,
+        5.15380859375
+      ],
+      "implementations": {
+        "wasm": {
+          "driver_sha256": null,
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "0b686d55dd5510496c70feac6320c5a4a416f0ff6776e70d88f95aeb1ebab353",
+          "batch": 7399,
+          "samples_ms": [
+            0.0034242465198000053,
+            0.003351488849844565,
+            0.003441929179618907,
+            0.0033187086092715044,
+            0.0033836722530071963,
+            0.003313944451952961,
+            0.0033539893228814637
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.0033539893228814637,
+          "ratios": {
+            "wasm": 1.0,
+            "native": 1.17143757392904
+          }
+        },
+        "native": {
+          "driver_sha256": "cf2c39e430963aa7f81e0859beec89ffc560d339423d316bc5a0228c728f0dc5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "0b686d55dd5510496c70feac6320c5a4a416f0ff6776e70d88f95aeb1ebab353",
+          "batch": 8853,
+          "samples_ms": [
+            0.0028631396136902746,
+            0.002886300237207726,
+            0.002861953575059302,
+            0.002846859821529425,
+            0.0028844554388342933,
+            0.0028468833163899244,
+            0.002910774087879815
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.0028631396136902746,
+          "ratios": {
+            "wasm": 0.8536519762175353,
+            "native": 1.0
+          }
+        },
+        "hera": {
+          "driver_sha256": "968727dccef3bfe5b68b2368fca0e00df940d7af39cf3d344544efd315432cb5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-06,
+            "max_abs_error": 1.3877787807814457e-17
+          },
+          "output_sha256": "7ec868e8dfcdfeea0662d51b0835e3b8f203a7764d6a1b976b4f5b592b42e13e",
+          "batch": 125,
+          "samples_ms": [
+            0.204631336,
+            0.198321,
+            0.205332664,
+            0.202668336,
+            0.207059336,
+            0.204777664,
+            0.19949799999999998
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-06,
+            "max_abs_error": 1.3877787807814457e-17
+          },
+          "median_ms": 0.204631336,
+          "ratios": {
+            "wasm": 61.011326006308835,
+            "native": 71.47095971902415
+          }
+        },
+        "julia": {
+          "driver_sha256": "80e13703961a8e8a882e10af2e49e749cd21a07bd597a55936ac3e0b63ca7fa5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 1.3877787807814457e-17
+          },
+          "output_sha256": "7ec868e8dfcdfeea0662d51b0835e3b8f203a7764d6a1b976b4f5b592b42e13e",
+          "batch": 5220,
+          "samples_ms": [
+            0.004808349233716475,
+            0.004948778735632184,
+            0.00488852969348659,
+            0.004906010536398467,
+            0.00502080938697318,
+            0.004797804980842912,
+            0.00493668582375479
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 1.3877787807814457e-17
+          },
+          "median_ms": 0.004906010536398467,
+          "ratios": {
+            "wasm": 1.4627388653055216,
+            "native": 1.7135072676652168
+          }
+        }
+      },
+      "wasm_native_ratio": 1.17143757392904,
+      "load_after": [
+        3.43896484375,
+        3.41162109375,
+        5.14697265625
+      ]
+    },
+    {
+      "gate": {
+        "initial_uptime": "2:16  up 15 days,  5:40, 1 user, load averages: 3.44 3.41 5.15",
+        "uptime": "2:16  up 15 days,  5:40, 1 user, load averages: 3.44 3.41 5.15",
+        "wait_seconds": 0.01236581802368164,
+        "load": [
+          3.43896484375,
+          3.41162109375,
+          5.14697265625
+        ],
+        "overloaded": false
+      },
+      "fn": "wasserstein",
+      "n": 128,
+      "parameters": {
+        "fn": "wasserstein",
+        "n": 128
+      },
+      "inputs": {
+        "x": {
+          "file": "pd_a_128.bin",
+          "sha256": "28fa8129ebd4d049b1fb9df9c26aaa7211d420666c3c3d4853f6e998dbdf4e85"
+        },
+        "y": {
+          "file": "pd_b_128.bin",
+          "sha256": "e6905f641003f94143bcef191c913cb30b2939af907a5804b34be364397fd001"
+        }
+      },
+      "load_before": [
+        3.43896484375,
+        3.41162109375,
+        5.14697265625
+      ],
+      "implementations": {
+        "wasm": {
+          "driver_sha256": null,
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "795a6d3d12e5f255c581d3b0c67b8c2b27e2aebd7547abeaf28916a620e07e10",
+          "batch": 161,
+          "samples_ms": [
+            0.14966873913043635,
+            0.14956909937888233,
+            0.14908565838509247,
+            0.15218012422360375,
+            0.1550421863354041,
+            0.15295988819875758,
+            0.1498669751552777
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.1498669751552777,
+          "ratios": {
+            "wasm": 1.0,
+            "native": 1.1188703980284644
+          }
+        },
+        "native": {
+          "driver_sha256": "cf2c39e430963aa7f81e0859beec89ffc560d339423d316bc5a0228c728f0dc5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "795a6d3d12e5f255c581d3b0c67b8c2b27e2aebd7547abeaf28916a620e07e10",
+          "batch": 186,
+          "samples_ms": [
+            0.13815972043010752,
+            0.13975962903225808,
+            0.13394489247311825,
+            0.13750179032258064,
+            0.1328978494623656,
+            0.13360282258064518,
+            0.1323252688172043
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 0.13394489247311825,
+          "ratios": {
+            "wasm": 0.8937585637818971,
+            "native": 1.0
+          }
+        },
+        "hera": {
+          "driver_sha256": "968727dccef3bfe5b68b2368fca0e00df940d7af39cf3d344544efd315432cb5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-06,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "795a6d3d12e5f255c581d3b0c67b8c2b27e2aebd7547abeaf28916a620e07e10",
+          "batch": 2,
+          "samples_ms": [
+            11.947771,
+            11.4134375,
+            11.4682295,
+            11.396479,
+            11.6529585,
+            11.440667,
+            11.4735625
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-06,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 11.4682295,
+          "ratios": {
+            "wasm": 76.52272615843302,
+            "native": 85.61901307510914
+          }
+        },
+        "julia": {
+          "driver_sha256": "80e13703961a8e8a882e10af2e49e749cd21a07bd597a55936ac3e0b63ca7fa5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "795a6d3d12e5f255c581d3b0c67b8c2b27e2aebd7547abeaf28916a620e07e10",
+          "batch": 2,
+          "samples_ms": [
+            9.7064585,
+            9.9489795,
+            9.7254585,
+            10.4947295,
+            9.3485625,
+            9.691646,
+            9.5632705
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 9.7064585,
+          "ratios": {
+            "wasm": 64.76716094351744,
+            "native": 72.46605914404698
+          }
+        }
+      },
+      "wasm_native_ratio": 1.1188703980284644,
+      "load_after": [
+        3.24365234375,
+        3.37158203125,
+        5.12255859375
+      ]
+    },
+    {
+      "gate": {
+        "initial_uptime": "2:16  up 15 days,  5:40, 1 user, load averages: 3.24 3.37 5.12",
+        "uptime": "2:16  up 15 days,  5:40, 1 user, load averages: 3.24 3.37 5.12",
+        "wait_seconds": 0.011887073516845703,
+        "load": [
+          3.24365234375,
+          3.37158203125,
+          5.12255859375
+        ],
+        "overloaded": false
+      },
+      "fn": "wasserstein",
+      "n": 2048,
+      "parameters": {
+        "fn": "wasserstein",
+        "n": 2048
+      },
+      "inputs": {
+        "x": {
+          "file": "pd_a_2048.bin",
+          "sha256": "8e586329706305374a50a62773750a1d0d3af0a3f85626b62f57fd34f7e480c2"
+        },
+        "y": {
+          "file": "pd_b_2048.bin",
+          "sha256": "8ecf0d6901fdc2373f3862585e215e805f0f748441061d5792628f7dbf6c3353"
+        }
+      },
+      "load_before": [
+        3.24365234375,
+        3.37158203125,
+        5.12255859375
+      ],
+      "implementations": {
+        "wasm": {
+          "driver_sha256": null,
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "1b37a0b5b5e105e5d0d23754da001a12f1be0344575386988da6182868ce6cd6",
+          "batch": 1,
+          "samples_ms": [
+            75.8161250000012,
+            74.71966700000121,
+            71.75170799999978,
+            72.89254200000141,
+            72.93583399999989,
+            73.14545799999905,
+            72.28549999999814
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 72.93583399999989,
+          "ratios": {
+            "wasm": 1.0,
+            "native": 1.1385424275985194
+          }
+        },
+        "native": {
+          "driver_sha256": "cf2c39e430963aa7f81e0859beec89ffc560d339423d316bc5a0228c728f0dc5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "1b37a0b5b5e105e5d0d23754da001a12f1be0344575386988da6182868ce6cd6",
+          "batch": 1,
+          "samples_ms": [
+            64.549583,
+            67.207584,
+            64.198083,
+            63.606542000000005,
+            64.03345900000001,
+            63.80741700000001,
+            64.06070799999999
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-10,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 64.06070799999999,
+          "ratios": {
+            "wasm": 0.8783159729139464,
+            "native": 1.0
+          }
+        },
+        "hera": {
+          "driver_sha256": "968727dccef3bfe5b68b2368fca0e00df940d7af39cf3d344544efd315432cb5",
+          "agreement": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-06,
+            "max_abs_error": 0.0
+          },
+          "output_sha256": "1b37a0b5b5e105e5d0d23754da001a12f1be0344575386988da6182868ce6cd6",
+          "batch": 1,
+          "samples_ms": [
+            798.530459,
+            796.972042,
+            793.847542,
+            798.300625,
+            799.181583,
+            796.710083,
+            795.962291
+          ],
+          "agreement_after": {
+            "ok": true,
+            "counts": [
+              1,
+              1
+            ],
+            "tolerance": 1e-06,
+            "max_abs_error": 0.0
+          },
+          "median_ms": 796.972042,
+          "ratios": {
+            "wasm": 10.927029942510854,
+            "native": 12.440887197188019
+          }
+        },
+        "julia": {
+          "driver_sha256": "80e13703961a8e8a882e10af2e49e749cd21a07bd597a55936ac3e0b63ca7fa5",
+          "error": "worker exceeded call budget"
+        }
+      },
+      "wasm_native_ratio": 1.1385424275985194,
+      "load_after": [
+        2.95751953125,
+        3.2744140625,
+        5.02490234375
+      ]
+    }
+  ]
+}

@@ -18,6 +18,15 @@ elseif f=="sinkhorn"
 else
  error("unsupported")
 end
+# Compile on tiny inputs of identical types, before signalling readiness.
+if f=="rips"
+ ripserer(pts[1:min(10,length(pts))];dim_max=1,threshold=Float64(s.threshold))
+elseif f=="bottleneck" || f=="wasserstein"
+ tiny=PersistenceDiagram([(0.0,1.0),(0.1,0.9)]);metric(tiny,tiny)
+elseif f=="sinkhorn"
+ sinkhorn([.5,.5],[.5,.5],[0. 1.;1. 0.],.05;atol=1e-9,rtol=0,maxiter=100000)
+end
+println("{\"ready\":true}");flush(stdout)
 for line in eachline(stdin)
  k=parse(Int,line);r=nothing;t=time_ns()
  for i in 1:k;r=call();end

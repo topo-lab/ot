@@ -71,6 +71,10 @@ def workers(s):
 class Worker:
  def __init__(self,name,path):
   self.name=name;self.err=open(E/'logs'/f'{a.kind}-{path.stem}-{name}.log','w');self.p=subprocess.Popen(command(name,path),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.err,text=True,bufsize=1)
+  if name=='julia':
+   sel=selectors.DefaultSelector();sel.register(self.p.stdout,selectors.EVENT_READ);ready=sel.select(600);sel.close()
+   if not ready:self.close();raise TimeoutError('Julia startup/JIT exceeded budget')
+   if not json.loads(self.p.stdout.readline()).get('ready'):self.close();raise RuntimeError('Julia did not initialize')
  def call(self,k,timeout=15):
   self.p.stdin.write(str(k)+'\n');self.p.stdin.flush();sel=selectors.DefaultSelector();sel.register(self.p.stdout,selectors.EVENT_READ)
   ready=sel.select(timeout);sel.close()
@@ -94,6 +98,8 @@ def canonical(s,v):
   q=x.reshape(-1,3);return q[np.lexsort((q[:,2],q[:,1],q[:,0]))]
  return x
 def agree(s,ref,got,name):
+ if name=='R-TDA' and s['fn']=='rips':
+  ref=ref.copy();ref[np.isinf(ref)]=s['threshold'];ref=ref[np.lexsort((ref[:,2],ref[:,1],ref[:,0]))]
  if s['fn'].endswith('Complex'):
   ok=len(ref)==len(got) and [x[0] for x in ref]==[x[0] for x in got] and np.allclose([x[1] for x in ref],[x[1] for x in got],atol=1e-10,rtol=1e-9);return {'ok':bool(ok),'counts':[len(ref),len(got)],'simplex_sets_equal':[x[0] for x in ref]==[x[0] for x in got],'max_relative_value_error':float(np.max(np.abs(np.array([x[1] for x in ref])-np.array([x[1] for x in got]))/np.maximum(1,np.abs([x[1] for x in ref])))) if len(ref)==len(got) else None,'tolerance':'values atol 1e-10 rtol 1e-9, identical simplex sets'}
  tol=2e-6 if name in ['ripser','R-TDAstats','R-TDA'] else (1e-6 if name=='hera' and s['fn']=='wasserstein' else 1e-10)
@@ -120,8 +126,7 @@ for s in specs:
    try:
     w=Worker(name,path);live[name]=w
     executable=pathlib.Path(command(name,path)[0]);d['driver_sha256']=hashlib.sha256(executable.read_bytes()).hexdigest() if executable.is_file() else None
-    first=w.call(1,600 if name=='julia' else 15)
-    if name=='julia':first=w.call(1) # exclude initial JIT entirely
+    first=w.call(1)
     if first['ms']>10000:raise TimeoutError('call exceeds 10 s')
     out=canonical(s,first['output'])
     if name=='wasm':ref=out

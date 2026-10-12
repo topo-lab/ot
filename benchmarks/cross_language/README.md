@@ -11,7 +11,7 @@ Ratios are comparator median / Topolab median; above one favors Topolab.
   explicit persistence, 2D/3D cubical persistence and bottleneck; original
   Ripser; CubicalRipser T/V; Hera bottleneck and Wasserstein; Dionysus zigzag;
   PHAT twist reduction; POT EMD core and LEMON network simplex.
-* Topolab native: the exact pinned Rust cores, and C++ geometry headers with
+* Topolab native: the pinned Rust cores, and C++ geometry headers with
   the same vendored Geogram source. The wasm build comes from a fresh clone.
 * Other languages: Julia Ripserer, PersistenceDiagrams and OptimalTransport;
   R TDA, TDAstats and transport; Rust lophat's serial reducer; npm TopoJS and
@@ -63,7 +63,7 @@ records `uptime`, and flags groups run after a timeout. Workers are persistent
 within a group. All parsing, file IO, result checks and sorting are outside timers.
 Warmup is at least 200 ms, followed by seven alternating rounds. Short calls
 are batched to approximately 25 ms. Calls above about 10 s are excluded.
-Julia's first compiled call is discarded before warmup; startup and precompile
+Julia compiles on tiny inputs of matching types before signalling readiness; startup and precompile
 are outside timers. Process timeouts terminate only harness-owned workers.
 
 ## Boundaries and interpretation
@@ -73,7 +73,10 @@ are outside timers. Process timeouts terminate only harness-owned workers.
   combined boundary/build cost, **not an isolated instruction-level wasm tax**.
 * C++ uses `-O3 -DNDEBUG -ffp-contract=off`, default target CPU; Rust release
   uses thin LTO, one codegen unit, default CPU. Wasm uses the release scripts.
-  No causal SIMD claim follows from these measurements.
+  No general causal SIMD claim follows from these measurements. EMD is a documented
+  exception in source structure: the assignment search explicitly selects wasm SIMD
+  loops and scalar loops on native targets. Both measured paths reuse EmdSolver
+  scratch and materialize the dense plan; this is not equal machine code.
 * GUDHI uses its fast kernel (Epick_d), all persistence is F2. Rips uses the
   sweep's diameter cutoff and computes H0/H1. PHAT and lophat take boundary matrices: facet lookup and initial column
   construction are outside the timer; cloning their mutable matrix and reduction
@@ -94,8 +97,9 @@ are outside timers. Process timeouts terminate only harness-owned workers.
   approximate, whereas Topolab's diagram transport is exact.
 * Geometry requires identical simplex sets and values within atol=1e-10,
   rtol=1e-9. f32 Rips allows 2e-6; other diagrams/distances allow 1e-10
-  absolute and relative (Hera W2: 1e-6). Essential bars are not dropped to
-  make a failing R package pass. Failures are excluded, not counted as wins.
+  absolute and relative (Hera W2: 1e-6). R TDA explicitly replaces infinite deaths by `maxscale` ([source](https://github.com/cran/TDA/blob/master/R/ripsDiag.R));
+  its check censors the reference at that same cutoff. No bars are dropped.
+  TDAstats omits essential bars and remains excluded from full-diagram rankings. Failures are excluded, not counted as wins.
 * Correctness gates run before and after repeated calls. Only checked medians
   contribute ratios. Remaining speed differences are unexplained unless the
   report states specific evidence. Earlier Python sweep times are never mixed in.

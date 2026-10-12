@@ -19,5 +19,6 @@ S=E/'src/cripser-current/src';common=[S/(f+'.cpp') for f in ['compute_pairs','co
 for kind,filename in [('T','dense_cubical_grids_T.cpp'),('V','dense_cubical_grids.cpp')]:cpp('cripser'+kind,T,'cripser.cpp',[S],[S/filename,*common])
 for name,source,deps in [('native','native.rs','tda-core={path="../tda-build/rust/tda-core"}\not-core={path="../ot-build/crates/ot-core"}'),('lophat','lophat.rs','lophat={path="../src/lophat",default-features=false}')]:
  d=E/(name+'-driver');(d/'src').mkdir(parents=True,exist_ok=True);shutil.copy(T/source,d/'src/main.rs')
- (d/'Cargo.toml').write_text('[package]\nname="cross-'+name+'"\nversion="0.1.0"\nedition="2024"\n[dependencies]\nserde_json="1"\n'+deps+'\n[profile.release]\nlto="thin"\ncodegen-units=1\n')
- run(['cargo','build','--release','--manifest-path',d/'Cargo.toml']);shutil.copy(d/'target/release'/('cross-'+name),E/'bin'/name)
+ (d/'Cargo.toml').write_text('[package]\nname="cross-'+name+'"\nversion="0.1.0"\nedition="'+('2021' if name=='native' else '2024')+'"\n[dependencies]\nserde_json="1"\n'+deps+'\n[profile.release]\nlto="thin"\ncodegen-units=1\n')
+ shutil.copy(T/(name+'-Cargo.lock'),d/'Cargo.lock')
+ run(['cargo','build','--release','--locked','--manifest-path',d/'Cargo.toml']);shutil.copy(d/'target/release'/('cross-'+name),E/'bin'/name)
