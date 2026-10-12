@@ -1,0 +1,28 @@
+{
+  "name": "npm",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "dependencies": {
+        "@manohar_maharshi/topojs": "^1.2.0",
+        "ruvector-math-wasm": "^0.1.32"
+      }
+    },
+    "node_modules/@manohar_maharshi/topojs": {
+      "version": "1.2.0",
+      "resolved": "https://registry.npmjs.org/@manohar_maharshi/topojs/-/topojs-1.2.0.tgz",
+      "integrity": "sha512-KB1o4SMPhcphfgfBPgwQprPY1SlZNqyEYDGa1coouUG62qRMcmD9wuUO0LrO6kTAIZUFwCSHBgPma3oAXAq0YQ==",
+      "license": "MIT",
+      "engines": {
+        "node": ">=22.7"
+      }
+    },
+    "node_modules/ruvector-math-wasm": {
+      "version": "0.1.32",
+      "resolved": "https://registry.npmjs.org/ruvector-math-wasm/-/ruvector-math-wasm-0.1.32.tgz",
+      "integrity": "sha512-QYlUOrLXaB6BZ9oUmIc7FozCk6ouILPlPSAf+46RCCThT6hwQ33FPMhK55zWQGJATUbqDM4E5SDmsAtzMq5xoQ==",
+      "license": "MIT"
+    }
+  }
+}

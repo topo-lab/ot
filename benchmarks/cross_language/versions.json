@@ -1,0 +1,60 @@
+{
+  "sources": {
+    "gudhi": {
+      "commit": "1c4ba125edf2822f823fb6669cfac067dafd10d7",
+      "url": "https://github.com/GUDHI/gudhi-devel.git"
+    },
+    "ripser": {
+      "commit": "01add51ff64aaf40889483260cc5c3b7d0f2a1e7",
+      "url": "https://github.com/Ripser/ripser.git"
+    },
+    "pot": {
+      "commit": "f214c40bc5fc5c84371433b9624e061bc13bf2d9",
+      "url": "https://github.com/PythonOT/POT.git"
+    },
+    "hera": {
+      "commit": "afeff7fd1a0e16e371060dbda03bd6cec230ecd0",
+      "url": "https://github.com/anigmetov/hera.git"
+    },
+    "phat": {
+      "commit": "ca9dc645221dcdf42ecf7bb171983b6a819a468d",
+      "url": "https://github.com/blazs/phat.git"
+    },
+    "dionysus": {
+      "commit": "a1703fe977f85540fa05b56e59192ba936173779",
+      "url": "https://github.com/mrzv/dionysus.git"
+    },
+    "cripser-current": {
+      "commit": "12b7693948f04ea405be68ad4bca460e41b1ea00",
+      "url": "https://github.com/shizuo-kaji/CubicalRipser_3dim.git"
+    },
+    "lophat": {
+      "commit": "9a8f087e5056562b482f1f3590b1712e66324c3a",
+      "url": "https://github.com/tomchaplin/lophat.git"
+    }
+  },
+  "topolab": {
+    "tda": "be2d4bc8c67f5b1f28ab340d65380a0783ecbec9",
+    "ot": "1c33a4cba65efe10de6a57d7c1f6a7bf8f430885"
+  },
+  "toolchain": {
+    "clang": "Apple clang version 21.0.0 (clang-2100.3.34.2)",
+    "rust": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "node": "v24.4.0",
+    "julia": "1.11.7",
+    "lemon": "1.3.1"
+  },
+  "flags": {
+    "cpp": "-std=c++17 -O3 -DNDEBUG -ffp-contract=off",
+    "rust": "release, thin LTO, codegen-units=1; default target CPU; no target-cpu=native"
+  },
+  "npm": {
+    "@manohar_maharshi/topojs": "1.2.0",
+    "ruvector-math-wasm": "0.1.32"
+  },
+  "thread_limit_notes": [
+    "V8 JIT/GC and Julia runtime helper threads are not fully controlled by numerical thread variables.",
+    "CubicalRipser Config.num_threads=1; lophat SerialAlgorithm; no native OpenMP flags.",
+    "R transport threads=1; BLAS env variables set before worker startup."
+  ]
+}
