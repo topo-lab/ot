@@ -52,6 +52,7 @@ export XDG_CACHE_HOME="$CROSS_ENV/cache" TMPDIR="$CROSS_ENV/tmp"
 mkdir -p "$TMPDIR"
 python3 "$TDA_HARNESS/install.py" --env "$CROSS_ENV"
 source "$HOME/emsdk/emsdk_env.sh"
+export PATH="$CROSS_ENV/binaryen-version_132/bin:$PATH"
 (cd "$CROSS_ENV/tda-build" && npm ci && npm run build)
 (cd "$CROSS_ENV/ot-build" && scripts/build_wasm.sh && npm ci --prefix packages/ot-wasm && npm run build:ts --prefix packages/ot-wasm)
 python3 "$TDA_HARNESS/build.py" --env "$CROSS_ENV" --tda-harness "$TDA_HARNESS" --ot-harness "$OT_HARNESS"
