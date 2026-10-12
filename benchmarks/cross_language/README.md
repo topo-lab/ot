@@ -35,7 +35,9 @@ operations and use operation indices. No input is regenerated inside a timer.
 ## Reproduce on Apple Silicon
 
 Start in a scratch directory, with Node 24, Rust 1.98.1, CMake and the existing
-Emscripten 4.0.15 toolchain available. This does not install Homebrew packages or
+Emscripten 4.0.15 toolchain and wasm-opt 132 available. The measurements used
+132 from the existing tool installation; OT CI separately pins 123. Put 132 on
+PATH for a matching benchmark rebuild (install it under the isolated env if needed). This does not install Homebrew packages or
 edit profiles. Source checkouts in `versions.json` are pinned. Conda/R dependency
 resolution can drift; `environment.json`, the Julia manifest and npm lock record
 this run. `python3` for the venv must support the pinned wheels (this run: 3.10).
@@ -105,7 +107,8 @@ are outside timers. Process timeouts terminate only harness-owned workers.
   Hera Wasserstein uses order=2, internal L-infinity and delta=1e-6; it is
   approximate, whereas Topolab's diagram transport is exact.
 * Geometry requires identical simplex sets and values within atol=1e-10,
-  rtol=1e-9. f32 Rips allows 2e-6; other diagrams/distances allow 1e-10
+  rtol=1e-9. Ripser and the R Rips adapters allow 2e-6; accepted R TDA values differed
+  by at most 2.23e-16 after essential-bar censoring. Other diagrams/distances allow 1e-10
   absolute and relative (Hera W2: 1e-6). R TDA explicitly replaces infinite deaths by `maxscale` ([source](https://github.com/cran/TDA/blob/master/R/ripsDiag.R));
   its check censors the reference at that same cutoff. No bars are dropped.
   TDAstats omits essential bars and remains excluded from full-diagram rankings. Failures are excluded, not counted as wins.
