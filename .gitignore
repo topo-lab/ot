@@ -35,3 +35,6 @@ CLAUDE.md
 # Scratch
 tmp/
 benchmarks/results/
+
+# Local approval artifacts
+release/

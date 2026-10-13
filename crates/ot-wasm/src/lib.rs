@@ -90,6 +90,34 @@ pub fn sinkhorn_plan(
     api::sinkhorn_plan(a, b, cost, f, g, reg).map_err(err)
 }
 
+/// Small plans in one transfer: `[a, b, M, f, g]`. The arithmetic and
+/// parameter checks are the existing plan path's; no approximation is added.
+#[wasm_bindgen]
+pub fn sinkhorn_plan_packed(
+    values: &[f64],
+    n: usize,
+    m: usize,
+    reg: f64,
+) -> Result<Vec<f64>, JsValue> {
+    let costs = n.saturating_mul(m);
+    let expected = n.saturating_add(m).saturating_mul(2).saturating_add(costs);
+    if n == 0 || m == 0 || values.len() != expected {
+        return Err(err(api::Failure {
+            error: ot_core::OtError::Shape {
+                expected,
+                got: values.len(),
+                what: "packed plan",
+            },
+            names: api::SAME,
+        }));
+    }
+    let (a, rest) = values.split_at(n);
+    let (b, rest) = rest.split_at(m);
+    let (cost, rest) = rest.split_at(costs);
+    let (f, g) = rest.split_at(n);
+    api::sinkhorn_plan(a, b, cost, f, g, reg).map_err(err)
+}
+
 /// Sinkhorn divergence with the status of its three solves. Returns `[S,
 /// cost_xy, cost_xx, cost_yy, converged, marginal_error, iterations]`: 1 only
 /// if all three converged, the largest marginal error, the total sweeps.

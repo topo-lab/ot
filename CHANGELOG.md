@@ -1,5 +1,13 @@
 # Changelog
 
+
+
+### Release preparation (2026-10-13)
+
+- Guard diagram Wasserstein's dense cost matrix at 16,777,216 entries before
+  allocation; accepted results retain their exact-distance contract.
+- Prepare reviewed npm archives and exercise installed-package/worker imports
+  locally, without changing repository visibility or publishing anything.
 ## 0.2.0 (unreleased)
 
 ### Benchmarks: the size sweep against Python on 0.2 (2026-10-12)

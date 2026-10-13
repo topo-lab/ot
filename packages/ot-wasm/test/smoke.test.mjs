@@ -16,7 +16,7 @@ test("the glue exports what the TypeScript API calls, and __ot_unload", () => {
     [
       "__ot_unload", "barycenter_detailed", "emd_error", "emd_reserve", "emd_run", "gromov_detailed", "matmul_f32",
       "pairwise_cost", "persistence_bottleneck", "persistence_wasserstein", "sinkhorn_divergence_detailed",
-      "sinkhorn_plan", "sinkhorn_solve", "sliced_wasserstein_solve", "unbalanced_solve", "version", "wasserstein_1d_solve",
+      "sinkhorn_plan", "sinkhorn_plan_packed", "sinkhorn_solve", "sliced_wasserstein_solve", "unbalanced_solve", "version", "wasserstein_1d_solve",
     ],
   );
 });

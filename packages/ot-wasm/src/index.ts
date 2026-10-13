@@ -160,8 +160,25 @@ export function sinkhorn(a: Vec, b: Vec, M: Vec, opts: SinkhornOptions): Sinkhor
 /** The dense entropic plan `P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg)` from the potentials of {@link sinkhorn} or {@link sinkhornUnbalanced}. */
 export function sinkhornPlan(a: Vec, b: Vec, M: Vec, f: Vec, g: Vec, reg: number): Float64Array {
   need();
-  return raw.sinkhorn_plan(f64(a, "a"), f64(b, "b"), f64(M, "M"), f64(f, "f"), f64(g, "g"), num(reg, "reg"));
+  const aa = f64(a, "a"), bb = f64(b, "b"), cost = f64(M, "M"), ff = f64(f, "f"), gg = f64(g, "g");
+  const epsilon = num(reg, "reg"), n = aa.length, m = bb.length;
+  if (n > 0 && m > 0 && n * m <= 256 && cost.length === n * m && ff.length === n && gg.length === m) {
+    const len = 2 * (n + m) + cost.length;
+    if (planScratch.length < len) planScratch = new Float64Array(len);
+    planScratch.set(aa, 0);
+    planScratch.set(bb, n);
+    planScratch.set(cost, n + m);
+    planScratch.set(ff, n + m + cost.length);
+    planScratch.set(gg, 2 * n + m + cost.length);
+    return raw.sinkhorn_plan_packed(planScratch.subarray(0, len), n, m, epsilon);
+  }
+  return raw.sinkhorn_plan(aa, bb, cost, ff, gg, epsilon);
 }
+
+// Small plans transfer one contiguous array instead of five wasm-bindgen
+// allocations. Results are still copies; no input or WASM address is cached.
+let planScratch = new Float64Array(0);
+onUnload(() => { planScratch = new Float64Array(0); });
 
 /** Result of {@link sinkhornDivergence}. */
 export interface SinkhornDivergenceResult {
@@ -302,6 +319,10 @@ export function emd(a: Vec, b: Vec, M: Vec, opts?: EmdOptions): EmdResult {
   const k = raw.emd_run(n, m, l, maxPivots);
   if (k < 0) {
     const message = raw.emd_error();
+    if (scratchLen > KEEP) {
+      raw.emd_reserve(0);
+      scratchLen = 0;
+    }
     throw k === -1 ? new RangeError(message) : new Error(message);
   }
   // the solve may have grown the memory
@@ -765,6 +786,9 @@ export interface DiagramMatching {
 const unpackMatching = (out: Float64Array): DiagramMatching => ({ distance: out[0], matching: Int32Array.from(out.subarray(1)) });
 
 /**
+ * Dense finite-point costs are limited to 16,777,216 entries (128 MiB);
+ * larger requests throw `RangeError` before allocation.
+ *
  * The exact Wasserstein distance of order `order` between two persistence
  * diagrams of one homology dimension, each a flat `[birth, death, …]`
  * array. Essential points (`death = Infinity`) are matched among their own
