@@ -1,0 +1,119 @@
+# Sinkhorn performance investigation — 2026-10-13
+
+This is a local experiment on `perf/sinkhorn-20261013`, based on main
+`a7df03e`. It does not alter the prepared release or the main checkout.
+The two source changes must be assessed separately.
+
+## Exact cleanup (`0b1fe4f`)
+
+The log-domain fallback's weight logarithms are initialized lazily. Normal
+kernel scaling therefore avoids two allocations and `n + m` logarithms.
+Relative scaling changes are no longer calculated at the final epsilon
+level, where only marginal error determines stopping; coarse levels keep
+that diagnostic and their original stopping rule.
+
+A 270-case WASM comparison against a freshly rebuilt baseline matched every
+output bit, including potentials, dense plans, iteration counts, and status.
+It covers rectangular dimensions, zero weights, log/dense methods, zero/one/
+full iteration budgets, and small regularization with fallback paths.
+The measured 8×8 gain was only about 1%; larger timings were within noise.
+This cleanup does not establish that the remaining Julia gap is closed.
+
+## Experimental bounded-power evaluation — not a default integration recommendation
+
+**One `tol = 0` case changes its convergence status.** In the 1,104-case
+comparison, the baseline exhausted 2,000 sweeps with `converged = false`
+(reported marginal error `1.8735013540549517e-16`). The experiment stopped
+at sweep 282 with `converged = true` (reported marginal error
+`2.5673907444456745e-16`). Its in-loop marginal criterion rounded to zero.
+The existing solver reports whether the in-loop stopping rule fired; its
+separately recomputed marginal error can differ by rounding. The experiment
+does not change that policy, but it changes arithmetic and cannot claim
+bitwise or universal status equivalence. Do not silently include this commit
+in a release or cherry-pick it as an exact optimization.
+
+The expensive remaining work at 8×8 is the solver itself, not plan transfer:
+41 iterations take about 18 microseconds, while the already packed plan call
+is about 0.7 microseconds. Near the fixed point each relaxed update computes
+`r^(-omega)` as `exp(-omega * ln(r))`, for `r = scaling * row_sum`.
+
+For `|r - 1| <= 0.001` and `1 < omega <= 1.9`, the experiment evaluates the
+fifth-degree binomial instead. Its truncation remainder is below `7.1e-18`;
+this bound excludes floating-point evaluation rounding. A 5,000-point
+independent 70-digit Decimal comparison found maximum error 0.521 ulp in
+the power evaluation. The existing log/exp implementation remains in use
+outside that band and the `omega = 1` step is unchanged. The band lies inside
+the existing dual-ascent safeguard's analytic acceptance region. The code
+has no size-specific dispatch, cached results, or changed tolerance.
+
+### Numerical evidence
+
+- All 147 native release tests passed, including existing solver, property,
+  reference-oracle, zero-weight, underflow, absorption, convergence, and
+  over-relaxation checks; one new test covers high-precision power fixtures
+  and exact preservation of the old path outside the band.
+- All 109 package tests passed. Fresh POT/SciPy/GUDHI/networkx reference
+  regeneration and all 49 resulting WASM oracle comparisons passed using the
+  existing environment; committed fixtures were not changed.
+- `cargo clippy --workspace --all-targets -- -D warnings` and formatting passed.
+  The existing native coverage gate passed: 6,737/6,737 measured lines and all
+  544 measured functions executed (wasm-bindgen wrappers excluded as in CI).
+  Region coverage was 99.75%; this is not a claim of exhaustive input coverage.
+- The 1,104 WASM comparisons cover log/dense methods, symmetric and rectangular
+  inputs, zero weights, epsilon schedules, absorption/fallback, zero/one/full
+  budgets, and tolerances `0`, `1e-13`, and `1e-9`.
+- All 744 positive-tolerance cases retained their status and iteration count.
+  The sole changed status/iteration result was the zero-tolerance case above.
+- Maximum baseline/experiment differences: cost `8.89e-16`, potentials
+  `1.34e-15`, returned plan entries `5.92e-14`, and reported marginal error
+  `8.37e-16`.
+- Independently summing returned plan costs and both marginals passed a
+  roundoff bound scaled by potential/cost magnitude divided by regularization.
+  High-offset fallback cases in both versions expose cancellation when a plan
+  is reconstructed from potentials; the largest reported-versus-reconstructed
+  marginal difference was `8.58e-10`. No solver tolerance was relaxed.
+
+### Local timing evidence
+
+Fresh baseline and candidate builds used Rust 1.98.1, Binaryen 123, and
+Node 24.4.0 on Apple M2 Ultra. Calls include the public API boundary and dense
+plan materialization. Inputs are the existing cross-language benchmark
+matrices; regularization is 0.05, tolerance is `1e-9`, and maximum sweeps are
+100,000. Paired trials use 11 alternating rounds after warmup.
+
+| Matrix | Baseline solve + plan | Experiment | Speedup | Iterations in both |
+| --- | ---: | ---: | ---: | ---: |
+| 8×8 | 18.734 µs | 11.976 µs | 1.564× | 41 |
+| 128×128 | 513.437 µs | 420.904 µs | 1.220× | 34 |
+| 2048×2048 | 90.239 ms | 90.643 ms | 0.996× | 29 |
+
+A separate fresh nine-round alternating comparison with Julia's existing
+OptimalTransport adapter measured **11.897 µs** for the experimental public
+WASM solve + plan and **16.749 µs** for Julia, a **1.408×** advantage on 8×8.
+Cost agreement and both adapters' marginal checks passed. This is evidence
+for the experimental branch, not a claim about main or the prepared release.
+
+**All timings remain provisional:** the host load average was about 12.8–13.6,
+above the existing quiet-run threshold of 6. No unrelated workload was stopped.
+The small cleanup-only changes are indistinguishable from noise; the larger
+8×8 and 128×128 experimental gains warrant a quiet rerun but do not remove the
+zero-tolerance semantic caveat. No GPU implementation was changed.
+
+## Reproduction artifacts
+
+The workspace evidence directory is `_scratch/sinkhorn-perf-20261013/`:
+
+- `baseline/`, `lazy/`, `exact/`, `experimental/`: built comparison packages.
+- `compare.mjs`, `lazy-comparison.json`, `exact-comparison.json`: exact cleanup
+  comparisons, including raw rounds and host load.
+- `power-oracle.py`, `power-oracle.json`: 70-digit scalar calculation.
+- `accuracy.mjs`, `power-accuracy.json`: general WASM comparison, including the
+  intentionally failing status-equality gate and the complete discrepant case.
+- `power-compare.mjs`, `power-comparison.json`: paired timing rounds.
+- `compare_external.py`, `power-external-comparison.json`: current Julia run.
+- `power-tests.log`, `power-build.log`: native tests and optimized WASM build.
+- `package-tests.log`, `fresh-oracles.log`, `clippy.log`, `coverage.log`:
+  final correctness checks. `manifest.json` records source and binary hashes.
+
+The accuracy sweep deliberately exits nonzero for the zero-tolerance status
+change; a successful native test suite must not be used to conceal this gate.
