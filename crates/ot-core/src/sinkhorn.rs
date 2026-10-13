@@ -49,6 +49,11 @@ use crate::util::{check_balanced, check_cost, check_tolerance, check_weights, sa
 use crate::OtError;
 use std::cell::OnceCell;
 
+#[cfg(test)]
+thread_local! {
+    static PLAN_STATS_EVALUATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// How the Sinkhorn iterations are carried out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
@@ -204,10 +209,10 @@ pub fn sinkhorn(
     let (iterations, transport_cost, marginal_error) = match opts.method {
         Method::Log => {
             let mut s = Scaling::new(&state);
-            let (it, _) = s.run(&mut f, &mut g, &schedule, opts, None);
-            let (tc, err, _) = s.plan_stats();
+            let result = s.run(&mut f, &mut g, &schedule, opts, None);
+            let (tc, err, _) = result.statistics.expect("kernel statistics requested");
             s.absorb(&mut f, &mut g, opts.reg);
-            (it, tc, err)
+            (result.iterations, tc, err)
         }
         Method::Dense => {
             let (it, _) = state.run_dense(&mut f, &mut g, &schedule, opts);
@@ -281,8 +286,9 @@ pub fn symmetric_sinkhorn(
     let schedule = kernel::schedule(cost, opts.reg, opts.epsilon_scaling)?;
     let mut f = vec![0.0; n];
     let mut s = SymScaling::new(&state);
-    let (iterations, _) = s.run(&mut f, &schedule, opts);
-    let (transport_cost, marginal_error, _) = s.plan_stats();
+    let result = s.run(&mut f, &schedule, opts);
+    let (transport_cost, marginal_error, _) =
+        result.statistics.expect("kernel statistics requested");
     kernel::absorb(&mut f, &mut s.u, opts.reg);
     let dual = 2.0 * fastmath::dot(&f, a);
     Ok(SinkhornResult {
@@ -291,7 +297,7 @@ pub fn symmetric_sinkhorn(
         transport_cost,
         dual_value: dual,
         marginal_error,
-        iterations,
+        iterations: result.iterations,
         converged: marginal_error <= opts.tol,
     })
 }
@@ -315,7 +321,7 @@ pub(crate) fn scaling_plan_warm(
     // Certify the same materialized arithmetic that the caller receives.
     let result = s.run(f, g, &[opts.reg], opts, Some(plan));
     s.absorb(f, g, opts.reg);
-    result
+    (result.iterations, result.converged)
 }
 
 /// Coarse ε levels run at most this many sweeps (they only warm-start the next).
@@ -342,6 +348,8 @@ pub(crate) fn plan_stats(
     w: &mut [f64],
     col: &mut [f64],
 ) -> (f64, f64, f64) {
+    #[cfg(test)]
+    PLAN_STATS_EVALUATIONS.with(|count| count.set(count.get() + 1));
     let m = b.len();
     for ((x, &bj), &vj) in w.iter_mut().zip(b).zip(v) {
         *x = bj * vj;
@@ -394,6 +402,17 @@ pub(crate) fn plan_stats(
         err += (col[j] - b[j]).abs();
     }
     (tc, err, mass)
+}
+
+type PlanStatistics = (f64, f64, f64);
+
+/// Statistics belong only to the final certified iterate. They travel with
+/// the run result, rather than being cached across mutable scaling states.
+#[derive(Default)]
+struct ScalingResult {
+    iterations: usize,
+    converged: bool,
+    statistics: Option<PlanStatistics>,
 }
 
 /// Balanced scaling iterations on the stabilised kernel.
@@ -507,11 +526,10 @@ impl<'s, 'a> Scaling<'s, 'a> {
         schedule: &[f64],
         opts: &SinkhornOptions,
         mut plan: Option<&mut [f64]>,
-    ) -> (usize, bool) {
+    ) -> ScalingResult {
         let n_levels = schedule.len();
         let coarse_tol = coarse_tol(self.p.a, opts.tol);
-        let mut total = 0;
-        let mut converged = false;
+        let mut result = ScalingResult::default();
         let mut prev = schedule[0];
         for (li, &eps) in schedule.iter().enumerate() {
             let last = li + 1 == n_levels;
@@ -541,7 +559,9 @@ impl<'s, 'a> Scaling<'s, 'a> {
                 let (row_err, ok) = self.sweep(omega);
                 let err = row_err + col_err;
                 if last && it > 0 && ok && err <= opts.tol {
-                    if self.certify(plan.as_deref_mut()) <= opts.tol {
+                    let (error, statistics) = self.certify(plan.as_deref_mut());
+                    if error <= opts.tol {
+                        result.statistics = statistics;
                         hit = true;
                         break;
                     }
@@ -578,21 +598,27 @@ impl<'s, 'a> Scaling<'s, 'a> {
                     self.rebuild(f, g, eps);
                 }
             }
-            total += it;
+            result.iterations += it;
             if last {
                 // Includes a feasible initial iterate with a zero budget.
-                converged = hit || self.certify(plan.as_deref_mut()) <= opts.tol;
+                result.converged = hit;
+                if !hit {
+                    let (error, statistics) = self.certify(plan.as_deref_mut());
+                    result.converged = error <= opts.tol;
+                    result.statistics = statistics;
+                }
             }
         }
-        (total, converged)
+        result
     }
 
     /// Full residual in the arithmetic of this consumer's returned result.
     /// When a plan is requested, write it here so an uncertified materialized
     /// plan resumes iteration rather than only changing the final status.
-    fn certify(&mut self, plan: Option<&mut [f64]>) -> f64 {
+    fn certify(&mut self, plan: Option<&mut [f64]>) -> (f64, Option<PlanStatistics>) {
         let Some(plan) = plan else {
-            return self.plan_stats().1;
+            let statistics = self.plan_stats();
+            return (statistics.1, Some(statistics));
         };
         self.set_bv();
         self.t.fill(0.0);
@@ -616,7 +642,7 @@ impl<'s, 'a> Scaling<'s, 'a> {
         for (&col, &bj) in self.t.iter().zip(self.p.b) {
             error += (col - bj).abs();
         }
-        error
+        (error, None)
     }
 
     fn plan_stats(&mut self) -> (f64, f64, f64) {
@@ -679,12 +705,11 @@ impl<'s, 'a> SymScaling<'s, 'a> {
         }
     }
 
-    fn run(&mut self, f: &mut [f64], schedule: &[f64], opts: &SinkhornOptions) -> (usize, bool) {
+    fn run(&mut self, f: &mut [f64], schedule: &[f64], opts: &SinkhornOptions) -> ScalingResult {
         let n_levels = schedule.len();
         let a = self.p.a;
         let coarse_tol = coarse_tol(a, opts.tol);
-        let mut total = 0;
-        let mut converged = false;
+        let mut result = ScalingResult::default();
         let mut prev = schedule[0];
         for (li, &eps) in schedule.iter().enumerate() {
             let last = li + 1 == n_levels;
@@ -724,9 +749,13 @@ impl<'s, 'a> SymScaling<'s, 'a> {
                 });
                 // The plan is symmetric: the column error equals the row error.
                 let err = 2.0 * err;
-                if last && it > 0 && ok && err <= opts.tol && self.plan_stats().1 <= opts.tol {
-                    hit = true;
-                    break;
+                if last && it > 0 && ok && err <= opts.tol {
+                    let statistics = self.plan_stats();
+                    if statistics.1 <= opts.tol {
+                        result.statistics = Some(statistics);
+                        hit = true;
+                        break;
+                    }
                 }
                 if ok {
                     self.u.copy_from_slice(&self.unew);
@@ -751,12 +780,17 @@ impl<'s, 'a> SymScaling<'s, 'a> {
                     self.rebuild(f, eps);
                 }
             }
-            total += it;
+            result.iterations += it;
             if last {
-                converged = hit || self.plan_stats().1 <= opts.tol;
+                result.converged = hit;
+                if !hit {
+                    let statistics = self.plan_stats();
+                    result.converged = statistics.1 <= opts.tol;
+                    result.statistics = Some(statistics);
+                }
             }
         }
-        (total, converged)
+        result
     }
 }
 
@@ -1115,6 +1149,78 @@ fn is_symmetric(c: &[f64], n: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn certified_final_statistics_are_not_recomputed_for_reporting() {
+        for &(a, b, cost) in &[
+            (&[0.3, 0.7][..], &[0.6, 0.4][..], &[0.0, 0.2, 0.8, 0.1][..]),
+            (&[0.5, 0.5][..], &[0.5, 0.5][..], &[0.0, 0.4, 0.4, 0.0][..]),
+        ] {
+            for max_iter in [0, 1, 2000] {
+                PLAN_STATS_EVALUATIONS.with(|count| count.set(0));
+                let r = sinkhorn(
+                    a,
+                    b,
+                    cost,
+                    &SinkhornOptions {
+                        reg: 0.2,
+                        tol: 1e-9,
+                        max_iter,
+                        epsilon_scaling: None,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+                assert_eq!(
+                    PLAN_STATS_EVALUATIONS.with(|count| count.get()),
+                    1,
+                    "final certification must also supply the report: {r:?}"
+                );
+                assert!(r.transport_cost.is_finite() && r.marginal_error.is_finite());
+            }
+        }
+    }
+
+    #[test]
+    fn returned_statistics_match_the_final_state_after_continuation_and_reuse() {
+        let a = [0.3, 0.7];
+        let b = [0.6, 0.4];
+        for cost in [[0.0, 0.2, 0.8, 0.1], [5000.0, 5000.0, 0.0, 1.0]] {
+            let state = LogState::new(&a, &b, &cost);
+            let mut scaling = Scaling::new(&state);
+            let (mut f, mut g) = ([0.0; 2], [0.0; 2]);
+            for max_iter in [0, 1, 2000] {
+                for tol in [0.0, 1e-16, 1e-9] {
+                    let opts = SinkhornOptions {
+                        reg: 0.2,
+                        max_iter,
+                        tol,
+                        ..Default::default()
+                    };
+                    let result = scaling.run(&mut f, &mut g, &[0.8, 0.4, 0.2], &opts, None);
+                    assert_eq!(result.statistics, Some(scaling.plan_stats()));
+                    assert_eq!(result.converged, result.statistics.unwrap().1 <= tol);
+                }
+            }
+        }
+        let cost = [0.0, 0.4, 0.4, 0.0];
+        let state = LogState::new(&a, &a, &cost);
+        let mut scaling = SymScaling::new(&state);
+        let mut f = [0.0; 2];
+        for max_iter in [0, 1, 2000] {
+            for tol in [0.0, 1e-16, 1e-9] {
+                let opts = SinkhornOptions {
+                    reg: 0.2,
+                    max_iter,
+                    tol,
+                    ..Default::default()
+                };
+                let result = scaling.run(&mut f, &[0.8, 0.4, 0.2], &opts);
+                assert_eq!(result.statistics, Some(scaling.plan_stats()));
+                assert_eq!(result.converged, result.statistics.unwrap().1 <= tol);
+            }
+        }
+    }
 
     #[test]
     fn convergence_is_certified_by_the_reported_full_marginal_error() {

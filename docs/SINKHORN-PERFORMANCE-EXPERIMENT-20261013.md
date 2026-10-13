@@ -8,6 +8,34 @@ and status discrepancy remain historical evidence for commit `1d9e223`.
 
 ## Follow-up: full residual certification
 
+### Subsequent final-statistics reuse
+
+Quiet measurements of `a2ddd7a` found the certified 2048×2048 solve plus plan
+regressed from 88.21 ms to 100.87 ms with the same 29 iterations. Certification
+and reporting each scanned the final plan. The run now returns its final
+certificate's statistics for reporting, removing the second scan. Statistics
+are carried in a per-run result, never cached across mutable solver states or
+caller inputs. Failed certificates are discarded and iteration continues;
+the materialized warm-plan path retains its existing certificate arithmetic.
+
+A tests-first scan-count regression failed with two scans and now passes with
+one. Additional tests compare returned statistics to fresh final-state
+recomputation across zero/one/full budgets, tight tolerances, epsilon levels,
+fallback and repeated state use. All 152 native tests and 110 package tests
+pass; the 1,104-case WASM comparison to `a2ddd7a` is bitwise identical in every
+output, including status and iteration counts. Clippy and formatting pass.
+Quiet performance must be remeasured for this separate change.
+
+The proposed const-generic-to-bool coverage experiment was rejected and
+reverted: it preserved all numerical bits but still missed the same summary
+line. The current statistics-reuse version reports 6,931/6,932 lines (99.99%),
+all 554 functions and 99.80% regions. The unchanged 100% coverage gate still
+fails; no exemption or threshold reduction has been introduced. Follow-up
+artifacts have the `stats-` prefix; `COVERAGE-DIAGNOSIS.md` records the
+unsuccessful coverage experiment and source-attribution limits.
+
+### Original certification correction (`a2ddd7a`)
+
 The zero-tolerance investigation exposed a pre-existing stopping-contract
 defect: the inexpensive row/scaling estimate can round below tolerance while
 the full reported two-marginal residual remains above it. The solver now
