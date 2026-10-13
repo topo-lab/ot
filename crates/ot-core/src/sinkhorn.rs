@@ -1445,6 +1445,34 @@ mod tests {
     }
 
     #[test]
+    fn dense_column_underflow_requests_fallback_and_preserves_the_certificate() {
+        // Every row has a finite kernel entry, but the second column vanishes.
+        // The dense row updates succeed; its column update must request the
+        // log fallback rather than divide by zero or claim convergence.
+        let a = [0.5, 0.5];
+        let cost = [0.0, 5000.0, 1.0, 5000.0];
+        let opts = SinkhornOptions {
+            reg: 1.0,
+            method: Method::Dense,
+            epsilon_scaling: None,
+            tol: 1e-12,
+            ..Default::default()
+        };
+        let state = LogState::new(&a, &a, &cost);
+        let (mut f, mut g) = ([0.0; 2], [0.0; 2]);
+        assert_eq!(
+            state.iterate_dense(&mut f, &mut g, opts.reg, 1, &opts, true),
+            None
+        );
+        let result = sinkhorn(&a, &a, &cost, &opts).unwrap();
+        assert!(result.converged && result.marginal_error <= opts.tol);
+        assert!(result.f.iter().chain(&result.g).all(|x| x.is_finite()));
+        let (_, independently_evaluated_error) =
+            state.cost_and_marginal_error(&result.f, &result.g, opts.reg);
+        assert_eq!(result.marginal_error, independently_evaluated_error);
+    }
+
+    #[test]
     fn vanishing_kernel_rows_and_columns_take_log_domain_sweeps() {
         // No ε-scaling, f = g = 0: row 0 of exp(−C/ε) underflows to zero.
         let a = [0.5, 0.5];

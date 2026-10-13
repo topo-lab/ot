@@ -28,11 +28,27 @@ Quiet performance must be remeasured for this separate change.
 
 The proposed const-generic-to-bool coverage experiment was rejected and
 reverted: it preserved all numerical bits but still missed the same summary
-line. The current statistics-reuse version reports 6,931/6,932 lines (99.99%),
-all 554 functions and 99.80% regions. The unchanged 100% coverage gate still
-fails; no exemption or threshold reduction has been introduced. Follow-up
+line. The initial statistics-reuse coverage run reported 6,931/6,932 lines
+(99.99%), all 554 functions and 99.80% regions. That run failed the unchanged
+100% coverage gate; no exemption or threshold reduction was introduced. Follow-up
 artifacts have the `stats-` prefix; `COVERAGE-DIAGNOSIS.md` records the
 unsuccessful coverage experiment and source-attribution limits.
+
+The remaining coverage discrepancy is now attributed to LLVM's aggregation:
+[`LineCoverageInfo::merge`](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/llvm/tools/llvm-cov/CoverageSummaryInfo.h#L78-L81)
+takes the maximum covered-line count across function instances, rather than
+the union of covered source locations. The two `LogState::iterate_dense`
+instances each cover 66/67 lines but miss different lines: the integration
+instance misses failed-certificate continuation (line 1064 at `09ac271`),
+while the unit instance misses column-underflow fallback (line 1049).
+The summary therefore remains 66/67 although merged source/LCOV covers both.
+A unit regression for dense column underflow and its returned certificate
+now covers both branches within one instance. The unchanged strict gate passes
+on a fresh target: **6,954/6,954 lines (100%)**, all 556 functions, 99.80%
+regions, and all 153 native tests. Clippy and formatting also pass. This is a
+test-only correction; production source and the optimized WASM binary remain
+identical to `09ac271`. The immutable `certified-stats/` benchmark snapshot is
+unchanged. The earlier failed gate remains recorded as historical evidence.
 
 ### Original certification correction (`a2ddd7a`)
 
