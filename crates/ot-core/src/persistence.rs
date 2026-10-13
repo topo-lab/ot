@@ -62,7 +62,7 @@ use crate::OtError;
 const MAX_WASSERSTEIN_COST_ENTRIES: usize = 1 << 24;
 
 fn dense_cost_entries(rows: usize, cols: usize) -> Result<usize, OtError> {
-    let count = rows.checked_mul(cols).unwrap_or(usize::MAX);
+    let count = rows.saturating_mul(cols);
     if count > MAX_WASSERSTEIN_COST_ENTRIES {
         return Err(OtError::InvalidParameter(
             "diagramWasserstein cost entries exceed memory budget (16777216)",
