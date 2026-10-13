@@ -24,7 +24,7 @@ recomputation across zero/one/full budgets, tight tolerances, epsilon levels,
 fallback and repeated state use. All 152 native tests and 110 package tests
 pass; the 1,104-case WASM comparison to `a2ddd7a` is bitwise identical in every
 output, including status and iteration counts. Clippy and formatting pass.
-Quiet performance must be remeasured for this separate change.
+The final quiet rerun is recorded below.
 
 The proposed const-generic-to-bool coverage experiment was rejected and
 reverted: it preserved all numerical bits but still missed the same summary
@@ -49,6 +49,38 @@ regions, and all 153 native tests. Clippy and formatting also pass. This is a
 test-only correction; production source and the optimized WASM binary remain
 identical to `09ac271`. The immutable `certified-stats/` benchmark snapshot is
 unchanged. The earlier failed gate remains recorded as historical evidence.
+
+### Final quiet rerun — 2026-10-14
+
+The optimized snapshot matches production commit `09ac271`; test/docs-only
+commit `fba9404` changes no production source or WASM bytes. Eleven alternating
+paired rounds compare the fresh main build `a7df03e` with this candidate:
+
+| Matrix | Main solve + plan | Candidate solve + plan | Speedup | Iterations in both |
+| --- | ---: | ---: | ---: | ---: |
+| 8×8 | 17.701 us | 12.635 us | 1.401x | 41 |
+| 128×128 | 494.856 us | 420.759 us | 1.176x | 34 |
+| 2048×2048 | 85.902 ms | 85.670 ms | 1.003x | 29 |
+
+The large case is effectively unchanged within timing variation: removing the
+duplicate final scan resolves the prior certification regression without
+relaxing the residual check. The plan-only timings are also effectively
+unchanged; the small/medium benefit comes from the solve.
+
+A separate nine-round comparison on the existing 8×8 fixture measured
+12.683 us for WASM solve plus plan and 16.283 us for Julia's existing
+OptimalTransport adapter, a 1.284x advantage for this candidate on this case.
+Cost and marginal agreement checks passed. This does not establish a universal
+competitor ranking or change the prepared release.
+
+Node 24.4.0, Apple M2 Ultra, Binaryen 123, regularization 0.05, tolerance 1e-9,
+and maximum sweeps 100,000. The existing quiet gate required three consecutive
+one-minute load averages below 6, then sampled throughout each run: paired
+Sinkhorn 3.940–4.214; Julia comparison 3.196–3.301. No unrelated job was stopped.
+The optimized WASM SHA256 is
+`1b7fcd98c402c78cf42082807c73bda9646d360d0608d757858ccf0c77f87d48`.
+Raw rounds, source/binary manifests and gate observations are in
+`_scratch/performance-followup-20261013/final-20261014/`.
 
 ### Original certification correction (`a2ddd7a`)
 
@@ -89,7 +121,8 @@ regions, so the strict 100% line gate **does not pass**. This persists in a
 fresh target, despite no uncovered source line in the missing-line/LCOV
 exports; LLVM reports six functions with mismatched data. This is an unresolved
 coverage-report limitation, not grounds to lower the gate or claim 100%.
-The current certification build has no quiet timing claim yet.
+These were the checks on the original certification commit; the later quiet
+measurements and passing test-only coverage correction are recorded above.
 
 `tol = 0` means an evaluated floating-point zero, not proof of feasibility in
 real arithmetic. The full kernel residual is authoritative for the public
