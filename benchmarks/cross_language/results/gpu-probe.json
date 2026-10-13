@@ -1,0 +1,93 @@
+{
+  "torch": "2.14.1",
+  "geomloss": "0.3.1",
+  "pykeops": "2.3",
+  "mps": true,
+  "cuda": false,
+  "backend": "tensorized",
+  "timed": false,
+  "rows": [
+    {
+      "n": 8,
+      "regularization": 0.05,
+      "cpu_cost": 0.23759342018499507,
+      "cpu_marginal_l1": 6.389433288012114e-10,
+      "attempts": [
+        {
+          "scaling": 0.5,
+          "cost": 0.26231680056406126,
+          "marginal_l1": 0.08837856091077478,
+          "agrees": false
+        },
+        {
+          "scaling": 0.9,
+          "cost": 0.24157385244251398,
+          "marginal_l1": 0.018247289389043075,
+          "agrees": false
+        },
+        {
+          "scaling": 0.99,
+          "cost": 0.23781764928911364,
+          "marginal_l1": 0.0021553997992662666,
+          "agrees": false
+        }
+      ]
+    },
+    {
+      "n": 128,
+      "regularization": 0.05,
+      "cpu_cost": 0.05185795649313506,
+      "cpu_marginal_l1": 1.9961580739052964e-10,
+      "attempts": [
+        {
+          "scaling": 0.5,
+          "cost": 0.051879771683697465,
+          "marginal_l1": 0.06488289600701655,
+          "agrees": false
+        },
+        {
+          "scaling": 0.9,
+          "cost": 0.05106185255773062,
+          "marginal_l1": 0.01496888144268289,
+          "agrees": false
+        },
+        {
+          "scaling": 0.99,
+          "cost": 0.05170916692629218,
+          "marginal_l1": 0.0018440984941854822,
+          "agrees": false
+        }
+      ]
+    },
+    {
+      "n": 2048,
+      "regularization": 0.05,
+      "cpu_cost": 0.042403199293616134,
+      "cpu_marginal_l1": 2.2453032201509224e-10,
+      "attempts": [
+        {
+          "scaling": 0.5,
+          "cost": 0.0441566034314893,
+          "marginal_l1": 0.05846244890237607,
+          "agrees": false
+        },
+        {
+          "scaling": 0.9,
+          "cost": 0.04245623814528106,
+          "marginal_l1": 0.010312069557893561,
+          "agrees": false
+        },
+        {
+          "scaling": 0.99,
+          "cost": 0.0423997841165668,
+          "marginal_l1": 0.000980760530363485,
+          "agrees": false
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "KeOps GPU backend is CUDA, not MPS. Online MPS probe exited with signal 11 after reporting CPU-only fallback.",
+    "Tensorized GeomLoss can run on MPS; CPU and MPS objectives/accuracy must be checked before ranking."
+  ]
+}
