@@ -124,7 +124,8 @@ export interface SinkhornResult {
   marginalError: number;
   /** Sweeps over all ε levels. */
   iterations: number;
-  /** Whether `marginalError` met `tol` within `maxIter`. */
+  /** True exactly when the finite reported `marginalError` is at most `tol`.
+   * `tol: 0` requires an evaluated floating-point zero, not exact real feasibility. */
   converged: boolean;
 }
 

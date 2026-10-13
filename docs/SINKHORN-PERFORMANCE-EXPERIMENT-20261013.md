@@ -2,7 +2,63 @@
 
 This is a local experiment on `perf/sinkhorn-20261013`, based on main
 `a7df03e`. It does not alter the prepared release or the main checkout.
-The two source changes must be assessed separately.
+The original two source changes must be assessed separately. The convergence
+correction described below is a subsequent change; the earlier measurements
+and status discrepancy remain historical evidence for commit `1d9e223`.
+
+## Follow-up: full residual certification
+
+The zero-tolerance investigation exposed a pre-existing stopping-contract
+defect: the inexpensive row/scaling estimate can round below tolerance while
+the full reported two-marginal residual remains above it. The solver now
+certifies a candidate stop using that full residual and resumes iteration if
+certification fails. The final `converged` flag is true exactly when the finite
+reported residual is at most the requested tolerance. This applies to standard
+and symmetric scaling, dense scaling, and its log-domain fallback. An already
+feasible initial iterate can converge with a zero iteration budget.
+
+The warm-started inner solve used by Gromov–Wasserstein certifies the actual
+materialized plan, whose multiplication order differs from the public solver's
+kernel statistics. A new 8×2 regression reproduced a premature stop at sweep
+160 with `tol = 1e-16`; failed materialized-plan certification now continues
+within the budget. No tolerance, relaxation safeguard, or power-evaluation
+band was changed. The bounded-power optimization remains enabled.
+
+Tests were added before the fix. The native contract sweep initially found
+98 failures, the wrapper regression failed, and the expanded warm-plan test
+failed before its continuation fix. All now pass. The original experimental
+16th rectangular discrepancy now returns `converged = false` after all 2,000
+sweeps, with its positive reported residual `2.5673907444456745e-16`.
+
+The new 1,104-case WASM sweep checks the authoritative-residual contract and
+budget continuation instead of requiring agreement with the old status bug.
+It found zero violations. Compared with main, 22 formerly true flags become
+false: 20 at zero tolerance and two dense cases at `1e-13`. Four positive-
+tolerance cases change iteration counts. Maximum differences are cost
+`1.20e-14`, potentials `5.87e-14`, plan entries `5.92e-14`, and reported residual
+`4.44e-14`. These are intentional convergence semantics corrections, not
+bitwise compatibility. All 150 native release tests, 110 package tests, and
+49 freshly regenerated Python-oracle comparisons pass; formatting and clippy
+also pass. The native contract sweep includes 864 combinations. The coverage
+run reports 6,854/6,855 measured lines (99.99%), all 549 functions, and 99.79%
+regions, so the strict 100% line gate **does not pass**. This persists in a
+fresh target, despite no uncovered source line in the missing-line/LCOV
+exports; LLVM reports six functions with mismatched data. This is an unresolved
+coverage-report limitation, not grounds to lower the gate or claim 100%.
+The current certification build has no quiet timing claim yet.
+
+`tol = 0` means an evaluated floating-point zero, not proof of feasibility in
+real arithmetic. The full kernel residual is authoritative for the public
+balanced result; reconstructing a plan from exported potentials can still
+round differently at high cost/regularization ratios. That existing effect
+reaches `8.58e-10` in the offset/fallback sweep in both baseline and candidate.
+The internal warm-plan certificate uses the plan it actually returns.
+
+Follow-up artifacts use the `certified-` prefix: native and package logs,
+fresh-oracle log, clippy log, broad accuracy results, before-fix regressions,
+and the isolated `certified/` package snapshot. The old status-equality failure
+below describes the earlier experiment only; it is superseded by the new
+residual-contract gate, without changing or erasing the original evidence.
 
 ## Exact cleanup (`0b1fe4f`)
 
