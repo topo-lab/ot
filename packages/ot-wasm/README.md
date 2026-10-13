@@ -2,7 +2,8 @@
 
 Optimal transport in the browser. A Rust core compiled to WebAssembly, with a
 WebGPU kernel for large entropic problems. MIT. The npm package is
-`@topolab/ot-wasm`; it is not yet published to npm. Version 0.2.0 changed
+`@topolab/ot-wasm`. Release preparation and approval are documented in
+[`docs/PUBLICATION.md`](docs/PUBLICATION.md). Version 0.2.0 changed
 the whole API: [`docs/MIGRATION-0.2.md`](docs/MIGRATION-0.2.md) maps every
 0.1 call to its replacement.
 

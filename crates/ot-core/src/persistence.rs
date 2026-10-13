@@ -57,6 +57,40 @@ use crate::emd::diagonal_matching;
 use crate::util::sort_pairs;
 use crate::OtError;
 
+// 128 MiB for the dense f64 cost matrix; the simplex needs additional
+// workspace. Reject before allocation so a request cannot trap WASM.
+const MAX_WASSERSTEIN_COST_ENTRIES: usize = 1 << 24;
+
+fn dense_cost_entries(rows: usize, cols: usize) -> Result<usize, OtError> {
+    let count = rows.checked_mul(cols).unwrap_or(usize::MAX);
+    if count > MAX_WASSERSTEIN_COST_ENTRIES {
+        return Err(OtError::InvalidParameter(
+            "diagramWasserstein cost entries exceed memory budget (16777216)",
+            count as f64,
+        ));
+    }
+    Ok(count)
+}
+
+#[cfg(test)]
+mod memory_budget_tests {
+    use super::*;
+
+    #[test]
+    fn dense_budget_checks_boundary_and_integer_overflow_before_allocation() {
+        assert_eq!(dense_cost_entries(4096, 4096).unwrap(), 1 << 24);
+        assert!(dense_cost_entries(4097, 4097).is_err());
+        assert!(dense_cost_entries(usize::MAX, 2).is_err());
+        let d: Vec<f64> = (0..12000)
+            .flat_map(|i| [i as f64, i as f64 + 1.0])
+            .collect();
+        assert!(matches!(
+            wasserstein(&d, &d, 2.0, f64::INFINITY),
+            Err(OtError::InvalidParameter(_, _))
+        ));
+    }
+}
+
 /// A matched pair `(i, j)` of point indices into the two diagrams; `None` is
 /// the diagonal.
 pub type Pair = (Option<usize>, Option<usize>);
@@ -232,7 +266,8 @@ pub fn wasserstein(
         // (n+1)×(m+1): points of X and a diagonal node of supply m against
         // points of Y and a diagonal node of demand n.
         let (rows, cols) = (n + 1, m + 1);
-        let mut c = vec![0.0; rows * cols];
+        let entries = dense_cost_entries(rows, cols)?;
+        let mut c = vec![0.0; entries];
         for (i, &u) in x.pts.iter().enumerate() {
             let row = &mut c[i * cols..(i + 1) * cols];
             for (cj, &v) in row.iter_mut().zip(&y.pts) {

@@ -114,3 +114,13 @@ correctness; it complements the independent comparisons and certificates.
 
 References: [POT barycenters](https://pythonot.github.io/gen_modules/ot.bregman.html),
 [POT Gromov–Wasserstein](https://pythonot.github.io/gen_modules/ot.gromov.html).
+
+## Diagram Wasserstein memory budget
+
+The dense finite-point problem requires `(n + 1) * (m + 1)` cost entries.
+At most 16,777,216 entries are accepted (128 MiB of f64 costs, plus solver
+workspace). Larger requests throw `RangeError` before the matrix allocation.
+Essential-only and one-sided diagrams do not allocate that matrix and are
+not subject to this dense limit. Exactness is unchanged for accepted inputs.
+This is a fixed memory budget, not a promise that all accepted inputs fit on
+every device; use `unload()` to release an instance's high-water memory.

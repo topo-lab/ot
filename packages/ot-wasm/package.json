@@ -1,7 +1,7 @@
 {
   "name": "@topolab/ot-wasm",
   "version": "0.2.0",
-  "description": "Optimal transport in the browser: Sinkhorn (CPU f64 + WebGPU), exact EMD (network simplex), 1-D/sliced, unbalanced, barycenters, Gromov–Wasserstein. Rust core compiled to WebAssembly.",
+  "description": "Optimal transport in the browser: Sinkhorn (CPU f64 + WebGPU), exact EMD (network simplex), 1-D/sliced, unbalanced, barycenters, Gromov\u2013Wasserstein. Rust core compiled to WebAssembly.",
   "keywords": [
     "optimal-transport",
     "wasserstein",
@@ -62,7 +62,8 @@
     "test:gpu": "node test/run_gpu_parity.mjs",
     "bench:gpu": "GPU_PAGE=test/gpu_bench.html node test/run_gpu_parity.mjs",
     "sync:docs": "node scripts/check_package_docs.mjs --write",
-    "docs": "node scripts/embed_wgsl.mjs && typedoc --entryPoints src/index.ts src/experimental.ts --tsconfig tsconfig.json --out api-docs --name @topolab/ot-wasm --readme none"
+    "docs": "node scripts/embed_wgsl.mjs && typedoc --entryPoints src/index.ts src/experimental.ts --tsconfig tsconfig.json --out api-docs --name @topolab/ot-wasm --readme none",
+    "prepare:publication": "node ../../scripts/prepare-publication.mjs ."
   },
   "engines": {
     "node": ">=20"
