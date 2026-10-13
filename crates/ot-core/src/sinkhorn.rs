@@ -45,6 +45,7 @@ use crate::kernel::{self, Kernel};
 use crate::relax::{self, Relax};
 use crate::util::{check_balanced, check_cost, check_tolerance, check_weights, safe_ln};
 use crate::OtError;
+use std::cell::OnceCell;
 
 /// How the Sinkhorn iterations are carried out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -483,8 +484,9 @@ impl<'s, 'a> Scaling<'s, 'a> {
     /// Accept the sweep: `u ← unew`, `v ← 1/t` (relaxed by `omega`). Returns
     /// `max_j |v_new/v − 1|` and the column-marginal error
     /// `Σ_j b_j |v_new,j t_j − 1|` of the new iterate (zero up to rounding
-    /// for plain steps).
-    fn accept(&mut self, omega: f64) -> (f64, f64) {
+    /// for plain steps). The relative change is zero when `TRACK_DELTA` is
+    /// false: only coarse epsilon levels use it as a stopping criterion.
+    fn accept<const TRACK_DELTA: bool>(&mut self, omega: f64) -> (f64, f64) {
         self.u.copy_from_slice(&self.unew);
         let b = self.p.b;
         let ek = ExpK::new();
@@ -492,7 +494,9 @@ impl<'s, 'a> Scaling<'s, 'a> {
         let mut col_err = 0.0;
         for ((v, &t), &bj) in self.v.iter_mut().zip(&self.t).zip(b) {
             let nv = relax::step(*v, t, omega, &ek);
-            delta = delta.max((nv / *v - 1.0).abs());
+            if TRACK_DELTA {
+                delta = delta.max((nv / *v - 1.0).abs());
+            }
             if bj > 0.0 {
                 col_err += bj * (nv * t - 1.0).abs();
             }
@@ -565,7 +569,13 @@ impl<'s, 'a> Scaling<'s, 'a> {
                 // kernel changed with ε); that is the warm-start test there.
                 let coarse = ok && (if it == 0 { row_err } else { err }) <= coarse_tol;
                 let delta = if ok {
-                    let (d, ce) = self.accept(omega);
+                    // Relative scaling changes only stop coarse warm-start
+                    // levels. At the target level the marginal error decides.
+                    let (d, ce) = if last {
+                        self.accept::<false>(omega)
+                    } else {
+                        self.accept::<true>(omega)
+                    };
                     col_err = ce;
                     d
                 } else {
@@ -677,7 +687,9 @@ impl<'s, 'a> SymScaling<'s, 'a> {
                         err += a[i] * (u[i] * s - 1.0).abs();
                     }
                     let nu = (u[i] / s).sqrt();
-                    delta = delta.max((nu / u[i] - 1.0).abs());
+                    if !last {
+                        delta = delta.max((nu / u[i] - 1.0).abs());
+                    }
                     unew[i] = nu;
                     true
                 });
@@ -728,8 +740,8 @@ impl<'s, 'a> SymScaling<'s, 'a> {
 pub(crate) struct LogState<'a> {
     pub(crate) a: &'a [f64],
     pub(crate) b: &'a [f64],
-    log_a: Vec<f64>,
-    log_b: Vec<f64>,
+    log_a: OnceCell<Vec<f64>>,
+    log_b: OnceCell<Vec<f64>>,
     pub(crate) cost: &'a [f64],
     n: usize,
     m: usize,
@@ -740,19 +752,31 @@ impl<'a> LogState<'a> {
         Self {
             a,
             b,
-            log_a: a.iter().map(|&x| safe_ln(x)).collect(),
-            log_b: b.iter().map(|&x| safe_ln(x)).collect(),
+            log_a: OnceCell::new(),
+            log_b: OnceCell::new(),
             cost,
             n: a.len(),
             m: b.len(),
         }
     }
 
+    // Kernel scaling uses the original weights. Allocate and compute their logs
+    // only if a log-domain fallback (or a dense result check) actually needs them.
+    fn log_a(&self) -> &[f64] {
+        self.log_a
+            .get_or_init(|| self.a.iter().map(|&x| safe_ln(x)).collect())
+    }
+
+    fn log_b(&self) -> &[f64] {
+        self.log_b
+            .get_or_init(|| self.b.iter().map(|&x| safe_ln(x)).collect())
+    }
+
     /// `out_i = −ε LSE_j[ log b_j + (g_j − C_ij)/ε ]`; `w`, `buf` scratch (m).
     fn update_f(&self, g: &[f64], eps: f64, out: &mut [f64], w: &mut [f64], buf: &mut [f64]) {
         let m = self.m;
         let inv = 1.0 / eps;
-        for ((x, &lb), &gj) in w.iter_mut().zip(&self.log_b).zip(g) {
+        for ((x, &lb), &gj) in w.iter_mut().zip(self.log_b()).zip(g) {
             *x = lb + gj * inv;
         }
         let ek = ExpK::new();
@@ -780,12 +804,13 @@ impl<'a> LogState<'a> {
         let m = self.m;
         let inv = 1.0 / eps;
         let (mx, sm) = (&mut mx[..m], &mut sm[..m]);
+        let log_a = self.log_a();
         for x in mx.iter_mut() {
             *x = f64::NEG_INFINITY;
         }
         for i in 0..self.n {
             let row = &self.cost[i * m..(i + 1) * m];
-            let fi = self.log_a[i] + f[i] * inv;
+            let fi = log_a[i] + f[i] * inv;
             for (x, &c) in mx.iter_mut().zip(row) {
                 let v = fi - c * inv;
                 *x = if v > *x { v } else { *x };
@@ -797,7 +822,7 @@ impl<'a> LogState<'a> {
         let ek = ExpK::new();
         for i in 0..self.n {
             let row = &self.cost[i * m..(i + 1) * m];
-            let fi = self.log_a[i] + f[i] * inv;
+            let fi = log_a[i] + f[i] * inv;
             for ((s, &c), &x) in sm.iter_mut().zip(row).zip(mx.iter()) {
                 *s += ek.exp(fi - c * inv - x);
             }
@@ -995,7 +1020,8 @@ impl<'a> LogState<'a> {
     fn row_marginal_error(&self, f: &[f64], g: &[f64], eps: f64) -> f64 {
         let m = self.m;
         let inv = 1.0 / eps;
-        let w: Vec<f64> = (0..m).map(|j| self.log_b[j] + g[j] * inv).collect();
+        let log_b = self.log_b();
+        let w: Vec<f64> = (0..m).map(|j| log_b[j] + g[j] * inv).collect();
         let mut buf = vec![0.0; m];
         let ek = ExpK::new();
         let mut err = 0.0;
@@ -1013,9 +1039,11 @@ impl<'a> LogState<'a> {
 
     /// `(⟨P, C⟩, ‖P1 − a‖₁ + ‖Pᵀ1 − b‖₁)` without materialising `P`.
     fn cost_and_marginal_error(&self, f: &[f64], g: &[f64], eps: f64) -> (f64, f64) {
+        let log_a = self.log_a();
         let m = self.m;
         let inv = 1.0 / eps;
-        let w: Vec<f64> = (0..m).map(|j| self.log_b[j] + g[j] * inv).collect();
+        let log_b = self.log_b();
+        let w: Vec<f64> = (0..m).map(|j| log_b[j] + g[j] * inv).collect();
         let mut buf = vec![0.0; m];
         let mut col = vec![0.0; m];
         let ek = ExpK::new();
@@ -1024,7 +1052,7 @@ impl<'a> LogState<'a> {
         for i in 0..self.n {
             let row = &self.cost[i * m..(i + 1) * m];
             // log a_i = −∞ for a zero weight: the row of P is exactly 0.
-            let base = self.log_a[i] + f[i] * inv;
+            let base = log_a[i] + f[i] * inv;
             for ((x, &ww), &c) in buf.iter_mut().zip(&w).zip(row) {
                 *x = ek.exp(base + ww - c * inv);
             }
