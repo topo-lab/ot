@@ -41,6 +41,17 @@ persistence-diagram distances.
 - Rabin, J., Peyré, G., Delon, J., Bernot, M. (2011). Wasserstein barycenter and its application to texture mixing. *SSVM*, LNCS 6667. doi:10.1007/978-3-642-24785-9_37.
 - Bonneel, N., Rabin, J., Peyré, G., Pfister, H. (2015). Sliced and Radon Wasserstein barycenters of measures. *J. Math. Imaging Vis.* 51. doi:10.1007/s10851-014-0506-3.
 
+### `directions.rs` — reproducible unit directions (`randomDirections`)
+- Blackman, D., Vigna, S. (2021). Scrambled linear pseudorandom number generators. *ACM Trans. Math. Softw.* 47(4):36. doi:10.1145/3460772. (xoshiro128**)
+- Steele, G. L., Lea, D., Flood, C. H. (2014). Fast splittable pseudorandom number generators. *OOPSLA*. doi:10.1145/2660193.2660195. (SplitMix, here with the 32-bit MurmurHash3 finaliser, for seeding)
+- Marsaglia, G. (1972). Choosing a point from the surface of a sphere. *Ann. Math. Statist.* 43(2):645–646. (d = 3)
+- Marsaglia, G., Bray, T. A. (1964). A convenient method for generating normal variables. *SIAM Review* 6(3):260–264. (the polar method, d ≥ 4)
+- Sun Microsystems (1993). fdlibm 5.3, `e_log.c`. (`fdlibm.rs`, a translation; notice in `THIRD_PARTY_LICENSES.md`)
+
+### `certificate.rs` — the LP-duality certificate (`emdVerify`)
+- Knuth (1997), §4.2.2, as above. (TwoSum for the reduced costs)
+- Ahuja, R. K., Magnanti, T. L., Orlin, J. B. (1993). *Network Flows*. Prentice Hall, Ch. 9. (complementary slackness for minimum-cost flow)
+
 ### `unbalanced.rs` — unbalanced entropic transport
 - Chizat, L., Peyré, G., Schmitzer, B., Vialard, F.-X. (2018). Scaling algorithms for unbalanced optimal transport problems. *Math. Comp.* 87. arXiv:1607.05816.
 - Séjourné, T., Feydy, J., Vialard, F.-X., Trouvé, A., Peyré, G. (2019). Sinkhorn divergences for unbalanced optimal transport. arXiv:1910.12958.

@@ -11,7 +11,9 @@ the whole API: [`docs/MIGRATION-0.2.md`](docs/MIGRATION-0.2.md) maps every
 > (`docs/REFERENCES.md`), except the pivot of the network simplex in
 > `ot-core::emd` (block search, leaving arc, flow, tree and potential updates),
 > which is derived from LEMON 1.3.1's `NetworkSimplex` under the Boost Software
-> License 1.0; the notice is in `THIRD_PARTY_LICENSES.md`. POT, SciPy, GUDHI,
+> License 1.0, and the logarithm `randomDirections` uses, a translation of
+> fdlibm's `e_log.c` under Sun Microsystems' notice; both notices are in
+> `THIRD_PARTY_LICENSES.md`. POT, SciPy, GUDHI,
 > Hera and networkx provide the test oracles and are not shipped. See
 > `docs/DECISIONS.md` (ADR-003).
 
@@ -27,6 +29,8 @@ the whole API: [`docs/MIGRATION-0.2.md`](docs/MIGRATION-0.2.md) maps every
 | Fixed-support entropic barycenters (IBP on stabilised kernels, over-relaxed); debiased variant (Janati et al. 2020, log domain) | `ot-core::barycenter` | stable (plain IBP) / **experimental** (`debiased=true`) | POT `bregman.barycenter` for plain IBP; log-domain IBP; symmetry tests; debiased: 15 accepted small-support POT references, unresolved cases kept, not under the 1e-7 POT claim |
 | Entropic Gromov–Wasserstein (f32 gradient products for the early outer steps, f64 to the tolerance) | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init); 12 full plans with three shared initial plans; all-f64 run |
 | Persistence-diagram distances: exact `W_q` (`L_p` ground metric, `q ≥ 1`) and exact bottleneck, essential points matched by kind | `ot-core::persistence` | stable | GUDHI `wasserstein_distance` (POT exact) and `bottleneck_distance(e=0)`, Hera bottleneck (δ=0), brute force over partial matchings; metric axioms (proptest) |
+| LP-duality certificate of an exact result (`emdVerify`): feasibility, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves | `ot-core::certificate` | stable | `test/fixtures/emd_verify.json` (the 0.2.0 TypeScript code's verdicts and messages); the old TypeScript code as a differential oracle |
+| Reproducible unit directions on the sphere (`randomDirections`): xoshiro128**, Marsaglia's disc-to-sphere map (d = 3), polar-method normals (d ≥ 4), fdlibm's logarithm, the same bits on every host | `ot-core::directions` | stable | `test/fixtures/random_directions.json` (the 0.2.0 TypeScript code's output, bit for bit); the reference xoshiro128** stream |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver, `benchmarks/gpu_parity_*.md` |
 | **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU; imported from `@topolab/ot-wasm/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
 
@@ -46,13 +50,14 @@ commands.
 
 | Suite | Count | Oracle |
 |---|---|---|
-| Rust unit tests (`ot-core`) | 74 | closed forms, hand-solved instances, LP-duality certificate (failing closed on non-finite input), pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks, the ε-schedule cap |
+| Rust unit tests (`ot-core`) | 89 | closed forms, hand-solved instances, LP-duality certificate (failing closed on non-finite input), pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks, the ε-schedule cap |
 | Rust oracle tests | 24 functions, 105 fixture cases | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`cdist` for every metric, `linear_sum_assignment`, HiGHS LP), exact integer min-cost flow (networkx, for tiny cost scales and separated clusters), 1-D Gaussian closed form, GUDHI 3.12 and Hera (persistence diagrams; also scaled by 10^±60, and with a shifted copy 10^3 or 10^6 away whose share is solved on its own), brute force |
-| Rust property tests (proptest) | 7 properties × 300–400 cases | duality certificate, transpose symmetry, scale invariance of `emd` (k = 10^-150 … 10^150), marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds, diagram distances = brute force with metric axioms |
+| Rust property tests (proptest) | 9 properties × 300–400 cases | unit directions that depend on the seed modulo 2³² and not on how they are requested, a certificate that holds for optima and catches tampering, duality certificate, transpose symmetry, scale invariance of `emd` (k = 10^-150 … 10^150), marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds, diagram distances = brute force with metric axioms |
 | Rust validation, audit and transport regression tests | 25 | every error path of every public function; non-finite controls, unbounded ε schedules and derived overflow; barycenter and GW stopping certificates, initial plans and starts that differ; small residual masses on the line; certificates of unequal masses |
-| Binding logic tests (`ot-wasm::api`, native) | 9 | every export and error path, the packed layouts, the TypeScript parameter names in error messages and which errors are `RangeError`s |
-| wasm-bindgen wrapper tests (real wasm in Node) | 5 | every `#[wasm_bindgen]` export, JS `RangeError` and `Error` mapping, the assignment kernels |
-| Node package tests | 105 | all 105 fixture cases again through the compiled wasm and the TypeScript API (SciPy `cdist` for every metric included, POT's default exponents of `wasserstein1d` and `slicedWasserstein`); the experimental POT corpus; each entry point's exports pinned against this README; `load`, `unload` and `isLoaded`; results that survive `postMessage` whole; `TypeError` and `RangeError` naming the parameter; integer controls, fail-closed `emdVerify`, convergence diagnostics, budget exhaustion, GPU host preflight, `dispose` and `using`, JavaScript's spelling of numbers in wasm errors |
+| TypeScript contract (`ot-core`, native) | 4 | `randomDirections` (468 cases: SHA-256 of every output and its first and last rows, bit for bit) and `emdVerify` (187 cases: verdicts and messages word for word) as the 0.2.0 TypeScript code returned them; fdlibm's `log` against V8's `Math.log` (x86-64) on 2,866 arguments and JavaScript's spelling of numbers on 2,704 |
+| Binding logic tests (`ot-wasm::api`, native) | 11 | every export and error path, the packed layouts, the TypeScript parameter names in error messages and which errors are `RangeError`s |
+| wasm-bindgen wrapper tests (real wasm in Node) | 7 | every `#[wasm_bindgen]` export, JS `RangeError` and `Error` mapping, the assignment kernels |
+| Node package tests | 114 | the `randomDirections` and `emdVerify` fixtures again through the TypeScript API (216 `emdVerify` cases with the TypeScript plumbing of arrays, typed arrays and argument errors), and differentials against the old TypeScript code (2,000 `randomDirections` calls, 20,000 `emdVerify` results); all 105 fixture cases again through the compiled wasm and the TypeScript API (SciPy `cdist` for every metric included, POT's default exponents of `wasserstein1d` and `slicedWasserstein`); the experimental POT corpus; each entry point's exports pinned against this README; `load`, `unload` and `isLoaded`; results that survive `postMessage` whole; `TypeError` and `RangeError` naming the parameter; integer controls, fail-closed `emdVerify`, convergence diagnostics, budget exhaustion, GPU host preflight, `dispose` and `using`, JavaScript's spelling of numbers in wasm errors |
 | Experimental POT corpus (`test/fixtures/experimental.json`) | 15 accepted debiased barycenters, 12 GW plans | 2 unresolved debiased references kept; full GW plans, independently summed quadratic objectives, three shared initial plans |
 | WebGPU parity (headless Chrome) | 21 checks, 17 safety assertions | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths; f64 product: `GpuMatmul` on both paths (wasm, GPU) with padded shapes and non-f32 inputs, chains, resident matrices, error paths, `dispose` and the `using` key; invalid controls, input f32 cannot hold and unequal balanced masses fail before any buffer is allocated, and no solve leaves a buffer behind |
 
@@ -184,8 +189,9 @@ plain object of typed arrays, numbers and booleans, so `postMessage` and
 ## API
 
 Every function below is a plain call once `load()` has resolved, except
-`pointCloud`, `emdVerify` and `randomDirections`, which do not need the
-module. Matrices are row-major flat arrays (`M[i·m + j]`); weights, matrices
+`pointCloud`, which does not need the module. Every computation runs in the
+Rust core (wasm) or, for `GpuSinkhorn` and `GpuMatmul`, in WGSL on the GPU;
+the TypeScript layer checks arguments and moves typed arrays. Matrices are row-major flat arrays (`M[i·m + j]`); weights, matrices
 and values are a `Float64Array` or an array of numbers; point clouds are
 `{ coords: Float64Array, d }` (`d` coordinates per point). A variant is an
 option, not another function. TypeDoc pages: `npm run docs` in
@@ -298,6 +304,12 @@ Behaviour worth knowing:
   the value.
 - `sinkhornUnbalanced` with `regM: Infinity` is balanced Sinkhorn and
   needs equal masses.
+- `randomDirections` gives the same bits on every host for a seed (seeds
+  that differ by a multiple of 2³² give the same stream). Before
+  2026-10-15 it was TypeScript and called `Math.log` for d ≥ 4, which V8
+  computes differently on arm64 than on x86-64: those outputs depended on
+  the host: on arm64, 114 of the 234 d ≥ 4 cases of the fixture grid differ
+  from today's output.
 - Integer controls (`d`, `n`, `count`, `maxIter`, `innerMaxIter`,
   `maxPivots`, `checkEvery`, `levelSweeps`) must be integers from their
   minimum to 2³² − 1 and `seed` a safe integer: a fraction or a value that
@@ -330,7 +342,8 @@ on grids, exact-on-GPU exploration, column-generation simplex for n ≈ 10⁴.
 
 The solvers are written from the papers listed in `docs/REFERENCES.md`; the
 network simplex pivot in `crates/ot-core/src/emd.rs` is derived from LEMON
-(`THIRD_PARTY_LICENSES.md` names the functions). To cite the software, use
+(`THIRD_PARTY_LICENSES.md` names the functions) and the logarithm in
+`crates/ot-core/src/fdlibm.rs` from fdlibm. To cite the software, use
 `CITATION.cff` (GitHub renders it as "Cite this repository").
 
 ## License
@@ -338,6 +351,7 @@ network simplex pivot in `crates/ot-core/src/emd.rs` is derived from LEMON
 MIT (`LICENSE`). The parts of `crates/ot-core/src/emd.rs` derived from LEMON
 also carry LEMON's copyright notice and the Boost Software License 1.0, which
 asks for them in source copies but not in machine-executable object code such
-as the wasm; `THIRD_PARTY_LICENSES.md` has the notice, the licence text and
+as the wasm; `crates/ot-core/src/fdlibm.rs` carries Sun Microsystems' fdlibm
+notice, which asks that it be preserved; `THIRD_PARTY_LICENSES.md` has the notice, the licence text and
 the other third-party components. Contributing: `CONTRIBUTING.md`. Security
 reports: `SECURITY.md`.

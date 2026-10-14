@@ -2,11 +2,14 @@
 
 ot-wasm is licensed MIT (see LICENSE). The compiled WebAssembly
 (`packages/ot-wasm/pkg/ot_wasm_bg.wasm`) is built from `crates/ot-core` and
-`crates/ot-wasm` only, and `ot-core` has **no dependencies**. One part of
-`ot-core` is derived from third-party source code: the network simplex pivot
+`crates/ot-wasm` only, and `ot-core` has **no dependencies**. Two parts of
+`ot-core` are derived from third-party source code: the network simplex pivot
 in `crates/ot-core/src/emd.rs`, from LEMON (Boost Software License 1.0; notice
-and licence text below). The other solvers are written from the papers cited in
-their module documentation and in `docs/REFERENCES.md`.
+and licence text below), and the natural logarithm in
+`crates/ot-core/src/fdlibm.rs` (used by `randomDirections`), from fdlibm (Sun
+Microsystems' notice, SPDX `SunPro`; below). The other solvers are written
+from the papers cited in their module documentation and in
+`docs/REFERENCES.md`.
 
 ## Code derived from LEMON (Boost Software License 1.0)
 
@@ -85,6 +88,22 @@ SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
 FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+## Code derived from fdlibm (Sun Microsystems notice)
+
+Source: fdlibm 5.3, `e_log.c` (`__ieee754_log`), the same code as V8's
+`src/base/ieee754.cc` `log`. `crates/ot-core/src/fdlibm.rs` is a Rust
+translation of that one function, operation for operation; the test copy in
+JavaScript, `packages/ot-wasm/test/oracles/fdlibm_log.mjs`, is not shipped.
+
+```
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunSoft, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
 ```
 
 ## Build-time and binding dependencies (compiled into the .wasm / .js glue)
