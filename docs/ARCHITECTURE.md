@@ -98,9 +98,11 @@ ot-wasm/
   non-finite controls (`reg`, `tol`, exponents), ε schedules over 1024
   levels and costs or kernels that overflow.
 - `converged` is reported only when the solver's stopping certificate holds:
-  the barycenter's histogram change and coupling residual, Gromov–
-  Wasserstein's f64 step with a converged inner solve and a feasible plan,
-  all three solves of the Sinkhorn divergence. `emd::verify` and `emdVerify`
+  balanced Sinkhorn's reported L1 marginal error at most `tol` (a cheap
+  in-loop estimate only triggers that full check), the barycenter's
+  histogram change and coupling residual, Gromov–Wasserstein's f64 step
+  with a converged inner solve and a feasible plan, all three solves of the
+  Sinkhorn divergence. `emd::verify` and `emdVerify`
   fail closed: a non-finite input or tolerance is a violation or an error,
   never a pass.
 - Results are plain objects of typed arrays, numbers and booleans, with no

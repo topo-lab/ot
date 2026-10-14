@@ -10,6 +10,55 @@
   locally, without changing repository visibility or publishing anything.
 ## 0.2.0 (unreleased)
 
+### Sinkhorn `converged` certifies the reported residual (2026-10-15)
+
+A behaviour change of `sinkhorn` and `sinkhornDivergence`, not a speedup.
+
+- `sinkhorn` reports `converged: true` exactly when the reported L1
+  `marginalError` is finite and at most `tol`. Before, `converged` said
+  whether the in-loop stopping rule had fired. That rule tests an estimate
+  computed during the sweep, which can round below `tol` while the full
+  two-marginal residual is above it, and which skipped a `NaN` row. On main
+  `a7df03e`, a dense 2 × 1 run at `tol: 1e-13` returned `converged: true`
+  with `marginalError` 1.43e-13, and a symmetric problem with a zero-weight
+  point far from the others at `reg: 0.001` returned `cost: NaN`,
+  `marginalError: NaN`, `converged: true`. Now a candidate stop is checked
+  against the full residual, and iteration continues within `maxIter` when
+  the check fails. This applies to the `log` and `dense` methods, the dense
+  method's log-domain fallback and the symmetric solve that `sinkhorn` uses
+  when `a = b` and `M` is symmetric.
+  With `maxIter: 0`, an initial plan that already meets `tol` is converged.
+- Effect on results: some runs that returned `converged: true` now run to
+  `maxIter` and return `false`. Over a 1,104-case comparison with main
+  `a7df03e` (log and dense, symmetric and rectangular, zero weights, `reg`
+  0.001 to 2, `tol` 0, 1e-13 and 1e-9, `maxIter` 0, 1 and 2000), 22 results
+  change from `true` to `false`: 20 at `tol: 0` and 2 with the dense method
+  at `tol: 1e-13`. No status changes at `tol: 1e-9`. Three other dense
+  results at `tol: 1e-13` take 10 to 40 more sweeps. Over 3,240
+  `sinkhornDivergence` cases, 11 change from `true` to `false`: 9 at
+  `tol: 0`, and 2 (at `1e-13` and `1e-9`) whose self-solve residual is `NaN`.
+  A run whose estimate meets `tol` while the full residual does not pays one
+  more pass over the plan per such check.
+- `sinkhornDivergence` reports `marginalError: NaN` when one of its three
+  solves has a `NaN` residual; it used to report the largest of the others.
+- The warm-started inner Sinkhorn solve of `gromovWasserstein` checks the
+  plan it returns against its tolerance and continues when the check fails.
+- Arithmetic: near the fixed point (`|r − 1| ≤ 1e-3`, `1 < ω ≤ 1.9`), the
+  over-relaxed scaling update evaluates `r^(−ω)` with a fifth-degree
+  binomial instead of `exp(−ω ln r)`; its truncation error is below 7.1e-18.
+  This is used by `sinkhorn` (method `log`, `overrelaxation: true`) and
+  `barycenter`. The log-domain fallback computes its weight logarithms only
+  when it runs. In the 1,104-case comparison, 728 of the 744 results at
+  positive tolerance are bit-identical to main; the largest differences
+  over all 1,104 are 1.2e-14 in `cost`, 5.9e-14 in `f`, `g` and the plan and 4.4e-14 in
+  `marginalError`. Over 6,480 `barycenter` cases (plain and debiased, `reg`
+  0.01 to 1, `tol` 0 to 1e-10, `maxIter` 1 to 5000) no status changes;
+  29 iteration counts change; converged barycenters differ by at most
+  5.2e-13, budget-exhausted ones by at most 1.3e-9. Over 4,860
+  `gromovWasserstein` cases one status changes: at `tol: 0` a run that
+  exhausted 200 iterations now stops after 120 with a plan change of zero.
+  `docs/SINKHORN-PERFORMANCE-EXPERIMENT-20261013.md` is the experiment record.
+
 ### Benchmarks: the size sweep against Python on 0.2 (2026-10-12)
 
 `benchmarks/python_comparison/results/sweep.json` and its generated `SWEEP.md`:
