@@ -193,7 +193,7 @@ export interface SinkhornDivergenceResult {
   costYY: number;
   /** True only if all three solves converged. */
   converged: boolean;
-  /** The largest L¹ marginal error of the three solves. */
+  /** The largest L¹ marginal error of the three solves (`NaN` if any is `NaN`). */
   marginalError: number;
   /** Sweeps of the three solves together. */
   iterations: number;

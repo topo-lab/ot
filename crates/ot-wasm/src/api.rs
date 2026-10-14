@@ -242,9 +242,9 @@ pub fn sinkhorn_plan(
 /// Sinkhorn divergence (transport-cost form) with the status of its three
 /// solves: `[S, cost_xy, cost_xx, cost_yy, converged, marginal_error,
 /// iterations]`, where `converged` is 1 only if all three converged,
-/// `marginal_error` is their largest and `iterations` their sum. The same
-/// solves as `ot_core::sinkhorn::sinkhorn_divergence`; each names its own
-/// cost matrix in an error.
+/// `marginal_error` is their largest (NaN if any is NaN) and `iterations`
+/// their sum. The same solves as `ot_core::sinkhorn::sinkhorn_divergence`;
+/// each names its own cost matrix in an error.
 pub fn sinkhorn_divergence_detailed(
     a: &[f64],
     b: &[f64],
@@ -260,15 +260,21 @@ pub fn sinkhorn_divergence_detailed(
     let xy = sinkhorn(a, b, c_xy, &opts).map_err(named(DIVERGENCE_XY))?;
     let xx = symmetric_sinkhorn(a, c_xx, &opts).map_err(named(DIVERGENCE_XX))?;
     let yy = symmetric_sinkhorn(b, c_yy, &opts).map_err(named(DIVERGENCE_YY))?;
+    // `f64::max` drops a NaN operand; a NaN residual must stay visible, so
+    // that `converged` is exactly `marginal_error <= tol` here as well.
+    let errors = [xy.marginal_error, xx.marginal_error, yy.marginal_error];
+    let marginal_error = if errors.iter().any(|e| e.is_nan()) {
+        f64::NAN
+    } else {
+        errors.into_iter().fold(0.0, f64::max)
+    };
     Ok(vec![
         xy.transport_cost - 0.5 * (xx.transport_cost + yy.transport_cost),
         xy.transport_cost,
         xx.transport_cost,
         yy.transport_cost,
         f64::from(u8::from(xy.converged && xx.converged && yy.converged)),
-        xy.marginal_error
-            .max(xx.marginal_error)
-            .max(yy.marginal_error),
+        marginal_error,
         (xy.iterations + xx.iterations + yy.iterations) as f64,
     ])
 }

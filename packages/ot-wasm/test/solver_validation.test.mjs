@@ -32,6 +32,15 @@ test("Sinkhorn and divergence certify the reported residual, including zero tole
   const exact = sinkhorn(H, [0.25, 0.75], [0, 0, 0, 0], {reg: 1, tol: 0, maxIter: 0, epsilonScaling: 0});
   assert.equal(exact.marginalError, 0);
   assert.equal(exact.converged, true, "an initially feasible plan needs no sweeps");
+  // A zero-weight point far from the others at small ε: the symmetric solve's
+  // residual is NaN. It is not converged, and the divergence reports the NaN.
+  const z = [0.5, 0, 0.5], Mzz = [0, 1, 0.01, 1, 0, 0.81, 0.01, 0.81, 0];
+  const nan = sinkhorn(z, z, Mzz, {reg: 0.001, tol: 1e-9, maxIter: 50, epsilonScaling: 0});
+  assert.ok(Number.isNaN(nan.marginalError));
+  assert.equal(nan.converged, false);
+  const d = sinkhornDivergence(z, H, [0, 1, 1, 0, 0.01, 0.81], Mzz, C, {reg: 0.001, tol: 1e-9, maxIter: 50, epsilonScaling: 0});
+  assert.ok(Number.isNaN(d.marginalError));
+  assert.equal(d.converged, false);
 });
 
 test("integer controls reject truncation or wraparound at the wasm boundary, as RangeErrors naming them", () => {

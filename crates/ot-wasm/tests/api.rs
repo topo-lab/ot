@@ -164,6 +164,16 @@ fn divergence_diagnostics_and_the_matrix_each_error_names() {
     assert_eq!(starved[4], 0.0);
     assert_eq!(starved[6], 0.0);
     assert!(sinkhorn_divergence_detailed(&H, &H, &C2, &C2, &C2, 0.0, 10, 1e-12, 0.0).is_err());
+    // A NaN residual of one solve is the reported maximum, so `converged`
+    // stays exactly `marginal_error <= tol`. Here the self-solve of `a`
+    // (a zero-weight point far from the others, small ε) has a NaN residual.
+    let a = [0.5, 0.0, 0.5];
+    let c_xx = [0.0, 1.0, 0.01, 1.0, 0.0, 0.81, 0.01, 0.81, 0.0];
+    let c_xy = [0.0, 1.0, 1.0, 0.0, 0.01, 0.81];
+    let nan =
+        sinkhorn_divergence_detailed(&a, &H, &c_xy, &c_xx, &C2, 0.001, 50, 1e-9, 0.0).unwrap();
+    assert_eq!(nan[4], 0.0);
+    assert!(nan[5].is_nan(), "{nan:?}");
     let one = [1.0];
     for (xy, xx, yy, name) in [
         (&one[..], &C2[..], &C2[..], "MXY"),
