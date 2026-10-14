@@ -6,11 +6,22 @@
 // a7df03e, before they moved to Rust), so they are the contract the Rust port
 // is held to, bit for bit and message for message.
 //
-//   node scripts/gen_api_fixtures.mjs [packageDir] [--out dir]
+//   node scripts/gen_api_fixtures.mjs [packageDir] [--out dir] [--arm64 file]
 //
 // packageDir defaults to packages/ot-wasm (built: dist/ and pkg/). With
 // --out, the fixtures go to that directory and the committed ones stay as
 // they are (compare them with `cmp`).
+//
+// Hosts. The TypeScript randomDirections called Math.log for d >= 4, and V8's
+// Math.log is fdlibm's log compiled by the host's C++ compiler: on arm64
+// (Apple silicon) clang contracts it into fused multiply-adds, on x86-64 it
+// is fdlibm as written. The two differ by one ulp in about 1.2 % of
+// arguments, so the TypeScript output for d >= 4 depended on the host. The
+// committed random_directions.json was recorded with x86-64 Node 24.4.0
+// (under Rosetta 2), whose Math.log equals fdlibm as written (25.7 million
+// arguments checked), and --arm64 names the same file recorded with arm64
+// Node: each case where that host's output differed carries its hash as
+// arm64_sha256.
 //
 // Encoding. Directions: the SHA-256 of the whole output's bytes (an
 // IEEE-754 little-endian Float64Array, as every supported host stores it) and
@@ -26,9 +37,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
-const outAt = args.indexOf("--out");
-const outDir = outAt >= 0 ? resolve(args[outAt + 1]) : resolve(root, "test/fixtures");
-const pkgDir = resolve(args.find((a, i) => !a.startsWith("--") && i !== outAt + 1) ?? resolve(root, "packages/ot-wasm"));
+const flag = (name) => {
+  const at = args.indexOf(name);
+  return at >= 0 ? resolve(args[at + 1]) : undefined;
+};
+const outDir = flag("--out") ?? resolve(root, "test/fixtures");
+const arm64 = flag("--arm64");
+const pkgDir = resolve(args.find((a, i) => !a.startsWith("--") && !String(args[i - 1]).startsWith("--")) ?? resolve(root, "packages/ot-wasm"));
 const api = await import(pathToFileURL(resolve(pkgDir, "dist/src/index.js")).href);
 await api.load(await readFile(resolve(pkgDir, "pkg/ot_wasm_bg.wasm")));
 
@@ -107,12 +122,21 @@ tryDirections("opts number", 4, 3, 7);
 tryDirections("count and d bad", 0, 0);
 tryDirections("d and opts bad", 4, 0, null);
 
+if (arm64) {
+  const other = JSON.parse(await readFile(arm64, "utf8")).cases;
+  directions.forEach((c, i) => {
+    const o = other[i];
+    if (o.count !== c.count || o.d !== c.d || o.seed !== c.seed) throw new Error("--arm64: a different grid");
+    if (o.sha256 !== c.sha256) c.arm64_sha256 = o.sha256;
+  });
+}
+
 await writeFile(
   resolve(outDir, "random_directions.json"),
   JSON.stringify(
     {
       oracle:
-        "randomDirections(count, d, { seed }) of @topolab/ot-wasm, recorded through the public API from the TypeScript implementation (main a7df03e, 2026-10-15) by scripts/gen_api_fixtures.mjs. seed null: the default (opts omitted). sha256: of the output's bytes, a little-endian Float64Array; first and last: the first and last rows as hex bit patterns. errors: argument errors with their exact messages.",
+        `randomDirections(count, d, { seed }) of @topolab/ot-wasm, recorded through the public API from the TypeScript implementation (main a7df03e, 2026-10-15) by scripts/gen_api_fixtures.mjs on ${process.arch} Node ${process.version}. For d >= 4 the TypeScript code called Math.log, which V8 on arm64 compiles with fused multiply-adds: arm64_sha256 is that host's differing output (see the script's header). seed null: the default (opts omitted). sha256: of the output's bytes, a little-endian Float64Array; first and last: the first and last rows as hex bit patterns. errors: argument errors with their exact messages.`,
       cases: directions,
       errors: directionErrors,
     },
