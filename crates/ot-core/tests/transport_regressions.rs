@@ -1,4 +1,5 @@
-use ot_core::emd::{emd, verify, EmdOptions, EmdResult};
+use ot_core::certificate::verify;
+use ot_core::emd::{emd, EmdOptions, EmdResult};
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
 use ot_core::OtError;
 
@@ -56,7 +57,8 @@ fn emd_certificate_rejects_infeasible_input_masses_before_rescaling() {
         for tol in [1e-9, 10.0] {
             assert!(verify(&[1.0], &[target], &[0.0], &r, tol)
                 .unwrap_err()
-                .contains("mass differ"));
+                .to_string()
+                .starts_with("balanced OT needs equal mass"));
         }
         assert!(matches!(
             emd(&[1.0], &[target], &[0.0], &EmdOptions::default()),

@@ -1,10 +1,11 @@
 [package]
 name = "ot-core"
-description = "Dependency-free optimal transport solvers (Sinkhorn, exact EMD via network simplex, 1-D/sliced, unbalanced, barycenters, Gromov–Wasserstein), written from the primary papers; the network simplex pivot is derived from LEMON (BSL-1.0)."
+description = "Dependency-free optimal transport solvers (Sinkhorn, exact EMD via network simplex, 1-D/sliced, unbalanced, barycenters, Gromov–Wasserstein), written from the primary papers; the network simplex pivot is derived from LEMON (BSL-1.0), the logarithm of randomDirections from fdlibm (SunPro)."
 version.workspace = true
 edition.workspace = true
-# emd.rs holds code derived from LEMON (Boost Software License 1.0).
-license = "MIT AND BSL-1.0"
+# emd.rs holds code derived from LEMON (Boost Software License 1.0), fdlibm.rs
+# code derived from fdlibm (Sun Microsystems' notice, SPDX SunPro).
+license = "MIT AND BSL-1.0 AND SunPro"
 repository.workspace = true
 readme.workspace = true
 authors.workspace = true

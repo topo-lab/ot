@@ -2,7 +2,8 @@
 //! via `wasm-bindgen-test-runner` (`cargo test -p ot-wasm --target wasm32-unknown-unknown`).
 #![cfg(target_arch = "wasm32")]
 
-use ot_core::emd::{emd, verify, EmdOptions};
+use ot_core::certificate::verify;
+use ot_core::emd::{emd, EmdOptions};
 use ot_core::OtError;
 use ot_wasm::*;
 use wasm_bindgen::JsCast;
@@ -246,4 +247,46 @@ fn a_failure_inside_the_engine_is_an_error_not_a_range_error() {
     }
     assert_eq!(emd_run(4, 4, 16, 1), -2);
     assert_eq!(emd_error(), OtError::IterationLimit.to_string());
+}
+
+#[wasm_bindgen_test]
+fn emd_verify_spells_numbers_as_javascript() {
+    let (a, b, c) = ([0.4, 0.6], H, [1.0, 3.0, 2.0, 1.0]);
+    let (plan, v) = ([0.4, 0.0, 0.1, 0.5], [1.0, 0.0]);
+    let cost = 0.4 + 0.2 + 0.5;
+    assert_eq!(
+        emd_verify(&a, &b, &c, &plan, cost, &[0.0, 1.0], &v, 1e-12).unwrap(),
+        ""
+    );
+    // toExponential: "-1e+1", where Rust would write "-1e1"
+    assert_eq!(
+        emd_verify(&a, &b, &c, &plan, cost, &[10.0, 1.0], &v, 1e-12).unwrap(),
+        "dual infeasible at (0,0): M − u − v = -1e+1; slackness 4e+0 + violations 6.7999999999984e+0 > tol·S = 1.1000000000000002e-12"
+    );
+    // String: "1e-7", where Rust would write "0.0000001"
+    let e = emd_verify(&[1e-7], &[2e-7], &[0.0], &[1e-7], 0.0, &[0.0], &[0.0], 1e-9).unwrap_err();
+    assert_eq!(
+        thrown(e),
+        (
+            true,
+            "balanced OT needs equal mass: sum(a)=1e-7, sum(b)=2e-7".into()
+        )
+    );
+}
+
+#[wasm_bindgen_test]
+fn directions_are_filled_in_wasm_memory() {
+    assert_eq!(directions_first(3, 0.5, 4), -1.0);
+    assert_eq!(directions_error(), "invalid parameter seed=0.5");
+    let address = directions_first(3, -1.0, 4);
+    assert!(address > 0.0 && address % 8.0 == 0.0);
+    let want = ot_core::directions::random_directions(6, 3, -1).unwrap();
+    let memory = wasm_bindgen::memory().unchecked_into::<js_sys::WebAssembly::Memory>();
+    let view = |a: f64, len: u32| {
+        js_sys::Float64Array::new_with_byte_offset_and_length(&memory.buffer(), a as u32, len)
+            .to_vec()
+    };
+    assert_eq!(view(address, 12), want[..12]);
+    let address = directions_next(2);
+    assert_eq!(view(address, 6), want[12..]);
 }

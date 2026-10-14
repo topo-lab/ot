@@ -11,15 +11,16 @@ const wasm = await readFile(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url));
 const notLoaded = { name: "Error", message: "@topolab/ot-wasm is not loaded: await load() first" };
 const H = [0.5, 0.5], C = [0, 1, 1, 0];
 
-test("before load: functions that need the module throw an Error; pure TypeScript ones work", () => {
+test("before load: functions that need the module throw an Error; pointCloud, which does not, works", () => {
   assert.equal(api.isLoaded(), false);
   assert.throws(() => api.version(), notLoaded);
   assert.throws(() => api.sinkhorn(H, H, C, { reg: 1 }), notLoaded);
   assert.throws(() => api.emd(H, H, C), notLoaded);
   assert.throws(() => api.pairwiseCost({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(1), d: 1 }), notLoaded);
-  assert.equal(api.randomDirections(2, 3).length, 6);
+  // Rust since 2026-10-15: they need the module like every other function
+  assert.throws(() => api.randomDirections(2, 3), notLoaded);
+  assert.throws(() => api.emdVerify([1], [1], [0], { plan: [1], cost: 0, u: [0], v: [0] }), notLoaded);
   assert.equal(api.pointCloud([[1, 2]]).d, 2);
-  assert.equal(api.emdVerify([1], [1], [0], { plan: [1], cost: 0, u: [0], v: [0] }).ok, true);
 });
 
 test("a failed load is not kept: a later call retries; a successful one is", async () => {

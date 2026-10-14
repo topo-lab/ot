@@ -31,8 +31,7 @@
 //! `pred_dir`, `thread`, `rev_thread`, `succ_num`, `last_succ`,
 //! `dirty_revs`) and its state and direction constants. The feasible start,
 //! the integer masses, the cycle sums that certify pivots, the double-double
-//! potentials, the full pass, the diagonal matching and the certificate
-//! ([`verify`]) are not from LEMON. The file has no external dependencies.
+//! potentials, the full pass and the diagonal matching are not from LEMON. The file has no external dependencies.
 //!
 //! No constant in the solver has the dimension of a cost: costs are only
 //! compared with costs, sums of costs and their own rounding, so multiplying
@@ -115,7 +114,8 @@
 //! pass that pivots on nothing ends the solve. No pivot cap is involved
 //! (`max_pivots` only guards against a defect, with an error).
 //!
-//! Optimality is certified in tests through LP duality ([`verify`]).
+//! Optimality is certified in tests through LP duality
+//! ([`crate::certificate::verify`]).
 //!
 //! Complexity: empirically `O((n+m) · nm)` pivots in the worst case, typically
 //! far fewer; fine for `n, m ≲ 5·10³` in the browser (dense arc list of `nm`).
@@ -1363,161 +1363,20 @@ fn scale2(mut x: f64, mut k: i32) -> f64 {
     x * 2f64.powi(k)
 }
 
-/// Certify an [`EmdResult`] by LP duality, with tolerances scaled by the
-/// costs that plans actually move, never by the largest entry of `cost`.
-/// Returns a description of the first violated condition. This is an
-/// independent check of optimality that does not trust the solver.
-///
-/// **Rule.** Write `b'_j = b_j · Σa / Σb` (the targets the solver balanced
-/// to), `r_i = Σ_j P_ij` and `c_j = Σ_i P_ij` (the plan's marginals),
-/// `R_ij = C_ij − u_i − v_j` (reduced costs), `S = Σ_ij P_ij |C_ij|`,
-/// `G = Σ_ij P_ij |R_ij|` (complementary slackness) and
-/// `V = Σ_ij min(r_i, c_j) · max(0, −R_ij − tol · |C_ij|)` (dual
-/// infeasibility beyond `tol` times each arc's own cost, weighted by the most
-/// mass a plan with these marginals can put on the arc). The result is
-/// accepted if and only if
-///
-/// 1. `tol` is finite and non-negative, the shapes match, `a` and `b` are
-///    valid weights (finite, non-negative, with a positive finite total) whose
-///    totals agree within the solver's relative `MASS_TOL` (1e-9; only such a
-///    difference is rescaled away by `b'`), and every `C_ij`, `P_ij`, `u_i`,
-///    `v_j` and the reported cost are finite;
-/// 2. `|r_i − a_i| < tol` for every `i` and `|c_j − b'_j| < tol` for every
-///    `j` (masses, absolute);
-/// 3. `P_ij ≥ 0` for every `(i, j)`;
-/// 4. `|⟨P, C⟩ − cost| ≤ tol · S`;
-/// 5. `G + V ≤ tol · S`.
-///
-/// The verifier fails closed: every comparison fails on `NaN`, and a
-/// non-finite input is refused with a message naming it before any
-/// comparison (a `NaN` or infinite `tol` would otherwise waive the checks). Then every plan `Q ≥ 0` with the
-/// marginals of `P` has `⟨P, C⟩ ≤ ⟨Q, C⟩ + tol · (S + ⟨Q, |C|⟩)`: the
-/// potentials cancel (`Σ_ij (P_ij − Q_ij)(u_i + v_j) = 0`), so
-/// `⟨P, C⟩ − ⟨Q, C⟩ = ⟨P, R⟩ − ⟨Q, R⟩ ≤ G + V + tol · ⟨Q, |C|⟩`, using
-/// `Q_ij ≤ min(r_i, c_j)`. `R_ij` is evaluated with error-free sums
-/// (TwoSum), within `2⁻⁵³ |R_ij| + 2⁻¹⁰⁴ (|C_ij| + |u_i| + |v_j|)`
-/// of its exact value, so large potentials cannot round a violation away;
-/// `S`, `G`, `V` and `⟨P, C⟩` are plain sums in row-major order. Potentials
-/// computed in floating point carry rounding of order `2⁻⁵³ |u_i|`,
-/// `2⁻⁵³ |v_j|`, which enters `G` and `V`: when the potentials are so much
-/// larger than the costs that this exceeds `tol · S`, the result is rejected
-/// even if the plan is optimal.
-///
-/// Until 2026-10-05 conditions 4 and 5 were `|⟨P, C⟩ − cost| < tol · max(1,
-/// max |C|)`, `u_i + v_j ≤ C_ij + tol · max(1, max |C|)` and
-/// `|Σ a_i u_i + Σ b'_j v_j − ⟨P, C⟩| < tol · max(1, max |C|)`: one far pair
-/// (`|C| = 10¹⁸`, a cost no plan uses) let plans up to 1.9 % above the
-/// optimum, with `u = v = 0`, be certified.
-pub fn verify(a: &[f64], b: &[f64], cost: &[f64], r: &EmdResult, tol: f64) -> Result<(), String> {
-    if !(tol >= 0.0 && tol.is_finite()) {
-        return Err(format!(
-            "tolerance must be finite and non-negative, got {tol}"
-        ));
-    }
-    let n = a.len();
-    let m = b.len();
-    if r.plan.len() != n * m || r.u.len() != n || r.v.len() != m || cost.len() != n * m {
-        return Err("shape mismatch".into());
-    }
-    let Ok(sa) = check_weights(a, "a") else {
-        return Err("source weights must be finite and non-negative with positive mass".into());
-    };
-    let Ok(sb) = check_weights(b, "b") else {
-        return Err("target weights must be finite and non-negative with positive mass".into());
-    };
-    let finite = |v: &[f64]| v.iter().all(|x| x.is_finite());
-    for (v, what) in [
-        (cost, "cost matrix"),
-        (&r.plan[..], "plan"),
-        (&r.u[..], "potential u"),
-        (&r.v[..], "potential v"),
-    ] {
-        if !finite(v) {
-            return Err(format!("{what} contains a non-finite entry"));
-        }
-    }
-    if !r.cost.is_finite() {
-        return Err(format!("reported cost {} is not finite", r.cost));
-    }
-    if check_balanced(sa, sb).is_err() {
-        return Err(format!("source and target mass differ: {sa} vs {sb}"));
-    }
-    let scale = sa / sb;
-    let mut rows = vec![0.0; n];
-    let mut cols = vec![0.0; m];
-    for i in 0..n {
-        for j in 0..m {
-            rows[i] += r.plan[i * m + j];
-            cols[j] += r.plan[i * m + j];
-        }
-    }
-    for i in 0..n {
-        if !((rows[i] - a[i]).abs() < tol) {
-            return Err(format!("row marginal {i}: {} vs {}", rows[i], a[i]));
-        }
-    }
-    for j in 0..m {
-        let target = b[j] * scale;
-        if !((cols[j] - target).abs() < tol) {
-            return Err(format!("column marginal {j}: {} vs {target}", cols[j]));
-        }
-    }
-    let (mut primal, mut s, mut g, mut viol) = (0.0, 0.0, 0.0, 0.0);
-    let (mut worst, mut at, mut at_rc) = (0.0, (0, 0), 0.0);
-    for i in 0..n {
-        for j in 0..m {
-            let (p, c) = (r.plan[i * m + j], cost[i * m + j]);
-            if !(p >= 0.0) {
-                return Err(format!("negative plan entry at ({i},{j})"));
-            }
-            let rc = reduced_cost(c, r.u[i], r.v[j]);
-            primal += p * c;
-            s += p * c.abs();
-            g += p * rc.abs();
-            let w = rows[i].min(cols[j]) * (-rc - tol * c.abs());
-            if w > 0.0 {
-                viol += w;
-                if w > worst {
-                    (worst, at, at_rc) = (w, (i, j), rc);
-                }
-            }
-        }
-    }
-    if !((primal - r.cost).abs() <= tol * s) {
-        return Err(format!(
-            "reported cost {} differs from ⟨P, C⟩ = {primal}",
-            r.cost
-        ));
-    }
-    if !(g + viol <= tol * s) {
-        let (i, j) = at;
-        let sums = format!(
-            "slackness {g:e} + violations {viol:e} > tol · S = {:e}",
-            tol * s
-        );
-        return Err(if viol > g {
-            format!("dual infeasible at ({i},{j}): C − u − v = {at_rc:e}; {sums}")
-        } else {
-            format!("duality gap: {sums}")
-        });
-    }
-    Ok(())
-}
-
-/// `c − u − v` as `s₂ + (e₁ + e₂)` from two error-free sums (Knuth's TwoSum:
-/// `s + e` is exactly `x + y`): within `2⁻⁵³ |R| + 2⁻¹⁰⁴ (|c| + |u| + |v|)` of
-/// the exact value `R`, where the rounding of the plain expression grows with
-/// `|u| + |v|`.
-#[inline]
-fn reduced_cost(c: f64, u: f64, v: f64) -> f64 {
-    let (s1, e1) = two_sum(c, -u);
-    let (s2, e2) = two_sum(s1, -v);
-    s2 + (e1 + e2)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [`crate::certificate::verify`] of `r`, with its message as the error.
+    pub(crate) fn verify(
+        a: &[f64],
+        b: &[f64],
+        c: &[f64],
+        r: &EmdResult,
+        tol: f64,
+    ) -> Result<(), String> {
+        crate::certificate::verify(a, b, c, r, tol).map_err(|e| e.to_string())
+    }
 
     /// LP duality certificate (fails the test with the verifier's message).
     pub(crate) fn certify(a: &[f64], b: &[f64], c: &[f64], r: &EmdResult, tol: f64) {
@@ -1893,7 +1752,7 @@ mod tests {
         bad.u.pop();
         assert_eq!(
             verify(&a, &b, &c, &bad, 1e-12).unwrap_err(),
-            "shape mismatch"
+            "u: expected length 2, got 1"
         );
         let mut bad = r.clone();
         bad.v[1] = f64::NAN;
@@ -1952,28 +1811,28 @@ mod tests {
             cc[2] = bad_value;
             assert!(verify(&a, &b, &cc, &r, 1e-12)
                 .unwrap_err()
-                .contains("cost matrix"));
+                .contains("M: cost matrix must be finite"));
             assert!(verify(&[bad_value, 0.6], &b, &c, &r, 1e-12)
                 .unwrap_err()
-                .contains("source weights"));
+                .starts_with("a: weights"));
             assert!(verify(&a, &[0.5, bad_value], &c, &r, 1e-12)
                 .unwrap_err()
-                .contains("target weights"));
+                .starts_with("b: weights"));
             // a non-finite tolerance would waive every check
             assert!(verify(&a, &b, &c, &r, bad_value)
                 .unwrap_err()
-                .contains("tolerance"));
+                .starts_with("tol must be finite"));
         }
         // zero-mass or negative weights make the mass ratio meaningless
         assert!(verify(&a, &[0.0, 0.0], &c, &r, 1e-12)
             .unwrap_err()
-            .contains("target weights"));
+            .starts_with("b: weights"));
         assert!(verify(&[-0.4, 0.6], &b, &c, &r, 1e-12)
             .unwrap_err()
-            .contains("source weights"));
+            .starts_with("a: weights"));
         assert!(verify(&a, &b, &c, &r, -1e-12)
             .unwrap_err()
-            .contains("tolerance"));
+            .starts_with("tol must be finite"));
         // the consequence the audit cared about: a zero plan for positive
         // marginals must not pass under a NaN tolerance
         let mut zero = r.clone();
@@ -1982,7 +1841,7 @@ mod tests {
         // masses beyond the solver's tolerance are not rescaled into another problem
         assert!(verify(&a, &[1.0, 1.0], &c, &r, 1e-12)
             .unwrap_err()
-            .contains("mass differ"));
+            .starts_with("balanced OT needs equal mass"));
     }
 
     #[test]

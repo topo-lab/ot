@@ -1006,7 +1006,7 @@ mod tests {
             assert_eq!(out.cost, simplex_cost(n, &c), "n={n}");
             let a = vec![1.0; n];
             let r = EmdResult::from(out);
-            assert_eq!(super::super::verify(&a, &a, &c, &r, 1e-12), Ok(()));
+            assert_eq!(super::super::tests::verify(&a, &a, &c, &r, 1e-12), Ok(()));
         }
     }
 
@@ -1097,7 +1097,11 @@ mod tests {
                 }
                 let a = vec![1.0; n];
                 let r = EmdResult::from(out);
-                assert_eq!(super::super::verify(&a, &a, &c, &r, 1e-12), Ok(()), "n={n}");
+                assert_eq!(
+                    super::super::tests::verify(&a, &a, &c, &r, 1e-12),
+                    Ok(()),
+                    "n={n}"
+                );
                 if n > 20 {
                     continue;
                 }

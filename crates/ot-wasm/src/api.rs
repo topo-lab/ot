@@ -8,7 +8,9 @@
 //! (`M`, `regM`, `D`) for its messages ([`Names`]).
 
 use ot_core::barycenter::{barycenter, BarycenterOptions};
+use ot_core::certificate::{self, Claim, Rejection, Spelling};
 use ot_core::cost::{pairwise, Metric};
+use ot_core::directions::Directions;
 use ot_core::emd::{EmdOptions, EmdSolver};
 use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
 use ot_core::linalg;
@@ -395,6 +397,145 @@ impl EmdScratch {
             }
             ScratchFailure::Solver(f) => f.message_with(num),
         }
+    }
+}
+
+/// `emdVerify`: the LP-duality certificate of `plan`, `cost` (reported),
+/// `u`, `v` for the problem `a`, `b`, `M` at `tol`
+/// ([`ot_core::certificate`]). `Ok("")` when it holds, `Ok(reason)` naming
+/// the first violated condition, `Err(message)` for a problem the
+/// certificate cannot be checked against (a `RangeError`); numbers spelled
+/// by `sp`.
+pub fn emd_verify(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    plan: &[f64],
+    reported: f64,
+    u: &[f64],
+    v: &[f64],
+    tol: f64,
+    sp: &impl Spelling,
+) -> Result<String, String> {
+    let claim = Claim {
+        plan,
+        cost: reported,
+        u,
+        v,
+    };
+    match certificate::verify(a, b, cost, claim, tol) {
+        Ok(()) => Ok(String::new()),
+        Err(Rejection::Violation(v)) => Ok(v.message_with(sp)),
+        Err(Rejection::Problem(p)) => Err(p.message_with(sp)),
+    }
+}
+
+/// `randomDirections` in pieces (its calling convention): [`Self::first`]
+/// begins a stream and writes its first rows, then each [`Self::next`]
+/// writes the next rows, into a buffer the caller copies out of wasm memory.
+/// The buffer is reused, so a call allocates nothing once it has the size,
+/// and wasm memory holds one piece, not the whole output. Both return the
+/// buffer's address as a number, or −1 with the message in
+/// [`Self::error_with`]: no `Result` crosses the boundary, which saves a
+/// call's worth of glue on the small outputs most calls ask for.
+#[derive(Clone, Debug, Default)]
+pub struct DirectionsScratch {
+    stream: Option<Directions>,
+    buf: Vec<f64>,
+    failure: Option<Failure>,
+}
+
+/// Buffers longer than this (f64 values, 512 KiB) are released by the next
+/// [`DirectionsScratch::start`] rather than kept.
+pub const DIRECTIONS_KEEP: usize = 1 << 16;
+
+impl DirectionsScratch {
+    /// An empty scratch (no stream, no buffer).
+    pub const fn new() -> Self {
+        Self {
+            stream: None,
+            buf: Vec::new(),
+            failure: None,
+        }
+    }
+
+    /// [`Self::start`] then [`Self::fill`]: the address as a number, −1 on
+    /// failure.
+    pub fn first(&mut self, d: usize, seed: f64, rows: usize) -> f64 {
+        let r = self.start(d, seed).and_then(|()| self.fill(rows));
+        self.address(r)
+    }
+
+    /// [`Self::fill`]: the address as a number, −1 on failure.
+    pub fn next(&mut self, rows: usize) -> f64 {
+        let r = self.fill(rows);
+        self.address(r)
+    }
+
+    fn address(&mut self, r: Result<usize, Failure>) -> f64 {
+        match r {
+            Ok(address) => address as f64,
+            Err(f) => {
+                self.failure = Some(f);
+                -1.0
+            }
+        }
+    }
+
+    /// The message of the last failed [`Self::first`] or [`Self::next`]
+    /// (empty before any), numbers spelled by `num`; all are `RangeError`s.
+    pub fn error_with(&self, num: impl Fn(f64) -> String) -> String {
+        self.failure
+            .as_ref()
+            .map_or_else(String::new, |f| f.message_with(num))
+    }
+
+    /// Begin the stream of `d`-dimensional directions for `seed`, a safe
+    /// integer (`|seed| ≤ 2⁵³ − 1`, folded modulo 2³² as JavaScript's
+    /// `seed >>> 0`; see [`ot_core::directions::fold_seed`]).
+    pub fn start(&mut self, d: usize, seed: f64) -> Result<(), Failure> {
+        let fail = named(SAME);
+        if !(seed.fract() == 0.0 && seed.abs() <= 9_007_199_254_740_991.0) {
+            return Err(fail(OtError::InvalidParameter("seed", seed)));
+        }
+        // exact: seed is an integer of at most 53 bits
+        self.stream = Some(Directions::new(d, seed as i64).map_err(fail)?);
+        if self.buf.len() > DIRECTIONS_KEEP {
+            self.buf = Vec::new();
+        }
+        Ok(())
+    }
+
+    /// Write the next `rows` directions (`rows · d` values) into the buffer
+    /// and return its address (a byte offset in wasm memory), valid until the
+    /// next call. An error before [`Self::start`] and when the buffer cannot
+    /// be allocated.
+    pub fn fill(&mut self, rows: usize) -> Result<usize, Failure> {
+        let Some(stream) = self.stream.as_mut() else {
+            return Err(named(SAME)(OtError::InvalidParameter(
+                "rows (no directions_start before)",
+                rows as f64,
+            )));
+        };
+        let len = rows.saturating_mul(stream.dimension());
+        if self.buf.len() < len {
+            // a RangeError rather than a trap when the piece cannot be held
+            // (one direction of a huge d, in 32-bit wasm memory)
+            if self.buf.try_reserve_exact(len - self.buf.len()).is_err() {
+                return Err(named(SAME)(OtError::InvalidParameter(
+                    "d (a piece of directions does not fit in memory)",
+                    stream.dimension() as f64,
+                )));
+            }
+            self.buf.resize(len, 0.0);
+        }
+        stream.fill(&mut self.buf[..len]);
+        Ok(self.buf.as_ptr() as usize)
+    }
+
+    /// The buffer, for callers that hold the scratch itself.
+    pub fn buffer(&self) -> &[f64] {
+        &self.buf
     }
 }
 

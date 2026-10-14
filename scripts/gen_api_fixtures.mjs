@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Records `randomDirections` and `emdVerify` through the public API of a built
 // @topolab/ot-wasm package: writes test/fixtures/random_directions.json and
-// test/fixtures/emd_verify.json. The committed files were recorded on
+// test/fixtures/emd_verify.json, and the host's Math.log and spelling of
+// numbers to test/fixtures/js_math.json. The committed files were recorded on
 // 2026-10-15 from the TypeScript implementations of both functions (main
 // a7df03e, before they moved to Rust), so they are the contract the Rust port
 // is held to, bit for bit and message for message.
@@ -375,6 +376,41 @@ await writeFile(
       oracle:
         "emdVerify(a, b, M, result, opts) of @topolab/ot-wasm, recorded through the public API from the TypeScript implementation (main a7df03e, 2026-10-15) by scripts/gen_api_fixtures.mjs; valid results come from emd on the same build. Numbers are JSON numbers except \"NaN\", \"Infinity\", \"-Infinity\" and \"-0\". expected: { ok, reason } or { throws, message }. js_only cases test the TypeScript plumbing: { typed, values } is a typed array of that kind, { object: true } a plain object, hole deletes one entry of an array.",
       cases: verify,
+    },
+    null,
+    1,
+  ) + "\n",
+);
+
+// ------------------------------------------------------------ the host's JavaScript
+
+// Math.log (the TypeScript generator's ln) and the spelling of numbers in
+// messages (String(x), x.toExponential()), for the Rust tests of fdlibm.rs
+// and spell.rs. Hex bit patterns throughout.
+const bits = (x) => hex(x);
+const fromBits = (h) => {
+  const v = new DataView(new ArrayBuffer(8));
+  v.setBigUint64(0, BigInt.asUintN(64, h), true);
+  return v.getFloat64(0, true);
+};
+const logArgs = [0, -0, -1, 1, 2, 0.5, Infinity, -Infinity, NaN, 5e-324, 2.2250738585072014e-308, Number.MAX_VALUE, 2 ** -62];
+for (let k = 1; k <= 40; k++) logArgs.push(1 - k * 2 ** -53, 1 + k * 2 ** -52, 2 ** (k - 20) * (1 + k * 2 ** -30), 2 ** -k * (1 - k * 2 ** -40));
+for (let t = 0; t < 1500; t++) {
+  const x = ((rand() * 2 ** 32) | 0) * 2 ** -31, y = ((rand() * 2 ** 32) | 0) * 2 ** -31, q = x * x + y * y;
+  if (q > 0 && q < 1) logArgs.push(q);
+}
+for (let t = 0; t < 1500; t++) logArgs.push(fromBits((BigInt(Math.floor(rand() * 2 ** 31)) << 32n) | BigInt(Math.floor(rand() * 2 ** 32))));
+const spellArgs = [0, -0, NaN, Infinity, -Infinity, 1, -1, 0.1, 0.1 + 0.2, 1e21, 1e21 - 65536, 999999999999999900000, 1e-7, 1.5e-7, 1e-6, 9.999999999999999e-7, 5e-324, Number.MAX_VALUE, 2 ** 53, 2 ** 53 + 2, 123456789012345680000];
+for (let k = -30; k <= 30; k++) spellArgs.push(10 ** k, -(10 ** k) * 1.5, 2 ** k);
+for (let t = 0; t < 2000; t++) spellArgs.push(fromBits((BigInt(Math.floor(rand() * 2 ** 32)) << 32n) | BigInt(Math.floor(rand() * 2 ** 32))));
+for (let t = 0; t < 500; t++) spellArgs.push((rand() - 0.5) * 10 ** Math.floor(rand() * 50 - 25));
+await writeFile(
+  resolve(outDir, "js_math.json"),
+  JSON.stringify(
+    {
+      oracle: `The host's Math.log and number spelling (${process.arch} Node ${process.version}), recorded by scripts/gen_api_fixtures.mjs: log is [x, Math.log(x)] and spelling [x, String(x), x.toExponential()], numbers as hex bit patterns. Math.log here is fdlibm as written (x86-64 V8); arm64 V8 fuses multiply-adds and differs.`,
+      log: logArgs.map((x) => [bits(x), bits(Math.log(x))]),
+      spelling: spellArgs.map((x) => [bits(x), String(x), x.toExponential()]),
     },
     null,
     1,
