@@ -113,8 +113,8 @@ TypeScript layer only checks arguments and moves typed arrays.
   at 8 and 64. The cost is the copy out of wasm memory (the TypeScript code
   wrote into its result directly) plus a kernel no faster than V8's code
   for this loop; there is no TypeScript fast path.
-- wasm size: 259,568 bytes with binaryen 123 (248,509 before; budget
-  262,144).
+- wasm size: 256,351 bytes with binaryen 123 on main 123b328 plus this
+  change (245,602 without it; budget 262,144).
 
 
 ### Benchmarks: the size sweep against Python on 0.2 (2026-10-12)
