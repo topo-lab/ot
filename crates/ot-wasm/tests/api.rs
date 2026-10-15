@@ -231,7 +231,7 @@ fn emd_scratch_paths() {
         pivots: 0,
     };
     assert_eq!(
-        ot_core::emd::verify(&[0.4, 0.6], &H, &c, &res, 1e-12),
+        ot_core::certificate::verify(&[0.4, 0.6], &H, &c, &res, 1e-12),
         Ok(())
     );
     // equal masses on a square problem: the assignment path, no pivots
@@ -447,4 +447,99 @@ fn matmul_f32_product_and_errors() {
         matmul_f32(&[1.0], &[1.0], 1, 1, 0).unwrap_err().error,
         OtError::Empty("matrix")
     );
+}
+
+#[test]
+fn emd_verify_verdicts_reasons_and_problems() {
+    use ot_core::certificate::JsSpelling as Js;
+    let (a, b, c) = ([0.4, 0.6], H, [1.0, 3.0, 2.0, 1.0]);
+    let (plan, u, v) = ([0.4, 0.0, 0.1, 0.5], [0.0, 1.0], [1.0, 0.0]);
+    let cost = 0.4 + 0.2 + 0.5;
+    assert_eq!(
+        emd_verify(&a, &b, &c, &plan, cost, &u, &v, 1e-12, &Js),
+        Ok(String::new())
+    );
+    assert_eq!(
+        emd_verify(&a, &b, &c, &plan, cost, &u, &v[..1], 1e-12, &Js),
+        Ok("v: expected length 2, got 1".to_string())
+    );
+    assert_eq!(
+        emd_verify(&a, &b, &c, &plan, f64::NAN, &u, &v, 1e-12, &Js),
+        Ok("reported cost NaN is not finite".to_string())
+    );
+    assert_eq!(
+        emd_verify(&a, &[1.0, 1.0], &c, &plan, cost, &u, &v, 1e-12, &Js),
+        Err("balanced OT needs equal mass: sum(a)=1, sum(b)=2".to_string())
+    );
+    assert_eq!(
+        emd_verify(&a, &b, &c, &plan, cost, &u, &v, -1.0, &Js),
+        Err("tol must be finite and non-negative, got -1".to_string())
+    );
+}
+
+#[test]
+fn directions_in_pieces_equal_one_call() {
+    use ot_core::directions::random_directions;
+    let mut s = DirectionsScratch::new();
+    let e = s.fill(3).unwrap_err();
+    assert!(e.is_argument());
+    assert_eq!(
+        e.message_with(|v| v.to_string()),
+        "invalid parameter rows (no directions_start before)=3"
+    );
+    for (d, seed) in [
+        (0, 1.0),
+        (3, 1.5),
+        (3, 9_007_199_254_740_992.0),
+        (3, f64::NAN),
+        (3, f64::INFINITY),
+    ] {
+        let e = s.start(d, seed).unwrap_err();
+        assert!(e.is_argument(), "d={d} seed={seed}");
+    }
+    for (d, seed) in [
+        (1, 1.0),
+        (3, -1.0),
+        (5, 4_294_967_296.0),
+        (17, -9_007_199_254_740_991.0),
+    ] {
+        let whole = random_directions(40, d, seed as i64).unwrap();
+        s.start(d, seed).unwrap();
+        let mut got = Vec::new();
+        for rows in [1, 7, 32] {
+            let address = s.fill(rows).unwrap();
+            assert_eq!(address, s.buffer().as_ptr() as usize);
+            got.extend_from_slice(&s.buffer()[..rows * d]);
+        }
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&got), bits(&whole), "d={d} seed={seed}");
+    }
+    // a piece that cannot be allocated is an error, not an abort
+    s.start(2, 1.0).unwrap();
+    let e = s.fill(usize::MAX).unwrap_err();
+    assert_eq!(
+        e.message_with(|v| v.to_string()),
+        "invalid parameter d (a piece of directions does not fit in memory)=2"
+    );
+    // the calling convention: addresses as numbers, −1 and a message
+    let mut t = DirectionsScratch::new();
+    assert_eq!(t.error_with(|v| v.to_string()), "");
+    assert_eq!(t.next(1), -1.0);
+    assert_eq!(t.first(0, 1.0, 1), -1.0);
+    assert_eq!(t.error_with(|v| v.to_string()), "invalid parameter d=0");
+    let a = t.first(4, 7.0, 3);
+    assert_eq!(a, t.buffer().as_ptr() as usize as f64);
+    let b = t.next(2);
+    assert!(b >= 0.0);
+    assert_eq!(t.buffer()[..8], random_directions(5, 4, 7).unwrap()[12..]);
+    // a buffer longer than DIRECTIONS_KEEP is released by the next start
+    s.start(1, 1.0).unwrap();
+    s.fill(DIRECTIONS_KEEP + 1).unwrap();
+    assert_eq!(s.buffer().len(), DIRECTIONS_KEEP + 1);
+    s.start(2, 1.0).unwrap();
+    assert!(s.buffer().is_empty());
+    s.fill(2).unwrap();
+    assert_eq!(s.buffer().len(), 4);
+    s.start(2, 1.0).unwrap();
+    assert_eq!(s.buffer().len(), 4, "a small buffer is kept");
 }

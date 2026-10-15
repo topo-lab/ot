@@ -17,10 +17,13 @@ pub mod api;
 
 use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
 
 thread_local! {
     /// The fast calling convention of `emd` (see [`api::EmdScratch`]).
     static EMD: RefCell<api::EmdScratch> = const { RefCell::new(api::EmdScratch::new()) };
+    /// `randomDirections` in pieces (see [`api::DirectionsScratch`]).
+    static DIRECTIONS: RefCell<api::DirectionsScratch> = const { RefCell::new(api::DirectionsScratch::new()) };
 }
 
 #[wasm_bindgen]
@@ -28,6 +31,28 @@ extern "C" {
     /// JavaScript's `String(x)`: the spelling of numbers in error messages.
     #[wasm_bindgen(js_name = String)]
     fn js_number(x: f64) -> String;
+
+    /// A JavaScript number, for its methods.
+    type JsNumber;
+
+    /// `x.toExponential()`: as many digits as `x` needs.
+    #[wasm_bindgen(method, js_name = toExponential)]
+    fn to_exponential(this: &JsNumber) -> String;
+}
+
+/// JavaScript's own spelling of numbers (no Rust float formatting is
+/// linked into the wasm).
+struct Js;
+
+impl ot_core::certificate::Spelling for Js {
+    fn number(&self, x: f64) -> String {
+        js_number(x)
+    }
+    fn exponential(&self, x: f64) -> String {
+        JsValue::from_f64(x)
+            .unchecked_into::<JsNumber>()
+            .to_exponential()
+    }
 }
 
 fn err(f: api::Failure) -> JsValue {
@@ -161,6 +186,45 @@ pub fn emd_run(n: usize, m: usize, len: usize, max_pivots: usize) -> i32 {
 #[wasm_bindgen]
 pub fn emd_error() -> String {
     EMD.with(|e| e.borrow().error_with(js_number))
+}
+
+/// The LP-duality certificate of an exact OT result (`emdVerify`): `""`
+/// when it holds, else the first violated condition; a `RangeError` for a
+/// problem it cannot be checked against.
+#[wasm_bindgen]
+pub fn emd_verify(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    plan: &[f64],
+    reported: f64,
+    u: &[f64],
+    v: &[f64],
+    tol: f64,
+) -> Result<String, JsValue> {
+    api::emd_verify(a, b, cost, plan, reported, u, v, tol, &Js)
+        .map_err(|m| JsValue::from(js_sys::RangeError::new(&m)))
+}
+
+/// Begin `randomDirections` in `d` dimensions for `seed` (a safe integer)
+/// and write its first `rows` directions into the scratch buffer: returns
+/// the buffer's byte address in wasm memory (valid until the next call), or
+/// −1 with the message in `directions_error` (a `RangeError`).
+#[wasm_bindgen]
+pub fn directions_first(d: usize, seed: f64, rows: usize) -> f64 {
+    DIRECTIONS.with(|s| s.borrow_mut().first(d, seed, rows))
+}
+
+/// The next `rows` directions of the stream `directions_first` began, as it.
+#[wasm_bindgen]
+pub fn directions_next(rows: usize) -> f64 {
+    DIRECTIONS.with(|s| s.borrow_mut().next(rows))
+}
+
+/// Message of the last `directions_first` or `directions_next` that returned −1.
+#[wasm_bindgen]
+pub fn directions_error() -> String {
+    DIRECTIONS.with(|s| s.borrow().error_with(js_number))
 }
 
 /// `W_p^p` on the line (weights normalised internally).

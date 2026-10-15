@@ -102,16 +102,23 @@ ot-wasm/
   in-loop estimate only triggers that full check), the barycenter's
   histogram change and coupling residual, Gromov–Wasserstein's f64 step
   with a converged inner solve and a feasible plan, all three solves of the
-  Sinkhorn divergence. `emd::verify` and `emdVerify`
-  fail closed: a non-finite input or tolerance is a violation or an error,
+  Sinkhorn divergence. `certificate::verify` (behind `emdVerify`)
+  fails closed: a non-finite input or tolerance is a violation or an error,
   never a pass.
 - Results are plain objects of typed arrays, numbers and booleans, with no
   getters or methods, so `postMessage` and `structuredClone` keep them
   whole (`test/plain_data.test.mjs`). `unload()` resets the wrapper's views
   and scratch address with the instance.
 - Solvers are deterministic given inputs (no RNG; sliced directions are
-  supplied by the caller, `randomDirections` in TS is a seeded generator,
-  xoshiro128** since 2026-10-05).
+  supplied by the caller). `randomDirections` is a seeded generator
+  (`ot-core::directions`, xoshiro128** since 2026-10-05, Rust since
+  2026-10-15) whose logarithm is fdlibm's (`ot-core::fdlibm`), so a seed
+  gives the same bits on every host and target.
+- TypeScript computes nothing: since 2026-10-15 `randomDirections` and
+  `emdVerify` are Rust too, and `packages/ot-wasm/src` only checks arguments
+  and moves typed arrays (the WebGPU drivers also build pipelines and
+  buffers). The old TypeScript code of both is kept as a test oracle in
+  `packages/ot-wasm/test/oracles/`, outside the npm package.
 - The exact solver has no constant with the dimension of a cost: it starts
   from a feasible basis (no big-M), keeps integer flows, and takes a pivot
   only when the cycle's reduced cost, summed from the cycle's own costs with
@@ -119,7 +126,7 @@ ot-wasm/
   feasible trees (Cunningham), not from a pivot cap (`emd.rs` module notes,
   ADR-012).
 - The exact solver's output is certified in tests by LP duality
-  (`emd::tests::certify`, which calls `emd::verify`): primal feasible, and
+  (`emd::tests::certify`, which calls `certificate::verify`): primal feasible, and
   complementary slackness plus the dual infeasibility a plan could exploit
   within `tol` times the cost the plan moves (the rule is in `verify`'s doc
   comment). The persistence-diagram variant (diagonal start, pruned arcs) is

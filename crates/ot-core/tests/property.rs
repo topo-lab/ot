@@ -6,8 +6,9 @@
 //! iterative solve may stop on its iteration budget, and then only what holds
 //! for any iterate is checked.
 
+use ot_core::certificate::verify;
 use ot_core::cost::{pairwise, Metric};
-use ot_core::emd::{emd, verify, EmdOptions};
+use ot_core::emd::{emd, EmdOptions};
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
 use ot_core::sinkhorn::{
     sinkhorn, sinkhorn_divergence, sinkhorn_divergence_dual, symmetric_sinkhorn, SinkhornOptions,
@@ -662,5 +663,66 @@ proptest! {
             prop_assert!(w.distance >= b.distance - 1e-12);
         }
         prop_assert_eq!(bottleneck(&fy, &fx).unwrap().distance, b.distance);
+    }
+}
+
+const SAFE: i64 = (1 << 53) - 1;
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: cases(300), ..ProptestConfig::default() })]
+
+    /// Directions have unit norm; a seed and the seed plus 2³² give the same
+    /// stream (JavaScript's `seed >>> 0`); filling in pieces changes nothing.
+    #[test]
+    fn directions_are_unit_and_depend_on_the_seed_mod_2_32(
+        count in 1usize..120, d in 1usize..24, seed in -SAFE..=SAFE, cut in 0usize..120,
+    ) {
+        use ot_core::directions::{random_directions, Directions};
+        let v = random_directions(count, d, seed).unwrap();
+        prop_assert_eq!(v.len(), count * d);
+        for row in v.chunks_exact(d) {
+            let n2: f64 = row.iter().map(|x| x * x).sum();
+            prop_assert!((n2 - 1.0).abs() <= 4.0 * f64::EPSILON * d as f64, "|row|² = {}", n2);
+        }
+        let shifted = if seed > SAFE - (1 << 32) { seed - (1 << 32) } else { seed + (1 << 32) };
+        let w = random_directions(count, d, shifted).unwrap();
+        prop_assert!(v.iter().zip(&w).all(|(x, y)| x.to_bits() == y.to_bits()));
+        let mut stream = Directions::new(d, seed).unwrap();
+        let mut pieces = vec![0.0; count * d];
+        let split = cut.min(count) * d;
+        let (head, tail) = pieces.split_at_mut(split);
+        stream.fill(head);
+        stream.fill(tail);
+        prop_assert!(v.iter().zip(&pieces).all(|(x, y)| x.to_bits() == y.to_bits()));
+    }
+
+    /// An optimal result holds; moving mass around a 2 × 2 cycle onto a
+    /// costlier arrangement, or raising one potential above every reduced
+    /// cost of its row, breaks it (the first is a duality gap or a cost
+    /// mismatch, the second dual infeasibility).
+    #[test]
+    fn the_certificate_holds_for_optima_and_catches_tampering(
+        (n, m) in (2usize..9, 2usize..9), seed in any::<u64>(),
+    ) {
+        use ot_core::certificate::{Rejection, Violation};
+        let mut runner = proptest::test_runner::TestRunner::new_with_rng(
+            ProptestConfig::default(), proptest::test_runner::TestRng::from_seed(proptest::test_runner::RngAlgorithm::ChaCha, &seed.to_le_bytes().repeat(4)));
+        let a = normalise(&prop::collection::vec(0.05f64..1.0, n).new_tree(&mut runner).unwrap().current());
+        let b = normalise(&prop::collection::vec(0.05f64..1.0, m).new_tree(&mut runner).unwrap().current());
+        let c = prop::collection::vec(0.0f64..10.0, n * m).new_tree(&mut runner).unwrap().current();
+        let r = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+        prop_assert_eq!(verify(&a, &b, &c, &r, 1e-9), Ok(()));
+        // u_0 above every reduced cost of row 0 by 1: every arc of row 0 is
+        // violated by 1 against a tolerance of 1e-9 · |M|
+        let mut bad = r.clone();
+        let worst = (0..m).map(|j| c[j] - r.u[0] - r.v[j]).fold(f64::INFINITY, f64::min);
+        bad.u[0] += worst.max(0.0) + 1.0;
+        let e = verify(&a, &b, &c, &bad, 1e-9).unwrap_err();
+        prop_assert!(matches!(e, Rejection::Violation(Violation::DualInfeasible { i: 0, .. }) | Rejection::Violation(Violation::DualityGap { .. })), "{}", e);
+        // the reported cost off by 1 % of the cost scale
+        let mut bad = r.clone();
+        bad.cost += 0.1;
+        let e = verify(&a, &b, &c, &bad, 1e-9).unwrap_err();
+        prop_assert!(matches!(e, Rejection::Violation(Violation::CostMismatch { .. })), "{}", e);
     }
 }

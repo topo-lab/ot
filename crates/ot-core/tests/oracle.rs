@@ -449,7 +449,7 @@ fn emd_matches_scipy_highs_lp_with_zero_weights() {
             r.cost,
             c.opt
         );
-        assert!(ot_core::emd::verify(&c.a, &c.b, &c.cost, &r, 1e-9).is_ok());
+        assert!(ot_core::certificate::verify(&c.a, &c.b, &c.cost, &r, 1e-9).is_ok());
     }
 }
 
@@ -507,10 +507,18 @@ fn verify_rejects_the_suboptimal_v0_1_1_far_pair_plans_and_accepts_the_optimal_o
         assert!((ours.cost - c.optimum_scipy).abs() <= 1e-12 * c.optimum_scipy);
         assert!(old.cost > (1.0 + 1e-3) * c.optimum_scipy);
         for tol in [1e-9, 1e-12] {
-            let e = ot_core::emd::verify(&a, &a, &cost, &old, tol).unwrap_err();
+            let e = ot_core::certificate::verify(&a, &a, &cost, &old, tol)
+                .unwrap_err()
+                .to_string();
             assert!(e.starts_with("duality gap"), "n={n} tol={tol}: {e}");
-            assert_eq!(ot_core::emd::verify(&a, &a, &cost, &optimal, tol), Ok(()));
-            assert_eq!(ot_core::emd::verify(&a, &a, &cost, &ours, tol), Ok(()));
+            assert_eq!(
+                ot_core::certificate::verify(&a, &a, &cost, &optimal, tol),
+                Ok(())
+            );
+            assert_eq!(
+                ot_core::certificate::verify(&a, &a, &cost, &ours, tol),
+                Ok(())
+            );
         }
     }
 }
@@ -584,7 +592,7 @@ fn emd_is_exact_at_any_cost_scale_and_cluster_placement() {
             );
         }
         assert_eq!(
-            ot_core::emd::verify(&a, &b, &cost, &r, 1e-9),
+            ot_core::certificate::verify(&a, &b, &cost, &r, 1e-9),
             Ok(()),
             "{}",
             c.name

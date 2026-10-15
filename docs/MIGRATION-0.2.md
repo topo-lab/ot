@@ -42,6 +42,7 @@ check (`C1: expected length …`) unless n = m².
 | `await initOt(url)`, `initOt(bytes)`, `initOt(module)`, `initOt({ module_or_path })` | `await load(url)`, `load(bytes)`, `load(module)` |
 | (none) | `unload()`, `isLoaded()` |
 | `version()` (worked before `initOt`) | `version()` after `load()`; it throws before |
+| `randomDirections(…)`, `emdVerify(…)` (TypeScript; worked before `initOt`) | after `load()` (Rust since 2026-10-15); they throw before |
 | **Point clouds and costs** | |
 | flat `x` with a separate `d` | `{ coords: Float64Array, d }`; `pointCloud(rows)` converts nested arrays |
 | `pairwiseCost(x, y, d)` | `pairwiseCost({ coords: x, d }, { coords: y, d })` |

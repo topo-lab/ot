@@ -1,0 +1,64 @@
+02:15:30 load1=8.87
+02:16:30 load1=7.54
+02:17:30 load1=7.60
+02:18:30 load1=7.27
+02:19:30 load1=7.60
+02:20:30 load1=11.29
+02:21:30 load1=10.31
+02:22:30 load1=10.42
+02:23:30 load1=8.20
+02:24:30 load1=8.61
+02:25:30 load1=9.02
+02:26:30 load1=8.94
+02:27:31 load1=8.54
+02:28:31 load1=10.06
+02:29:31 load1=8.30
+02:30:31 load1=8.50
+02:31:31 load1=7.62
+02:32:31 load1=7.15
+02:33:31 load1=5.92
+02:34:31 load1=6.34
+02:35:31 load1=5.50
+02:36:31 load1=6.49
+02:37:31 load1=7.64
+02:38:31 load1=7.39
+02:39:31 load1=6.35
+02:40:31 load1=5.81
+02:41:31 load1=5.19
+02:42:31 load1=6.72
+02:43:31 load1=7.51
+02:44:31 load1=6.51
+02:45:31 load1=8.31
+02:46:31 load1=7.45
+02:47:31 load1=7.17
+02:48:31 load1=7.25
+02:49:31 load1=7.49
+02:50:31 load1=10.16
+02:51:31 load1=7.66
+02:52:31 load1=8.00
+02:53:31 load1=6.10
+02:54:31 load1=7.50
+02:55:31 load1=8.16
+02:56:31 load1=8.01
+02:57:31 load1=7.18
+02:58:31 load1=5.68
+02:59:31 load1=5.23
+03:00:31 load1=5.23
+quiet_samples=3
+{"fn":"randomDirections","count":8,"d":3,"reps":131072,"ts_us":0.25102169799804686,"rust_us":0.2677154541015625,"ts_over_rust":0.9376436591621544,"load1_before":5.23291015625,"load1_after":5.2138671875}
+{"fn":"randomDirections","count":64,"d":3,"reps":65536,"ts_us":0.5215530395507812,"rust_us":0.5849889221191407,"ts_over_rust":0.8915605404311573,"load1_before":5.2138671875,"load1_after":5.2138671875}
+{"fn":"randomDirections","count":512,"d":3,"reps":8192,"ts_us":2.64898681640625,"rust_us":3.3323568115234377,"ts_over_rust":0.7949289245515174,"load1_before":5.2138671875,"load1_after":5.2138671875}
+{"fn":"randomDirections","count":4096,"d":3,"reps":1024,"ts_us":20.291666015625,"rust_us":21.0198154296875,"ts_over_rust":0.9653589054338654,"load1_before":5.2138671875,"load1_after":5.2138671875}
+{"fn":"randomDirections","count":32768,"d":3,"reps":128,"ts_us":258.78678125,"rust_us":154.6920546875,"ts_over_rust":1.6729157924289402,"load1_before":5.2138671875,"load1_after":5.2138671875}
+{"fn":"randomDirections","count":262144,"d":3,"reps":16,"ts_us":2092.2239375,"rust_us":1189.296875,"ts_over_rust":1.759210825724233,"load1_before":5.2138671875,"load1_after":5.2138671875}
+{"fn":"randomDirections","count":8,"d":17,"reps":16384,"ts_us":1.9861043701171874,"rust_us":1.2033895263671874,"ts_over_rust":1.6504251753901107,"load1_before":5.2138671875,"load1_after":5.3564453125}
+{"fn":"randomDirections","count":64,"d":17,"reps":2048,"ts_us":14.757466796875,"rust_us":8.3343505859375,"ts_over_rust":1.7706798681801539,"load1_before":5.3564453125,"load1_after":5.3564453125}
+{"fn":"randomDirections","count":512,"d":17,"reps":256,"ts_us":124.62906640625,"rust_us":70.57454296875,"ts_over_rust":1.7659209845883812,"load1_before":5.3564453125,"load1_after":5.3564453125}
+{"fn":"randomDirections","count":4096,"d":17,"reps":32,"ts_us":979.64321875,"rust_us":617.26040625,"ts_over_rust":1.5870825486791864,"load1_before":5.3564453125,"load1_after":5.3564453125}
+{"fn":"randomDirections","count":32768,"d":17,"reps":4,"ts_us":8034.14575,"rust_us":4989.52075,"ts_over_rust":1.610203895835086,"load1_before":5.3564453125,"load1_after":5.3564453125}
+{"fn":"randomDirections","count":262144,"d":17,"reps":1,"ts_us":64313.167,"rust_us":40827.167,"ts_over_rust":1.5752542173695274,"load1_before":5.3564453125,"load1_after":5.3564453125}
+{"fn":"emdVerify","n":8,"reps":32768,"ts_us":0.7711957397460938,"rust_us":0.651837646484375,"ts_over_rust":1.1831101561952817,"load1_before":5.3564453125,"load1_after":5.3564453125}
+{"fn":"emdVerify","n":64,"reps":512,"ts_us":43.548421875,"rust_us":28.16080859375,"ts_over_rust":1.5464194406926626,"load1_before":5.3564453125,"load1_after":5.56787109375}
+{"fn":"emdVerify","n":256,"reps":32,"ts_us":733.6185,"rust_us":488.36846875,"ts_over_rust":1.5021823621777386,"load1_before":5.56787109375,"load1_after":5.56787109375}
+{"fn":"emdVerify","n":1024,"reps":2,"ts_us":11060.4375,"rust_us":7625.1875,"ts_over_rust":1.4505135119628205,"load1_before":5.56787109375,"load1_after":5.56787109375}
+done 03:00:43 { 5.57 6.58 7.26 }

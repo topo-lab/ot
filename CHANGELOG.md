@@ -59,6 +59,64 @@ A behaviour change of `sinkhorn` and `sinkhornDivergence`, not a speedup.
   exhausted 200 iterations now stops after 120 with a plan change of zero.
   `docs/SINKHORN-PERFORMANCE-EXPERIMENT-20261013.md` is the experiment record.
 
+### `randomDirections` and `emdVerify` in Rust (2026-10-15)
+
+The last two functions that computed in TypeScript now run in ot-core; the
+TypeScript layer only checks arguments and moves typed arrays.
+
+- **Behaviour change: both need `load()`** (they worked before it). Row
+  added to `docs/MIGRATION-0.2.md`.
+- **`randomDirections`** (`ot-core::directions`): the same xoshiro128**
+  stream, bit for bit the TypeScript output on all 468 cases of
+  `test/fixtures/random_directions.json` (counts 1–262,144, d 1–17, 13
+  seeds), recorded from the TypeScript code before the port. The logarithm
+  of the polar method (d ≥ 4) is fdlibm's `e_log.c` translated to Rust
+  (`ot-core::fdlibm`, Sun Microsystems' notice in `THIRD_PARTY_LICENSES.md`).
+  **Found while porting:** the TypeScript code called `Math.log`, which V8
+  on arm64 compiles with fused multiply-adds (one ulp from fdlibm in 1.2 %
+  of arguments) and on x86-64 does not, so its d ≥ 4 output depended on the
+  host: 114 of the 234 d ≥ 4 fixture cases differ between arm64 and x86-64
+  Node. The fixtures are the x86-64 recording (fdlibm as written); the Rust
+  output is the same on every host. Directions are produced in pieces of
+  32,768 values through a buffer wasm keeps, so wasm memory holds 256 KiB,
+  not the output.
+- **`emdVerify`** (`ot-core::certificate`): the same verdicts, reasons and
+  error messages on all 216 cases of `test/fixtures/emd_verify.json`.
+  `ot_core::emd::verify` is gone; `ot_core::certificate::verify(a, b, M,
+  &result, tol)` replaces it and returns `Rejection::Problem` for a bad
+  problem and `Rejection::Violation` for a defect of the result. **Where the
+  two old implementations disagreed:** `emd::verify` checked the result's
+  shapes and values before the masses' balance and reported a bad problem
+  (weights, masses, `M`, `tol`) as a violation in other words; on 200,000
+  random cases it reached the same verdict class as the TypeScript code
+  except in the 7,469 where both kinds of defect were present. The
+  TypeScript order (problem first, as `emd` checks it, then the result) is
+  the documented API and is kept. Native messages spell numbers as
+  JavaScript does (`ot-core::spell`).
+- The old TypeScript code of both functions is a differential oracle in
+  `packages/ot-wasm/test/oracles/` (not in the npm package): 2,000 random
+  `randomDirections` calls and 20,000 `emdVerify` results agree.
+- Speed (`benchmarks/rust_port/bench.mjs`, results with every load sample in
+  `benchmarks/rust_port/results-2026-10-15.txt`): Node 24.4, Apple M2 Ultra,
+  single thread, the old TypeScript code against the Rust behind the public
+  API in 9 alternating rounds, outputs checked bit for bit first; started
+  after three 1-minute load averages below 6 (5.68, 5.23, 5.23), 5.21–5.57
+  during the run. Median µs per call, TypeScript / Rust:
+  `randomDirections` d = 3: count 8 0.251 / 0.268 (0.94×), 64 0.522 / 0.585
+  (0.89×), 512 2.65 / 3.33 (0.79×), 4096 20.3 / 21.0 (0.97×), 32,768
+  259 / 155 (1.67×), 262,144 2092 / 1189 (1.76×). d = 17: 1.65× to 1.77×
+  faster at every count (8: 1.99 / 1.20; 262,144: 64,313 / 40,827).
+  `emdVerify` (n × n, the certificate holds): 1.18× (n = 8) to 1.55×
+  (n = 64) faster. At d = 3 and 512 to 4,096 directions the Rust path is
+  slower: a second run of only those sizes (15 rounds, load 5.55) measured
+  0.88×–0.91× (512: 2.64 / 3.01 µs; 4,096: 17.8 / 19.8 µs), and 0.97–1.00×
+  at 8 and 64. The cost is the copy out of wasm memory (the TypeScript code
+  wrote into its result directly) plus a kernel no faster than V8's code
+  for this loop; there is no TypeScript fast path.
+- wasm size: 256,351 bytes with binaryen 123 on main 123b328 plus this
+  change (245,602 without it; budget 262,144).
+
+
 ### Benchmarks: the size sweep against Python on 0.2 (2026-10-12)
 
 `benchmarks/python_comparison/results/sweep.json` and its generated `SWEEP.md`:
