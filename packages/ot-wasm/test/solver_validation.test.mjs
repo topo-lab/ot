@@ -16,6 +16,33 @@ test("divergence reports whether all three transport solves converged", () => {
   assert.equal(starved.iterations, 0);
 });
 
+test("Sinkhorn and divergence certify the reported residual, including zero tolerance", () => {
+  const a = [0.3, 0.7], b = [0.6, 0.4], M = [0, 0.2, 0.8, 0.1];
+  for (const tol of [0, Number.EPSILON / 4, Number.EPSILON, 1e-12, 1e-6]) {
+    for (const method of ["log", "dense"]) for (const overrelaxation of [false, true]) {
+      const r = sinkhorn(a, b, M, {reg: 0.05, tol, method, overrelaxation, maxIter: 1000, epsilonScaling: 0});
+      assert.equal(r.converged, Number.isFinite(r.marginalError) && r.marginalError <= tol);
+      if (!r.converged) assert.equal(r.iterations, 1000, "failed certification must use the remaining budget");
+      const symmetric = sinkhorn(a, a, C, {reg: 0.2, tol, method, maxIter: 1000, epsilonScaling: 0});
+      assert.equal(symmetric.converged, Number.isFinite(symmetric.marginalError) && symmetric.marginalError <= tol);
+    }
+    const r = sinkhornDivergence(a, b, M, C, C, {reg: 0.05, tol, maxIter: 1000, epsilonScaling: 0});
+    assert.equal(r.converged, Number.isFinite(r.marginalError) && r.marginalError <= tol);
+  }
+  const exact = sinkhorn(H, [0.25, 0.75], [0, 0, 0, 0], {reg: 1, tol: 0, maxIter: 0, epsilonScaling: 0});
+  assert.equal(exact.marginalError, 0);
+  assert.equal(exact.converged, true, "an initially feasible plan needs no sweeps");
+  // A zero-weight point far from the others at small ε: the symmetric solve's
+  // residual is NaN. It is not converged, and the divergence reports the NaN.
+  const z = [0.5, 0, 0.5], Mzz = [0, 1, 0.01, 1, 0, 0.81, 0.01, 0.81, 0];
+  const nan = sinkhorn(z, z, Mzz, {reg: 0.001, tol: 1e-9, maxIter: 50, epsilonScaling: 0});
+  assert.ok(Number.isNaN(nan.marginalError));
+  assert.equal(nan.converged, false);
+  const d = sinkhornDivergence(z, H, [0, 1, 1, 0, 0.01, 0.81], Mzz, C, {reg: 0.001, tol: 1e-9, maxIter: 50, epsilonScaling: 0});
+  assert.ok(Number.isNaN(d.marginalError));
+  assert.equal(d.converged, false);
+});
+
 test("integer controls reject truncation or wraparound at the wasm boundary, as RangeErrors naming them", () => {
   const range = (f, name) => assert.throws(f, (e) => e instanceof RangeError && e.message.startsWith(`${name} must be an integer`), name);
   for (const bad of [-1, 0.5, NaN, Infinity, 2 ** 32]) {

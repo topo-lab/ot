@@ -124,7 +124,8 @@ export interface SinkhornResult {
   marginalError: number;
   /** Sweeps over all ε levels. */
   iterations: number;
-  /** Whether `marginalError` met `tol` within `maxIter`. */
+  /** True exactly when the finite reported `marginalError` is at most `tol`.
+   * `tol: 0` requires an evaluated floating-point zero, not exact real feasibility. */
   converged: boolean;
 }
 
@@ -192,7 +193,7 @@ export interface SinkhornDivergenceResult {
   costYY: number;
   /** True only if all three solves converged. */
   converged: boolean;
-  /** The largest L¹ marginal error of the three solves. */
+  /** The largest L¹ marginal error of the three solves (`NaN` if any is `NaN`). */
   marginalError: number;
   /** Sweeps of the three solves together. */
   iterations: number;

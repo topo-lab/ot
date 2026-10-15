@@ -56,6 +56,28 @@ pub(crate) fn step(x: f64, s: f64, omega: f64, ek: &ExpK) -> f64 {
         return 1.0 / s;
     }
     let r = x * s;
+    let d = r - 1.0;
+    if d.abs() <= 0.001 && omega > 1.0 && omega <= OMEGA_MAX {
+        // Near the fixed point, evaluate (1+d)^(-omega) directly. The
+        // fifth-degree binomial has remainder < 7.1e-18 on this band for
+        // 1 < omega <= 1.9 (the sixth rising-factorial coefficient is < 7,
+        // and successive tail terms have magnitude ratio < 0.00113).
+        // Sterbenz's lemma makes r-1 exact here. This avoids a logarithm
+        // and exponential without weakening the dual-ascent safeguard:
+        // |ln(r)| < 0.00101 is inside gain's proven |ln(r)| < 0.1 band.
+        let p = 1.0
+            - omega
+                * d
+                * (1.0
+                    - (omega + 1.0)
+                        * d
+                        * 0.5
+                        * (1.0
+                            - (omega + 2.0) * d / 3.0
+                                * (1.0
+                                    - (omega + 3.0) * d * 0.25 * (1.0 - (omega + 4.0) * d * 0.2))));
+        return x * p;
+    }
     let l = r.ln();
     let p = ek.exp(-omega * l);
     if gain(l, r, p, omega) {
@@ -153,6 +175,47 @@ impl Relax {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn near_unit_relaxation_matches_high_precision_powers() {
+        let ek = ExpK::new();
+        // (r, omega, r^(-omega)), rounded from 70-digit Decimal arithmetic
+        // on the exact binary64 inputs; endpoints and tiny displacements.
+        let cases: &[(f64, f64, f64)] = &[
+            (0.999, 1.00001, 1.0010010110160195),
+            (0.999, 1.3, 1.0013014966462697),
+            (0.999, 1.9, 1.0019027585858926),
+            (0.99999999, 1.00001, 1.0000000100001),
+            (0.99999999, 1.3, 1.0000000130000002),
+            (0.99999999, 1.9, 1.0000000190000005),
+            (1.00000001, 1.00001, 0.9999999899999001),
+            (1.00000001, 1.3, 0.9999999870000003),
+            (1.00000001, 1.9, 0.9999999810000004),
+            (1.001, 1.00001, 0.9990009890159809),
+            (1.001, 1.3, 0.9987014933572661),
+            (1.001, 1.9, 0.9981027514228824),
+        ];
+        for &(r, omega, expected) in cases {
+            let got = step(1.0, r, omega, &ek);
+            assert!(
+                got.to_bits().abs_diff(expected.to_bits()) <= 1,
+                "r {r} omega {omega}: {got} vs {expected}"
+            );
+        }
+        // Away from the band, including invalid products, keep the original
+        // safeguarded log/exp calculation. The plain step stays exact.
+        for &r in &[0.0, 0.998, 1.002, 1e-100, 1e100, f64::INFINITY] {
+            for &omega in &[1.1, 1.5, OMEGA_MAX] {
+                let l = r.ln();
+                let p = ek.exp(-omega * l);
+                let expected = if gain(l, r, p, omega) { p } else { 1.0 / r };
+                assert_eq!(step(1.0, r, omega, &ek).to_bits(), expected.to_bits());
+            }
+        }
+        for &r in &[0.999, 1.0, 1.001] {
+            assert_eq!(step(1.0, r, 1.0, &ek), 1.0 / r);
+        }
+    }
 
     #[test]
     fn relaxed_steps_never_decrease_the_dual_term() {

@@ -4,7 +4,7 @@ Version 0.2.0 renames the package and changes the API in one step, with no
 aliases: every 0.1 name below is gone. The decisions behind it are the API
 review of 2026-10 (rows s1–s5, g1–g14, u1–u4, o1–o9, p1–p5).
 
-Three changes return a different value without throwing, so check them
+Four changes return a different value without throwing, so check them
 first:
 
 - `pairwiseCost` with `metric: "minkowski"` returns the Minkowski distance
@@ -16,6 +16,13 @@ first:
 - `emdVerify` returns `{ ok, reason }` (it returned `""` for a valid
   certificate). `if (emdVerify(…))` was true when the check failed; an
   object is always truthy, so test `.ok`.
+- `sinkhorn`'s `converged` is true exactly when the reported
+  `marginalError` is finite and at most `tol`; in 0.1 it said whether the
+  in-loop stopping rule fired, which could be true with `marginalError`
+  above `tol` or `NaN`. A failed check continues within `maxIter`, so at
+  `tol: 0` or near the rounding level of the residual a run can now use the
+  whole budget and return `converged: false`. `sinkhornDivergence` follows
+  its three solves, and its `marginalError` is `NaN` when one of theirs is.
 
 `gromovWasserstein` takes the two structure matrices first, then the two
 weight vectors (POT's order): a call in the 0.1 order fails the length
@@ -87,6 +94,7 @@ check (`C1: expected length …`) unless n = m².
 | `SinkhornResult.transportCost`, `UnbalancedResult.transportCost`, `GpuSinkhornResult.transportCost` | `.cost` |
 | `SinkhornDivergenceResult.otXY`, `.otXX`, `.otYY` | `.costXY`, `.costXX`, `.costYY` |
 | `GromovResult.gwDist` | `GromovResult.cost` |
+| `SinkhornResult.converged`: the in-loop stopping rule fired | true exactly when the reported `marginalError` is finite and at most `tol` |
 | `GpuSinkhornProblem.d` | `x.d` and `y.d` |
 | `GpuSinkhornOptions.reach` | `GpuSinkhornOptions.regM` |
 | options typed inline (`SinkhornOptions & { regM }`, `{ reg; maxIter?; … }`) | `UnbalancedOptions`, `EntropicOptions`, `EmdOptions`, `EmdVerifyOptions`, `Wasserstein1dOptions`, `SlicedWassersteinOptions`, `RandomDirectionsOptions`, `BarycenterOptions`, `GromovOptions`, `DiagramWassersteinOptions`, `PairwiseCostOptions` |

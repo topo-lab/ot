@@ -7,11 +7,24 @@ status before using a budget-exhausted result as a solution.
 
 ## Returned quantities and stopping rules
 
+For balanced `sinkhorn`, `converged` is true exactly when the reported finite
+L1 `marginalError` is at most the requested `tol`. Cheap iteration residuals
+only trigger a full two-marginal check; a failed check resumes iteration within
+the existing budget. The same certification applies to symmetric solves and
+the log fallback of the dense method. A feasible initial plan can therefore
+converge with `maxIter: 0`. With `tol: 0`, only an evaluated residual of exactly
+zero qualifies; a positive floating-point residual never does. This is a
+numerical residual certificate, not proof of exact feasibility in real
+arithmetic. Reconstructing a plan from exported potentials can round differently
+from the solver's internal plan, especially at large cost/regularization ratios.
+The warm-started inner solver used by Gromov–Wasserstein certifies the actual
+materialized plan it returns, and continues if that plan fails certification.
+
 | API | Quantity | How to assess the result |
 |---|---|---|
 | `emd` | Unregularized transport cost `cost`, the plan (non-zero entries `support`/`mass` and the dense `plan`) and dual potentials `u`, `v` | `emdVerify` checks feasibility, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves; it returns `ok: true` only for a valid certificate at the supplied `tol`, and otherwise names the first violated condition in `reason` |
 | `sinkhorn` | Transport cost `cost = ⟨P, M⟩` under the entropic plan (no entropy term); separate dual objective `dualValue` and potentials | Check `converged` and L1 `marginalError`; regularization changes the problem |
-| `sinkhornDivergence` | `divergence = costXY − ½ costXX − ½ costYY`, the transport costs of the three solves | This is the transport-cost form, not the dual-objective form; `converged` requires all three solves to pass, `marginalError` is their maximum, and `iterations` their sum |
+| `sinkhornDivergence` | `divergence = costXY − ½ costXX − ½ costYY`, the transport costs of the three solves | This is the transport-cost form, not the dual-objective form; `converged` requires all three solves to pass, `marginalError` is their maximum (`NaN` if any is `NaN`), and `iterations` their sum |
 | `wasserstein1d` | `W_p^p`, with `p = 1` by default (POT's `wasserstein_1d`) | Take the p-th root when a distance is needed |
 | `slicedWasserstein` | `W_p`: the p-th root of the mean of `W_p^p` over the supplied projections, with `p = 2` by default (POT's `sliced_wasserstein_distance`) | Supplied directions determine the approximation; `randomDirections` has a deterministic seed |
 | `sinkhornUnbalanced` | Transport cost `cost` and resulting `mass` under KL marginal penalties `regM` | Check status; relaxed marginal equality is part of the problem. `regM = Infinity` is balanced OT and needs equal masses |

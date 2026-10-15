@@ -20,7 +20,9 @@
 //! the private module `kernel`). This is the same iteration as the log-domain one, but a
 //! sweep is two mat-vecs instead of `2nm` exponentials, and the row marginal
 //! error `Σ_i a_i |u_i (K̂ b∘v)_i − 1|` falls out of the row update, so it is
-//! tested after **every** sweep at no extra cost. Scalings are absorbed into
+//! screened after **every** sweep at no extra cost. A candidate stop is
+//! certified against the full two-marginal residual before it is accepted.
+//! Scalings are absorbed into
 //! `f̂, ĝ` (and `K̂` rebuilt) at every ε level and whenever they leave
 //! `[1/τ, τ]`; a sweep in which a row or column of `K̂` vanishes is redone in
 //! the log domain. Safe for any ε > 0.
@@ -45,6 +47,12 @@ use crate::kernel::{self, Kernel};
 use crate::relax::{self, Relax};
 use crate::util::{check_balanced, check_cost, check_tolerance, check_weights, safe_ln};
 use crate::OtError;
+use std::cell::OnceCell;
+
+#[cfg(test)]
+thread_local! {
+    static PLAN_STATS_EVALUATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 /// How the Sinkhorn iterations are carried out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,7 +73,7 @@ pub struct SinkhornOptions {
     pub reg: f64,
     /// Maximum number of full (f,g) sweeps at the final ε.
     pub max_iter: usize,
-    /// Stop when the L¹ marginal violation `‖P1 − a‖₁ + ‖Pᵀ1 − b‖₁` drops below this.
+    /// Stop when the reported L¹ violation `‖P1 − a‖₁ + ‖Pᵀ1 − b‖₁` is at most this.
     pub tol: f64,
     /// Iteration scheme.
     pub method: Method,
@@ -73,7 +81,8 @@ pub struct SinkhornOptions {
     /// ratio per step (`0 < ratio < 1`). `None` disables scaling.
     pub epsilon_scaling: Option<f64>,
     /// [`Method::Dense`]: check convergence every `check_every` sweeps (the
-    /// check costs a mat-vec). [`Method::Log`] checks every sweep for free.
+    /// screen costs a mat-vec). [`Method::Log`] screens every sweep for free.
+    /// Both methods certify candidate stops against the full reported residual.
     pub check_every: usize,
     /// [`Method::Log`]: over-relax the scaling updates at the target ε with a
     /// monotone safeguard and an adaptive ω (see the private module `relax`). Same fixed
@@ -195,21 +204,20 @@ pub fn sinkhorn(
     let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, relaxed)?;
     let mut f = vec![0.0; n];
     let mut g = vec![0.0; m];
-    // `converged` reports whether the stopping rule fired. `marginal_error`
-    // is recomputed over both marginals and can differ from the in-loop row
-    // check by rounding, so it is not re-tested against `tol` here.
-    let (iterations, converged, transport_cost, marginal_error) = match opts.method {
+    // The full residual is authoritative, including for zero tolerance and
+    // zero budget. Cheap in-loop estimates only trigger its certification.
+    let (iterations, transport_cost, marginal_error) = match opts.method {
         Method::Log => {
             let mut s = Scaling::new(&state);
-            let (it, conv) = s.run(&mut f, &mut g, &schedule, opts);
-            let (tc, err, _) = s.plan_stats();
+            let result = s.run(&mut f, &mut g, &schedule, opts, None);
+            let (tc, err, _) = result.statistics.expect("kernel statistics requested");
             s.absorb(&mut f, &mut g, opts.reg);
-            (it, conv, tc, err)
+            (result.iterations, tc, err)
         }
         Method::Dense => {
-            let (it, conv) = state.run_dense(&mut f, &mut g, &schedule, opts);
+            let (it, _) = state.run_dense(&mut f, &mut g, &schedule, opts);
             let (tc, err) = state.cost_and_marginal_error(&f, &g, opts.reg);
-            (it, conv, tc, err)
+            (it, tc, err)
         }
     };
     let dual = fastmath::dot(&f, a) + fastmath::dot(&g, b);
@@ -220,7 +228,7 @@ pub fn sinkhorn(
         dual_value: dual,
         marginal_error,
         iterations,
-        converged,
+        converged: marginal_error <= opts.tol,
     })
 }
 
@@ -278,9 +286,9 @@ pub fn symmetric_sinkhorn(
     let schedule = kernel::schedule(cost, opts.reg, opts.epsilon_scaling)?;
     let mut f = vec![0.0; n];
     let mut s = SymScaling::new(&state);
-    let (iterations, converged) = s.run(&mut f, &schedule, opts);
+    let result = s.run(&mut f, &schedule, opts);
     let (transport_cost, marginal_error, _) =
-        plan_stats(&s.k, cost, a, &s.u, a, &s.u, &mut s.au, &mut s.col);
+        result.statistics.expect("kernel statistics requested");
     kernel::absorb(&mut f, &mut s.u, opts.reg);
     let dual = 2.0 * fastmath::dot(&f, a);
     Ok(SinkhornResult {
@@ -289,8 +297,8 @@ pub fn symmetric_sinkhorn(
         transport_cost,
         dual_value: dual,
         marginal_error,
-        iterations,
-        converged,
+        iterations: result.iterations,
+        converged: marginal_error <= opts.tol,
     })
 }
 
@@ -310,17 +318,10 @@ pub(crate) fn scaling_plan_warm(
 ) -> (usize, bool) {
     let state = LogState::new(a, b, cost);
     let mut s = Scaling::new(&state);
-    let r = s.run(f, g, &[opts.reg], opts);
-    s.set_bv();
-    let m = b.len();
-    for (i, out) in plan.chunks_exact_mut(m).enumerate() {
-        let au = a[i] * s.u[i];
-        for ((o, &k), &w) in out.iter_mut().zip(s.k.row(i)).zip(&s.bv) {
-            *o = au * k * w;
-        }
-    }
+    // Certify the same materialized arithmetic that the caller receives.
+    let result = s.run(f, g, &[opts.reg], opts, Some(plan));
     s.absorb(f, g, opts.reg);
-    r
+    (result.iterations, result.converged)
 }
 
 /// Coarse ε levels run at most this many sweeps (they only warm-start the next).
@@ -347,6 +348,8 @@ pub(crate) fn plan_stats(
     w: &mut [f64],
     col: &mut [f64],
 ) -> (f64, f64, f64) {
+    #[cfg(test)]
+    PLAN_STATS_EVALUATIONS.with(|count| count.set(count.get() + 1));
     let m = b.len();
     for ((x, &bj), &vj) in w.iter_mut().zip(b).zip(v) {
         *x = bj * vj;
@@ -401,17 +404,15 @@ pub(crate) fn plan_stats(
     (tc, err, mass)
 }
 
-/// `Σ_i a_i |u_i (K̂ w)_i − 1|`, the row-marginal error of the current
-/// iterate (its columns are exact after a column update).
-fn row_error(k: &Kernel, a: &[f64], u: &[f64], w: &[f64]) -> f64 {
-    let mut err = 0.0;
-    k.rows(w, |i, s| {
-        if a[i] > 0.0 {
-            err += a[i] * (u[i] * s - 1.0).abs();
-        }
-        true
-    });
-    err
+type PlanStatistics = (f64, f64, f64);
+
+/// Statistics belong only to the final certified iterate. They travel with
+/// the run result, rather than being cached across mutable scaling states.
+#[derive(Default)]
+struct ScalingResult {
+    iterations: usize,
+    converged: bool,
+    statistics: Option<PlanStatistics>,
 }
 
 /// Balanced scaling iterations on the stabilised kernel.
@@ -483,8 +484,9 @@ impl<'s, 'a> Scaling<'s, 'a> {
     /// Accept the sweep: `u ← unew`, `v ← 1/t` (relaxed by `omega`). Returns
     /// `max_j |v_new/v − 1|` and the column-marginal error
     /// `Σ_j b_j |v_new,j t_j − 1|` of the new iterate (zero up to rounding
-    /// for plain steps).
-    fn accept(&mut self, omega: f64) -> (f64, f64) {
+    /// for plain steps). The relative change is zero when `TRACK_DELTA` is
+    /// false: only coarse epsilon levels use it as a stopping criterion.
+    fn accept<const TRACK_DELTA: bool>(&mut self, omega: f64) -> (f64, f64) {
         self.u.copy_from_slice(&self.unew);
         let b = self.p.b;
         let ek = ExpK::new();
@@ -492,7 +494,9 @@ impl<'s, 'a> Scaling<'s, 'a> {
         let mut col_err = 0.0;
         for ((v, &t), &bj) in self.v.iter_mut().zip(&self.t).zip(b) {
             let nv = relax::step(*v, t, omega, &ek);
-            delta = delta.max((nv / *v - 1.0).abs());
+            if TRACK_DELTA {
+                delta = delta.max((nv / *v - 1.0).abs());
+            }
             if bj > 0.0 {
                 col_err += bj * (nv * t - 1.0).abs();
             }
@@ -521,11 +525,11 @@ impl<'s, 'a> Scaling<'s, 'a> {
         g: &mut [f64],
         schedule: &[f64],
         opts: &SinkhornOptions,
-    ) -> (usize, bool) {
+        mut plan: Option<&mut [f64]>,
+    ) -> ScalingResult {
         let n_levels = schedule.len();
         let coarse_tol = coarse_tol(self.p.a, opts.tol);
-        let mut total = 0;
-        let mut converged = false;
+        let mut result = ScalingResult::default();
         let mut prev = schedule[0];
         for (li, &eps) in schedule.iter().enumerate() {
             let last = li + 1 == n_levels;
@@ -555,8 +559,15 @@ impl<'s, 'a> Scaling<'s, 'a> {
                 let (row_err, ok) = self.sweep(omega);
                 let err = row_err + col_err;
                 if last && it > 0 && ok && err <= opts.tol {
-                    hit = true;
-                    break;
+                    let (error, statistics) = self.certify(plan.as_deref_mut());
+                    if error <= opts.tol {
+                        result.statistics = statistics;
+                        hit = true;
+                        break;
+                    }
+                    // Certification used t as column-sum scratch. Restore the
+                    // proposed update before accepting this uncertified sweep.
+                    let _ = self.sweep(omega);
                 }
                 if let Some(r) = relax.as_mut() {
                     r.observe(err);
@@ -565,7 +576,13 @@ impl<'s, 'a> Scaling<'s, 'a> {
                 // kernel changed with ε); that is the warm-start test there.
                 let coarse = ok && (if it == 0 { row_err } else { err }) <= coarse_tol;
                 let delta = if ok {
-                    let (d, ce) = self.accept(omega);
+                    // Relative scaling changes only stop coarse warm-start
+                    // levels. At the target level the marginal error decides.
+                    let (d, ce) = if last {
+                        self.accept::<false>(omega)
+                    } else {
+                        self.accept::<true>(omega)
+                    };
                     col_err = ce;
                     d
                 } else {
@@ -581,16 +598,51 @@ impl<'s, 'a> Scaling<'s, 'a> {
                     self.rebuild(f, g, eps);
                 }
             }
-            total += it;
+            result.iterations += it;
             if last {
-                // Budget exhausted: the same criterion on the final iterate.
-                converged = hit || {
-                    self.set_bv();
-                    row_error(&self.k, self.p.a, &self.u, &self.bv) + col_err <= opts.tol
-                };
+                // Includes a feasible initial iterate with a zero budget.
+                result.converged = hit;
+                if !hit {
+                    let (error, statistics) = self.certify(plan.as_deref_mut());
+                    result.converged = error <= opts.tol;
+                    result.statistics = statistics;
+                }
             }
         }
-        (total, converged)
+        result
+    }
+
+    /// Full residual in the arithmetic of this consumer's returned result.
+    /// When a plan is requested, write it here so an uncertified materialized
+    /// plan resumes iteration rather than only changing the final status.
+    fn certify(&mut self, plan: Option<&mut [f64]>) -> (f64, Option<PlanStatistics>) {
+        let Some(plan) = plan else {
+            let statistics = self.plan_stats();
+            return (statistics.1, Some(statistics));
+        };
+        self.set_bv();
+        self.t.fill(0.0);
+        let mut error = 0.0;
+        for (i, out) in plan.chunks_exact_mut(self.p.m).enumerate() {
+            let au = self.p.a[i] * self.u[i];
+            let mut row_sum = 0.0;
+            for (((out, &k), &w), col) in out
+                .iter_mut()
+                .zip(self.k.row(i))
+                .zip(&self.bv)
+                .zip(&mut self.t)
+            {
+                let p = au * k * w;
+                *out = p;
+                row_sum += p;
+                *col += p;
+            }
+            error += (row_sum - self.p.a[i]).abs();
+        }
+        for (&col, &bj) in self.t.iter().zip(self.p.b) {
+            error += (col - bj).abs();
+        }
+        (error, None)
     }
 
     fn plan_stats(&mut self) -> (f64, f64, f64) {
@@ -634,18 +686,30 @@ impl<'s, 'a> SymScaling<'s, 'a> {
         self.k.build(self.p.cost, f, f, eps, &mut self.au);
     }
 
+    fn plan_stats(&mut self) -> (f64, f64, f64) {
+        plan_stats(
+            &self.k,
+            self.p.cost,
+            self.p.a,
+            &self.u,
+            self.p.a,
+            &self.u,
+            &mut self.au,
+            &mut self.col,
+        )
+    }
+
     fn set_au(&mut self) {
         for ((x, &ai), &ui) in self.au.iter_mut().zip(self.p.a).zip(&self.u) {
             *x = ai * ui;
         }
     }
 
-    fn run(&mut self, f: &mut [f64], schedule: &[f64], opts: &SinkhornOptions) -> (usize, bool) {
+    fn run(&mut self, f: &mut [f64], schedule: &[f64], opts: &SinkhornOptions) -> ScalingResult {
         let n_levels = schedule.len();
         let a = self.p.a;
         let coarse_tol = coarse_tol(a, opts.tol);
-        let mut total = 0;
-        let mut converged = false;
+        let mut result = ScalingResult::default();
         let mut prev = schedule[0];
         for (li, &eps) in schedule.iter().enumerate() {
             let last = li + 1 == n_levels;
@@ -677,15 +741,21 @@ impl<'s, 'a> SymScaling<'s, 'a> {
                         err += a[i] * (u[i] * s - 1.0).abs();
                     }
                     let nu = (u[i] / s).sqrt();
-                    delta = delta.max((nu / u[i] - 1.0).abs());
+                    if !last {
+                        delta = delta.max((nu / u[i] - 1.0).abs());
+                    }
                     unew[i] = nu;
                     true
                 });
                 // The plan is symmetric: the column error equals the row error.
                 let err = 2.0 * err;
                 if last && it > 0 && ok && err <= opts.tol {
-                    hit = true;
-                    break;
+                    let statistics = self.plan_stats();
+                    if statistics.1 <= opts.tol {
+                        result.statistics = Some(statistics);
+                        hit = true;
+                        break;
+                    }
                 }
                 if ok {
                     self.u.copy_from_slice(&self.unew);
@@ -710,15 +780,17 @@ impl<'s, 'a> SymScaling<'s, 'a> {
                     self.rebuild(f, eps);
                 }
             }
-            total += it;
+            result.iterations += it;
             if last {
-                converged = hit || {
-                    self.set_au();
-                    2.0 * row_error(&self.k, a, &self.u, &self.au) <= opts.tol
-                };
+                result.converged = hit;
+                if !hit {
+                    let statistics = self.plan_stats();
+                    result.converged = statistics.1 <= opts.tol;
+                    result.statistics = Some(statistics);
+                }
             }
         }
-        (total, converged)
+        result
     }
 }
 
@@ -728,8 +800,8 @@ impl<'s, 'a> SymScaling<'s, 'a> {
 pub(crate) struct LogState<'a> {
     pub(crate) a: &'a [f64],
     pub(crate) b: &'a [f64],
-    log_a: Vec<f64>,
-    log_b: Vec<f64>,
+    log_a: OnceCell<Vec<f64>>,
+    log_b: OnceCell<Vec<f64>>,
     pub(crate) cost: &'a [f64],
     n: usize,
     m: usize,
@@ -740,19 +812,31 @@ impl<'a> LogState<'a> {
         Self {
             a,
             b,
-            log_a: a.iter().map(|&x| safe_ln(x)).collect(),
-            log_b: b.iter().map(|&x| safe_ln(x)).collect(),
+            log_a: OnceCell::new(),
+            log_b: OnceCell::new(),
             cost,
             n: a.len(),
             m: b.len(),
         }
     }
 
+    // Kernel scaling uses the original weights. Allocate and compute their logs
+    // only if a log-domain fallback (or a dense result check) actually needs them.
+    fn log_a(&self) -> &[f64] {
+        self.log_a
+            .get_or_init(|| self.a.iter().map(|&x| safe_ln(x)).collect())
+    }
+
+    fn log_b(&self) -> &[f64] {
+        self.log_b
+            .get_or_init(|| self.b.iter().map(|&x| safe_ln(x)).collect())
+    }
+
     /// `out_i = −ε LSE_j[ log b_j + (g_j − C_ij)/ε ]`; `w`, `buf` scratch (m).
     fn update_f(&self, g: &[f64], eps: f64, out: &mut [f64], w: &mut [f64], buf: &mut [f64]) {
         let m = self.m;
         let inv = 1.0 / eps;
-        for ((x, &lb), &gj) in w.iter_mut().zip(&self.log_b).zip(g) {
+        for ((x, &lb), &gj) in w.iter_mut().zip(self.log_b()).zip(g) {
             *x = lb + gj * inv;
         }
         let ek = ExpK::new();
@@ -780,12 +864,13 @@ impl<'a> LogState<'a> {
         let m = self.m;
         let inv = 1.0 / eps;
         let (mx, sm) = (&mut mx[..m], &mut sm[..m]);
+        let log_a = self.log_a();
         for x in mx.iter_mut() {
             *x = f64::NEG_INFINITY;
         }
         for i in 0..self.n {
             let row = &self.cost[i * m..(i + 1) * m];
-            let fi = self.log_a[i] + f[i] * inv;
+            let fi = log_a[i] + f[i] * inv;
             for (x, &c) in mx.iter_mut().zip(row) {
                 let v = fi - c * inv;
                 *x = if v > *x { v } else { *x };
@@ -797,7 +882,7 @@ impl<'a> LogState<'a> {
         let ek = ExpK::new();
         for i in 0..self.n {
             let row = &self.cost[i * m..(i + 1) * m];
-            let fi = self.log_a[i] + f[i] * inv;
+            let fi = log_a[i] + f[i] * inv;
             for ((s, &c), &x) in sm.iter_mut().zip(row).zip(mx.iter()) {
                 *s += ek.exp(fi - c * inv - x);
             }
@@ -882,8 +967,10 @@ impl<'a> LogState<'a> {
             iters += 1;
             if to_tolerance {
                 if it % opts.check_every == 0 {
-                    // After a g-update, Pᵀ1 = b exactly; only the row marginal can be off.
-                    if self.row_marginal_error(f, g, eps) <= opts.tol {
+                    // The updated columns are exact only in real arithmetic.
+                    if self.row_marginal_error(f, g, eps) <= opts.tol
+                        && self.cost_and_marginal_error(f, g, eps).1 <= opts.tol
+                    {
                         hit = true;
                         break;
                     }
@@ -895,7 +982,7 @@ impl<'a> LogState<'a> {
         if to_tolerance && !hit {
             // Budget exhausted between checks (or check_every > budget): test
             // the final iterate with the same criterion as the in-loop check.
-            hit = self.row_marginal_error(f, g, eps) <= opts.tol;
+            hit = self.cost_and_marginal_error(f, g, eps).1 <= opts.tol;
         }
         (iters, hit)
     }
@@ -970,23 +1057,20 @@ impl<'a> LogState<'a> {
                 if it % opts.check_every == 0 {
                     set_bv(&mut bv, &v);
                     if row_err(&u, &bv) <= opts.tol {
-                        hit = true;
-                        break;
+                        dense_potentials(f, g, &u, &v, eps);
+                        if self.cost_and_marginal_error(f, g, eps).1 <= opts.tol {
+                            hit = true;
+                            break;
+                        }
                     }
                 }
             } else if delta < 1e-9 {
                 break;
             }
         }
+        dense_potentials(f, g, &u, &v, eps);
         if to_tolerance && !hit {
-            set_bv(&mut bv, &v);
-            hit = row_err(&u, &bv) <= opts.tol;
-        }
-        for i in 0..n {
-            f[i] = if u[i] > 0.0 { eps * u[i].ln() } else { 0.0 };
-        }
-        for j in 0..m {
-            g[j] = if v[j] > 0.0 { eps * v[j].ln() } else { 0.0 };
+            hit = self.cost_and_marginal_error(f, g, eps).1 <= opts.tol;
         }
         Some((iters, hit))
     }
@@ -995,7 +1079,8 @@ impl<'a> LogState<'a> {
     fn row_marginal_error(&self, f: &[f64], g: &[f64], eps: f64) -> f64 {
         let m = self.m;
         let inv = 1.0 / eps;
-        let w: Vec<f64> = (0..m).map(|j| self.log_b[j] + g[j] * inv).collect();
+        let log_b = self.log_b();
+        let w: Vec<f64> = (0..m).map(|j| log_b[j] + g[j] * inv).collect();
         let mut buf = vec![0.0; m];
         let ek = ExpK::new();
         let mut err = 0.0;
@@ -1013,9 +1098,11 @@ impl<'a> LogState<'a> {
 
     /// `(⟨P, C⟩, ‖P1 − a‖₁ + ‖Pᵀ1 − b‖₁)` without materialising `P`.
     fn cost_and_marginal_error(&self, f: &[f64], g: &[f64], eps: f64) -> (f64, f64) {
+        let log_a = self.log_a();
         let m = self.m;
         let inv = 1.0 / eps;
-        let w: Vec<f64> = (0..m).map(|j| self.log_b[j] + g[j] * inv).collect();
+        let log_b = self.log_b();
+        let w: Vec<f64> = (0..m).map(|j| log_b[j] + g[j] * inv).collect();
         let mut buf = vec![0.0; m];
         let mut col = vec![0.0; m];
         let ek = ExpK::new();
@@ -1024,7 +1111,7 @@ impl<'a> LogState<'a> {
         for i in 0..self.n {
             let row = &self.cost[i * m..(i + 1) * m];
             // log a_i = −∞ for a zero weight: the row of P is exactly 0.
-            let base = self.log_a[i] + f[i] * inv;
+            let base = log_a[i] + f[i] * inv;
             for ((x, &ww), &c) in buf.iter_mut().zip(&w).zip(row) {
                 *x = ek.exp(base + ww - c * inv);
             }
@@ -1038,6 +1125,13 @@ impl<'a> LogState<'a> {
             err += (col[j] - self.b[j]).abs();
         }
         (tc, err)
+    }
+}
+
+/// The potentials exported by the dense method, also used to certify a stop.
+fn dense_potentials(f: &mut [f64], g: &mut [f64], u: &[f64], v: &[f64], eps: f64) {
+    for (out, &scale) in f.iter_mut().zip(u).chain(g.iter_mut().zip(v)) {
+        *out = if scale > 0.0 { eps * scale.ln() } else { 0.0 };
     }
 }
 
@@ -1055,6 +1149,200 @@ fn is_symmetric(c: &[f64], n: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn certified_final_statistics_are_not_recomputed_for_reporting() {
+        for &(a, b, cost) in &[
+            (&[0.3, 0.7][..], &[0.6, 0.4][..], &[0.0, 0.2, 0.8, 0.1][..]),
+            (&[0.5, 0.5][..], &[0.5, 0.5][..], &[0.0, 0.4, 0.4, 0.0][..]),
+        ] {
+            for max_iter in [0, 1, 2000] {
+                PLAN_STATS_EVALUATIONS.with(|count| count.set(0));
+                let r = sinkhorn(
+                    a,
+                    b,
+                    cost,
+                    &SinkhornOptions {
+                        reg: 0.2,
+                        tol: 1e-9,
+                        max_iter,
+                        epsilon_scaling: None,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+                assert_eq!(
+                    PLAN_STATS_EVALUATIONS.with(|count| count.get()),
+                    1,
+                    "final certification must also supply the report: {r:?}"
+                );
+                assert!(r.transport_cost.is_finite() && r.marginal_error.is_finite());
+            }
+        }
+    }
+
+    #[test]
+    fn returned_statistics_match_the_final_state_after_continuation_and_reuse() {
+        let a = [0.3, 0.7];
+        let b = [0.6, 0.4];
+        for cost in [[0.0, 0.2, 0.8, 0.1], [5000.0, 5000.0, 0.0, 1.0]] {
+            let state = LogState::new(&a, &b, &cost);
+            let mut scaling = Scaling::new(&state);
+            let (mut f, mut g) = ([0.0; 2], [0.0; 2]);
+            for max_iter in [0, 1, 2000] {
+                for tol in [0.0, 1e-16, 1e-9] {
+                    let opts = SinkhornOptions {
+                        reg: 0.2,
+                        max_iter,
+                        tol,
+                        ..Default::default()
+                    };
+                    let result = scaling.run(&mut f, &mut g, &[0.8, 0.4, 0.2], &opts, None);
+                    assert_eq!(result.statistics, Some(scaling.plan_stats()));
+                    assert_eq!(result.converged, result.statistics.unwrap().1 <= tol);
+                }
+            }
+        }
+        let cost = [0.0, 0.4, 0.4, 0.0];
+        let state = LogState::new(&a, &a, &cost);
+        let mut scaling = SymScaling::new(&state);
+        let mut f = [0.0; 2];
+        for max_iter in [0, 1, 2000] {
+            for tol in [0.0, 1e-16, 1e-9] {
+                let opts = SinkhornOptions {
+                    reg: 0.2,
+                    max_iter,
+                    tol,
+                    ..Default::default()
+                };
+                let result = scaling.run(&mut f, &[0.8, 0.4, 0.2], &opts);
+                assert_eq!(result.statistics, Some(scaling.plan_stats()));
+                assert_eq!(result.converged, result.statistics.unwrap().1 <= tol);
+            }
+        }
+    }
+
+    #[test]
+    fn convergence_is_certified_by_the_reported_full_marginal_error() {
+        type Problem<'a> = (&'a [f64], &'a [f64], &'a [f64], f64);
+        let problems: &[Problem<'_>] = &[
+            (&[0.3, 0.7], &[0.6, 0.4], &[0.0, 0.2, 0.8, 0.1], 0.05),
+            (
+                &[0.1, 0.2, 0.7],
+                &[0.1, 0.2, 0.7],
+                &[0.0, 0.4, 0.8, 0.4, 0.0, 0.3, 0.8, 0.3, 0.0],
+                0.2,
+            ),
+            (&[0.5, 0.5], &[0.3, 0.7], &[5000.0, 5000.0, 0.0, 1.0], 1.0),
+            (&[0.5, 0.5], &[0.25, 0.75], &[0.0; 4], 1.0),
+            // Vanishing rows/columns with zero target mass stay in the dense
+            // path and export finite potentials for their zero scalings.
+            (
+                &[0.0, 1.0],
+                &[0.0, 1.0],
+                &[5000.0, 5001.0, 5000.0, 0.0],
+                1.0,
+            ),
+            (
+                &[0.0, 0.3, 0.7],
+                &[0.6, 0.4],
+                &[0.7, 0.2, 0.0, 0.2, 0.8, 0.1],
+                0.05,
+            ),
+        ];
+        for (case, &(a, b, cost, reg)) in problems.iter().enumerate() {
+            for method in [Method::Log, Method::Dense] {
+                for overrelaxation in [false, true] {
+                    for epsilon_scaling in [None, Some(0.5)] {
+                        for tol in [0.0, f64::EPSILON / 4.0, f64::EPSILON, 1e-15, 1e-12, 1e-6] {
+                            for max_iter in [0, 1, 1000] {
+                                let opts = SinkhornOptions {
+                                    reg,
+                                    tol,
+                                    max_iter,
+                                    method,
+                                    epsilon_scaling,
+                                    overrelaxation,
+                                    ..Default::default()
+                                };
+                                let r = sinkhorn(a, b, cost, &opts).unwrap();
+                                let certified =
+                                    r.marginal_error.is_finite() && r.marginal_error <= tol;
+                                assert_eq!(r.converged, certified, "case {case} {opts:?}: {r:?}");
+                                assert!(
+                                    r.converged
+                                        || epsilon_scaling.is_some()
+                                        || r.iterations == max_iter,
+                                    "premature stop: case {case} {opts:?}: {r:?}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn warm_plan_status_certifies_the_materialized_marginals() {
+        let (a, b) = ([0.5, 0.5], [0.25, 0.75]);
+        for cost in [[0.0; 4], [0.0, 0.2, 0.8, 0.1]] {
+            for tol in [0.0, 1e-16, 1e-9] {
+                for max_iter in [0, 1, 1000] {
+                    let opts = SinkhornOptions {
+                        reg: 0.05,
+                        tol,
+                        max_iter,
+                        epsilon_scaling: None,
+                        ..Default::default()
+                    };
+                    let (mut f, mut g, mut plan) = ([0.0; 2], [0.0; 2], [0.0; 4]);
+                    let (iterations, converged) =
+                        scaling_plan_warm(&a, &b, &cost, &opts, &mut f, &mut g, &mut plan);
+                    let residual = (plan[0] + plan[1] - a[0]).abs()
+                        + (plan[2] + plan[3] - a[1]).abs()
+                        + (plan[0] + plan[2] - b[0]).abs()
+                        + (plan[1] + plan[3] - b[1]).abs();
+                    assert!(converged || iterations == max_iter,
+                        "premature warm stop: {opts:?}, iterations={iterations}, residual={residual}");
+                    assert_eq!(
+                        converged,
+                        residual <= tol,
+                        "{opts:?}, residual={residual}, plan={plan:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn warm_plan_failed_certification_continues_to_the_budget() {
+        for n in [2, 3, 8] {
+            for m in [2, 3, 5] {
+                let a = vec![1.0 / n as f64; n];
+                let b = vec![1.0 / m as f64; m];
+                let cost: Vec<f64> = (0..n * m)
+                    .map(|i| ((i * 37 + 17) % 101) as f64 / 41.0)
+                    .collect();
+                for tol in [0.0, 1e-16, 1e-9] {
+                    let opts = SinkhornOptions {
+                        reg: 0.2,
+                        tol,
+                        max_iter: 1000,
+                        epsilon_scaling: None,
+                        ..Default::default()
+                    };
+                    let (mut f, mut g, mut plan) = (vec![0.0; n], vec![0.0; m], vec![0.0; n * m]);
+                    let (it, converged) =
+                        scaling_plan_warm(&a, &b, &cost, &opts, &mut f, &mut g, &mut plan);
+                    assert!(
+                        converged || it == opts.max_iter,
+                        "n={n} m={m} tol={tol} it={it}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn two_point_symmetric_problem_is_exact() {
@@ -1154,6 +1442,34 @@ mod tests {
             r.transport_cost
         );
         assert!(r.marginal_error < 1e-12);
+    }
+
+    #[test]
+    fn dense_column_underflow_requests_fallback_and_preserves_the_certificate() {
+        // Every row has a finite kernel entry, but the second column vanishes.
+        // The dense row updates succeed; its column update must request the
+        // log fallback rather than divide by zero or claim convergence.
+        let a = [0.5, 0.5];
+        let cost = [0.0, 5000.0, 1.0, 5000.0];
+        let opts = SinkhornOptions {
+            reg: 1.0,
+            method: Method::Dense,
+            epsilon_scaling: None,
+            tol: 1e-12,
+            ..Default::default()
+        };
+        let state = LogState::new(&a, &a, &cost);
+        let (mut f, mut g) = ([0.0; 2], [0.0; 2]);
+        assert_eq!(
+            state.iterate_dense(&mut f, &mut g, opts.reg, 1, &opts, true),
+            None
+        );
+        let result = sinkhorn(&a, &a, &cost, &opts).unwrap();
+        assert!(result.converged && result.marginal_error <= opts.tol);
+        assert!(result.f.iter().chain(&result.g).all(|x| x.is_finite()));
+        let (_, independently_evaluated_error) =
+            state.cost_and_marginal_error(&result.f, &result.g, opts.reg);
+        assert_eq!(result.marginal_error, independently_evaluated_error);
     }
 
     #[test]
