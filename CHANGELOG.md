@@ -10,6 +10,42 @@
   locally, without changing repository visibility or publishing anything.
 ## 0.2.0 (unreleased)
 
+### `diagramWasserstein` takes musl's `pow` (2026-10-16)
+
+A change of result bits, not of the API.
+
+- `crates/ot-core/src/persistence.rs` computes its powers (the ground
+  metric `L_p` for a finite `internalP` other than 1 and 2, the diagonal
+  factor, the costs for an order other than 1 and 2, and the final root)
+  with `musl_math::pow` instead of `f64::powf`. `crates/musl-math` is a copy
+  of @topolab/tda-wasm's `rust/musl-math`, a port of the `pow` (and `exp`,
+  `log`, `hypot`) of Emscripten 4.0.15's musl, checked against musl's
+  recorded results on 5.2 million random cases and the edge cases, natively
+  and on `wasm32-unknown-unknown` (`crates/musl-math-oracle`,
+  `crates/ot-wasm/tests/musl_math.rs`). `scripts/sync-musl-math.mjs` keeps
+  the copy equal to tda-wasm's (`--check` runs in `npm test`).
+- Why: tda-wasm's copy of `persistence.rs` made the same change, so the two
+  packages' `diagramWasserstein` gave different bits. Now they give the same
+  distance bits and matching on the 1,410 results of
+  `test/fixtures/diagram_wasserstein_bits.json` (recorded from tda-wasm's
+  code; orders 1, 1.5, 2, 2.5, 3 by `internalP` 1, 1.063, 1.5, 2, 3 and
+  `Infinity`).
+- Effect on results: on that fixture the wasm before this change differed
+  in 200 of 1,410 results: 170 distances by 1 ulp, 16 by 2 ulps, and 18
+  matchings (tied costs, where an ulp in a cost picks another optimal
+  matching). Natively (arm64 macOS) 54 of 1,410 differed. Order 1 with
+  `internalP` 1, 2 or `Infinity` is unchanged (`pow(x, 1)` is exact), and
+  so is `diagramBottleneck`. Order 2 with `internalP` 1, 2 or `Infinity`
+  calls `pow` only for the final root, `pow(total, 0.5)`: before, the wasm's
+  `powf(x, 0.5)` was `sqrt(x)` (correctly rounded); musl's `pow(x, 0.5)`
+  differs from it by 1 ulp on about 0.11% of arguments (2,194 of 2,000,000
+  measured in wasm), so such a distance can now be 1 ulp off the correctly
+  rounded root, as tda-wasm's is. Elsewhere musl's `pow` is the correctly
+  rounded one in about 99.75% of the arguments where it and Rust's differ
+  (tda-wasm's measurement).
+- The shipped wasm grows by 2,033 bytes with binaryen 123 (256,351 to
+  258,384; budget 262,144).
+
 ### Sinkhorn `converged` certifies the reported residual (2026-10-15)
 
 A behaviour change of `sinkhorn` and `sinkhornDivergence`, not a speedup.

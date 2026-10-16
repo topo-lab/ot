@@ -1,15 +1,16 @@
 # Third-Party Licenses
 
 ot-wasm is licensed MIT (see LICENSE). The compiled WebAssembly
-(`packages/ot-wasm/pkg/ot_wasm_bg.wasm`) is built from `crates/ot-core` and
-`crates/ot-wasm` only, and `ot-core` has **no dependencies**. Two parts of
-`ot-core` are derived from third-party source code: the network simplex pivot
-in `crates/ot-core/src/emd.rs`, from LEMON (Boost Software License 1.0; notice
-and licence text below), and the natural logarithm in
-`crates/ot-core/src/fdlibm.rs` (used by `randomDirections`), from fdlibm (Sun
-Microsystems' notice, SPDX `SunPro`; below). The other solvers are written
-from the papers cited in their module documentation and in
-`docs/REFERENCES.md`.
+(`packages/ot-wasm/pkg/ot_wasm_bg.wasm`) is built from `crates/ot-core`,
+`crates/ot-wasm` and `crates/musl-math` only, and `ot-core` depends on no
+crate but `musl-math`. Three parts are derived from third-party source code:
+the network simplex pivot in `crates/ot-core/src/emd.rs`, from LEMON (Boost
+Software License 1.0; notice and licence text below), the natural logarithm
+in `crates/ot-core/src/fdlibm.rs` (used by `randomDirections`), from fdlibm
+(Sun Microsystems' notice, SPDX `SunPro`; below), and `crates/musl-math`
+(the `pow` of `diagramWasserstein`), from musl and Arm Limited's
+optimized-routines (MIT; below). The other solvers are written from the
+papers cited in their module documentation and in `docs/REFERENCES.md`.
 
 ## Code derived from LEMON (Boost Software License 1.0)
 
@@ -105,6 +106,50 @@ Permission to use, copy, modify, and distribute this
 software is freely granted, provided that this notice
 is preserved.
 ```
+
+## Code derived from musl and Arm optimized-routines (MIT)
+
+`crates/musl-math` (since 2026-10-16) is a copy of `rust/musl-math` of
+@topolab/tda-wasm (`crates/musl-math/UPSTREAM.json` records the commit and
+each file's SHA-256; `scripts/sync-musl-math.mjs` checks and refreshes it):
+`exp`, `log`, `pow` and `hypot`, ported operation for operation from musl's
+`src/math` as Emscripten 4.0.15 ships it. `crates/ot-core/src/persistence.rs`
+calls its `pow`, so that `diagramWasserstein` gives the bits of
+@topolab/tda-wasm's on every target. `exp.c`, `pow.c`, `log.c` and the tables
+of `exp_data.c`, `pow_data.c` and `log_data.c` (`src/data.rs`, generated from
+them) are Szabolcs Nagy's routines from Arm Limited's optimized-routines, in
+musl under "Copyright (c) 2018, Arm Limited. SPDX-License-Identifier: MIT"
+(musl's COPYRIGHT: "Copyright © 2017-2018 Arm Limited ... licensed under
+extremely permissive terms"); `hypot.c` is musl's own. Both under musl's MIT
+licence:
+
+```
+Copyright © 2005-2020 Rich Felker, et al.
+Copyright (c) 2018, Arm Limited (exp.c, pow.c, log.c and their data)
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+Its test crate `crates/musl-math-oracle` (not linked into the shipped
+`.wasm`) holds musl's results on a fixed corpus, recorded in tda-wasm from an
+Emscripten build of musl; the code is tda-wasm's own (MIT).
 
 ## Build-time and binding dependencies (compiled into the .wasm / .js glue)
 

@@ -308,6 +308,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "musl-math"
+version = "0.2.0"
+
+[[package]]
+name = "musl-math-oracle"
+version = "0.2.0"
+dependencies = [
+ "musl-math",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -343,6 +354,7 @@ name = "ot-core"
 version = "0.2.0"
 dependencies = [
  "criterion",
+ "musl-math",
  "proptest",
  "rand 0.8.8",
  "serde",
@@ -354,6 +366,7 @@ name = "ot-wasm"
 version = "0.2.0"
 dependencies = [
  "js-sys",
+ "musl-math-oracle",
  "ot-core",
  "wasm-bindgen",
  "wasm-bindgen-test",

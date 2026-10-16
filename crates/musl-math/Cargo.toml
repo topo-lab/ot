@@ -1,0 +1,15 @@
+[package]
+name = "musl-math"
+description = "exp, log, pow and hypot of musl 1.2 (the libm Emscripten links), ported to Rust operation for operation so that every target gives the same bits"
+version.workspace = true
+edition.workspace = true
+# src/exp.rs, log.rs, pow.rs and data.rs port musl's src/math (MIT; the exp,
+# log and pow routines are Arm Limited's optimized-routines, MIT); see
+# THIRD_PARTY_LICENSES.md.
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]

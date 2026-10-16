@@ -123,10 +123,10 @@ step fmt cargo fmt --all -- --check
 step clippy cargo clippy --workspace --all-targets -- -D warnings
 step test cargo test --workspace --release
 step doc env RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --workspace
-step coverage cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs' --fail-under-lines 100
+step coverage cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs|musl-math/src/data\.rs|musl-math-oracle/' --fail-under-lines 100
 # Job "wasm + npm package" (Node 22).
 step build_wasm on22 scripts/build_wasm.sh
-step wasm_web on22 cargo test -p ot-wasm --release --target wasm32-unknown-unknown --test web
+step wasm_web on22 cargo test -p ot-wasm --release --target wasm32-unknown-unknown --test web --test musl_math
 step npm_ci on22 npm ci --prefix packages/ot-wasm --no-audit --no-fund
 step build_ts on22 npm run build:ts --prefix packages/ot-wasm
 step npm_test on22 npm test --prefix packages/ot-wasm

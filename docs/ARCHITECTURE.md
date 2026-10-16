@@ -4,7 +4,7 @@
 ot-wasm/
 ├── Cargo.toml                  # cargo workspace (Rust 1.98 stable, wasm32-unknown-unknown)
 ├── crates/
-│   ├── ot-core/                # pure Rust solvers, zero runtime deps, f64
+│   ├── ot-core/                # pure Rust solvers, f64; no runtime dependency but musl-math
 │   │   ├── src/cost.rs         # pairwise cost matrices
 │   │   ├── src/sinkhorn.rs     # Sinkhorn: stabilised kernel scaling (default, over-relaxed), log-domain fallback, dense method, ε-scaling, symmetric fixed point, S_ε, plan from potentials
 │   │   ├── src/kernel.rs       # stabilised kernel K̂ = exp((f̂+ĝ−C)/ε): build, exp-free ε halving, fused row/column pass, absorption, ε schedule
@@ -13,7 +13,7 @@ ot-wasm/
 │   │   ├── src/linalg.rs       # register-tiled matrix products, f64 and f32 (bit-identical to the naive loops); public matmul_f32 for GpuMatmul
 │   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots certified by exact cycle sums (the pivot's tree update derived from LEMON, see THIRD_PARTY_LICENSES.md); plans as non-zero entries (`emd_sparse`); `EmdSolver` keeps buffers between solves
 │   │   ├── src/emd/assignment.rs # square equal-mass problems (n ≤ 512) first: Jonker–Volgenant shortest augmenting paths (wasm SIMD kernels with scalar twins), kept only with an exact LP certificate (per-arc screen, exact signs, ADR-014)
-│   │   ├── src/persistence.rs  # persistence diagrams: exact W_q (diagonal-augmented simplex) and bottleneck (k-d tree matching)
+│   │   ├── src/persistence.rs  # persistence diagrams: exact W_q (diagonal-augmented simplex; powers from musl_math::pow) and bottleneck (k-d tree matching)
 │   │   ├── src/one_d.rs        # 1-D closed form (quantile merge), sliced Wasserstein
 │   │   ├── src/unbalanced.rs   # KL-unbalanced Sinkhorn on the stabilised kernel
 │   │   ├── src/barycenter.rs   # fixed-support IBP barycenters on stabilised kernels (log-domain fallback), Janati debiasing
@@ -21,6 +21,8 @@ ot-wasm/
 │   │   ├── tests/oracle.rs     # POT / SciPy / GUDHI / Hera fixture comparisons
 │   │   ├── tests/*validation.rs, transport_regressions.rs # error paths, audit fixes, stopping certificates, initial plans
 │   │   └── benches/solvers.rs  # criterion
+│   ├── musl-math/              # musl's exp, log, pow, hypot in Rust, bit for bit (copy of @topolab/tda-wasm's rust/musl-math; UPSTREAM.json, scripts/sync-musl-math.mjs)
+│   ├── musl-math-oracle/       # musl's recorded results (5.2M random cases + edges), checked natively (tests/oracle.rs) and on wasm32 (ot-wasm/tests/musl_math.rs); not linked into the .wasm
 │   └── ot-wasm/                # wasm-bindgen surface (flat Float64Array in/out), private to the npm package; errors carry the TypeScript parameter names (api::Names)
 ├── packages/ot-wasm/           # npm package @topolab/ot-wasm: entry points `.`, `./experimental`, `./ot.wasm`, `./package.json`
 │   ├── pkg/                    # wasm-bindgen output (built, gitignored; not exported except the binary, as ./ot.wasm)
@@ -93,7 +95,8 @@ ot-wasm/
 
 ## Invariants
 
-- `ot-core` has `#![forbid(unsafe_code)]`, no dependencies, and never panics
+- `ot-core` has `#![forbid(unsafe_code)]`, no dependency but `musl-math`
+  (same workspace, also `forbid(unsafe_code)`), and never panics
   on user input: every solver validates and returns `OtError`, including
   non-finite controls (`reg`, `tol`, exponents), ε schedules over 1024
   levels and costs or kernels that overflow.
@@ -114,6 +117,16 @@ ot-wasm/
   (`ot-core::directions`, xoshiro128** since 2026-10-05, Rust since
   2026-10-15) whose logarithm is fdlibm's (`ot-core::fdlibm`), so a seed
   gives the same bits on every host and target.
+- `diagramWasserstein` computes its powers (the final root at every order,
+  the costs at an order other than 1 and 2, the ground metric and the
+  diagonal factor at a finite `internalP` other than 1 and 2) with
+  `musl_math::pow`, the `pow` of Emscripten 4.0.15's musl, as
+  @topolab/tda-wasm's copy of `persistence.rs` does, so both packages give
+  the same bits on every target (`test/fixtures/diagram_wasserstein_bits.json`). The other `exp`, `ln` and
+  `powf` calls of `ot-core` (Sinkhorn, unbalanced, barycenters, Minkowski
+  costs, 1-D and sliced `p`) use the platform's libm, so their last bits can
+  differ between a native build and the wasm; their fixtures hold them to
+  tolerances, not bits.
 - TypeScript computes nothing: since 2026-10-15 `randomDirections` and
   `emdVerify` are Rust too, and `packages/ot-wasm/src` only checks arguments
   and moves typed arrays (the WebGPU drivers also build pipelines and

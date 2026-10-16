@@ -1,0 +1,18 @@
+[package]
+name = "musl-math-oracle"
+description = "musl-math against recorded results of Emscripten's musl: the corpus, the fixtures and a wasm32 driver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish = false
+
+# rlib for the native test and the recorder; cdylib for the wasm32-unknown-unknown
+# run (run_wasm.mjs).
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+musl-math = { path = "../musl-math" }
