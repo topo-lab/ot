@@ -96,6 +96,24 @@ if command -v wasm-opt >/dev/null; then
     --strip-producers --strip-target-features \
     -o "$STAGE/ot_wasm_bg.wasm" "$STAGE/ot_wasm_bg.wasm"
 fi
+# Floating-point lane reads through an integer lane. Rosetta for Linux
+# (Docker Desktop's linux/amd64 containers and other Linux VMs on Apple
+# silicon) gives a scalar floating-point instruction the register's previous
+# value when the register was last written by movhlps or by a VEX vector load,
+# which is how V8 compiles f64x2.extract_lane (lane 1; lane 0 of a loaded or
+# reloaded v128); @topolab/tda-wasm computed wrong values there without an
+# error. Each f64x2.extract_lane k becomes i64x2.extract_lane k;
+# f64.reinterpret_i64: the same bits on every engine, moved through a
+# general-purpose register (one byte more per read). After wasm-opt, so that
+# no pass can fold it back. scripts/f64_lane_reads.mjs is a copy of
+# tda-wasm's (scripts/sync-f64-lane-reads.mjs); binaryen's own reading of the
+# result, when wasm-dis is installed (CI and ci-local), must show no
+# floating-point lane read either.
+node scripts/f64_lane_reads.mjs rewrite "$STAGE/ot_wasm_bg.wasm" "$STAGE/ot_wasm_bg.wasm"
+if command -v wasm-dis >/dev/null; then
+  left=$(wasm-dis --enable-simd "$STAGE/ot_wasm_bg.wasm" | grep -cE '\((f64x2|f32x4)\.extract_lane' || true)
+  [ "$left" = 0 ] || { echo "build_wasm.sh: binaryen still reads $left floating-point lane reads after the rewrite" >&2; exit 1; }
+fi
 node scripts/check_wasm_paths.mjs "$STAGE"
 chmod 755 "$STAGE"
 rm -rf "$OUT"

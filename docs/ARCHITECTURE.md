@@ -39,8 +39,10 @@ ot-wasm/
 │   ├── scripts/check_package_docs.mjs # LICENSE, THIRD_PARTY_LICENSES.md, README.md, docs/NUMERICAL_CONTRACTS.md, docs/MIGRATION-0.2.md: byte-identical copies of the repo-root files (npm test fails on drift; npm run sync:docs)
 │   └── test/                   # node smoke/fixture/validation tests + headless-Chrome GPU parity (with the safety result) and bench pages
 ├── scripts/
-│   ├── build_wasm.sh           # cargo (local path prefixes remapped) → wasm-bindgen (result copies rewritten to the Float64Array copy constructor; `__ot_unload` added for unload()) → wasm-opt (metadata sections stripped) → path check, staged so pkg/ is replaced whole
+│   ├── build_wasm.sh           # cargo (local path prefixes remapped) → wasm-bindgen (result copies rewritten to the Float64Array copy constructor; `__ot_unload` added for unload()) → wasm-opt (metadata sections stripped) → every f64x2.extract_lane rewritten through i64x2 (f64_lane_reads.mjs; Rosetta for Linux) → path check, staged so pkg/ is replaced whole
 │   ├── check_wasm_paths.mjs    # fails if a built file names a local path (home, temp, cargo or rustup directories)
+│   ├── f64_lane_reads.mjs      # rewrites each f64x2.extract_lane into i64x2.extract_lane + f64.reinterpret_i64 (copy of @topolab/tda-wasm's; f64_lane_reads.UPSTREAM.json, sync-f64-lane-reads.mjs)
+│   ├── rosetta_check.sh        # on demand: the lane-read probe and the npm suite in a linux/amd64 Docker container (Rosetta for Linux on Apple silicon)
 │   ├── gen_fixtures.py         # POT / SciPy / GUDHI oracle fixtures → test/fixtures/*.json (or --out-dir)
 │   ├── gen_exact_fixtures.py   # exact optima (integer min-cost flow) → test/fixtures/emd_exact.json (or --out)
 │   ├── generate_experimental_oracles.py # POT debiased barycenters and GW plans with shared starts → test/fixtures/experimental.json

@@ -142,7 +142,7 @@ cargo test --workspace --release             # native unit, oracle, property, va
 RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --workspace
 cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs' --fail-under-lines 100
 cargo test -p ot-wasm --release --target wasm32-unknown-unknown --test web   # wrappers as wasm in Node
-scripts/build_wasm.sh                        # → packages/ot-wasm/pkg/ (fails if a local path is left in the wasm)
+scripts/build_wasm.sh                        # → packages/ot-wasm/pkg/ (fails if a local path is left in the wasm; every f64x2 lane read rewritten, see below)
 cd packages/ot-wasm && npm ci && npm run build:ts && npm test
 npm run test:gpu                             # headless Chrome with WebGPU (macOS: Metal)
 npm run bench:gpu                            # GPU timings, repeated runs
@@ -310,6 +310,13 @@ Behaviour worth knowing:
   computes differently on arm64 than on x86-64: those outputs depended on
   the host: on arm64, 114 of the 234 d ≥ 4 cases of the fixture grid differ
   from today's output.
+- Rosetta for Linux (Docker Desktop's linux/amd64 containers on Apple
+  silicon) mis-executes two x86-64 patterns that V8 emits for f64x2 lane
+  reads. The build reads every lane through an integer lane instead
+  (`scripts/f64_lane_reads.mjs`, the same bits everywhere); no wrong value
+  had been observed from this module there, while @topolab/tda-wasm's gave
+  wrong ones. `npm run test:rosetta` runs the suite in such a container.
+  x86-64 Node on macOS (macOS's own Rosetta) is not affected.
 - Integer controls (`d`, `n`, `count`, `maxIter`, `innerMaxIter`,
   `maxPivots`, `checkEvery`, `levelSweeps`) must be integers from their
   minimum to 2³² − 1 and `seed` a safe integer: a fraction or a value that

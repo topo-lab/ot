@@ -10,6 +10,50 @@
   locally, without changing repository visibility or publishing anything.
 ## 0.2.0 (unreleased)
 
+### Every f64x2 lane read goes through an integer lane, for Rosetta for Linux (2026-10-17)
+
+No result changed, on any engine.
+
+- On Rosetta for Linux (Docker Desktop's linux/amd64 containers on Apple
+  silicon, and other Linux VMs that use Rosetta) a scalar floating-point
+  instruction that reads a register last written by `movhlps`/`vmovhlps`
+  or by a VEX vector load (`vmovdqu`, `vmovups`, ...) gets the value the
+  register held before. V8 emits those for `f64x2.extract_lane` (lane 1;
+  lane 0 of a loaded or reloaded v128), in Liftoff and TurboFan, and
+  @topolab/tda-wasm computed wrong 4D Čech radii there without an error.
+  macOS's Rosetta (x86-64 Node on an Apple-silicon Mac), x86-64 hardware
+  and arm64 are not affected.
+- This module had 191 such reads (96 lane 0, 95 lane 1) in Sinkhorn
+  (log, dense, symmetric), unbalanced Sinkhorn, barycenters, the network
+  simplex and the assignment solver, Gromov–Wasserstein and the cost
+  checks. No wrong value was observed from them under Rosetta for Linux:
+  1,662 API cases (every public solver, sizes 3 to 101, dimensions 1 to 8)
+  gave the same bits as on arm64 on Node 24.22.0 and 22.23.3, in Liftoff
+  and TurboFan, and the test suite passed there. Whether a read goes wrong
+  depends on V8's register allocation, so it was not safe either.
+- `scripts/build_wasm.sh` now rewrites, after `wasm-opt`, each
+  `f64x2.extract_lane k` into `i64x2.extract_lane k; f64.reinterpret_i64`
+  (`scripts/f64_lane_reads.mjs`), which V8 moves through a general-purpose
+  register; when `wasm-dis` is installed, binaryen's reading of the result
+  must show no floating-point lane read. Both forms are bit moves: the
+  1,662 cases give the same bits before and after on arm64, and V8's code
+  for the module under Rosetta for Linux has no `movhlps` (95 in Liftoff,
+  162 in TurboFan before). The wasm grows by 191 bytes to 258,575 (budget
+  262,144); on Apple M2 Ultra (Node 24) Sinkhorn (log and dense),
+  unbalanced Sinkhorn, `emd`, `diagramWasserstein` and `diagramBottleneck`
+  retire 0.02% to 0.32% more instructions, with the same results.
+- `scripts/f64_lane_reads.mjs` and its test probe
+  `packages/ot-wasm/test/fixtures/rosetta_probe.mjs` are copies of
+  tda-wasm's at 54c731cd, recorded with their SHA-256 in
+  `scripts/f64_lane_reads.UPSTREAM.json` and kept by
+  `scripts/sync-f64-lane-reads.mjs` (`--check` in npm test, `--compare`,
+  `--from`), as `crates/musl-math` is.
+  `packages/ot-wasm/test/rosetta_lane_reads.test.mjs` checks that the
+  shipped module has no floating-point lane read and that the rewrite keeps
+  every bit; `scripts/rosetta_check.sh` (`npm run test:rosetta`) runs a
+  probe of both faults and the test suite in a linux/amd64 container, on
+  demand.
+
 ### `diagramWasserstein` takes musl's `pow` (2026-10-16)
 
 A change of result bits, not of the API.
