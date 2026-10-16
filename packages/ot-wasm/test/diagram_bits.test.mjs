@@ -1,7 +1,7 @@
 // diagramWasserstein of the compiled wasm gives the bits of @topolab/tda-wasm's
-// diagramWasserstein wherever it calls pow (an order other than 1 and 2, or a
-// finite ground metric other than L1 and L2): the distance bit for bit and the
-// same matching. The fixture was recorded by scripts/record_diagram_bits.sh
+// diagramWasserstein on a grid of orders (1 to 3) and ground metrics (L1 to
+// L-infinity): the distance bit for bit and the same matching. Every result
+// calls pow (the final root at least). The fixture was recorded by scripts/record_diagram_bits.sh
 // from tda-wasm's copy of ot-core's persistence.rs, whose pow is musl's (the
 // libm of tda-wasm's Emscripten module); crates/ot-core/tests/diagram_bits.rs
 // checks the same fixture natively.
@@ -16,7 +16,7 @@ const fixture = JSON.parse(await readFile(new URL("../../../test/fixtures/diagra
 const num = (v) => (v === "inf" ? Infinity : v === "-inf" ? -Infinity : v);
 const bits = (x) => new BigUint64Array(Float64Array.of(x).buffer)[0].toString(16).padStart(16, "0");
 
-test("diagramWasserstein has tda-wasm's bits where it calls pow", () => {
+test("diagramWasserstein has tda-wasm's bits", () => {
   let compared = 0;
   let report15 = 0;
   const differ = [];
@@ -32,7 +32,7 @@ test("diagramWasserstein has tda-wasm's bits where it calls pow", () => {
       if (e.report15) report15++;
     }
   }
-  assert.ok(compared >= 800, `${compared} results`);
+  assert.ok(compared >= 1300, `${compared} results`);
   assert.equal(report15, 7, "report 15's seven calls");
   assert.deepEqual(differ, [], `${differ.length} of ${compared} results differ from tda-wasm's`);
 });

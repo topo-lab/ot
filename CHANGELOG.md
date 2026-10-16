@@ -26,19 +26,25 @@ A change of result bits, not of the API.
   the copy equal to tda-wasm's (`--check` runs in `npm test`).
 - Why: tda-wasm's copy of `persistence.rs` made the same change, so the two
   packages' `diagramWasserstein` gave different bits. Now they give the same
-  distance bits and matching on the 1,104 results of
+  distance bits and matching on the 1,410 results of
   `test/fixtures/diagram_wasserstein_bits.json` (recorded from tda-wasm's
-  code; orders 1 to 3, `internalP` 1, 1.063, 1.5, 2, 3 and `Infinity`).
+  code; orders 1, 1.5, 2, 2.5, 3 by `internalP` 1, 1.063, 1.5, 2, 3 and
+  `Infinity`).
 - Effect on results: on that fixture the wasm before this change differed
-  in 196 of 1,104 results: 166 distances by 1 ulp, 16 by 2 ulps, and 18
+  in 200 of 1,410 results: 170 distances by 1 ulp, 16 by 2 ulps, and 18
   matchings (tied costs, where an ulp in a cost picks another optimal
-  matching). Natively (arm64 macOS) 54 of 1,104 differed. Results
-  without a `pow` call (order 1 or 2 with `internalP` 1, 2 or `Infinity`)
-  and `diagramBottleneck` are unchanged. musl's `pow` is the correctly
+  matching). Natively (arm64 macOS) 54 of 1,410 differed. Order 1 with
+  `internalP` 1, 2 or `Infinity` is unchanged (`pow(x, 1)` is exact), and
+  so is `diagramBottleneck`. Order 2 with `internalP` 1, 2 or `Infinity`
+  calls `pow` only for the final root, `pow(total, 0.5)`: before, the wasm's
+  `powf(x, 0.5)` was `sqrt(x)` (correctly rounded); musl's `pow(x, 0.5)`
+  differs from it by 1 ulp on about 0.11% of arguments (2,194 of 2,000,000
+  measured in wasm), so such a distance can now be 1 ulp off the correctly
+  rounded root, as tda-wasm's is. Elsewhere musl's `pow` is the correctly
   rounded one in about 99.75% of the arguments where it and Rust's differ
   (tda-wasm's measurement).
-- The shipped wasm grows by 2,372 bytes (measured with binaryen 132 locally;
-  the size budget step reports binaryen 123's).
+- The shipped wasm grows by 2,033 bytes with binaryen 123 (256,351 to
+  258,384; budget 262,144).
 
 ### Sinkhorn `converged` certifies the reported residual (2026-10-15)
 

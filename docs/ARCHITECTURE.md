@@ -117,11 +117,12 @@ ot-wasm/
   (`ot-core::directions`, xoshiro128** since 2026-10-05, Rust since
   2026-10-15) whose logarithm is fdlibm's (`ot-core::fdlibm`), so a seed
   gives the same bits on every host and target.
-- `diagramWasserstein` computes its powers (an order other than 1 and 2, a
-  finite ground metric other than L1 and L2) with `musl_math::pow`, the
-  `pow` of Emscripten 4.0.15's musl, as @topolab/tda-wasm's copy of
-  `persistence.rs` does, so both packages give the same bits on every target
-  (`test/fixtures/diagram_wasserstein_bits.json`). The other `exp`, `ln` and
+- `diagramWasserstein` computes its powers (the final root at every order,
+  the costs at an order other than 1 and 2, the ground metric and the
+  diagonal factor at a finite `internalP` other than 1 and 2) with
+  `musl_math::pow`, the `pow` of Emscripten 4.0.15's musl, as
+  @topolab/tda-wasm's copy of `persistence.rs` does, so both packages give
+  the same bits on every target (`test/fixtures/diagram_wasserstein_bits.json`). The other `exp`, `ln` and
   `powf` calls of `ot-core` (Sinkhorn, unbalanced, barycenters, Minkowski
   costs, 1-D and sliced `p`) use the platform's libm, so their last bits can
   differ between a native build and the wasm; their fixtures hold them to

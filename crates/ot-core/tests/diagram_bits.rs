@@ -1,7 +1,7 @@
 //! `persistence::wasserstein` gives the bits of @topolab/tda-wasm's
-//! `diagramWasserstein` wherever it calls `pow` (an order other than 1 and 2,
-//! or a finite ground metric other than L_1 and L_2): the distance bit for bit
-//! and the same matching. The fixture (`test/fixtures/diagram_wasserstein_bits.json`,
+//! `diagramWasserstein` on a grid of orders (1 to 3) and ground metrics (L_1
+//! to L_∞): the distance bit for bit and the same matching. Every result
+//! calls `pow` (the final root at least). The fixture (`test/fixtures/diagram_wasserstein_bits.json`,
 //! recorded by `scripts/record_diagram_bits.sh` from tda-wasm's copy of this
 //! code, whose `pow` is musl's) is what tda-wasm's Emscripten module returns;
 //! `packages/ot-wasm/test/diagram_bits.test.mjs` holds the shipped wasm to the
@@ -67,7 +67,7 @@ fn load() -> Fixture {
 }
 
 #[test]
-fn diagram_wasserstein_has_tda_wasms_bits_where_it_calls_pow() {
+fn diagram_wasserstein_has_tda_wasms_bits() {
     let fx = load();
     assert!(fx.oracle.contains("musl_math::pow"), "{}", fx.oracle);
     let (mut compared, mut report15) = (0, 0);
@@ -104,7 +104,7 @@ fn diagram_wasserstein_has_tda_wasms_bits_where_it_calls_pow() {
             report15 += usize::from(e.report15.is_some());
         }
     }
-    assert!(compared >= 800, "{compared} results");
+    assert!(compared >= 1300, "{compared} results");
     assert_eq!(report15, 7, "report 15's seven calls");
     assert!(
         differ.is_empty(),

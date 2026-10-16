@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Records test/fixtures/diagram_wasserstein_bits.json: the bits of the exact
 # Wasserstein distance between persistence diagrams (and its matching) as
-# @topolab/tda-wasm computes it, on every (order, internalP) where
-# persistence.rs calls pow, so that ot-wasm's diagramWasserstein can be held to
-# them bit for bit (research/rust-port-2026-10/20-ot-wasm-musl.md).
+# @topolab/tda-wasm computes it, on a grid of orders and ground metrics, so
+# that ot-wasm's diagramWasserstein can be held to them bit for bit
+# (research/rust-port-2026-10/20-ot-wasm-musl.md).
 #
 #   scripts/record_diagram_bits.sh <tda-wasm checkout> [ref] [--out file]
 #
@@ -20,13 +20,17 @@
 #     them (birth, death per point, in list order);
 #   - python_oracles: two diagram pairs of tda-wasm's
 #     test/fixtures/python_oracles.json (run at order 3 there), written below;
+#   - crafted: one pair whose order-2 root tells musl's pow(x, 0.5) from sqrt;
 #   - persistence: the cases of ot-wasm's test/fixtures/persistence.json with
 #     at most 60 points per diagram.
 # Orders 1, 1.5, 2, 2.5, 3 and ground metrics L_1, L_1.063, L_1.5, L_2, L_3,
-# L_inf, except the pairs where persistence.rs calls no pow (order 1 or 2 with
-# internalP 1, 2 or Infinity). L_1.063 is there for the diagonal factor
-# 2^(1/p - 1): compiler_builtins' pow and musl's agree on it for p = 1.5 and
-# 3 (and for every p = k/100 below 20), not for p = 1.063.
+# L_inf, all 30 pairs. persistence.rs calls pow for the final root
+# total^(1/order) at every order (exact at order 1; at order 2 musl's pow and
+# a sqrt can differ), for the costs at an order other than 1 and 2, and for
+# the ground metric and the diagonal factor at a finite internalP other than 1
+# and 2. L_1.063 is there for the diagonal factor 2^(1/p - 1):
+# compiler_builtins' pow and musl's agree on it for p = 1.5 and 3 (and for
+# every p = k/100 below 20), not for p = 1.063.
 #
 # Report 15 of research/rust-port-2026-10 lists the seven calls where the
 # wasm-bindgen build's f64::powf (compiler_builtins' libm) gave other bits than
@@ -116,9 +120,6 @@ fn main() {
         let mut results = Vec::new();
         for q in qs {
             for p in ps {
-                if (q == 1.0 || q == 2.0) && (p == 1.0 || p == 2.0 || p == f64::INFINITY) {
-                    continue;
-                }
                 let r = ot_diagram::persistence::wasserstein(&x, &y, q, p).unwrap();
                 let matching: Vec<i64> = r
                     .matching
@@ -162,6 +163,10 @@ cases.push({ name: 'python_oracles/8a5f7318',
   x: [1.5807200899923264, 2.6722310296860026, 1.0851878107795971, 3.077037358788134, 0.9838883371712756,
     4.699769476287268, 0.8026121962954912, 3.524454355791424, 1.6329374473663831, 3.073463911127554],
   y: [0.7408846974136127, 4.704880717510957, 0.6065587697093673, 4.508353743873093] });
+// Order 2 takes the final root as pow(total, 0.5), which differs from sqrt
+// (compiler_builtins' pow(x, 0.5)) on about 0.1% of arguments: here total =
+// 0.055^2 + 0.56^2 is one of them (internalP Infinity).
+cases.push({ name: 'crafted/order2_root', x: [0, 0.11, 0, 1.12], y: [] });
 const pd = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 pd.cases.forEach((c, k) => {
   if (c.x.length / 2 <= 60 && c.y.length / 2 <= 60) cases.push({ name: `persistence/${k}/${c.kind}`, x: c.x, y: c.y });
