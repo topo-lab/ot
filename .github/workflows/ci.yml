@@ -44,12 +44,15 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --no-deps --workspace
-      - name: Line coverage must be 100% (wasm-bindgen wrappers are exercised by the wasm job instead)
+      # Not counted: the wasm-bindgen wrappers (exercised by the wasm job instead),
+      # musl-math's generated tables (data.rs: its one function is evaluated only at
+      # compile time) and the test-only musl-math-oracle crate.
+      - name: Line coverage must be 100%
         if: matrix.os == 'ubuntu-latest'
         run: |
           rustup component add llvm-tools-preview
           cargo install cargo-llvm-cov --locked --version 0.9.1
-          cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs' --fail-under-lines 100
+          cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs|musl-math/src/data\.rs|musl-math-oracle/' --fail-under-lines 100
 
   wasm:
     name: wasm + npm package
@@ -79,8 +82,8 @@ jobs:
           tar xzf binaryen.tar.gz
           echo "$PWD/binaryen-version_123/bin" >> "$GITHUB_PATH"
       - run: scripts/build_wasm.sh
-      - name: wasm-bindgen wrapper tests in Node (real wasm)
-        run: cargo test -p ot-wasm --release --target wasm32-unknown-unknown --test web
+      - name: wasm-bindgen wrapper tests and the musl-math oracle in Node (real wasm)
+        run: cargo test -p ot-wasm --release --target wasm32-unknown-unknown --test web --test musl_math
       - run: npm ci --prefix packages/ot-wasm
       - run: npm run build:ts --prefix packages/ot-wasm
       - run: npm test --prefix packages/ot-wasm

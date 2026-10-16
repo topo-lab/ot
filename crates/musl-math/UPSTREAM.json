@@ -1,0 +1,26 @@
+{
+  "repository": "https://github.com/topo-lab/tda-wasm",
+  "commit": "f3043435563dfe3c0aff93fd953c915af9f00a9d",
+  "path": "rust",
+  "note": "Paths in the copied doc comments (rust/musl-math-oracle, emscripten/record.sh, run_wasm.mjs, examples/record.rs) are tda-wasm's. Here the wasm32 check is crates/ot-wasm/tests/musl_math.rs; the fixtures are re-recorded in tda-wasm and copied with --from.",
+  "files": {
+    "musl-math/Cargo.toml": "dbf2f2ea1774b6d89ad7f4934515aa27f45563f3160cab534658e4f5f3f5ffb2",
+    "musl-math/src/lib.rs": "27d8f09752e9a33b0130e1deb219d6a670a94121cf0aec273acae0f9f6e1e8c8",
+    "musl-math/src/data.rs": "affddcd21193b2b0b33b9377a509d12bec68a11df6aa4a80f0aedf3cc7d44556",
+    "musl-math/src/exp.rs": "5bdb7a61fb32d88a2f45bcc7cd6f2de3ecdc12ceecd79172e30d443467faddfb",
+    "musl-math/src/hypot.rs": "4404ca0409959819ce7b4ee363de7e85469b3b5c7652ff90f8c19c37ba6632af",
+    "musl-math/src/log.rs": "a3de9ad79f92a2599aade065350e0b2e993e09d4a09c848259d4f9fe6f67623f",
+    "musl-math/src/pow.rs": "5649e2146330a8b06053a1283833df7793d42ac30eee422d23b123524c5d91de",
+    "musl-math-oracle/Cargo.toml": "e56951269b183ed6249cc964eca8a1419e02d54f83e45215e16cc795f633359e",
+    "musl-math-oracle/src/lib.rs": "364ddcdab6987339ba8dcb4517222c91f97fd5ec70dc2eb8e51c4a58aeab260f",
+    "musl-math-oracle/tests/oracle.rs": "dc6d3e70333210a036a43fe7ce291deb09661f038d9a0fa78ff4f14e14fa21e2",
+    "musl-math-oracle/examples/bench.rs": "38c6b01aa694ba391d6921f53faeca66dde36a9c2c0f49754e9fbd9de58dc2f9",
+    "musl-math-oracle/fixtures/exp.edges.bin": "708aed918a86df4c03ac754472a138cccc57d18669e0f23e7bfb4009e8961a15",
+    "musl-math-oracle/fixtures/log.edges.bin": "f29b581db1b99c80197d03d9872721cac4ea0e508682f73acc751633da2afcd9",
+    "musl-math-oracle/fixtures/pow.edges.bin": "cfa5fb811e35fd332864587d2b2ed2c390655f561194312ce01630aee37aadde",
+    "musl-math-oracle/fixtures/hypot.edges.bin": "8f06db001fdf9bc4144c9c516b8c8c254e33863dab6223137523d35d01088cac",
+    "musl-math-oracle/fixtures/random.txt": "d40819bc3898404370da7c068d8014219debe7d7def4b610fade91ad44356c7d",
+    "musl-math-oracle/fixtures/sample.txt": "9e9b9c377fadfa6958936f007a46ac8ea8c1b75063bc501f625232ab64056af8",
+    "musl-math-oracle/fixtures/sensitive.txt": "730ccd38f99f2df2c7735c25a1403fcfce0579c5af28cc8ffe12bc90f7482bb1"
+  }
+}

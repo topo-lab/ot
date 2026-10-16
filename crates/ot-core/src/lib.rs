@@ -1,10 +1,12 @@
 //! # ot-core
 //!
-//! Dependency-free optimal transport (OT) solvers written from the primary
-//! papers; the network simplex pivot in [`emd`] is derived from LEMON (see its
-//! module documentation and `THIRD_PARTY_LICENSES.md`), and the logarithm of
-//! [`directions`] is fdlibm's (Sun Microsystems, notice in
-//! `THIRD_PARTY_LICENSES.md`). Everything here
+//! Optimal transport (OT) solvers with no external dependencies, written from
+//! the primary papers; the network simplex pivot in [`emd`] is derived from
+//! LEMON (see its module documentation and `THIRD_PARTY_LICENSES.md`), the
+//! logarithm of [`directions`] is fdlibm's (Sun Microsystems, notice in
+//! `THIRD_PARTY_LICENSES.md`), and [`persistence`] takes its powers from
+//! `musl_math::pow` (this workspace's port of musl's `pow`, MIT), so that its
+//! distances have the bits of @topolab/tda-wasm's on every target. Everything here
 //! compiles to `wasm32-unknown-unknown` with no platform dependencies and is
 //! the CPU reference for the WebGPU kernels in the `@topolab/ot-wasm` npm package.
 //!

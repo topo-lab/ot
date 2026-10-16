@@ -190,7 +190,7 @@ fn ground(u: [f64; 2], v: [f64; 2], p: f64) -> f64 {
     } else if p == 2.0 {
         (a * a + b * b).sqrt()
     } else {
-        (a.powf(p) + b.powf(p)).powf(1.0 / p)
+        musl_math::pow(musl_math::pow(a, p) + musl_math::pow(b, p), 1.0 / p)
     }
 }
 
@@ -199,7 +199,7 @@ fn diag_factor(p: f64) -> f64 {
     if p == f64::INFINITY {
         0.5
     } else {
-        2f64.powf(1.0 / p - 1.0)
+        musl_math::pow(2.0, 1.0 / p - 1.0)
     }
 }
 
@@ -211,7 +211,7 @@ fn pow_q(x: f64, q: f64) -> f64 {
     } else if q == 2.0 {
         x * x
     } else {
-        x.powf(q)
+        musl_math::pow(x, q)
     }
 }
 
@@ -289,7 +289,7 @@ pub fn wasserstein(
         }
     }
     Ok(DiagramMatching {
-        distance: total.powf(1.0 / order),
+        distance: musl_math::pow(total, 1.0 / order),
         matching,
     })
 }

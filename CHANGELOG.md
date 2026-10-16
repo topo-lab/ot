@@ -10,6 +10,36 @@
   locally, without changing repository visibility or publishing anything.
 ## 0.2.0 (unreleased)
 
+### `diagramWasserstein` takes musl's `pow` (2026-10-16)
+
+A change of result bits, not of the API.
+
+- `crates/ot-core/src/persistence.rs` computes its powers (the ground
+  metric `L_p` for a finite `internalP` other than 1 and 2, the diagonal
+  factor, the costs for an order other than 1 and 2, and the final root)
+  with `musl_math::pow` instead of `f64::powf`. `crates/musl-math` is a copy
+  of @topolab/tda-wasm's `rust/musl-math`, a port of the `pow` (and `exp`,
+  `log`, `hypot`) of Emscripten 4.0.15's musl, checked against musl's
+  recorded results on 5.2 million random cases and the edge cases, natively
+  and on `wasm32-unknown-unknown` (`crates/musl-math-oracle`,
+  `crates/ot-wasm/tests/musl_math.rs`). `scripts/sync-musl-math.mjs` keeps
+  the copy equal to tda-wasm's (`--check` runs in `npm test`).
+- Why: tda-wasm's copy of `persistence.rs` made the same change, so the two
+  packages' `diagramWasserstein` gave different bits. Now they give the same
+  distance bits and matching on the 874 results of
+  `test/fixtures/diagram_wasserstein_bits.json` (recorded from tda-wasm's
+  code; orders 1 to 3, `internalP` 1, 1.5, 2, 3 and `Infinity`).
+- Effect on results: on that fixture the wasm before this change differed
+  in 122 of 874 results: 110 distances by 1 ulp, 3 by 2 ulps, and 10
+  matchings (tied costs, where an ulp in a cost picks another optimal
+  matching). Natively (arm64 macOS) 2 of 874 differed by 1 ulp. Results
+  without a `pow` call (order 1 or 2 with `internalP` 1, 2 or `Infinity`)
+  and `diagramBottleneck` are unchanged. musl's `pow` is the correctly
+  rounded one in about 99.75% of the arguments where it and Rust's differ
+  (tda-wasm's measurement).
+- The shipped wasm grows by 2,372 bytes (measured with binaryen 132 locally;
+  the size budget step reports binaryen 123's).
+
 ### Sinkhorn `converged` certifies the reported residual (2026-10-15)
 
 A behaviour change of `sinkhorn` and `sinkhornDivergence`, not a speedup.

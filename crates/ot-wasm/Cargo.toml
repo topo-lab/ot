@@ -21,3 +21,5 @@ js-sys = "0.3"
 
 [dev-dependencies]
 wasm-bindgen-test = "0.3"
+# The musl-math oracle on wasm32-unknown-unknown (tests/musl_math.rs).
+musl-math-oracle = { path = "../musl-math-oracle" }

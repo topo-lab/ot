@@ -1,6 +1,6 @@
 [package]
 name = "ot-core"
-description = "Dependency-free optimal transport solvers (Sinkhorn, exact EMD via network simplex, 1-D/sliced, unbalanced, barycenters, Gromov–Wasserstein), written from the primary papers; the network simplex pivot is derived from LEMON (BSL-1.0), the logarithm of randomDirections from fdlibm (SunPro)."
+description = "Optimal transport solvers with no external dependencies (Sinkhorn, exact EMD via network simplex, 1-D/sliced, unbalanced, barycenters, Gromov–Wasserstein), written from the primary papers; the network simplex pivot is derived from LEMON (BSL-1.0), the logarithm of randomDirections from fdlibm (SunPro), and the persistence distances take musl's pow from the musl-math crate (MIT)."
 version.workspace = true
 edition.workspace = true
 # emd.rs holds code derived from LEMON (Boost Software License 1.0), fdlibm.rs
@@ -17,8 +17,11 @@ publish = false
 crate-type = ["rlib"]
 
 [dependencies]
-# Intentionally no runtime dependencies: everything must compile to wasm32-unknown-unknown
-# with no allocator/platform surprises.
+# No external runtime dependencies: everything must compile to wasm32-unknown-unknown
+# with no allocator/platform surprises. musl-math is this workspace's port of musl's
+# pow (MIT; copied from tda-wasm, see crates/musl-math/UPSTREAM.json): persistence.rs
+# takes its powers from it so that diagramWasserstein has @topolab/tda-wasm's bits.
+musl-math = { path = "../musl-math" }
 
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }
