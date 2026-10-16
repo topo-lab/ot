@@ -22,9 +22,11 @@
 #     test/fixtures/python_oracles.json (run at order 3 there), written below;
 #   - persistence: the cases of ot-wasm's test/fixtures/persistence.json with
 #     at most 60 points per diagram.
-# Orders 1, 1.5, 2, 2.5, 3 and ground metrics L_1, L_1.5, L_2, L_3, L_inf,
-# except the pairs where persistence.rs calls no pow (order 1 or 2 with
-# internalP 1, 2 or Infinity).
+# Orders 1, 1.5, 2, 2.5, 3 and ground metrics L_1, L_1.063, L_1.5, L_2, L_3,
+# L_inf, except the pairs where persistence.rs calls no pow (order 1 or 2 with
+# internalP 1, 2 or Infinity). L_1.063 is there for the diagonal factor
+# 2^(1/p - 1): compiler_builtins' pow and musl's agree on it for p = 1.5 and
+# 3 (and for every p = k/100 below 20), not for p = 1.063.
 #
 # Report 15 of research/rust-port-2026-10 lists the seven calls where the
 # wasm-bindgen build's f64::powf (compiler_builtins' libm) gave other bits than
@@ -107,7 +109,7 @@ fn nums(v: &Value) -> Vec<f64> {
 fn main() {
     let input: Value = serde_json::from_str(&std::io::read_to_string(std::io::stdin()).unwrap()).unwrap();
     let qs = [1.0, 1.5, 2.0, 2.5, 3.0];
-    let ps = [1.0, 1.5, 2.0, 3.0, f64::INFINITY];
+    let ps = [1.0, 1.063, 1.5, 2.0, 3.0, f64::INFINITY];
     let mut cases = Vec::new();
     for c in input.as_array().unwrap() {
         let (x, y) = (nums(&c["x"]), nums(&c["y"]));

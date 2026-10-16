@@ -26,13 +26,13 @@ A change of result bits, not of the API.
   the copy equal to tda-wasm's (`--check` runs in `npm test`).
 - Why: tda-wasm's copy of `persistence.rs` made the same change, so the two
   packages' `diagramWasserstein` gave different bits. Now they give the same
-  distance bits and matching on the 874 results of
+  distance bits and matching on the 1,104 results of
   `test/fixtures/diagram_wasserstein_bits.json` (recorded from tda-wasm's
-  code; orders 1 to 3, `internalP` 1, 1.5, 2, 3 and `Infinity`).
+  code; orders 1 to 3, `internalP` 1, 1.063, 1.5, 2, 3 and `Infinity`).
 - Effect on results: on that fixture the wasm before this change differed
-  in 122 of 874 results: 110 distances by 1 ulp, 3 by 2 ulps, and 10
+  in 196 of 1,104 results: 166 distances by 1 ulp, 16 by 2 ulps, and 18
   matchings (tied costs, where an ulp in a cost picks another optimal
-  matching). Natively (arm64 macOS) 2 of 874 differed by 1 ulp. Results
+  matching). Natively (arm64 macOS) 54 of 1,104 differed. Results
   without a `pow` call (order 1 or 2 with `internalP` 1, 2 or `Infinity`)
   and `diagramBottleneck` are unchanged. musl's `pow` is the correctly
   rounded one in about 99.75% of the arguments where it and Rust's differ
