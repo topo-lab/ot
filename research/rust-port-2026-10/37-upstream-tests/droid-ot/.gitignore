@@ -1,6 +1,0 @@
-sources/
-.venv/
-__pycache__/
-captured_pot.json
-comparison.json
-gate-work/

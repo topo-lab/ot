@@ -12,7 +12,7 @@
 
 - Add data-only upstream OT regression fixtures with pinned provenance for
   POT, SciPy, LEMON and OTT-JAX, explicit scope exclusions and disagreement
-  records; run package tests through `scripts/run_test_files.mjs`.
+  records.
 
 ### Every f64x2 lane read goes through an integer lane, for Rosetta for Linux (2026-10-17)
 

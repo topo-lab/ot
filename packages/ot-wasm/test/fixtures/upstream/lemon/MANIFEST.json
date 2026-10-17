@@ -11,7 +11,7 @@
     "license": "BSL-1.0"
   },
   "policy": "Only numerical inputs, outputs, properties and source identifiers are redistributed. No upstream code or comments.",
-  "inventory_file": "research/rust-port-2026-10/37-upstream-tests/droid-ot/lemon-inventory.json",
+  "inventory_file": "External topolab research: rust-port-2026-10/37-upstream-tests/droid-ot/lemon-inventory.json (documentation only; not required to run tests)",
   "coverage": "Inventoried repository sources; converted and excluded cases below. An inventory is discovery, not a claim that every discovered test has been converted.",
   "cases": [
     {
