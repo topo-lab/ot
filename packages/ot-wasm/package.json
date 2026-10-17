@@ -59,7 +59,7 @@
     "build:wasm": "../../scripts/build_wasm.sh",
     "build:ts": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && node scripts/embed_wgsl.mjs && tsc -p tsconfig.json && node scripts/link_pkg.mjs",
     "typecheck": "node scripts/embed_wgsl.mjs && tsc -p tsconfig.json --noEmit",
-    "test": "node scripts/check_package_docs.mjs && node --test test/*.test.mjs",
+    "test": "node scripts/check_package_docs.mjs && node ../../scripts/run_test_files.mjs 'test/*.test.mjs'",
     "test:gpu": "node test/run_gpu_parity.mjs",
     "test:rosetta": "../../scripts/rosetta_check.sh",
     "bench:gpu": "GPU_PAGE=test/gpu_bench.html node test/run_gpu_parity.mjs",
