@@ -1,0 +1,1044 @@
+{
+  "schema_version": 1,
+  "package": "scipy",
+  "upstream": {
+    "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/LICENSE.txt",
+    "repository_url": "https://github.com/scipy/scipy",
+    "version": "1.15.3",
+    "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+    "original_path": "LICENSE.txt",
+    "test_name": "repository license",
+    "license": "BSD-3-Clause"
+  },
+  "policy": "Only numerical inputs, outputs, properties and source identifiers are redistributed. No upstream code or comments.",
+  "inventory_file": "External topolab research: rust-port-2026-10/37-upstream-tests/droid-ot/scipy-inventory.json (documentation only; not required to run tests)",
+  "coverage": "Inventoried repository sources; converted and excluded cases below. An inventory is discovery, not a claim that every discovered test has been converted.",
+  "cases": [
+    {
+      "id": "wasserstein-00",
+      "file": "wasserstein-00.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_simple:L8654",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-01",
+      "file": "wasserstein-01.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_simple:L8656",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-02",
+      "file": "wasserstein-02.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_simple:L8659",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-03",
+      "file": "wasserstein-03.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_simple:L8662",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-04",
+      "file": "wasserstein-04.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_same_distribution:L8669",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-05",
+      "file": "wasserstein-05.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_same_distribution:L8671",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-06",
+      "file": "wasserstein-06.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_shift:L8678",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-07",
+      "file": "wasserstein-07.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_shift:L8679",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-08",
+      "file": "wasserstein-08.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_shift:L8681",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-09",
+      "file": "wasserstein-09.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_shift:L8684",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-10",
+      "file": "wasserstein-10.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_combine_weights:L8692",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-11",
+      "file": "wasserstein-11.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_combine_weights:L8695",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-12",
+      "file": "wasserstein-12.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_zero_weight:L8717",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "wasserstein-13",
+      "file": "wasserstein-13.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_zero_weight:L8719",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy 1.15.3; numeric assertions and equivalence properties in the source test.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic/zero results; otherwise the existing 1-D oracle absolute gate 1e-10."
+      }
+    },
+    {
+      "id": "collapse-False",
+      "file": "collapse-False.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_collapse",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy; upstream asserts the absolute first moment.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing 1-D oracle gate."
+      }
+    },
+    {
+      "id": "collapse-True",
+      "file": "collapse-True.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestWassersteinDistance.test_collapse",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy; upstream asserts the absolute first moment.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing 1-D oracle gate."
+      }
+    },
+    {
+      "id": "doc-wasserstein-0",
+      "file": "doc-wasserstein-0.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/_stats_py.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/_stats_py.py",
+          "test_name": "wasserstein_distance docstring",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy; the documentation also prints the numerical answer.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic results or the existing 1-D gate."
+      }
+    },
+    {
+      "id": "doc-wasserstein-1",
+      "file": "doc-wasserstein-1.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/_stats_py.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/_stats_py.py",
+          "test_name": "wasserstein_distance docstring",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy; the documentation also prints the numerical answer.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact dyadic results or the existing 1-D gate."
+      }
+    },
+    {
+      "id": "doc-wasserstein-2",
+      "file": "doc-wasserstein-2.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/_stats_py.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/_stats_py.py",
+          "test_name": "wasserstein_distance docstring",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy; the documentation also prints the numerical answer.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Exact dyadic results or the existing 1-D gate."
+      }
+    },
+    {
+      "id": "validation-8442",
+      "file": "validation-8442.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestCdfDistanceValidation.test_distinct_value_and_weight_lengths:L8442",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Asserted and reproduced SciPy ValueError; mapped to the public JS RangeError value-validation contract.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact rejection, not text matching across languages."
+      }
+    },
+    {
+      "id": "validation-8444",
+      "file": "validation-8444.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestCdfDistanceValidation.test_distinct_value_and_weight_lengths:L8444",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Asserted and reproduced SciPy ValueError; mapped to the public JS RangeError value-validation contract.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact rejection, not text matching across languages."
+      }
+    },
+    {
+      "id": "validation-8449",
+      "file": "validation-8449.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestCdfDistanceValidation.test_zero_weight:L8449",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Asserted and reproduced SciPy ValueError; mapped to the public JS RangeError value-validation contract.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact rejection, not text matching across languages."
+      }
+    },
+    {
+      "id": "validation-8451",
+      "file": "validation-8451.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestCdfDistanceValidation.test_zero_weight:L8451",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Asserted and reproduced SciPy ValueError; mapped to the public JS RangeError value-validation contract.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact rejection, not text matching across languages."
+      }
+    },
+    {
+      "id": "validation-8456",
+      "file": "validation-8456.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestCdfDistanceValidation.test_negative_weights:L8456",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Asserted and reproduced SciPy ValueError; mapped to the public JS RangeError value-validation contract.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact rejection, not text matching across languages."
+      }
+    },
+    {
+      "id": "validation-8462",
+      "file": "validation-8462.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestCdfDistanceValidation.test_empty_distribution:L8462",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Asserted and reproduced SciPy ValueError; mapped to the public JS RangeError value-validation contract.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact rejection, not text matching across languages."
+      }
+    },
+    {
+      "id": "validation-8463",
+      "file": "validation-8463.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/stats/tests/test_stats.py",
+          "test_name": "TestCdfDistanceValidation.test_empty_distribution:L8463",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Asserted and reproduced SciPy ValueError; mapped to the public JS RangeError value-validation contract.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Exact rejection, not text matching across languages."
+      }
+    },
+    {
+      "id": "assignment-0-0",
+      "file": "assignment-0-0.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/sparse/csgraph/tests/test_matching.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/sparse/csgraph/tests/test_matching.py",
+          "test_name": "linear_sum_assignment_test_cases",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-0-1",
+      "file": "assignment-0-1.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/sparse/csgraph/tests/test_matching.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/sparse/csgraph/tests/test_matching.py",
+          "test_name": "linear_sum_assignment_test_cases",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-1-0",
+      "file": "assignment-1-0.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/sparse/csgraph/tests/test_matching.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/sparse/csgraph/tests/test_matching.py",
+          "test_name": "linear_sum_assignment_test_cases",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-1-1",
+      "file": "assignment-1-1.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/sparse/csgraph/tests/test_matching.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/sparse/csgraph/tests/test_matching.py",
+          "test_name": "linear_sum_assignment_test_cases",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-2-0",
+      "file": "assignment-2-0.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/sparse/csgraph/tests/test_matching.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/sparse/csgraph/tests/test_matching.py",
+          "test_name": "linear_sum_assignment_test_cases",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-2-1",
+      "file": "assignment-2-1.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/sparse/csgraph/tests/test_matching.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/sparse/csgraph/tests/test_matching.py",
+          "test_name": "linear_sum_assignment_test_cases",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-3-0",
+      "file": "assignment-3-0.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/sparse/csgraph/tests/test_matching.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/sparse/csgraph/tests/test_matching.py",
+          "test_name": "linear_sum_assignment_test_cases",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-3-1",
+      "file": "assignment-3-1.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/sparse/csgraph/tests/test_matching.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/sparse/csgraph/tests/test_matching.py",
+          "test_name": "linear_sum_assignment_test_cases",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-4-0",
+      "file": "assignment-4-0.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/optimize/_lsap.c",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/optimize/_lsap.c",
+          "test_name": "scipy.optimize.linear_sum_assignment docstring",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-4-1",
+      "file": "assignment-4-1.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/optimize/_lsap.c",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/optimize/_lsap.c",
+          "test_name": "scipy.optimize.linear_sum_assignment docstring",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-5-0",
+      "file": "assignment-5-0.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/optimize/tests/test_linear_assignment.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/optimize/tests/test_linear_assignment.py",
+          "test_name": "test_linear_sum_assignment_input_object",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-5-1",
+      "file": "assignment-5-1.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/optimize/tests/test_linear_assignment.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/optimize/tests/test_linear_assignment.py",
+          "test_name": "test_linear_sum_assignment_input_object",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-6-0",
+      "file": "assignment-6-0.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/optimize/tests/test_linear_assignment.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/optimize/tests/test_linear_assignment.py",
+          "test_name": "test_linear_sum_assignment_input_bool",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-6-1",
+      "file": "assignment-6-1.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/optimize/tests/test_linear_assignment.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/optimize/tests/test_linear_assignment.py",
+          "test_name": "test_linear_sum_assignment_input_bool",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-7-0",
+      "file": "assignment-7-0.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/optimize/tests/test_linear_assignment.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/optimize/tests/test_linear_assignment.py",
+          "test_name": "test_constant_cost_matrix",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "assignment-7-1",
+      "file": "assignment-7-1.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/optimize/tests/test_linear_assignment.py",
+          "repository_url": "https://github.com/scipy/scipy",
+          "version": "1.15.3",
+          "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+          "original_path": "scipy/optimize/tests/test_linear_assignment.py",
+          "test_name": "test_constant_cost_matrix",
+          "license": "BSD-3-Clause"
+        }
+      ],
+      "expected_obtained": "Recorded installed SciPy's assignment and integer objective, including transposes and the equivalent negated-cost maximization.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    }
+  ],
+  "excluded": [
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+      "repository_url": "https://github.com/scipy/scipy",
+      "version": "1.15.3",
+      "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+      "original_path": "scipy/stats/tests/test_stats.py",
+      "test_name": "TestWassersteinDistance.test_inf_values:L8725",
+      "license": "BSD-3-Clause",
+      "reason": "Infinite coordinates are outside ot-wasm's finite support contract."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+      "repository_url": "https://github.com/scipy/scipy",
+      "version": "1.15.3",
+      "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+      "original_path": "scipy/stats/tests/test_stats.py",
+      "test_name": "TestWassersteinDistance.test_inf_values:L8728",
+      "license": "BSD-3-Clause",
+      "reason": "Infinite coordinates are outside ot-wasm's finite support contract."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+      "repository_url": "https://github.com/scipy/scipy",
+      "version": "1.15.3",
+      "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+      "original_path": "scipy/stats/tests/test_stats.py",
+      "test_name": "TestWassersteinDistance.test_inf_values:L8731",
+      "license": "BSD-3-Clause",
+      "reason": "Infinite coordinates are outside ot-wasm's finite support contract."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+      "repository_url": "https://github.com/scipy/scipy",
+      "version": "1.15.3",
+      "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+      "original_path": "scipy/stats/tests/test_stats.py",
+      "test_name": "TestWassersteinDistance.test_inf_values:L8736",
+      "license": "BSD-3-Clause",
+      "reason": "Infinite coordinates are outside ot-wasm's finite support contract."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/stats/tests/test_stats.py",
+      "repository_url": "https://github.com/scipy/scipy",
+      "version": "1.15.3",
+      "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+      "original_path": "scipy/stats/tests/test_stats.py",
+      "test_name": "TestCdfDistanceValidation.test_inf_weight",
+      "license": "BSD-3-Clause",
+      "reason": "Nonfinite weight data are not represented in JSON."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/sparse/csgraph/tests/test_matching.py",
+      "repository_url": "https://github.com/scipy/scipy",
+      "version": "1.15.3",
+      "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+      "original_path": "scipy/sparse/csgraph/tests/test_matching.py",
+      "test_name": "linear_sum_assignment_test_cases infinity pattern",
+      "license": "BSD-3-Clause",
+      "reason": "Forbidden edges represented by infinity are not finite OT costs."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/optimize/tests/test_linear_assignment.py",
+      "repository_url": "https://github.com/scipy/scipy",
+      "version": "1.15.3",
+      "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+      "original_path": "scipy/optimize/tests/test_linear_assignment.py",
+      "test_name": "test_two_methods_give_same_result_on_many_sparse_inputs",
+      "license": "BSD-3-Clause",
+      "reason": "Sparse forbidden-edge assignment uses infinity costs."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/optimize/tests/test_linear_assignment.py",
+      "repository_url": "https://github.com/scipy/scipy",
+      "version": "1.15.3",
+      "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+      "original_path": "scipy/optimize/tests/test_linear_assignment.py",
+      "test_name": "test_linear_sum_assignment_trivial_cost",
+      "license": "BSD-3-Clause",
+      "reason": "Empty assignment is not positive-mass transport."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/scipy/scipy/blob/e29dcb65a2040f04819b426a04b60d44a8f69c04/scipy/optimize/tests/test_linear_assignment.py",
+      "repository_url": "https://github.com/scipy/scipy",
+      "version": "1.15.3",
+      "commit": "e29dcb65a2040f04819b426a04b60d44a8f69c04",
+      "original_path": "scipy/optimize/tests/test_linear_assignment.py",
+      "test_name": "dtype and invalid input tests",
+      "license": "BSD-3-Clause",
+      "reason": "NumPy object/string/bool matrix coercion is not the JS API's type contract."
+    }
+  ],
+  "inventory_path_base": "external topolab research folder (not a runtime dependency)"
+}

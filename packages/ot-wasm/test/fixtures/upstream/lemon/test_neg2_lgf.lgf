@@ -1,0 +1,7 @@
+@nodes
+label   sup
+    1   100
+    2  -300
+@arcs
+      cost
+1 2     -1

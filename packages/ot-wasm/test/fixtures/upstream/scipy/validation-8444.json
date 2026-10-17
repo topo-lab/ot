@@ -1,0 +1,1 @@
+{"id":"validation-8444","kind":"one_d_error","input":{"x":[1],"y":[2],"a":[1,0]},"expected":{"error":"RangeError"},"upstream_expected":{"error":"ValueError"}}

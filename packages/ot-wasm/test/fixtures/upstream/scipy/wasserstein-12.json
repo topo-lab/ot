@@ -1,0 +1,1 @@
+{"id":"wasserstein-12","kind":"one_d","input":{"x":[1,2,100000],"y":[1,1],"p":1,"a":[1,1,0],"b":[1,1]},"expected":{"value":0.5}}
