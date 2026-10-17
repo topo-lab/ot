@@ -1,0 +1,868 @@
+{
+  "schema_version": 1,
+  "package": "ott",
+  "upstream": {
+    "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/LICENSE",
+    "repository_url": "https://github.com/ott-jax/ott",
+    "version": "0.6.0",
+    "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+    "original_path": "LICENSE",
+    "test_name": "repository license",
+    "license": "Apache-2.0"
+  },
+  "policy": "Only numerical inputs, outputs, properties and source identifiers are redistributed. No upstream code or comments.",
+  "inventory_file": "research/rust-port-2026-10/37-upstream-tests/droid-ot/ott-inventory.json",
+  "coverage": "Inventoried repository sources; converted and excluded cases below. An inventory is discovery, not a claim that every discovered test has been converted.",
+  "cases": [
+    {
+      "id": "quantile-00",
+      "file": "quantile-00.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[Euclidean]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-01",
+      "file": "quantile-01.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[Euclidean]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-02",
+      "file": "quantile-02.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[Euclidean]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-03",
+      "file": "quantile-03.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[Euclidean]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-04",
+      "file": "quantile-04.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[Euclidean]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-05",
+      "file": "quantile-05.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[SqEuclidean]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-06",
+      "file": "quantile-06.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[SqEuclidean]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-07",
+      "file": "quantile-07.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[SqEuclidean]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-08",
+      "file": "quantile-08.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[SqEuclidean]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-09",
+      "file": "quantile-09.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[SqEuclidean]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-10",
+      "file": "quantile-10.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[SqPNorm]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-11",
+      "file": "quantile-11.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[SqPNorm]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-12",
+      "file": "quantile-12.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[SqPNorm]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-13",
+      "file": "quantile-13.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[SqPNorm]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-14",
+      "file": "quantile-14.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[SqPNorm]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-15",
+      "file": "quantile-15.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[PNormP]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-16",
+      "file": "quantile-16.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[PNormP]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-17",
+      "file": "quantile-17.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[PNormP]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-18",
+      "file": "quantile-18.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[PNormP]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-19",
+      "file": "quantile-19.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_solvers_match[PNormP]",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-20",
+      "file": "quantile-20.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_cdf_distance_and_scipy",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-21",
+      "file": "quantile-21.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_cdf_distance_and_scipy",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-22",
+      "file": "quantile-22.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_cdf_distance_and_scipy",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-23",
+      "file": "quantile-23.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_cdf_distance_and_sinkhorn",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-24",
+      "file": "quantile-24.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_cdf_distance_and_sinkhorn",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-25",
+      "file": "quantile-25.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_cdf_distance_and_sinkhorn",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-26",
+      "file": "quantile-26.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_cdf_distance_and_sinkhorn",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-27",
+      "file": "quantile-27.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_cdf_distance_and_sinkhorn",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-28",
+      "file": "quantile-28.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_cdf_distance_and_sinkhorn",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-29",
+      "file": "quantile-29.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_cdf_distance_and_scipy uniform",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-30",
+      "file": "quantile-30.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_cdf_distance_and_scipy uniform",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "quantile-31",
+      "file": "quantile-31.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/univariate_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/univariate_test.py",
+          "test_name": "TestUnivariate.test_cdf_distance_and_scipy uniform",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Ran pinned upstream test/fixture with JAX x64 and key(0); recorded the installed OTT quantile solver's complete coordinate plan and cost.",
+      "tolerance": {
+        "absolute": 1e-10,
+        "relative": 0,
+        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+      }
+    },
+    {
+      "id": "grid-x_perturbation-0",
+      "file": "grid-x_perturbation-0.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/sinkhorn_diff_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/sinkhorn_diff_test.py",
+          "test_name": "TestSinkhornGradGrid.test_diff_sinkhorn_x_grid_x_perturbation",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Executed the upstream test, captured its concrete grid and weights, and recorded installed OTT's full primal plan with tightened stopping.",
+      "tolerance": {
+        "absolute": 1e-08,
+        "relative": 0,
+        "reason": "Existing balanced Sinkhorn cost/plan oracle gate, not bitwise comparison of iterations."
+      }
+    },
+    {
+      "id": "grid-x_perturbation-1",
+      "file": "grid-x_perturbation-1.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/sinkhorn_diff_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/sinkhorn_diff_test.py",
+          "test_name": "TestSinkhornGradGrid.test_diff_sinkhorn_x_grid_x_perturbation",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Executed the upstream test, captured its concrete grid and weights, and recorded installed OTT's full primal plan with tightened stopping.",
+      "tolerance": {
+        "absolute": 1e-08,
+        "relative": 0,
+        "reason": "Existing balanced Sinkhorn cost/plan oracle gate, not bitwise comparison of iterations."
+      }
+    },
+    {
+      "id": "grid-weights_perturbation-0",
+      "file": "grid-weights_perturbation-0.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/sinkhorn_diff_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/sinkhorn_diff_test.py",
+          "test_name": "TestSinkhornGradGrid.test_diff_sinkhorn_x_grid_weights_perturbation",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Executed the upstream test, captured its concrete grid and weights, and recorded installed OTT's full primal plan with tightened stopping.",
+      "tolerance": {
+        "absolute": 1e-08,
+        "relative": 0,
+        "reason": "Existing balanced Sinkhorn cost/plan oracle gate, not bitwise comparison of iterations."
+      }
+    },
+    {
+      "id": "grid-weights_perturbation-1",
+      "file": "grid-weights_perturbation-1.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/sinkhorn_diff_test.py",
+          "repository_url": "https://github.com/ott-jax/ott",
+          "version": "0.6.0",
+          "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+          "original_path": "tests/solvers/linear/sinkhorn_diff_test.py",
+          "test_name": "TestSinkhornGradGrid.test_diff_sinkhorn_x_grid_weights_perturbation",
+          "license": "Apache-2.0"
+        }
+      ],
+      "expected_obtained": "Executed the upstream test, captured its concrete grid and weights, and recorded installed OTT's full primal plan with tightened stopping.",
+      "tolerance": {
+        "absolute": 1e-08,
+        "relative": 0,
+        "reason": "Existing balanced Sinkhorn cost/plan oracle gate, not bitwise comparison of iterations."
+      }
+    }
+  ],
+  "excluded": [
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/geometry/costs_test.py",
+      "repository_url": "https://github.com/ott-jax/ott",
+      "version": "0.6.0",
+      "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+      "original_path": "tests/geometry/costs_test.py",
+      "test_name": "TestCostFn.test_cosine",
+      "license": "Apache-2.0",
+      "reason": "No cosine pairwise-cost API."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/geometry/costs_test.py",
+      "repository_url": "https://github.com/ott-jax/ott",
+      "version": "0.6.0",
+      "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+      "original_path": "tests/geometry/costs_test.py",
+      "test_name": "TestBuresBarycenter.test_bures",
+      "license": "Apache-2.0",
+      "reason": "No Gaussian/Bures covariance barycenter API."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/sinkhorn_diff_test.py",
+      "repository_url": "https://github.com/ott-jax/ott",
+      "version": "0.6.0",
+      "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+      "original_path": "tests/solvers/linear/sinkhorn_diff_test.py",
+      "test_name": "autodiff and implicit Jacobian assertions",
+      "license": "Apache-2.0",
+      "reason": "No differentiation API; only the finite grid primal inputs above are converted."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/continuous_barycenter_test.py",
+      "repository_url": "https://github.com/ott-jax/ott",
+      "version": "0.6.0",
+      "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+      "original_path": "tests/solvers/linear/continuous_barycenter_test.py",
+      "test_name": "continuous barycenter examples",
+      "license": "Apache-2.0",
+      "reason": "No moving/free-support barycenter API."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/ott-jax/ott/blob/5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4/tests/solvers/linear/sinkhorn_lr_test.py",
+      "repository_url": "https://github.com/ott-jax/ott",
+      "version": "0.6.0",
+      "commit": "5aa6da0fbd8fe9c255b749ac5fb49f3092860cc4",
+      "original_path": "tests/solvers/linear/sinkhorn_lr_test.py",
+      "test_name": "low-rank factorization assertions",
+      "license": "Apache-2.0",
+      "reason": "No low-rank solver API."
+    }
+  ],
+  "inventory_path_base": "repository root"
+}

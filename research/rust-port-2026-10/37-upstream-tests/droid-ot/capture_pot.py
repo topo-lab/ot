@@ -12,6 +12,8 @@ import json
 import os
 from pathlib import Path
 import sys
+import doctest
+import runpy
 
 for backend in ("PYTORCH", "JAX", "CUPY", "TENSORFLOW"):
     os.environ[f"POT_BACKEND_DISABLE_{backend}"] = "1"
@@ -52,6 +54,14 @@ def save_case(kind, parameters, name, controls):
 
 def extract(kind, bound):
     p = bound.arguments
+    if kind == "emd_1d":
+        x, y = numeric(p["x_a"]).reshape(-1, 1), numeric(p["x_b"]).reshape(-1, 1)
+        metric = p.get("metric", "sqeuclidean")
+        if metric not in ("sqeuclidean", "euclidean", "cityblock", "minkowski"):
+            raise ValueError("unsupported metric")
+        exponent = 2 if metric == "sqeuclidean" else p.get("p", 1) if metric == "minkowski" else 1
+        M = np.abs(x - y.T) ** exponent
+        return extract_transport(M, p.get("a", []), p.get("b", []))
     if kind in ("emd", "sinkhorn", "unbalanced"):
         M = numeric(p["M"])
         if M.ndim != 2 or M.size > 10000:
@@ -71,12 +81,16 @@ def extract(kind, bound):
             if data["reg"] <= 0:
                 raise ValueError("invalid regularization")
         if kind == "unbalanced":
-            if p.get("reg_type", "kl") != "entropy" or p.get("c") is not None:
-                raise ValueError("KL-reference entropy or custom reference measure is outside ot-wasm's entropy convention")
-            penalty = numeric(p["reg_m"])
-            if penalty.size != 1 or penalty.item() <= 0:
+            if p.get("reg_type", "kl") != "kl" or p.get("c") is not None:
+                raise ValueError("Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention")
+            penalty = np.asarray(p["reg_m"], dtype=float).ravel()
+            if penalty.size == 2 and penalty[0] == penalty[1]:
+                penalty = penalty[:1]
+            if penalty.size != 1 or not penalty[0] > 0:
                 raise ValueError("asymmetric marginal penalties or invalid penalty")
-            data["regM"] = penalty.item()
+            if np.isinf(penalty[0]) and not np.isclose(a.sum(), b.sum(), rtol=1e-9, atol=0):
+                raise ValueError("unequal balanced masses at infinite penalty")
+            data["regM"] = "Infinity" if np.isinf(penalty[0]) else penalty.item()
         elif not np.isclose(a.sum(), b.sum(), rtol=1e-9, atol=0):
             raise ValueError("unequal balanced masses")
         return data
@@ -101,7 +115,7 @@ def extract(kind, bound):
         return dict(x=x.ravel().tolist(), y=y.ravel().tolist(), d=x.shape[1],
                     a=a.tolist(), b=b.tolist(), projections=numeric(projections).T.ravel().tolist(),
                     p=float(p.get("p", 2)))
-    if kind == "barycenter":
+    if kind in ("barycenter", "debiased"):
         A, M = numeric(p["A"]), numeric(p["M"])
         if M.size > 10000 or A.ndim != 2 or M.shape != (A.shape[0], A.shape[0]):
             raise ValueError("matrix shape or corpus size limit")
@@ -125,6 +139,15 @@ def extract(kind, bound):
                     reg=float(p.get("epsilon", .1)),
                     initialPlan=(np.outer(a, b) if G0 is None else numeric(G0)).ravel().tolist())
     raise ValueError(kind)
+
+
+def extract_transport(M, a, b):
+    a, b = numeric(a), numeric(b)
+    if not a.size:
+        a = np.ones(M.shape[0]) / M.shape[0]
+    if not b.size:
+        b = np.ones(M.shape[1]) / M.shape[1]
+    return dict(a=a.tolist(), b=b.tolist(), M=M.ravel().tolist())
 
 
 def observe(module, name, kind):
@@ -172,10 +195,12 @@ class Capture:
 def main():
     for module, name, kind in [
         (ot, "emd", "emd"), (ot, "emd2", "emd"),
+        (ot, "emd_1d", "emd_1d"), (ot, "emd2_1d", "emd_1d"),
         (ot, "sinkhorn", "sinkhorn"), (ot, "sinkhorn2", "sinkhorn"),
         (ot, "wasserstein_1d", "one_d"), (ot.lp, "wasserstein_1d", "one_d"),
         (ot, "sliced_wasserstein_distance", "sliced"),
         (ot, "barycenter", "barycenter"), (ot.bregman, "barycenter", "barycenter"),
+        (ot.bregman, "barycenter_debiased", "debiased"),
         (ot.unbalanced, "sinkhorn_unbalanced", "unbalanced"),
         (ot.gromov, "entropic_gromov_wasserstein", "gromov"),
         (ot.gromov, "entropic_gromov_wasserstein2", "gromov"),
@@ -184,10 +209,46 @@ def main():
     # Import installed POT before changing directory: source checkout has no built extension.
     os.chdir(SOURCE)
     status = pytest.main(["-q", "--tb=short", "-p", "no:cacheprovider", *sys.argv[1:]], plugins=[Capture()])
+    global ACTIVE
+    doc_status = []
+    for module, names in [
+        (ot.lp, ["emd", "emd2", "emd_1d", "emd2_1d", "wasserstein_1d"]),
+        (ot.bregman, ["sinkhorn", "sinkhorn2", "barycenter", "barycenter_debiased"]),
+        (ot.unbalanced, ["sinkhorn_unbalanced"]),
+        (ot.sliced, ["sliced_wasserstein_distance"]),
+        (ot.gromov, ["entropic_gromov_wasserstein", "entropic_gromov_wasserstein2"]),
+    ]:
+        for name in names:
+            obj = getattr(module, name)
+            path = Path("ot") / Path(inspect.getsourcefile(inspect.unwrap(obj))).relative_to(Path(ot.__file__).parent)
+            ACTIVE = f"{path}::{name} doc example"
+            for example in doctest.DocTestFinder().find(inspect.unwrap(obj), name):
+                result = doctest.DocTestRunner(optionflags=doctest.ELLIPSIS).run(example, out=lambda _: None)
+                doc_status.append(dict(path=str(path), name=name, attempted=result.attempted, failed=result.failed))
+    # Scripts use only generated synthetic samples. No bundled image is imported.
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    for path in [
+        "examples/plot_compute_emd.py", "examples/plot_OT_1D.py",
+        "examples/plot_OT_L1_vs_L2.py", "examples/plot_quickstart_guide.py",
+        "examples/barycenters/plot_barycenter_1D.py",
+        "examples/unbalanced-partial/plot_UOT_1D.py",
+        "examples/sliced-wasserstein/plot_variance.py",
+    ]:
+        ACTIVE = f"{path}::__main__"
+        try:
+            runpy.run_path(str(SOURCE / path), run_name="__main__")
+            doc_status.append(dict(path=path, failed=0))
+        except Exception as error:
+            doc_status.append(dict(path=path, error=type(error).__name__))
+        plt.close("all")
+    ACTIVE = None
     DEST.mkdir(parents=True, exist_ok=True)
     (HERE / "captured_pot.json").write_text(json.dumps(list(CASES.values()), allow_nan=False))
     (HERE / "capture_skips.json").write_text(json.dumps([dict(test=t, call=n, reason=r) for t, n, r in SKIPPED], indent=2))
     (HERE / "capture_status.json").write_text(json.dumps(dict(pytest_exit=int(status), unique_inputs=len(CASES)), indent=2))
+    (HERE / "doc_status.json").write_text(json.dumps(doc_status, indent=2))
 
 
 if __name__ == "__main__":

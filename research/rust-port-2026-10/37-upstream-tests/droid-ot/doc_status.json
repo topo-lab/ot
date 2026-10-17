@@ -1,0 +1,108 @@
+[
+  {
+    "path": "ot/lp/_network_simplex.py",
+    "name": "emd",
+    "attempted": 5,
+    "failed": 0
+  },
+  {
+    "path": "ot/lp/_network_simplex.py",
+    "name": "emd2",
+    "attempted": 5,
+    "failed": 0
+  },
+  {
+    "path": "ot/lp/solver_1d.py",
+    "name": "emd_1d",
+    "attempted": 7,
+    "failed": 0
+  },
+  {
+    "path": "ot/lp/solver_1d.py",
+    "name": "emd2_1d",
+    "attempted": 7,
+    "failed": 0
+  },
+  {
+    "path": "ot/lp/solver_1d.py",
+    "name": "wasserstein_1d",
+    "attempted": 0,
+    "failed": 0
+  },
+  {
+    "path": "ot/bregman/_sinkhorn.py",
+    "name": "sinkhorn",
+    "attempted": 5,
+    "failed": 0
+  },
+  {
+    "path": "ot/bregman/_sinkhorn.py",
+    "name": "sinkhorn2",
+    "attempted": 5,
+    "failed": 1
+  },
+  {
+    "path": "ot/bregman/_barycenter.py",
+    "name": "barycenter",
+    "attempted": 0,
+    "failed": 0
+  },
+  {
+    "path": "ot/bregman/_barycenter.py",
+    "name": "barycenter_debiased",
+    "attempted": 0,
+    "failed": 0
+  },
+  {
+    "path": "ot/unbalanced/_sinkhorn.py",
+    "name": "sinkhorn_unbalanced",
+    "attempted": 6,
+    "failed": 0
+  },
+  {
+    "path": "ot/sliced.py",
+    "name": "sliced_wasserstein_distance",
+    "attempted": 3,
+    "failed": 1
+  },
+  {
+    "path": "ot/gromov/_bregman.py",
+    "name": "entropic_gromov_wasserstein",
+    "attempted": 0,
+    "failed": 0
+  },
+  {
+    "path": "ot/gromov/_bregman.py",
+    "name": "entropic_gromov_wasserstein2",
+    "attempted": 0,
+    "failed": 0
+  },
+  {
+    "path": "examples/plot_compute_emd.py",
+    "failed": 0
+  },
+  {
+    "path": "examples/plot_OT_1D.py",
+    "failed": 0
+  },
+  {
+    "path": "examples/plot_OT_L1_vs_L2.py",
+    "failed": 0
+  },
+  {
+    "path": "examples/plot_quickstart_guide.py",
+    "error": "ImportError"
+  },
+  {
+    "path": "examples/barycenters/plot_barycenter_1D.py",
+    "failed": 0
+  },
+  {
+    "path": "examples/unbalanced-partial/plot_UOT_1D.py",
+    "failed": 0
+  },
+  {
+    "path": "examples/sliced-wasserstein/plot_variance.py",
+    "failed": 0
+  }
+]
