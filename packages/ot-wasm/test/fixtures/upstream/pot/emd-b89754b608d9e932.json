@@ -1,0 +1,1 @@
+{"id":"emd-b89754b608d9e932","kind":"emd","input":{"a":[0.5,0.5],"b":[0.5,0.5],"M":[0.0,1.0,1.0,0.0]},"original_controls":[{"numItermax":100000}],"expected":{"plan":[0.5,0.0,0.0,0.5],"cost":0.0}}
