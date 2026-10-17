@@ -1,0 +1,480 @@
+{
+  "schema_version": 1,
+  "package": "lemon",
+  "upstream": {
+    "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/LICENSE",
+    "repository_url": "https://github.com/tpet/lemon",
+    "version": "git source mirror",
+    "commit": "c4284157265976120e57771693a9be7c45d1b617",
+    "original_path": "LICENSE",
+    "test_name": "repository license",
+    "license": "BSL-1.0"
+  },
+  "policy": "Only numerical inputs, outputs, properties and source identifiers are redistributed. No upstream code or comments.",
+  "inventory_file": "research/rust-port-2026-10/37-upstream-tests/droid-ot/lemon-inventory.json",
+  "coverage": "Inventoried repository sources; converted and excluded cases below. An inventory is discovery, not a claim that every discovered test has been converted.",
+  "cases": [
+    {
+      "id": "uncapacitated-5",
+      "file": "uncapacitated-5.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+          "repository_url": "https://github.com/tpet/lemon",
+          "version": "git source mirror",
+          "commit": "c4284157265976120e57771693a9be7c45d1b617",
+          "original_path": "test/min_cost_flow_test.cc",
+          "test_name": "runMcfTest basic test -5",
+          "license": "BSL-1.0"
+        }
+      ],
+      "expected_obtained": "Integer total cost asserted by upstream; exact uncapacitated transshipment-to-transport reduction.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    },
+    {
+      "id": "uncapacitated-6",
+      "file": "uncapacitated-6.json",
+      "status": "converted",
+      "sources": [
+        {
+          "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+          "repository_url": "https://github.com/tpet/lemon",
+          "version": "git source mirror",
+          "commit": "c4284157265976120e57771693a9be7c45d1b617",
+          "original_path": "test/min_cost_flow_test.cc",
+          "test_name": "runMcfTest basic test -6",
+          "license": "BSL-1.0"
+        }
+      ],
+      "expected_obtained": "Integer total cost asserted by upstream; exact uncapacitated transshipment-to-transport reduction.",
+      "tolerance": {
+        "absolute": 0,
+        "relative": 0,
+        "reason": "Integer or half-integer flows and bounded integer costs have exactly representable objectives."
+      }
+    }
+  ],
+  "excluded": [
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -1",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": 5240
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -2",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": 7620
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -3",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": 5970
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -4",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": 8010
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -7",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": 0
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -8",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "INFEASIBLE"
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -9",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": 6360
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -10",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": 3530
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -11",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": 4540
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -12",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "INFEASIBLE"
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -13",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "UNBOUNDED"
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -14",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": -40000
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -15",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "UNBOUNDED"
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -16",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": -300
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -17",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "UNBOUNDED"
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -18",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": -300
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -19",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": 5080
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -20",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "OPTIMAL",
+        "cost": 5930
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "runMcfTest -21",
+      "license": "BSL-1.0",
+      "reason": "General graph capacities, infeasibility/unboundedness, zero mass, or GEQ/LEQ supplies have no balanced complete-bipartite OT counterpart.",
+      "network_files": [
+        "test_lgf.lgf",
+        "test_neg1_lgf.lgf",
+        "test_neg2_lgf.lgf"
+      ],
+      "expected": {
+        "status": "INFEASIBLE"
+      },
+      "expected_obtained": "Asserted by the pinned upstream test; -16/-17 select different algorithm support branches."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/test/min_cost_flow_test.cc",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "test/min_cost_flow_test.cc",
+      "test_name": "empty graph",
+      "license": "BSL-1.0",
+      "reason": "OT requires positive mass."
+    },
+    {
+      "status": "out of scope",
+      "source_url": "https://github.com/tpet/lemon/blob/c4284157265976120e57771693a9be7c45d1b617/doc/min_cost_flow.dox",
+      "repository_url": "https://github.com/tpet/lemon",
+      "version": "git source mirror",
+      "commit": "c4284157265976120e57771693a9be7c45d1b617",
+      "original_path": "doc/min_cost_flow.dox",
+      "test_name": "GEQ/LEQ definitions",
+      "license": "BSL-1.0",
+      "reason": "General constrained flow, no concrete numerical example in this document."
+    }
+  ],
+  "inventory_path_base": "repository root"
+}
