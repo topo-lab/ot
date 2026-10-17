@@ -476,5 +476,5 @@
       "reason": "General constrained flow, no concrete numerical example in this document."
     }
   ],
-  "inventory_path_base": "repository root"
+  "inventory_path_base": "external topolab research folder (not a runtime dependency)"
 }

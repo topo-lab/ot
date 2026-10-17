@@ -864,5 +864,5 @@
       "reason": "No low-rank solver API."
     }
   ],
-  "inventory_path_base": "repository root"
+  "inventory_path_base": "external topolab research folder (not a runtime dependency)"
 }

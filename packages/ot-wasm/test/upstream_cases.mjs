@@ -22,15 +22,37 @@ export function execute(c) {
       return { cost: r.cost, plan: Array.from(r.plan) };
     }
     case "one_d": return { value: api.wasserstein1d(p.x, p.y, { a: p.a, b: p.b, p: p.p }) };
+    case "projected_one_d": {
+      const sliced = JSON.parse(readFileSync(new URL(`pot/${p.sliced_fixture}`, fixtureRoot), "utf8")).input;
+      const project = (coords, direction) => Array.from({ length: coords.length / sliced.d }, (_, i) => {
+        let value = 0;
+        for (let k = 0; k < sliced.d; k++) value += coords[i * sliced.d + k] * direction[k];
+        return value;
+      });
+      const values = [];
+      for (let offset = 0; offset < sliced.projections.length; offset += sliced.d) {
+        const direction = sliced.projections.slice(offset, offset + sliced.d);
+        values.push(api.wasserstein1d(project(sliced.x, direction), project(sliced.y, direction),
+          { a: sliced.a, b: sliced.b, p: sliced.p }));
+      }
+      return { values };
+    }
     case "sliced": return { value: api.slicedWasserstein(
       { coords: Float64Array.from(p.x), d: p.d }, { coords: Float64Array.from(p.y), d: p.d },
       { a: p.a, b: p.b, p: p.p, projections: p.projections }) };
     case "sinkhorn":
+    case "unbalanced_entropy":
     case "unbalanced": {
-      const r = c.kind === "sinkhorn" ? api.sinkhorn(p.a, p.b, p.M, options)
-        : api.sinkhornUnbalanced(p.a, p.b, p.M, { ...options, regM: p.regM === "Infinity" ? Infinity : p.regM });
-      const plan = Array.from(api.sinkhornPlan(p.a, p.b, p.M, r.f, r.g, p.reg));
-      return { plan, cost: r.cost, mass: plan.reduce((sum, v) => sum + v, 0), converged: r.converged };
+      // POT's batched unbalanced branch uses an entropy kernel even with
+      // reg_type="kl". This cost shift preserves that original problem.
+      const M = c.kind === "unbalanced_entropy"
+        ? p.M.map((value, k) => value + p.reg * Math.log(p.a[Math.floor(k / p.b.length)] * p.b[k % p.b.length]))
+        : p.M;
+      const r = c.kind === "sinkhorn" ? api.sinkhorn(p.a, p.b, M, options)
+        : api.sinkhornUnbalanced(p.a, p.b, M, { ...options, regM: p.regM === "Infinity" ? Infinity : p.regM });
+      const plan = Array.from(api.sinkhornPlan(p.a, p.b, M, r.f, r.g, p.reg));
+      const cost = c.kind === "unbalanced_entropy" ? plan.reduce((sum, value, k) => sum + value * p.M[k], 0) : r.cost;
+      return { plan, cost, mass: plan.reduce((sum, v) => sum + v, 0), converged: r.converged };
     }
     case "barycenter":
     case "debiased": {

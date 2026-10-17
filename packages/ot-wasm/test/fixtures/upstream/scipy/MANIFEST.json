@@ -1040,5 +1040,5 @@
       "reason": "NumPy object/string/bool matrix coercion is not the JS API's type contract."
     }
   ],
-  "inventory_path_base": "repository root"
+  "inventory_path_base": "external topolab research folder (not a runtime dependency)"
 }
