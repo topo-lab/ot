@@ -12,3 +12,12 @@ test('pairwise output allocation fails without poisoning the instance', async ()
   assert.deepEqual(api.pairwiseCost({coords: Float64Array.of(0),d:1}, {coords:Float64Array.of(1),d:1}), Float64Array.of(1));
   api.unload();
 });
+test('EMD scratch reservation fails without poisoning the instance', async () => {
+  await api.load(smallMemory(bytes));
+  const weights = new Float64Array(4096).fill(1/4096);
+  const cost = new Float64Array(4096*4096);
+  checkCapacityError(assert, () => api.emd(weights, weights, cost));
+  assert.equal(api.isLoaded(), true);
+  assert.equal(api.emd([1], [1], [2]).cost, 2);
+  api.unload();
+});
