@@ -22,11 +22,16 @@ thread_local! {
     static ALLOCATION_STEP: std::cell::Cell<(usize,usize)> = const { std::cell::Cell::new((0,0)) };
 }
 fn reject_allocation(size: usize) -> bool {
-    let nth = ALLOCATION_STEP.try_with(|s| {
-        let (count, fail) = s.get();
-        if fail == 0 { return false; }
-        s.set((count + 1, fail)); count + 1 == fail
-    }).unwrap_or(false);
+    let nth = ALLOCATION_STEP
+        .try_with(|s| {
+            let (count, fail) = s.get();
+            if fail == 0 {
+                return false;
+            }
+            s.set((count + 1, fail));
+            count + 1 == fail
+        })
+        .unwrap_or(false);
     nth || size >= REJECT_AT.load(Ordering::Relaxed)
 }
 
@@ -89,22 +94,52 @@ fn one_d_sort_allocation_is_recoverable() {
 #[test]
 fn sinkhorn_returns_an_error_at_each_allocation() {
     let _guard = TEST_LOCK.lock().unwrap();
-    for method in [ot_core::sinkhorn::Method::Log,ot_core::sinkhorn::Method::Dense] {
-      for cost in [[0.0,1.0,2.0,0.0,3.0,1.0],[1000.0;6]] {
-        let opts=ot_core::sinkhorn::SinkhornOptions{method, max_iter:3, ..Default::default()};
-        let solve=||ot_core::sinkhorn::sinkhorn(&[0.4,0.6],&[0.2,0.3,0.5],&cost,&opts);
-        ALLOCATION_STEP.with(|s|s.set((0,usize::MAX)));
-        let baseline=solve();
-        let count=ALLOCATION_STEP.with(|s|{let (n,_)=s.get();s.set((0,0));n});
-        assert!(baseline.is_ok());
-        for fail in 1..=count {
-          eprintln!("{method:?}: refusing allocation {fail}/{count}");
-          ALLOCATION_STEP.with(|s|s.set((0,fail)));
-          let result=solve();
-          ALLOCATION_STEP.with(|s|s.set((0,0)));
-          assert!(matches!(result,Err(ot_core::OtError::Allocation{..})),"allocation {fail} must return typed Err");
-          assert!(solve().is_ok());
+    for method in [
+        ot_core::sinkhorn::Method::Log,
+        ot_core::sinkhorn::Method::Dense,
+    ] {
+        for cost in [[0.0, 1.0, 2.0, 0.0, 3.0, 1.0], [1000.0; 6]] {
+            let opts = ot_core::sinkhorn::SinkhornOptions {
+                method,
+                max_iter: 3,
+                ..Default::default()
+            };
+            let solve = || ot_core::sinkhorn::sinkhorn(&[0.4, 0.6], &[0.2, 0.3, 0.5], &cost, &opts);
+            ALLOCATION_STEP.with(|s| s.set((0, usize::MAX)));
+            let baseline = solve();
+            let count = ALLOCATION_STEP.with(|s| {
+                let (n, _) = s.get();
+                s.set((0, 0));
+                n
+            });
+            assert!(baseline.is_ok());
+            for fail in 1..=count {
+                eprintln!("{method:?}: refusing allocation {fail}/{count}");
+                ALLOCATION_STEP.with(|s| s.set((0, fail)));
+                let result = solve();
+                ALLOCATION_STEP.with(|s| s.set((0, 0)));
+                assert!(
+                    matches!(result, Err(ot_core::OtError::Allocation { .. })),
+                    "allocation {fail} must return typed Err"
+                );
+                assert!(solve().is_ok());
+            }
         }
-      }
     }
+}
+
+#[test]
+fn capacity_error_can_be_formatted_when_allocations_are_refused() {
+    use core::fmt::Write;
+    struct Count(usize);
+    impl core::fmt::Write for Count {
+       fn write_str(&mut self,s:&str)->core::fmt::Result {self.0+=s.len();Ok(())}
+    }
+    let _guard=TEST_LOCK.lock().unwrap();
+    let error=ot_core::OtError::Allocation{phase:"cost",requested_bytes:1048576};
+    let mut output=Count(0);
+    REJECT_AT.store(1,Ordering::Relaxed);
+    let result=write!(&mut output,"{error}");
+    REJECT_AT.store(usize::MAX,Ordering::Relaxed);
+    assert!(result.is_ok());assert!(output.0>20);
 }
