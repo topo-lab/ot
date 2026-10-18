@@ -48,3 +48,9 @@ Native `SinkhornResult::plan`, `UnbalancedResult::plan`, and
 `plan_from_potentials` return `Result<Vec<f64>, OtError>`.
 Numerical operations and ordering are unchanged. This does not cover all
 other solvers' internal buffers.
+
+The 1D transport merge reads values and indices from the sorted support
+buffers directly; it does not allocate separate index copies. On wasm32,
+the equal-size peak-buffer estimate uses 64 bytes per sample pair for 1D
+transport and `16 * dimension + 64` for sliced transport, plus its fixed
+allowance. These are fresh-instance models, not admission guarantees.

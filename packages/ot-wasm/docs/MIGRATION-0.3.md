@@ -32,3 +32,9 @@ Native plan materialization now returns `Result<Vec<f64>, OtError>` from
 The JavaScript plan API keeps its return type and throws on a refused allocation.
 `OtError::Allocation` contains `phase` and `requested_bytes`; its construction
 and its `Display` implementation allocate no diagnostic string.
+
+The 1D transport merge reads values and indices from the sorted support
+buffers directly; it does not allocate separate index copies. On wasm32,
+the equal-size peak-buffer estimate uses 64 bytes per sample pair for 1D
+transport and `16 * dimension + 64` for sliced transport, plus its fixed
+allowance. These are fresh-instance models, not admission guarantees.

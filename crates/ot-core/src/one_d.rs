@@ -40,31 +40,27 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
     if x.iter().chain(y).any(|v| !v.is_finite()) {
         return Err(OtError::InvalidCost);
     }
-    let cost = sorted_cost(&argsort(x)?, &argsort(y)?, x, y, a, b, sa, sb, p);
+    let cost = sorted_cost(&argsort(x)?, &argsort(y)?, a, b, sa, sb, p);
     if !cost.is_finite() {
         return Err(OtError::InvalidCost);
     }
     Ok(cost)
 }
 
-/// Indices of `v` in increasing order (ties by index, i.e. a stable argsort).
-fn argsort(v: &[f64]) -> Result<Vec<usize>, OtError> {
+/// Supports in increasing order (ties by index, i.e. a stable argsort).
+fn argsort(v: &[f64]) -> Result<Vec<(f64, usize)>, OtError> {
     let mut keyed = crate::memory::capacity(v.len(), "sorted-support")?;
     keyed.extend(v.iter().copied().zip(0..));
     sort_pairs(&mut keyed);
-    let mut order = crate::memory::capacity(v.len(), "sorted-indices")?;
-    order.extend(keyed.into_iter().map(|p| p.1));
-    Ok(order)
+    Ok(keyed)
 }
 
 /// Core merge on pre-sorted index permutations. Weights are divided by the
 /// given sums so mismatched totals are tolerated.
 #[allow(clippy::too_many_arguments)]
 fn sorted_cost(
-    ix: &[usize],
-    iy: &[usize],
-    x: &[f64],
-    y: &[f64],
+    ix: &[(f64, usize)],
+    iy: &[(f64, usize)],
     a: &[f64],
     b: &[f64],
     sa: f64,
@@ -73,14 +69,14 @@ fn sorted_cost(
 ) -> f64 {
     let mut i = 0;
     let mut j = 0;
-    let mut ra = a[ix[0]] / sa; // remaining mass at current x
-    let mut rb = b[iy[0]] / sb;
+    let mut ra = a[ix[0].1] / sa; // remaining mass at current x
+    let mut rb = b[iy[0].1] / sb;
     let mut cost = 0.0;
     let int_p = p == 1.0 || p == 2.0;
     loop {
         let w = ra.min(rb);
         if w > 0.0 {
-            let dlt = (x[ix[i]] - y[iy[j]]).abs();
+            let dlt = (ix[i].0 - iy[j].0).abs();
             cost += w * if int_p {
                 if p == 1.0 {
                     dlt
@@ -108,10 +104,10 @@ fn sorted_cost(
             break;
         }
         if ra <= 0.0 {
-            ra = a[ix[i]] / sa;
+            ra = a[ix[i].1] / sa;
         }
         if rb <= 0.0 {
-            rb = b[iy[j]] / sb;
+            rb = b[iy[j].1] / sb;
         }
     }
     cost

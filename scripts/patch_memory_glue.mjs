@@ -72,10 +72,10 @@ function __oomCapacity(context, phase, requestedBytes, extra = {}) {
         method: 'Absolute ceiling for this buffer alone; other allocations and fragmentation reduce it. This is not a promise that the entire call fits.'
     };
     if (context.function === 'wasserstein1d' || context.function === 'slicedWasserstein') {
-        const perPoint = context.function === 'wasserstein1d' ? 56 : 16 * context.input.dimension + 56;
+        const perPoint = context.function === 'wasserstein1d' ? 64 : 16 * context.input.dimension + 64;
         details.capacityEstimate = {
             maximumEqualSamples: Math.floor(Math.max(0, __oomLimit - 2*1024*1024) / perPoint),
-            method: 'Fresh wasm32 instance peak-buffer model for equal support lengths: input copies, projected supports when sliced, 16-byte keyed sort entries and 4-byte indices; 2 MiB fixed allowance. Excludes JS heap, allocator fragmentation and retained memory; an estimate, not a guarantee.'
+            method: 'Fresh wasm32 instance peak-buffer model for equal support lengths: input copies, projected supports when sliced, two retained 16-byte keyed sort buffers; 2 MiB fixed allowance. Excludes JS heap, allocator fragmentation and retained memory; an estimate, not a guarantee.'
         };
     }
     const describe = value => JSON.stringify(value, (_key, x) => typeof x === 'number' && !Number.isFinite(x) ? String(x) : x);

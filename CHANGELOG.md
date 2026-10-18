@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Read sorted transport supports directly, removing the extra index copies
+  introduced by fallible sorting. Keep the numerical merge order unchanged
+  and update the wasm32 capacity model for the retained support buffers.
+
+
 - Return allocation errors from Sinkhorn workspace, fallback and plan buffers.
   Native plan materialization returns a `Result`. Add allocation-by-allocation
   native tests and input-copy refusal tests for every array-taking wasm binding.
