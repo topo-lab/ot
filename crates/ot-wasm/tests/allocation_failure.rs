@@ -81,4 +81,5 @@ fn directions_scratch_recovers_after_a_refused_allocation() {
     REJECT_AT.store(usize::MAX, Ordering::Relaxed);
     assert!(result.is_err());
     assert!(scratch.fill(2).is_ok());
+    assert_eq!(scratch.buffer().len(), 4);
 }
