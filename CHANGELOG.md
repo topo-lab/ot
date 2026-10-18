@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Name large allocation stages, format memory sizes in MiB/GiB, and offer
+  rounded-down fresh-instance fit estimates with growth methods and labelled
+  report-42 references. Exercise each estimate at 64 MiB; retain exact bytes
+  and unknown live usage in the typed error details.
+
 - Record wasm allocator failure without allocating diagnostics; recover every engine call by replacing the instance from the compiled module. Throw typed `TOO_LARGE` details; invalidate old handles and keep the next call usable. Empty-record traps remain internal errors. Restore native algorithms and document OS/native abort behavior.
 
 

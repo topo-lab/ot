@@ -24,6 +24,20 @@ export interface CapacityDetails {
   readonly recoveryMilliseconds?: number;
   readonly elements?: number;
   readonly elementBytes?: number;
+  /** Rounded down fresh-instance estimate, in estimateUnit; never an admission guarantee. */
+  readonly estimatedMaxInput?: number;
+  readonly estimatedInputShape?: readonly number[];
+  readonly estimateUnit?: string;
+  /** Growth law, failed-structure scaling, working-set model and limits, or omission reason. */
+  readonly estimateMethod?: string;
+  /** Measured report-42 success at the stated parameters, not a universal capacity. */
+  readonly capacityReference?: {
+    readonly report: number;
+    readonly size: number;
+    readonly limitBytes: number;
+    readonly unit: string;
+    readonly parameters: string;
+  };
   readonly capacityEstimate?: {
     /** A single-buffer ceiling, not a whole-input estimate. */
     readonly maximumElements?: number;

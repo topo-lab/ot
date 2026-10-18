@@ -135,6 +135,8 @@ pub fn barycenter(
     weights: &[f64],
     opts: &BarycenterOptions,
 ) -> Result<BarycenterResult, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(11);
     if n == 0 {
         return Err(OtError::Empty("support"));
     }

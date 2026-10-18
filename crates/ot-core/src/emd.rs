@@ -206,6 +206,8 @@ const EPS2: f64 = 1.0 / (1u128 << 105) as f64;
 /// the `assignment` module); the others, and any the certificate does not
 /// hold for, go to the network simplex.
 pub fn emd(a: &[f64], b: &[f64], cost: &[f64], opts: &EmdOptions) -> Result<EmdResult, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(11);
     emd_sparse(a, b, cost, opts).map(EmdResult::from)
 }
 
@@ -217,6 +219,8 @@ pub fn emd_sparse(
     cost: &[f64],
     opts: &EmdOptions,
 ) -> Result<EmdSparse, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(11);
     let mut solver = EmdSolver::new();
     solver.solve(a, b, cost, opts)?;
     Ok(solver.out)

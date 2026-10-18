@@ -53,10 +53,13 @@ function __oomCapacity(context, phase, requestedBytes, extra = {}) {
         details.capacityEstimate={maximumEqualSamples:samples, failingSamples:context.input.n,
             method:'Fresh-instance pairwise working-set model: 8*n*n + 8*n*(3*d+1) bytes, same dimension, using 75% of headroom after initial memory. Excludes JS heap and fragmentation; estimate, not a guarantee. Discard retained handles first.'};
     }
+    __oomEstimate(details);
     const describe = value => JSON.stringify(value,(_key,x)=>typeof x==='number' && !Number.isFinite(x)?String(x):x);
     const remedy = /rips/i.test(context.function) ? 'Use fewer points, a smaller maxEdgeLength or maxDim, or the native build.' : /cubical/i.test(context.function) ? 'Use fewer grid cells, or the native build.' : /alpha|cech|kFold/i.test(context.function) ? 'Use fewer points, a smaller maxRadius/maxSquaredRadius or maxDim, or the native build.' : 'Use fewer points or samples, smaller matrices, or the native build.';
-    const ceiling = requestedBytes > details.allocationLimitBytes ? '; exceeds the wasm32 per-allocation ceiling '+details.allocationLimitBytes+' bytes' : '';
-    const error = new RangeError(context.function+': input too large for WebAssembly memory while building '+phase+'; requested '+requestedBytes+' bytes'+ceiling+'; '+details.memoryBytes+' bytes committed (live allocation usage unknown), maximum '+__oomLimit+' bytes; input '+describe(context.input)+'; parameters '+describe(context.parameters)+(details.capacityEstimate?.maximumEqualSamples!==undefined ? '. About '+details.capacityEstimate.maximumEqualSamples+' samples per side fit the fresh-instance working-set estimate at this dimension; fragmentation can reduce it' : '')+'. '+remedy+'');
+    const ceiling = requestedBytes > 2147483647 ? '; exceeds the wasm32 per-allocation ceiling (just below 2 GiB)' : '';
+    const fit = details.estimatedMaxInput;
+    const estimate = fit ? '. About '+fit.toLocaleString('en-US')+' '+details.estimateUnit+' should fit with these parameters'+(details.estimatedInputShape ? ' (shape '+details.estimatedInputShape.join(' × ')+')' : '')+' in a fresh instance; estimate, not a guarantee' : '. No whole-input fit estimate is available for this stage';
+    const error = new RangeError(context.function+': input too large for WebAssembly memory while building '+phase+'; '+__oomSize(requestedBytes)+' requested'+ceiling+'; '+__oomSize(details.memoryBytes)+' committed (live usage unknown) of a '+__oomSize(__oomLimit)+' maximum; input '+describe(context.input)+'; parameters '+describe(context.parameters)+estimate+'. '+remedy);
     error.code='TOO_LARGE'; error.details=details;
     return error;
 }
@@ -77,7 +80,7 @@ function __oomNormalize(error, context) {
         // Read the poisoned instance before replacing any glue state. Do not
         // call back into it: even the record's address is cached at finalize.
         const record=Array.from(new Uint32Array(wasm.memory.buffer,__oomRecordAddress,5));
-        const failure=record[0] ? __oomCapacity(context,'allocator',record[0],{
+        const failure=record[0] ? __oomCapacity(context,__oomPhases[record[3]]??'allocator',record[0],{
             alignment:record[1],functionId:record[2],phaseId:record[3],memoryBytes:record[4]*65536
         }) : new Error(context.function+': internal WebAssembly trap ('+error.message+'); instance recovered',{cause:error});
         const compiled=wasmModule;
@@ -100,7 +103,7 @@ function __oomNormalize(error, context) {
     const match=/out of memory allocating (\d+) elements/.exec(error?.message);
     if (match) {
         const record=new Uint32Array(wasm.memory.buffer,__oomRecordAddress,5);
-        if(record[0]) return __oomCapacity(context,'reservation',record[0],{alignment:record[1],functionId:record[2],phaseId:record[3],memoryBytes:record[4]*65536});
+        if(record[0]) return __oomCapacity(context,__oomPhases[record[3]]??'allocator',record[0],{alignment:record[1],functionId:record[2],phaseId:record[3],memoryBytes:record[4]*65536});
     }
     return error;
 }

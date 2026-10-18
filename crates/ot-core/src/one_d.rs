@@ -18,6 +18,8 @@ use crate::OtError;
 /// *cost* (`W_p` to the power `p`), matching POT's `wasserstein_1d`. `p` must
 /// be finite and at least 1, and a cost that overflows is `InvalidCost`.
 pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Result<f64, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(12);
     if x.len() != a.len() {
         return Err(OtError::Shape {
             expected: a.len(),
@@ -131,6 +133,8 @@ pub fn sliced_wasserstein(
     projections: &[f64],
     p: f64,
 ) -> Result<f64, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(13);
     if d == 0 {
         return Err(OtError::InvalidParameter("d", 0.0));
     }

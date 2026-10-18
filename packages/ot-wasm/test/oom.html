@@ -8,6 +8,10 @@ try {
   let capacity;
   try {api.pairwiseCost(cloud,cloud);} catch(error) {capacity=error;}
   if (!(capacity instanceof RangeError) || capacity.code !== 'TOO_LARGE' || capacity.details.limitBytes !== 64*1024*1024 || !(capacity.details.requestedBytes>0) || !(capacity.details.recoveryMilliseconds>=0) || !(capacity.details.alignment>0)) throw new Error('missing capacity details: '+capacity);
+  if(capacity.details.phase!=='cost matrix' || !/MiB requested/.test(capacity.message))throw new Error('missing phase/size');
+  const n=Math.floor(capacity.details.estimatedMaxInput);
+  const fit={coords:new Float64Array(n),d:1};
+  if(!(n>0) || api.pairwiseCost(fit,fit).length!==n*n)throw new Error('fit estimate does not work');
   if(!api.isLoaded() || api.pairwiseCost({coords:Float64Array.of(0),d:1},{coords:Float64Array.of(1),d:1})[0]!==1) throw new Error('instance not reusable');
   const result = {done:true,kind:'safety',ok:true,checks:{capacity:true,recovery:true},code:capacity.code,details:capacity.details,message:capacity.message,userAgent:navigator.userAgent};
   globalThis.__oom=result;document.querySelector('#result').textContent=JSON.stringify(result);

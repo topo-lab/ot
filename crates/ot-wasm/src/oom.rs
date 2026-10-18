@@ -10,10 +10,11 @@ static ALLOCATOR: Recording = Recording;
 static mut RECORD: [usize; 5] = [0; 5];
 
 #[inline(always)]
-pub(crate) fn enter(id: usize) {
+pub(crate) fn enter(id: usize, phase: usize) {
     // Single-threaded wasm only: no shared-memory/atomics build is supported.
     unsafe {
-        core::ptr::write_volatile(core::ptr::addr_of_mut!(RECORD).cast::<usize>().add(2), id)
+        core::ptr::write_volatile(core::ptr::addr_of_mut!(RECORD).cast::<usize>().add(2), id);
+        memory_phase::set(phase)
     };
 }
 
@@ -23,6 +24,7 @@ unsafe fn failed(size: usize, align: usize) {
     unsafe {
         p.write_volatile(size);
         p.add(1).write_volatile(align);
+        p.add(3).write_volatile(memory_phase::get());
         p.add(4)
             .write_volatile(core::arch::wasm32::memory_size::<0>());
     }

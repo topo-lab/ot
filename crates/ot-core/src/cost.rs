@@ -28,6 +28,8 @@ pub enum Metric {
 /// of that square; a Minkowski distance only when the distance itself
 /// exceeds `f64::MAX`).
 pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f64>, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(9);
     if d == 0 {
         return Err(OtError::InvalidParameter("d", 0.0));
     }

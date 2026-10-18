@@ -72,7 +72,7 @@ fn err(f: api::Failure) -> JsValue {
 #[wasm_bindgen]
 pub fn version() -> String {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(1);
+    crate::oom::enter(1, 23);
     env!("CARGO_PKG_VERSION").to_string()
 }
 
@@ -87,7 +87,7 @@ pub fn pairwise_cost(
     p: f64,
 ) -> Result<Vec<f64>, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(2);
+    crate::oom::enter(2, 9);
     api::pairwise_cost(x, y, d, metric, p).map_err(err)
 }
 
@@ -108,7 +108,7 @@ pub fn sinkhorn_solve(
     method: u32,
 ) -> Result<Vec<f64>, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(3);
+    crate::oom::enter(3, 11);
     api::sinkhorn_solve(a, b, cost, reg, max_iter, tol, epsilon_scaling, method).map_err(err)
 }
 
@@ -123,7 +123,7 @@ pub fn sinkhorn_plan(
     reg: f64,
 ) -> Result<Vec<f64>, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(4);
+    crate::oom::enter(4, 10);
     api::sinkhorn_plan(a, b, cost, f, g, reg).map_err(err)
 }
 
@@ -137,7 +137,7 @@ pub fn sinkhorn_plan_packed(
     reg: f64,
 ) -> Result<Vec<f64>, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(5);
+    crate::oom::enter(5, 10);
     let costs = n.saturating_mul(m);
     let expected = n.saturating_add(m).saturating_mul(2).saturating_add(costs);
     if n == 0 || m == 0 || values.len() != expected {
@@ -173,7 +173,7 @@ pub fn sinkhorn_divergence_detailed(
     epsilon_scaling: f64,
 ) -> Result<Vec<f64>, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(6);
+    crate::oom::enter(6, 11);
     api::sinkhorn_divergence_detailed(a, b, c_xy, c_xx, c_yy, reg, max_iter, tol, epsilon_scaling)
         .map_err(err)
 }
@@ -185,7 +185,7 @@ pub fn sinkhorn_divergence_detailed(
 #[wasm_bindgen]
 pub fn emd_reserve(len: usize) -> usize {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(7);
+    crate::oom::enter(7, 11);
     EMD.with(|e| e.borrow_mut().reserve(len))
 }
 
@@ -198,7 +198,7 @@ pub fn emd_reserve(len: usize) -> usize {
 #[wasm_bindgen]
 pub fn emd_run(n: usize, m: usize, len: usize, max_pivots: usize) -> i32 {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(8);
+    crate::oom::enter(8, 11);
     EMD.with(|e| e.borrow_mut().run(n, m, len, max_pivots))
 }
 
@@ -206,7 +206,7 @@ pub fn emd_run(n: usize, m: usize, len: usize, max_pivots: usize) -> i32 {
 #[wasm_bindgen]
 pub fn emd_error() -> String {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(9);
+    crate::oom::enter(9, 11);
     EMD.with(|e| e.borrow().error_with(js_number))
 }
 
@@ -225,7 +225,7 @@ pub fn emd_verify(
     tol: f64,
 ) -> Result<String, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(10);
+    crate::oom::enter(10, 11);
     api::emd_verify(a, b, cost, plan, reported, u, v, tol, &Js)
         .map_err(|m| JsValue::from(js_sys::RangeError::new(&m)))
 }
@@ -237,7 +237,7 @@ pub fn emd_verify(
 #[wasm_bindgen]
 pub fn directions_first(d: usize, seed: f64, rows: usize) -> f64 {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(11);
+    crate::oom::enter(11, 14);
     DIRECTIONS.with(|s| s.borrow_mut().first(d, seed, rows))
 }
 
@@ -245,7 +245,7 @@ pub fn directions_first(d: usize, seed: f64, rows: usize) -> f64 {
 #[wasm_bindgen]
 pub fn directions_next(rows: usize) -> f64 {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(12);
+    crate::oom::enter(12, 14);
     DIRECTIONS.with(|s| s.borrow_mut().next(rows))
 }
 
@@ -253,7 +253,7 @@ pub fn directions_next(rows: usize) -> f64 {
 #[wasm_bindgen]
 pub fn directions_error() -> String {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(13);
+    crate::oom::enter(13, 14);
     DIRECTIONS.with(|s| s.borrow().error_with(js_number))
 }
 
@@ -267,7 +267,7 @@ pub fn wasserstein_1d_solve(
     p: f64,
 ) -> Result<f64, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(14);
+    crate::oom::enter(14, 12);
     api::wasserstein_1d_solve(x, y, a, b, p).map_err(err)
 }
 
@@ -283,7 +283,7 @@ pub fn sliced_wasserstein_solve(
     p: f64,
 ) -> Result<f64, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(15);
+    crate::oom::enter(15, 13);
     api::sliced_wasserstein_solve(x, y, d, a, b, projections, p).map_err(err)
 }
 
@@ -300,7 +300,7 @@ pub fn unbalanced_solve(
     epsilon_scaling: f64,
 ) -> Result<Vec<f64>, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(16);
+    crate::oom::enter(16, 11);
     api::unbalanced_solve(a, b, cost, reg, reg_m, max_iter, tol, epsilon_scaling).map_err(err)
 }
 
@@ -318,7 +318,7 @@ pub fn barycenter_detailed(
     debiased: bool,
 ) -> Result<Vec<f64>, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(17);
+    crate::oom::enter(17, 11);
     api::barycenter_detailed(hists, n, cost, weights, reg, max_iter, tol, debiased).map_err(err)
 }
 
@@ -339,7 +339,7 @@ pub fn gromov_detailed(
     initial_plan: &[f64],
 ) -> Result<Vec<f64>, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(18);
+    crate::oom::enter(18, 11);
     api::gromov_detailed(
         c1,
         c2,
@@ -366,7 +366,7 @@ pub fn persistence_wasserstein(
     internal_p: f64,
 ) -> Result<Vec<f64>, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(19);
+    crate::oom::enter(19, 9);
     api::persistence_wasserstein_solve(dgm1, dgm2, order, internal_p).map_err(err)
 }
 
@@ -375,7 +375,7 @@ pub fn persistence_wasserstein(
 #[wasm_bindgen]
 pub fn persistence_bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(20);
+    crate::oom::enter(20, 11);
     api::persistence_bottleneck_solve(dgm1, dgm2).map_err(err)
 }
 
@@ -385,6 +385,6 @@ pub fn persistence_bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, Js
 #[wasm_bindgen]
 pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<Vec<f32>, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(21);
+    crate::oom::enter(21, 15);
     api::matmul_f32(a, b, n, k, m).map_err(err)
 }

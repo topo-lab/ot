@@ -120,6 +120,8 @@ pub fn entropic_gromov_wasserstein(
     q: &[f64],
     opts: &GromovOptions,
 ) -> Result<GromovResult, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(11);
     let n = p.len();
     let m = q.len();
     let sp = check_weights(p, "p")?;

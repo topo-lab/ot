@@ -222,6 +222,8 @@ impl Directions {
 /// (`count × d`): uniform on the sphere and the same on every host. Needs
 /// `count ≥ 1`, `d ≥ 1` and `count · d ≤` [`MAX_VALUES`].
 pub fn random_directions(count: usize, d: usize, seed: i64) -> Result<Vec<f64>, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(14);
     if count == 0 {
         return Err(OtError::InvalidParameter("count", 0.0));
     }

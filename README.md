@@ -371,7 +371,7 @@ Every engine call is guarded, including main-module, Mapper, ladder and
 CPU preprocessing calls used by WebGPU where those modules are present.
 A wasm-only global allocator delegates to Rust's current `System` allocator.
 On a null allocation or realloc it writes requested bytes, alignment, function
-id and committed wasm pages into a fixed static record before Rust aborts with
+id, current large-stage id and committed wasm pages into a fixed static record before Rust aborts with
 `unreachable`. No string or heap allocation is needed to write the record.
 Core numerical algorithms retain their ordinary allocations.
 
@@ -395,15 +395,24 @@ so `inUseBytes` is `null`. The error states both the module maximum and, when
 relevant, the wasm32 per-allocation ceiling (`isize::MAX`, 2,147,483,647 bytes).
 
 Input-copy reservations and checked result-copy failures can throw the same
-error without replacing the instance. A single-buffer element ceiling, when
-provided, is explicitly not a largest-fitting whole-input estimate. Equal-sized
-`pairwiseCost` inputs get a fresh-instance working-set estimate at the supplied
-dimension: `8*n*n + 8*n*(3*d+1)` bytes, using 75% of headroom after initial
-memory. Its method and exclusions are in `capacityEstimate.method`; the 64 MiB
-regression test also runs that estimate successfully. Data-dependent geometry,
-1-D sorting and sliced transport do not advertise a whole-input capacity estimate.
-Use fewer points, cells or samples, smaller matrices or lower size-driving
-thresholds/dimensions as applicable.
+error without replacing the instance. Messages use binary sizes such as
+`1.00 GiB requested; 1.00 GiB committed (live usage unknown) of a 2.00 GiB maximum`;
+exact byte counts remain in details. Large-stage entry stores one phase id;
+examples include `edge list`, `coboundary columns`, `Delaunay triangulation`,
+`filtration`, `boundary matrix`, `cost matrix` and `transport plan`.
+
+Where a growth model is available, `details.estimatedMaxInput` is a rounded-down
+fresh-instance estimate, labelled by `estimateUnit` and (for grids/matrices)
+`estimatedInputShape`. `estimateMethod` states the growth, failed-request scaling,
+working-set allowance and exclusions. `capacityReference`, when present, is the
+measured report-42 success for the explicitly labelled uniform-data parameters.
+It is not a universal input limit. Discard retained handles before retrying;
+fragmentation and later data-dependent reductions can lower capacity. Tests
+actually execute every offered estimate in a real 64 MiB variant. Data-dependent
+geometry, finite-threshold Rips and reductions without a fixed storage model
+omit whole-input estimates and give the reason. A single-buffer ceiling in
+`capacityEstimate` remains distinct from this estimate. See
+[FIT_ESTIMATES.md](docs/FIT_ESTIMATES.md) for the per-export laws and omissions.
 
 Native Rust allocation failure follows the OS: infallible allocation failure
 aborts the process, and the OS may kill it. Existing fallible `Result` refusals
