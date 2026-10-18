@@ -21,6 +21,7 @@ impl ThreadLimit {
 thread_local! {
     static ALLOCATION_STEP: std::cell::Cell<(usize,usize)> = const { std::cell::Cell::new((0,0)) };
 }
+thread_local! {static REMAINING_BYTES:std::cell::Cell<usize>=const {std::cell::Cell::new(usize::MAX)};}
 fn reject_allocation(size: usize) -> bool {
     let nth = ALLOCATION_STEP
         .try_with(|s| {
@@ -32,7 +33,11 @@ fn reject_allocation(size: usize) -> bool {
             count + 1 == fail
         })
         .unwrap_or(false);
-    nth || size >= REJECT_AT.load(Ordering::Relaxed)
+    let exhausted=REMAINING_BYTES.try_with(|left| {
+       let n=left.get(); if n==usize::MAX{return false;}
+       if size>n {true} else {left.set(n-size);false}
+    }).unwrap_or(false);
+    nth || exhausted || size >= REJECT_AT.load(Ordering::Relaxed)
 }
 
 unsafe impl GlobalAlloc for Budget {
@@ -149,4 +154,17 @@ fn capacity_error_can_be_formatted_when_allocations_are_refused() {
     REJECT_AT.store(usize::MAX, Ordering::Relaxed);
     assert!(result.is_ok());
     assert!(output.0 > 20);
+}
+
+#[test]
+fn sorted_transport_fits_a_two_support_buffer_allocation_budget() {
+    let _guard=TEST_LOCK.lock().unwrap();
+    let x:Vec<f64>=(0..64).map(|i|i as f64).collect();
+    let a=vec![1.0;64];
+    // Two (value,index) buffers fit; a second index-buffer copy does not.
+    // Budget is total bytes requested during the call, not host free memory.
+    REMAINING_BYTES.with(|b|b.set(40*x.len()));
+    let result=ot_core::one_d::wasserstein_1d(&x,&x,&a,&a,1.0);
+    REMAINING_BYTES.with(|b|b.set(usize::MAX));
+    assert_eq!(result,Ok(0.0));
 }
