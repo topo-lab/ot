@@ -44,3 +44,13 @@ test('a refused JS result copy frees its Rust result', async () => {
   assert.ok(api.pairwiseCost({coords: Float64Array.of(0), d:1}, {coords: Float64Array.of(1),d:1}));
   api.unload();
 });
+
+import {exerciseInputCopies} from './input-copy-contract.mjs';
+
+test('every array-taking wasm binding refuses an oversized input copy and recovers',async()=>{
+ const bindings=await import('../pkg/ot_wasm.js');
+ bindings.initSync({module:smallMemory(bytes)});
+ const count=exerciseInputCopies(assert,bindings,()=>assert.deepEqual(bindings.pairwise_cost(Float64Array.of(0),Float64Array.of(1),1,0,2),Float64Array.of(1)));
+ assert.equal(count,14);
+ bindings.__ot_unload();
+});

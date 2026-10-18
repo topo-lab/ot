@@ -46,7 +46,7 @@ use crate::fastmath::{self, ExpK};
 use crate::kernel::{self, Kernel};
 use crate::relax::{self, Relax};
 use crate::util::{check_balanced, check_cost, check_tolerance, check_weights, safe_ln};
-use crate::OtError;
+use crate::{memory, OtError};
 use std::cell::OnceCell;
 
 #[cfg(test)]
@@ -125,7 +125,7 @@ pub struct SinkhornResult {
 
 impl SinkhornResult {
     /// Materialise the dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)`.
-    pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Vec<f64> {
+    pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Result<Vec<f64>, OtError> {
         plan_from_potentials(a, b, cost, &self.f, &self.g, reg)
     }
 }
@@ -141,22 +141,24 @@ pub fn plan_from_potentials(
     f: &[f64],
     g: &[f64],
     reg: f64,
-) -> Vec<f64> {
-    let m = b.len();
-    let inv = 1.0 / reg;
-    let ek = ExpK::new();
-    let mut p = vec![0.0; a.len() * m];
-    for (((out, row), &ai), &fi) in p
-        .chunks_exact_mut(m)
-        .zip(cost.chunks_exact(m))
-        .zip(a)
-        .zip(f)
-    {
-        for (((o, &c), &bj), &gj) in out.iter_mut().zip(row).zip(b).zip(g) {
-            *o = ai * bj * ek.exp((fi + gj - c) * inv);
+) -> Result<Vec<f64>, OtError> {
+    Ok({
+        let m = b.len();
+        let inv = 1.0 / reg;
+        let ek = ExpK::new();
+        let mut p = memory::filled(a.len() * m, 0.0, "sinkhorn-workspace")?;
+        for (((out, row), &ai), &fi) in p
+            .chunks_exact_mut(m)
+            .zip(cost.chunks_exact(m))
+            .zip(a)
+            .zip(f)
+        {
+            for (((o, &c), &bj), &gj) in out.iter_mut().zip(row).zip(b).zip(g) {
+                *o = ai * bj * ek.exp((fi + gj - c) * inv);
+            }
         }
-    }
-    p
+        p
+    })
 }
 
 /// `reg` must be positive and finite, `tol` finite and non-negative; an
@@ -202,21 +204,21 @@ pub fn sinkhorn(
     // cost spread is large against ε (see `kernel::SCALING_SPREAD`).
     let relaxed = opts.method == Method::Log && opts.overrelaxation;
     let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, relaxed)?;
-    let mut f = vec![0.0; n];
-    let mut g = vec![0.0; m];
+    let mut f = memory::filled(n, 0.0, "sinkhorn-workspace")?;
+    let mut g = memory::filled(m, 0.0, "sinkhorn-workspace")?;
     // The full residual is authoritative, including for zero tolerance and
     // zero budget. Cheap in-loop estimates only trigger its certification.
     let (iterations, transport_cost, marginal_error) = match opts.method {
         Method::Log => {
-            let mut s = Scaling::new(&state);
-            let result = s.run(&mut f, &mut g, &schedule, opts, None);
+            let mut s = Scaling::new(&state)?;
+            let result = s.run(&mut f, &mut g, &schedule, opts, None)?;
             let (tc, err, _) = result.statistics.expect("kernel statistics requested");
             s.absorb(&mut f, &mut g, opts.reg);
             (result.iterations, tc, err)
         }
         Method::Dense => {
-            let (it, _) = state.run_dense(&mut f, &mut g, &schedule, opts);
-            let (tc, err) = state.cost_and_marginal_error(&f, &g, opts.reg);
+            let (it, _) = state.run_dense(&mut f, &mut g, &schedule, opts)?;
+            let (tc, err) = state.cost_and_marginal_error(&f, &g, opts.reg)?;
             (it, tc, err)
         }
     };
@@ -284,15 +286,15 @@ pub fn symmetric_sinkhorn(
     check_reg_and_scaling(opts)?;
     let state = LogState::new(a, a, cost);
     let schedule = kernel::schedule(cost, opts.reg, opts.epsilon_scaling)?;
-    let mut f = vec![0.0; n];
-    let mut s = SymScaling::new(&state);
-    let result = s.run(&mut f, &schedule, opts);
+    let mut f = memory::filled(n, 0.0, "sinkhorn-workspace")?;
+    let mut s = SymScaling::new(&state)?;
+    let result = s.run(&mut f, &schedule, opts)?;
     let (transport_cost, marginal_error, _) =
         result.statistics.expect("kernel statistics requested");
     kernel::absorb(&mut f, &mut s.u, opts.reg);
     let dual = 2.0 * fastmath::dot(&f, a);
     Ok(SinkhornResult {
-        g: f.clone(),
+        g: memory::copy(&f, "sinkhorn-dual")?,
         f,
         transport_cost,
         dual_value: dual,
@@ -315,13 +317,15 @@ pub(crate) fn scaling_plan_warm(
     f: &mut [f64],
     g: &mut [f64],
     plan: &mut [f64],
-) -> (usize, bool) {
-    let state = LogState::new(a, b, cost);
-    let mut s = Scaling::new(&state);
-    // Certify the same materialized arithmetic that the caller receives.
-    let result = s.run(f, g, &[opts.reg], opts, Some(plan));
-    s.absorb(f, g, opts.reg);
-    (result.iterations, result.converged)
+) -> Result<(usize, bool), OtError> {
+    Ok({
+        let state = LogState::new(a, b, cost);
+        let mut s = Scaling::new(&state)?;
+        // Certify the same materialized arithmetic that the caller receives.
+        let result = s.run(f, g, &[opts.reg], opts, Some(plan))?;
+        s.absorb(f, g, opts.reg);
+        (result.iterations, result.converged)
+    })
 }
 
 /// Coarse ε levels run at most this many sweeps (they only warm-start the next).
@@ -427,17 +431,19 @@ struct Scaling<'s, 'a> {
 }
 
 impl<'s, 'a> Scaling<'s, 'a> {
-    fn new(p: &'s LogState<'a>) -> Self {
-        let (n, m) = (p.n, p.m);
-        Self {
-            p,
-            k: Kernel::new(n, m),
-            u: vec![1.0; n],
-            v: vec![1.0; m],
-            unew: vec![1.0; n],
-            t: vec![0.0; m],
-            bv: vec![0.0; m],
-        }
+    fn new(p: &'s LogState<'a>) -> Result<Self, OtError> {
+        Ok({
+            let (n, m) = (p.n, p.m);
+            Self {
+                p,
+                k: Kernel::try_new(n, m)?,
+                u: memory::filled(n, 1.0, "sinkhorn-workspace")?,
+                v: memory::filled(m, 1.0, "sinkhorn-workspace")?,
+                unew: memory::filled(n, 1.0, "sinkhorn-workspace")?,
+                t: memory::filled(m, 0.0, "sinkhorn-workspace")?,
+                bv: memory::filled(m, 0.0, "sinkhorn-workspace")?,
+            }
+        })
     }
 
     fn absorb(&mut self, f: &mut [f64], g: &mut [f64], eps: f64) {
@@ -507,16 +513,18 @@ impl<'s, 'a> Scaling<'s, 'a> {
 
     /// A kernel row or column vanished: absorb, do this sweep in the log
     /// domain, rebuild. Returns `max_j |Δg_j| / ε`.
-    fn log_sweep(&mut self, f: &mut [f64], g: &mut [f64], eps: f64) -> f64 {
-        self.absorb(f, g, eps);
-        let gnew = self.p.log_sweep(f, g, eps);
-        let mut delta = 0.0_f64;
-        for (x, &y) in g.iter().zip(&gnew) {
-            delta = delta.max((y - x).abs());
-        }
-        g.copy_from_slice(&gnew);
-        self.rebuild(f, g, eps);
-        delta / eps
+    fn log_sweep(&mut self, f: &mut [f64], g: &mut [f64], eps: f64) -> Result<f64, OtError> {
+        Ok({
+            self.absorb(f, g, eps);
+            let gnew = self.p.log_sweep(f, g, eps)?;
+            let mut delta = 0.0_f64;
+            for (x, &y) in g.iter().zip(&gnew) {
+                delta = delta.max((y - x).abs());
+            }
+            g.copy_from_slice(&gnew);
+            self.rebuild(f, g, eps);
+            delta / eps
+        })
     }
 
     fn run(
@@ -526,90 +534,92 @@ impl<'s, 'a> Scaling<'s, 'a> {
         schedule: &[f64],
         opts: &SinkhornOptions,
         mut plan: Option<&mut [f64]>,
-    ) -> ScalingResult {
-        let n_levels = schedule.len();
-        let coarse_tol = coarse_tol(self.p.a, opts.tol);
-        let mut result = ScalingResult::default();
-        let mut prev = schedule[0];
-        for (li, &eps) in schedule.iter().enumerate() {
-            let last = li + 1 == n_levels;
-            let budget = if last {
-                opts.max_iter
-            } else {
-                opts.max_iter.min(LEVEL_BUDGET)
-            };
-            if li > 0 && !last && eps == 0.5 * prev {
-                self.k.halve_eps(&self.u, &self.v);
-                self.absorb(f, g, prev);
-            } else {
-                self.absorb(f, g, prev);
-                self.rebuild(f, g, eps);
-            }
-            prev = eps;
-            let mut it = 0;
-            let mut hit = false;
-            // Over-relaxation at the target level only; coarse levels are
-            // warm starts of a few sweeps each.
-            let mut relax = opts.overrelaxation.then(Relax::new);
-            // Column error of the current iterate: unknown at a level start,
-            // exact (zero) after a log-domain sweep, else from `accept`.
-            let mut col_err = f64::INFINITY;
-            while it < budget {
-                let omega = relax.as_ref().map_or(1.0, Relax::omega);
-                let (row_err, ok) = self.sweep(omega);
-                let err = row_err + col_err;
-                if last && it > 0 && ok && err <= opts.tol {
-                    let (error, statistics) = self.certify(plan.as_deref_mut());
-                    if error <= opts.tol {
-                        result.statistics = statistics;
-                        hit = true;
-                        break;
-                    }
-                    // Certification used t as column-sum scratch. Restore the
-                    // proposed update before accepting this uncertified sweep.
-                    let _ = self.sweep(omega);
-                }
-                if let Some(r) = relax.as_mut() {
-                    r.observe(err);
-                }
-                // A coarse level's first sweep knows only the row error (the
-                // kernel changed with ε); that is the warm-start test there.
-                let coarse = ok && (if it == 0 { row_err } else { err }) <= coarse_tol;
-                let delta = if ok {
-                    // Relative scaling changes only stop coarse warm-start
-                    // levels. At the target level the marginal error decides.
-                    let (d, ce) = if last {
-                        self.accept::<false>(omega)
-                    } else {
-                        self.accept::<true>(omega)
-                    };
-                    col_err = ce;
-                    d
+    ) -> Result<ScalingResult, OtError> {
+        Ok({
+            let n_levels = schedule.len();
+            let coarse_tol = coarse_tol(self.p.a, opts.tol);
+            let mut result = ScalingResult::default();
+            let mut prev = schedule[0];
+            for (li, &eps) in schedule.iter().enumerate() {
+                let last = li + 1 == n_levels;
+                let budget = if last {
+                    opts.max_iter
                 } else {
-                    col_err = 0.0;
-                    self.log_sweep(f, g, eps)
+                    opts.max_iter.min(LEVEL_BUDGET)
                 };
-                it += 1;
-                if !last && (coarse || delta < 1e-9) {
-                    break;
-                }
-                if kernel::out_of_range(&self.u) || kernel::out_of_range(&self.v) {
-                    self.absorb(f, g, eps);
+                if li > 0 && !last && eps == 0.5 * prev {
+                    self.k.halve_eps(&self.u, &self.v);
+                    self.absorb(f, g, prev);
+                } else {
+                    self.absorb(f, g, prev);
                     self.rebuild(f, g, eps);
                 }
-            }
-            result.iterations += it;
-            if last {
-                // Includes a feasible initial iterate with a zero budget.
-                result.converged = hit;
-                if !hit {
-                    let (error, statistics) = self.certify(plan.as_deref_mut());
-                    result.converged = error <= opts.tol;
-                    result.statistics = statistics;
+                prev = eps;
+                let mut it = 0;
+                let mut hit = false;
+                // Over-relaxation at the target level only; coarse levels are
+                // warm starts of a few sweeps each.
+                let mut relax = opts.overrelaxation.then(Relax::new);
+                // Column error of the current iterate: unknown at a level start,
+                // exact (zero) after a log-domain sweep, else from `accept`.
+                let mut col_err = f64::INFINITY;
+                while it < budget {
+                    let omega = relax.as_ref().map_or(1.0, Relax::omega);
+                    let (row_err, ok) = self.sweep(omega);
+                    let err = row_err + col_err;
+                    if last && it > 0 && ok && err <= opts.tol {
+                        let (error, statistics) = self.certify(plan.as_deref_mut());
+                        if error <= opts.tol {
+                            result.statistics = statistics;
+                            hit = true;
+                            break;
+                        }
+                        // Certification used t as column-sum scratch. Restore the
+                        // proposed update before accepting this uncertified sweep.
+                        let _ = self.sweep(omega);
+                    }
+                    if let Some(r) = relax.as_mut() {
+                        r.observe(err);
+                    }
+                    // A coarse level's first sweep knows only the row error (the
+                    // kernel changed with ε); that is the warm-start test there.
+                    let coarse = ok && (if it == 0 { row_err } else { err }) <= coarse_tol;
+                    let delta = if ok {
+                        // Relative scaling changes only stop coarse warm-start
+                        // levels. At the target level the marginal error decides.
+                        let (d, ce) = if last {
+                            self.accept::<false>(omega)
+                        } else {
+                            self.accept::<true>(omega)
+                        };
+                        col_err = ce;
+                        d
+                    } else {
+                        col_err = 0.0;
+                        self.log_sweep(f, g, eps)?
+                    };
+                    it += 1;
+                    if !last && (coarse || delta < 1e-9) {
+                        break;
+                    }
+                    if kernel::out_of_range(&self.u) || kernel::out_of_range(&self.v) {
+                        self.absorb(f, g, eps);
+                        self.rebuild(f, g, eps);
+                    }
+                }
+                result.iterations += it;
+                if last {
+                    // Includes a feasible initial iterate with a zero budget.
+                    result.converged = hit;
+                    if !hit {
+                        let (error, statistics) = self.certify(plan.as_deref_mut());
+                        result.converged = error <= opts.tol;
+                        result.statistics = statistics;
+                    }
                 }
             }
-        }
-        result
+            result
+        })
     }
 
     /// Full residual in the arithmetic of this consumer's returned result.
@@ -670,16 +680,18 @@ struct SymScaling<'s, 'a> {
 }
 
 impl<'s, 'a> SymScaling<'s, 'a> {
-    fn new(p: &'s LogState<'a>) -> Self {
-        let n = p.n;
-        Self {
-            p,
-            k: Kernel::new(n, n),
-            u: vec![1.0; n],
-            unew: vec![1.0; n],
-            au: vec![0.0; n],
-            col: vec![0.0; n],
-        }
+    fn new(p: &'s LogState<'a>) -> Result<Self, OtError> {
+        Ok({
+            let n = p.n;
+            Self {
+                p,
+                k: Kernel::try_new(n, n)?,
+                u: memory::filled(n, 1.0, "sinkhorn-workspace")?,
+                unew: memory::filled(n, 1.0, "sinkhorn-workspace")?,
+                au: memory::filled(n, 0.0, "sinkhorn-workspace")?,
+                col: memory::filled(n, 0.0, "sinkhorn-workspace")?,
+            }
+        })
     }
 
     fn rebuild(&mut self, f: &[f64], eps: f64) {
@@ -705,92 +717,99 @@ impl<'s, 'a> SymScaling<'s, 'a> {
         }
     }
 
-    fn run(&mut self, f: &mut [f64], schedule: &[f64], opts: &SinkhornOptions) -> ScalingResult {
-        let n_levels = schedule.len();
-        let a = self.p.a;
-        let coarse_tol = coarse_tol(a, opts.tol);
-        let mut result = ScalingResult::default();
-        let mut prev = schedule[0];
-        for (li, &eps) in schedule.iter().enumerate() {
-            let last = li + 1 == n_levels;
-            let budget = if last {
-                opts.max_iter
-            } else {
-                opts.max_iter.min(LEVEL_BUDGET)
-            };
-            if li > 0 && !last && eps == 0.5 * prev {
-                self.k.halve_eps(&self.u, &self.u);
-                kernel::absorb(f, &mut self.u, prev);
-            } else {
-                kernel::absorb(f, &mut self.u, prev);
-                self.rebuild(f, eps);
-            }
-            prev = eps;
-            let mut it = 0;
-            let mut hit = false;
-            while it < budget {
-                self.set_au();
-                let (u, unew) = (&self.u, &mut self.unew);
-                let mut err = 0.0;
-                let mut delta = 0.0_f64;
-                let ok = self.k.rows(&self.au, |i, s| {
-                    if !(s > 0.0 && s.is_finite()) {
-                        return false;
+    fn run(
+        &mut self,
+        f: &mut [f64],
+        schedule: &[f64],
+        opts: &SinkhornOptions,
+    ) -> Result<ScalingResult, OtError> {
+        Ok({
+            let n_levels = schedule.len();
+            let a = self.p.a;
+            let coarse_tol = coarse_tol(a, opts.tol);
+            let mut result = ScalingResult::default();
+            let mut prev = schedule[0];
+            for (li, &eps) in schedule.iter().enumerate() {
+                let last = li + 1 == n_levels;
+                let budget = if last {
+                    opts.max_iter
+                } else {
+                    opts.max_iter.min(LEVEL_BUDGET)
+                };
+                if li > 0 && !last && eps == 0.5 * prev {
+                    self.k.halve_eps(&self.u, &self.u);
+                    kernel::absorb(f, &mut self.u, prev);
+                } else {
+                    kernel::absorb(f, &mut self.u, prev);
+                    self.rebuild(f, eps);
+                }
+                prev = eps;
+                let mut it = 0;
+                let mut hit = false;
+                while it < budget {
+                    self.set_au();
+                    let (u, unew) = (&self.u, &mut self.unew);
+                    let mut err = 0.0;
+                    let mut delta = 0.0_f64;
+                    let ok = self.k.rows(&self.au, |i, s| {
+                        if !(s > 0.0 && s.is_finite()) {
+                            return false;
+                        }
+                        if a[i] > 0.0 {
+                            err += a[i] * (u[i] * s - 1.0).abs();
+                        }
+                        let nu = (u[i] / s).sqrt();
+                        if !last {
+                            delta = delta.max((nu / u[i] - 1.0).abs());
+                        }
+                        unew[i] = nu;
+                        true
+                    });
+                    // The plan is symmetric: the column error equals the row error.
+                    let err = 2.0 * err;
+                    if last && it > 0 && ok && err <= opts.tol {
+                        let statistics = self.plan_stats();
+                        if statistics.1 <= opts.tol {
+                            result.statistics = Some(statistics);
+                            hit = true;
+                            break;
+                        }
                     }
-                    if a[i] > 0.0 {
-                        err += a[i] * (u[i] * s - 1.0).abs();
+                    if ok {
+                        self.u.copy_from_slice(&self.unew);
+                    } else {
+                        // A kernel row vanished: one averaged log-domain step.
+                        kernel::absorb(f, &mut self.u, eps);
+                        let tf = self.p.update_f_alloc(f, eps)?;
+                        delta = 0.0;
+                        for (x, &t) in f.iter_mut().zip(&tf) {
+                            let nf = 0.5 * (*x + t);
+                            delta = delta.max((nf - *x).abs() / eps);
+                            *x = nf;
+                        }
+                        self.rebuild(f, eps);
                     }
-                    let nu = (u[i] / s).sqrt();
-                    if !last {
-                        delta = delta.max((nu / u[i] - 1.0).abs());
-                    }
-                    unew[i] = nu;
-                    true
-                });
-                // The plan is symmetric: the column error equals the row error.
-                let err = 2.0 * err;
-                if last && it > 0 && ok && err <= opts.tol {
-                    let statistics = self.plan_stats();
-                    if statistics.1 <= opts.tol {
-                        result.statistics = Some(statistics);
-                        hit = true;
+                    it += 1;
+                    if !last && ((ok && err <= coarse_tol) || delta < 1e-12) {
                         break;
                     }
-                }
-                if ok {
-                    self.u.copy_from_slice(&self.unew);
-                } else {
-                    // A kernel row vanished: one averaged log-domain step.
-                    kernel::absorb(f, &mut self.u, eps);
-                    let tf = self.p.update_f_alloc(f, eps);
-                    delta = 0.0;
-                    for (x, &t) in f.iter_mut().zip(&tf) {
-                        let nf = 0.5 * (*x + t);
-                        delta = delta.max((nf - *x).abs() / eps);
-                        *x = nf;
+                    if kernel::out_of_range(&self.u) {
+                        kernel::absorb(f, &mut self.u, eps);
+                        self.rebuild(f, eps);
                     }
-                    self.rebuild(f, eps);
                 }
-                it += 1;
-                if !last && ((ok && err <= coarse_tol) || delta < 1e-12) {
-                    break;
-                }
-                if kernel::out_of_range(&self.u) {
-                    kernel::absorb(f, &mut self.u, eps);
-                    self.rebuild(f, eps);
-                }
-            }
-            result.iterations += it;
-            if last {
-                result.converged = hit;
-                if !hit {
-                    let statistics = self.plan_stats();
-                    result.converged = statistics.1 <= opts.tol;
-                    result.statistics = Some(statistics);
+                result.iterations += it;
+                if last {
+                    result.converged = hit;
+                    if !hit {
+                        let statistics = self.plan_stats();
+                        result.converged = statistics.1 <= opts.tol;
+                        result.statistics = Some(statistics);
+                    }
                 }
             }
-        }
-        result
+            result
+        })
     }
 }
 
@@ -800,8 +819,8 @@ impl<'s, 'a> SymScaling<'s, 'a> {
 pub(crate) struct LogState<'a> {
     pub(crate) a: &'a [f64],
     pub(crate) b: &'a [f64],
-    log_a: OnceCell<Vec<f64>>,
-    log_b: OnceCell<Vec<f64>>,
+    log_a: OnceCell<Result<Vec<f64>, OtError>>,
+    log_b: OnceCell<Result<Vec<f64>, OtError>>,
     pub(crate) cost: &'a [f64],
     n: usize,
     m: usize,
@@ -822,21 +841,38 @@ impl<'a> LogState<'a> {
 
     // Kernel scaling uses the original weights. Allocate and compute their logs
     // only if a log-domain fallback (or a dense result check) actually needs them.
-    fn log_a(&self) -> &[f64] {
+    fn log_a(&self) -> Result<&[f64], OtError> {
         self.log_a
-            .get_or_init(|| self.a.iter().map(|&x| safe_ln(x)).collect())
+            .get_or_init(|| {
+                memory::collect(self.a.iter().map(|&x| safe_ln(x)), "source-log-weights")
+            })
+            .as_ref()
+            .map(Vec::as_slice)
+            .map_err(Clone::clone)
     }
 
-    fn log_b(&self) -> &[f64] {
+    fn log_b(&self) -> Result<&[f64], OtError> {
         self.log_b
-            .get_or_init(|| self.b.iter().map(|&x| safe_ln(x)).collect())
+            .get_or_init(|| {
+                memory::collect(self.b.iter().map(|&x| safe_ln(x)), "target-log-weights")
+            })
+            .as_ref()
+            .map(Vec::as_slice)
+            .map_err(Clone::clone)
     }
 
     /// `out_i = −ε LSE_j[ log b_j + (g_j − C_ij)/ε ]`; `w`, `buf` scratch (m).
-    fn update_f(&self, g: &[f64], eps: f64, out: &mut [f64], w: &mut [f64], buf: &mut [f64]) {
+    fn update_f(
+        &self,
+        g: &[f64],
+        eps: f64,
+        out: &mut [f64],
+        w: &mut [f64],
+        buf: &mut [f64],
+    ) -> Result<(), OtError> {
         let m = self.m;
         let inv = 1.0 / eps;
-        for ((x, &lb), &gj) in w.iter_mut().zip(self.log_b()).zip(g) {
+        for ((x, &lb), &gj) in w.iter_mut().zip(self.log_b()?).zip(g) {
             *x = lb + gj * inv;
         }
         let ek = ExpK::new();
@@ -850,21 +886,36 @@ impl<'a> LogState<'a> {
             }
             *o = -eps * (mx + fastmath::sum(buf).ln());
         }
+
+        Ok(())
     }
 
-    pub(crate) fn update_f_alloc(&self, g: &[f64], eps: f64) -> Vec<f64> {
-        let (mut out, mut w, mut buf) = (vec![0.0; self.n], vec![0.0; self.m], vec![0.0; self.m]);
-        self.update_f(g, eps, &mut out, &mut w, &mut buf);
-        out
+    pub(crate) fn update_f_alloc(&self, g: &[f64], eps: f64) -> Result<Vec<f64>, OtError> {
+        Ok({
+            let (mut out, mut w, mut buf) = (
+                memory::filled(self.n, 0.0, "sinkhorn-workspace")?,
+                memory::filled(self.m, 0.0, "sinkhorn-workspace")?,
+                memory::filled(self.m, 0.0, "sinkhorn-workspace")?,
+            );
+            self.update_f(g, eps, &mut out, &mut w, &mut buf)?;
+            out
+        })
     }
 
     /// `out_j = −ε LSE_i[ log a_i + (f_i − C_ij)/ε ]` — column sweep, done as
     /// a running max/sum over rows so the cost matrix is read row-major.
-    fn update_g(&self, f: &[f64], eps: f64, out: &mut [f64], mx: &mut [f64], sm: &mut [f64]) {
+    fn update_g(
+        &self,
+        f: &[f64],
+        eps: f64,
+        out: &mut [f64],
+        mx: &mut [f64],
+        sm: &mut [f64],
+    ) -> Result<(), OtError> {
         let m = self.m;
         let inv = 1.0 / eps;
         let (mx, sm) = (&mut mx[..m], &mut sm[..m]);
-        let log_a = self.log_a();
+        let log_a = self.log_a()?;
         for x in mx.iter_mut() {
             *x = f64::NEG_INFINITY;
         }
@@ -891,19 +942,29 @@ impl<'a> LogState<'a> {
         for j in 0..m {
             out[j] = -eps * (mx[j] + sm[j].ln());
         }
+
+        Ok(())
     }
 
-    pub(crate) fn update_g_alloc(&self, f: &[f64], eps: f64) -> Vec<f64> {
-        let (mut out, mut mx, mut sm) = (vec![0.0; self.m], vec![0.0; self.m], vec![0.0; self.m]);
-        self.update_g(f, eps, &mut out, &mut mx, &mut sm);
-        out
+    pub(crate) fn update_g_alloc(&self, f: &[f64], eps: f64) -> Result<Vec<f64>, OtError> {
+        Ok({
+            let (mut out, mut mx, mut sm) = (
+                memory::filled(self.m, 0.0, "sinkhorn-workspace")?,
+                memory::filled(self.m, 0.0, "sinkhorn-workspace")?,
+                memory::filled(self.m, 0.0, "sinkhorn-workspace")?,
+            );
+            self.update_g(f, eps, &mut out, &mut mx, &mut sm)?;
+            out
+        })
     }
 
     /// `f ← T_f(g)` in place, then returns `T_g(f)` (one log-domain sweep).
-    fn log_sweep(&self, f: &mut [f64], g: &[f64], eps: f64) -> Vec<f64> {
-        let fnew = self.update_f_alloc(g, eps);
-        f.copy_from_slice(&fnew);
-        self.update_g_alloc(f, eps)
+    fn log_sweep(&self, f: &mut [f64], g: &[f64], eps: f64) -> Result<Vec<f64>, OtError> {
+        Ok({
+            let fnew = self.update_f_alloc(g, eps)?;
+            f.copy_from_slice(&fnew);
+            self.update_g_alloc(f, eps)?
+        })
     }
 
     /// The ε schedule with dense sweeps, falling back to log-domain sweeps
@@ -914,27 +975,29 @@ impl<'a> LogState<'a> {
         g: &mut [f64],
         schedule: &[f64],
         opts: &SinkhornOptions,
-    ) -> (usize, bool) {
-        let n_levels = schedule.len();
-        let mut total = 0;
-        let mut converged = false;
-        for (li, &eps) in schedule.iter().enumerate() {
-            let last = li + 1 == n_levels;
-            let budget = if last {
-                opts.max_iter
-            } else {
-                opts.max_iter.min(LEVEL_BUDGET)
-            };
-            let (it, hit) = match self.iterate_dense(f, g, eps, budget, opts, last) {
-                Some(r) => r,
-                None => self.iterate_log(f, g, eps, budget, opts, last),
-            };
-            total += it;
-            if last {
-                converged = hit;
+    ) -> Result<(usize, bool), OtError> {
+        Ok({
+            let n_levels = schedule.len();
+            let mut total = 0;
+            let mut converged = false;
+            for (li, &eps) in schedule.iter().enumerate() {
+                let last = li + 1 == n_levels;
+                let budget = if last {
+                    opts.max_iter
+                } else {
+                    opts.max_iter.min(LEVEL_BUDGET)
+                };
+                let (it, hit) = match self.iterate_dense(f, g, eps, budget, opts, last)? {
+                    Some(r) => r,
+                    None => self.iterate_log(f, g, eps, budget, opts, last)?,
+                };
+                total += it;
+                if last {
+                    converged = hit;
+                }
             }
-        }
-        (total, converged)
+            (total, converged)
+        })
     }
 
     fn iterate_log(
@@ -945,46 +1008,48 @@ impl<'a> LogState<'a> {
         budget: usize,
         opts: &SinkhornOptions,
         to_tolerance: bool,
-    ) -> (usize, bool) {
-        let (n, m) = (self.n, self.m);
-        let mut w = vec![0.0; m];
-        let mut buf = vec![0.0; m];
-        let mut mx = vec![0.0; m];
-        let mut sm = vec![0.0; m];
-        let mut fnew = vec![0.0; n];
-        let mut gnew = vec![0.0; m];
-        let mut iters = 0;
-        let mut hit = false;
-        for it in 0..budget {
-            self.update_f(g, eps, &mut fnew, &mut w, &mut buf);
-            f.copy_from_slice(&fnew);
-            self.update_g(f, eps, &mut gnew, &mut mx, &mut sm);
-            let mut delta = 0.0_f64;
-            for j in 0..m {
-                delta = delta.max((gnew[j] - g[j]).abs());
-            }
-            g.copy_from_slice(&gnew);
-            iters += 1;
-            if to_tolerance {
-                if it % opts.check_every == 0 {
-                    // The updated columns are exact only in real arithmetic.
-                    if self.row_marginal_error(f, g, eps) <= opts.tol
-                        && self.cost_and_marginal_error(f, g, eps).1 <= opts.tol
-                    {
-                        hit = true;
-                        break;
-                    }
+    ) -> Result<(usize, bool), OtError> {
+        Ok({
+            let (n, m) = (self.n, self.m);
+            let mut w = memory::filled(m, 0.0, "sinkhorn-workspace")?;
+            let mut buf = memory::filled(m, 0.0, "sinkhorn-workspace")?;
+            let mut mx = memory::filled(m, 0.0, "sinkhorn-workspace")?;
+            let mut sm = memory::filled(m, 0.0, "sinkhorn-workspace")?;
+            let mut fnew = memory::filled(n, 0.0, "sinkhorn-workspace")?;
+            let mut gnew = memory::filled(m, 0.0, "sinkhorn-workspace")?;
+            let mut iters = 0;
+            let mut hit = false;
+            for it in 0..budget {
+                self.update_f(g, eps, &mut fnew, &mut w, &mut buf)?;
+                f.copy_from_slice(&fnew);
+                self.update_g(f, eps, &mut gnew, &mut mx, &mut sm)?;
+                let mut delta = 0.0_f64;
+                for j in 0..m {
+                    delta = delta.max((gnew[j] - g[j]).abs());
                 }
-            } else if delta < 1e-9 * eps {
-                break;
+                g.copy_from_slice(&gnew);
+                iters += 1;
+                if to_tolerance {
+                    if it % opts.check_every == 0 {
+                        // The updated columns are exact only in real arithmetic.
+                        if self.row_marginal_error(f, g, eps)? <= opts.tol
+                            && self.cost_and_marginal_error(f, g, eps)?.1 <= opts.tol
+                        {
+                            hit = true;
+                            break;
+                        }
+                    }
+                } else if delta < 1e-9 * eps {
+                    break;
+                }
             }
-        }
-        if to_tolerance && !hit {
-            // Budget exhausted between checks (or check_every > budget): test
-            // the final iterate with the same criterion as the in-loop check.
-            hit = self.cost_and_marginal_error(f, g, eps).1 <= opts.tol;
-        }
-        (iters, hit)
+            if to_tolerance && !hit {
+                // Budget exhausted between checks (or check_every > budget): test
+                // the final iterate with the same criterion as the in-loop check.
+                hit = self.cost_and_marginal_error(f, g, eps)?.1 <= opts.tol;
+            }
+            (iters, hit)
+        })
     }
 
     /// Multiplicative Sinkhorn on `K = exp(−C/ε)`. Returns `None` if K
@@ -997,134 +1062,154 @@ impl<'a> LogState<'a> {
         budget: usize,
         opts: &SinkhornOptions,
         to_tolerance: bool,
-    ) -> Option<(usize, bool)> {
-        let (n, m) = (self.n, self.m);
-        let inv = 1.0 / eps;
-        let ek = ExpK::new();
-        let k: Vec<f64> = self.cost.iter().map(|&c| ek.exp(-c * inv)).collect();
-        // Warm start: u = exp(f/ε), v = exp(g/ε) (with the a⊗b reference measure).
-        let mut u: Vec<f64> = f.iter().map(|&x| (x * inv).exp()).collect();
-        let mut v: Vec<f64> = g.iter().map(|&x| (x * inv).exp()).collect();
-        let mut bv = vec![0.0; m];
-        let mut ktu = vec![0.0; m];
-        let set_bv = |bv: &mut [f64], v: &[f64]| {
-            for ((x, &bj), &vj) in bv.iter_mut().zip(self.b).zip(v) {
-                *x = bj * vj;
-            }
-        };
-        // row marginal: Σ_i |a_i u_i Σ_j K_ij b_j v_j − a_i|
-        let row_err = |u: &[f64], bv: &[f64]| -> f64 {
-            let mut err = 0.0;
-            for i in 0..n {
-                let s = fastmath::dot(&k[i * m..(i + 1) * m], bv);
-                err += (self.a[i] * u[i] * s - self.a[i]).abs();
-            }
-            err
-        };
-        let mut iters = 0;
-        let mut hit = false;
-        for it in 0..budget {
-            // kv_i = Σ_j K_ij b_j v_j ; u_i = 1 / kv_i   (P_ij = a_i u_i K_ij b_j v_j)
-            set_bv(&mut bv, &v);
-            for i in 0..n {
-                let kv = fastmath::dot(&k[i * m..(i + 1) * m], &bv);
-                if self.a[i] > 0.0 && !(kv > 0.0 && kv.is_finite()) {
-                    return None;
+    ) -> Result<Option<(usize, bool)>, OtError> {
+        Ok({
+            let (n, m) = (self.n, self.m);
+            let inv = 1.0 / eps;
+            let ek = ExpK::new();
+            let k: Vec<f64> =
+                memory::collect(self.cost.iter().map(|&c| ek.exp(-c * inv)), "dense-kernel")?;
+            // Warm start: u = exp(f/ε), v = exp(g/ε) (with the a⊗b reference measure).
+            let mut u: Vec<f64> =
+                memory::collect(f.iter().map(|&x| (x * inv).exp()), "dense-source-scaling")?;
+            let mut v: Vec<f64> =
+                memory::collect(g.iter().map(|&x| (x * inv).exp()), "dense-target-scaling")?;
+            let mut bv = memory::filled(m, 0.0, "sinkhorn-workspace")?;
+            let mut ktu = memory::filled(m, 0.0, "sinkhorn-workspace")?;
+            let set_bv = |bv: &mut [f64], v: &[f64]| {
+                for ((x, &bj), &vj) in bv.iter_mut().zip(self.b).zip(v) {
+                    *x = bj * vj;
                 }
-                u[i] = if kv > 0.0 { 1.0 / kv } else { 0.0 };
-            }
-            for x in ktu.iter_mut() {
-                *x = 0.0;
-            }
-            for i in 0..n {
-                let row = &k[i * m..(i + 1) * m];
-                let au = self.a[i] * u[i];
-                for (t, &kj) in ktu.iter_mut().zip(row) {
-                    *t += kj * au;
+            };
+            // row marginal: Σ_i |a_i u_i Σ_j K_ij b_j v_j − a_i|
+            let row_err = |u: &[f64], bv: &[f64]| -> f64 {
+                let mut err = 0.0;
+                for i in 0..n {
+                    let s = fastmath::dot(&k[i * m..(i + 1) * m], bv);
+                    err += (self.a[i] * u[i] * s - self.a[i]).abs();
                 }
-            }
-            let mut delta = 0.0_f64;
-            for j in 0..m {
-                if self.b[j] > 0.0 && !(ktu[j] > 0.0 && ktu[j].is_finite()) {
-                    return None;
+                err
+            };
+            let mut iters = 0;
+            let mut hit = false;
+            for it in 0..budget {
+                // kv_i = Σ_j K_ij b_j v_j ; u_i = 1 / kv_i   (P_ij = a_i u_i K_ij b_j v_j)
+                set_bv(&mut bv, &v);
+                for i in 0..n {
+                    let kv = fastmath::dot(&k[i * m..(i + 1) * m], &bv);
+                    if self.a[i] > 0.0 && !(kv > 0.0 && kv.is_finite()) {
+                        return Ok(None);
+                    }
+                    u[i] = if kv > 0.0 { 1.0 / kv } else { 0.0 };
                 }
-                let nv = if ktu[j] > 0.0 { 1.0 / ktu[j] } else { 0.0 };
-                delta = delta.max((nv - v[j]).abs() / nv.abs().max(1e-300));
-                v[j] = nv;
-            }
-            iters += 1;
-            if to_tolerance {
-                if it % opts.check_every == 0 {
-                    set_bv(&mut bv, &v);
-                    if row_err(&u, &bv) <= opts.tol {
-                        dense_potentials(f, g, &u, &v, eps);
-                        if self.cost_and_marginal_error(f, g, eps).1 <= opts.tol {
-                            hit = true;
-                            break;
-                        }
+                for x in ktu.iter_mut() {
+                    *x = 0.0;
+                }
+                for i in 0..n {
+                    let row = &k[i * m..(i + 1) * m];
+                    let au = self.a[i] * u[i];
+                    for (t, &kj) in ktu.iter_mut().zip(row) {
+                        *t += kj * au;
                     }
                 }
-            } else if delta < 1e-9 {
-                break;
+                let mut delta = 0.0_f64;
+                for j in 0..m {
+                    if self.b[j] > 0.0 && !(ktu[j] > 0.0 && ktu[j].is_finite()) {
+                        return Ok(None);
+                    }
+                    let nv = if ktu[j] > 0.0 { 1.0 / ktu[j] } else { 0.0 };
+                    delta = delta.max((nv - v[j]).abs() / nv.abs().max(1e-300));
+                    v[j] = nv;
+                }
+                iters += 1;
+                if to_tolerance {
+                    if it % opts.check_every == 0 {
+                        set_bv(&mut bv, &v);
+                        if row_err(&u, &bv) <= opts.tol {
+                            dense_potentials(f, g, &u, &v, eps);
+                            if self.cost_and_marginal_error(f, g, eps)?.1 <= opts.tol {
+                                hit = true;
+                                break;
+                            }
+                        }
+                    }
+                } else if delta < 1e-9 {
+                    break;
+                }
             }
-        }
-        dense_potentials(f, g, &u, &v, eps);
-        if to_tolerance && !hit {
-            hit = self.cost_and_marginal_error(f, g, eps).1 <= opts.tol;
-        }
-        Some((iters, hit))
+            dense_potentials(f, g, &u, &v, eps);
+            if to_tolerance && !hit {
+                hit = self.cost_and_marginal_error(f, g, eps)?.1 <= opts.tol;
+            }
+            Some((iters, hit))
+        })
     }
 
     /// `Σ_i |a_i Σ_j b_j exp((f_i + g_j − C_ij)/ε) − a_i|` (log domain).
-    fn row_marginal_error(&self, f: &[f64], g: &[f64], eps: f64) -> f64 {
-        let m = self.m;
-        let inv = 1.0 / eps;
-        let log_b = self.log_b();
-        let w: Vec<f64> = (0..m).map(|j| log_b[j] + g[j] * inv).collect();
-        let mut buf = vec![0.0; m];
-        let ek = ExpK::new();
-        let mut err = 0.0;
-        for i in 0..self.n {
-            let row = &self.cost[i * m..(i + 1) * m];
-            let fi = f[i] * inv;
-            for ((x, &ww), &c) in buf.iter_mut().zip(&w).zip(row) {
-                *x = ek.exp(fi + ww - c * inv);
+    fn row_marginal_error(&self, f: &[f64], g: &[f64], eps: f64) -> Result<f64, OtError> {
+        Ok({
+            let m = self.m;
+            let inv = 1.0 / eps;
+            let log_b = self.log_b()?;
+            let w: Vec<f64> = memory::collect(
+                (0..m).map(|j| log_b[j] + g[j] * inv),
+                "sinkhorn-log-scratch",
+            )?;
+            let mut buf = memory::filled(m, 0.0, "sinkhorn-workspace")?;
+            let ek = ExpK::new();
+            let mut err = 0.0;
+            for i in 0..self.n {
+                let row = &self.cost[i * m..(i + 1) * m];
+                let fi = f[i] * inv;
+                for ((x, &ww), &c) in buf.iter_mut().zip(&w).zip(row) {
+                    *x = ek.exp(fi + ww - c * inv);
+                }
+                let s = fastmath::sum(&buf);
+                err += (self.a[i] * s - self.a[i]).abs();
             }
-            let s = fastmath::sum(&buf);
-            err += (self.a[i] * s - self.a[i]).abs();
-        }
-        err
+            err
+        })
     }
 
     /// `(⟨P, C⟩, ‖P1 − a‖₁ + ‖Pᵀ1 − b‖₁)` without materialising `P`.
-    fn cost_and_marginal_error(&self, f: &[f64], g: &[f64], eps: f64) -> (f64, f64) {
-        let log_a = self.log_a();
-        let m = self.m;
-        let inv = 1.0 / eps;
-        let log_b = self.log_b();
-        let w: Vec<f64> = (0..m).map(|j| log_b[j] + g[j] * inv).collect();
-        let mut buf = vec![0.0; m];
-        let mut col = vec![0.0; m];
-        let ek = ExpK::new();
-        let mut tc = 0.0;
-        let mut err = 0.0;
-        for i in 0..self.n {
-            let row = &self.cost[i * m..(i + 1) * m];
-            // log a_i = −∞ for a zero weight: the row of P is exactly 0.
-            let base = log_a[i] + f[i] * inv;
-            for ((x, &ww), &c) in buf.iter_mut().zip(&w).zip(row) {
-                *x = ek.exp(base + ww - c * inv);
+    fn cost_and_marginal_error(
+        &self,
+        f: &[f64],
+        g: &[f64],
+        eps: f64,
+    ) -> Result<(f64, f64), OtError> {
+        Ok({
+            let log_a = self.log_a()?;
+            let m = self.m;
+            let inv = 1.0 / eps;
+            let log_b = self.log_b()?;
+            let w: Vec<f64> = memory::collect(
+                (0..m).map(|j| log_b[j] + g[j] * inv),
+                "sinkhorn-log-scratch",
+            )?;
+            let mut buf = memory::filled(m, 0.0, "sinkhorn-workspace")?;
+            let mut col = memory::filled(m, 0.0, "sinkhorn-workspace")?;
+            let ek = ExpK::new();
+            let mut tc = 0.0;
+            let mut err = 0.0;
+            for i in 0..self.n {
+                let row = &self.cost[i * m..(i + 1) * m];
+                // log a_i = −∞ for a zero weight: the row of P is exactly 0.
+                let base = log_a[i] + f[i] * inv;
+                for ((x, &ww), &c) in buf.iter_mut().zip(&w).zip(row) {
+                    *x = ek.exp(base + ww - c * inv);
+                }
+                for (cl, &p) in col.iter_mut().zip(&buf) {
+                    *cl += p;
+                }
+                tc += fastmath::dot(&buf, row);
+                err += (fastmath::sum(&buf) - self.a[i]).abs();
             }
-            for (cl, &p) in col.iter_mut().zip(&buf) {
-                *cl += p;
+            for j in 0..m {
+                err += (col[j] - self.b[j]).abs();
             }
-            tc += fastmath::dot(&buf, row);
-            err += (fastmath::sum(&buf) - self.a[i]).abs();
-        }
-        for j in 0..m {
-            err += (col[j] - self.b[j]).abs();
-        }
-        (tc, err)
+            (tc, err)
+        })
     }
 }
 
@@ -1187,7 +1272,7 @@ mod tests {
         let b = [0.6, 0.4];
         for cost in [[0.0, 0.2, 0.8, 0.1], [5000.0, 5000.0, 0.0, 1.0]] {
             let state = LogState::new(&a, &b, &cost);
-            let mut scaling = Scaling::new(&state);
+            let mut scaling = Scaling::new(&state).unwrap();
             let (mut f, mut g) = ([0.0; 2], [0.0; 2]);
             for max_iter in [0, 1, 2000] {
                 for tol in [0.0, 1e-16, 1e-9] {
@@ -1197,7 +1282,9 @@ mod tests {
                         tol,
                         ..Default::default()
                     };
-                    let result = scaling.run(&mut f, &mut g, &[0.8, 0.4, 0.2], &opts, None);
+                    let result = scaling
+                        .run(&mut f, &mut g, &[0.8, 0.4, 0.2], &opts, None)
+                        .unwrap();
                     assert_eq!(result.statistics, Some(scaling.plan_stats()));
                     assert_eq!(result.converged, result.statistics.unwrap().1 <= tol);
                 }
@@ -1205,7 +1292,7 @@ mod tests {
         }
         let cost = [0.0, 0.4, 0.4, 0.0];
         let state = LogState::new(&a, &a, &cost);
-        let mut scaling = SymScaling::new(&state);
+        let mut scaling = SymScaling::new(&state).unwrap();
         let mut f = [0.0; 2];
         for max_iter in [0, 1, 2000] {
             for tol in [0.0, 1e-16, 1e-9] {
@@ -1215,7 +1302,7 @@ mod tests {
                     tol,
                     ..Default::default()
                 };
-                let result = scaling.run(&mut f, &[0.8, 0.4, 0.2], &opts);
+                let result = scaling.run(&mut f, &[0.8, 0.4, 0.2], &opts).unwrap();
                 assert_eq!(result.statistics, Some(scaling.plan_stats()));
                 assert_eq!(result.converged, result.statistics.unwrap().1 <= tol);
             }
@@ -1298,7 +1385,7 @@ mod tests {
                     };
                     let (mut f, mut g, mut plan) = ([0.0; 2], [0.0; 2], [0.0; 4]);
                     let (iterations, converged) =
-                        scaling_plan_warm(&a, &b, &cost, &opts, &mut f, &mut g, &mut plan);
+                        scaling_plan_warm(&a, &b, &cost, &opts, &mut f, &mut g, &mut plan).unwrap();
                     let residual = (plan[0] + plan[1] - a[0]).abs()
                         + (plan[2] + plan[3] - a[1]).abs()
                         + (plan[0] + plan[2] - b[0]).abs()
@@ -1334,7 +1421,7 @@ mod tests {
                     };
                     let (mut f, mut g, mut plan) = (vec![0.0; n], vec![0.0; m], vec![0.0; n * m]);
                     let (it, converged) =
-                        scaling_plan_warm(&a, &b, &cost, &opts, &mut f, &mut g, &mut plan);
+                        scaling_plan_warm(&a, &b, &cost, &opts, &mut f, &mut g, &mut plan).unwrap();
                     assert!(
                         converged || it == opts.max_iter,
                         "n={n} m={m} tol={tol} it={it}"
@@ -1356,7 +1443,7 @@ mod tests {
             ..Default::default()
         };
         let r = sinkhorn(&a, &a, &c, &opts).unwrap();
-        let p = r.plan(&a, &a, &c, 0.5);
+        let p = r.plan(&a, &a, &c, 0.5).unwrap();
         let sigma = 1.0 / (1.0 + (-1.0f64 / 0.5).exp());
         let (p00, expected) = (p[0], 0.5 * sigma);
         assert!(
@@ -1421,10 +1508,12 @@ mod tests {
         let sched = kernel::schedule(&c, opts.reg, opts.epsilon_scaling).unwrap();
         for (li, &eps) in sched.iter().enumerate() {
             let last = li + 1 == sched.len();
-            let (_, hit) = st.iterate_log(&mut f, &mut g, eps, 10_000, &opts, last);
+            let (_, hit) = st
+                .iterate_log(&mut f, &mut g, eps, 10_000, &opts, last)
+                .unwrap();
             assert!(hit || !last);
         }
-        let (tc, err) = st.cost_and_marginal_error(&f, &g, opts.reg);
+        let (tc, err) = st.cost_and_marginal_error(&f, &g, opts.reg).unwrap();
         assert!(err < 1e-12, "log path err {err}");
         // a budget that ends between checks is judged on the final iterate
         let tight = SinkhornOptions {
@@ -1433,7 +1522,8 @@ mod tests {
             ..opts.clone()
         };
         assert_eq!(
-            st.iterate_log(&mut f, &mut g, opts.reg, 3, &tight, true),
+            st.iterate_log(&mut f, &mut g, opts.reg, 3, &tight, true)
+                .unwrap(),
             (3, false)
         );
         assert!(
@@ -1461,14 +1551,17 @@ mod tests {
         let state = LogState::new(&a, &a, &cost);
         let (mut f, mut g) = ([0.0; 2], [0.0; 2]);
         assert_eq!(
-            state.iterate_dense(&mut f, &mut g, opts.reg, 1, &opts, true),
+            state
+                .iterate_dense(&mut f, &mut g, opts.reg, 1, &opts, true)
+                .unwrap(),
             None
         );
         let result = sinkhorn(&a, &a, &cost, &opts).unwrap();
         assert!(result.converged && result.marginal_error <= opts.tol);
         assert!(result.f.iter().chain(&result.g).all(|x| x.is_finite()));
-        let (_, independently_evaluated_error) =
-            state.cost_and_marginal_error(&result.f, &result.g, opts.reg);
+        let (_, independently_evaluated_error) = state
+            .cost_and_marginal_error(&result.f, &result.g, opts.reg)
+            .unwrap();
         assert_eq!(result.marginal_error, independently_evaluated_error);
     }
 
@@ -1565,7 +1658,10 @@ mod tests {
                 r1.iterations,
                 r0.iterations
             );
-            let (p0, p1) = (r0.plan(&a, &b, &c, reg), r1.plan(&a, &b, &c, reg));
+            let (p0, p1) = (
+                r0.plan(&a, &b, &c, reg).unwrap(),
+                r1.plan(&a, &b, &c, reg).unwrap(),
+            );
             let dp = p0
                 .iter()
                 .zip(&p1)
@@ -1600,7 +1696,7 @@ mod tests {
             ..Default::default()
         };
         let r0 = sinkhorn(&a, &b, &c, &opts).unwrap();
-        let p0 = r0.plan(&a, &b, &c, opts.reg);
+        let p0 = r0.plan(&a, &b, &c, opts.reg).unwrap();
         for shift in [1e3, -1e3, 1e6] {
             let cs: Vec<f64> = c.iter().map(|&x| x + shift).collect();
             for es in [Some(0.5), None] {
@@ -1610,7 +1706,7 @@ mod tests {
                 };
                 let r = sinkhorn(&a, &b, &cs, &o).unwrap();
                 assert!(r.converged, "shift {shift} {es:?}");
-                let p = r.plan(&a, &b, &cs, opts.reg);
+                let p = r.plan(&a, &b, &cs, opts.reg).unwrap();
                 let dp = p
                     .iter()
                     .zip(&p0)

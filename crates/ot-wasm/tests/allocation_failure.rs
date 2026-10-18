@@ -1,8 +1,23 @@
+#![cfg(not(target_arch = "wasm32"))]
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 struct Budget;
 static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-static REJECT_AT: AtomicUsize = AtomicUsize::new(usize::MAX);
+static REJECT_AT: ThreadLimit = ThreadLimit;
+
+struct ThreadLimit;
+thread_local! { static LOCAL_LIMIT: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) }; }
+impl ThreadLimit {
+    fn load(&self, _: Ordering) -> usize {
+        LOCAL_LIMIT
+            .try_with(|limit| limit.get())
+            .unwrap_or(usize::MAX)
+    }
+    fn store(&self, value: usize, _: Ordering) {
+        LOCAL_LIMIT.with(|limit| limit.set(value));
+    }
+}
+
 unsafe impl GlobalAlloc for Budget {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         if layout.size() >= REJECT_AT.load(Ordering::Relaxed) {
@@ -28,7 +43,9 @@ static ALLOC: Budget = Budget;
 #[test]
 fn failed_scratch_growth_preserves_the_previous_buffer() {
     let _guard = TEST_LOCK.lock().unwrap();
-    let mut scratch = ot_wasm::api::EmdScratch::new();
+    let make =
+        std::hint::black_box(ot_wasm::api::EmdScratch::new as fn() -> ot_wasm::api::EmdScratch);
+    let mut scratch = make();
     assert_ne!(scratch.reserve(16), 0);
     scratch.buffer()[..3].copy_from_slice(&[1.0, 1.0, 2.0]);
     REJECT_AT.store(1024 * 1024, Ordering::Relaxed);

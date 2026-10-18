@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Return allocation errors from Sinkhorn workspace, fallback and plan buffers.
+  Native plan materialization returns a `Result`. Add allocation-by-allocation
+  native tests and input-copy refusal tests for every array-taking wasm binding.
+
+
 - Add partial recoverable allocation handling with `RangeError`,
   `code: 'TOO_LARGE'`, requested bytes, input/parameter details, declared wasm
   limits and explicitly labelled capacity estimates. Converted failures keep

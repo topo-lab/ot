@@ -52,7 +52,7 @@ use crate::kernel::{self, Kernel};
 use crate::relax::{self, Relax};
 use crate::sinkhorn::{plan_stats, LogState};
 use crate::util::{check_balanced, check_cost, check_tolerance, check_weights};
-use crate::OtError;
+use crate::{memory, OtError};
 
 /// Options for the unbalanced solver.
 #[derive(Clone, Debug)]
@@ -105,17 +105,19 @@ pub struct UnbalancedResult {
 
 impl UnbalancedResult {
     /// Materialise the dense plan.
-    pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Vec<f64> {
-        let n = a.len();
-        let m = b.len();
-        let mut p = vec![0.0; n * m];
-        for i in 0..n {
-            for j in 0..m {
-                p[i * m + j] =
-                    a[i] * b[j] * ((self.f[i] + self.g[j] - cost[i * m + j]) / reg).exp();
+    pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Result<Vec<f64>, OtError> {
+        Ok({
+            let n = a.len();
+            let m = b.len();
+            let mut p = memory::filled(n * m, 0.0, "unbalanced-workspace")?;
+            for i in 0..n {
+                for j in 0..m {
+                    p[i * m + j] =
+                        a[i] * b[j] * ((self.f[i] + self.g[j] - cost[i * m + j]) / reg).exp();
+                }
             }
-        }
-        p
+            p
+        })
     }
 }
 
@@ -150,10 +152,10 @@ pub fn sinkhorn_unbalanced(
     }
     let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, opts.overrelaxation)?;
     let state = LogState::new(a, b, cost);
-    let mut f = vec![0.0; n];
-    let mut g = vec![0.0; m];
-    let mut s = Unbalanced::new(&state, opts.reg_m);
-    let (iterations, converged) = s.run(&mut f, &mut g, &schedule, opts);
+    let mut f = memory::filled(n, 0.0, "unbalanced-workspace")?;
+    let mut g = memory::filled(m, 0.0, "unbalanced-workspace")?;
+    let mut s = Unbalanced::new(&state, opts.reg_m)?;
+    let (iterations, converged) = s.run(&mut f, &mut g, &schedule, opts)?;
     let (transport_cost, _, mass) = plan_stats(&s.k, cost, a, &s.u, b, &s.v, &mut s.bv, &mut s.t);
     kernel::absorb(&mut f, &mut s.u, opts.reg);
     kernel::absorb(&mut g, &mut s.v, opts.reg);
@@ -179,17 +181,19 @@ struct Unbalanced<'s, 'a> {
 }
 
 impl<'s, 'a> Unbalanced<'s, 'a> {
-    fn new(p: &'s LogState<'a>, rho: f64) -> Self {
-        let (n, m) = (p.a.len(), p.b.len());
-        Self {
-            p,
-            rho,
-            k: Kernel::new(n, m),
-            u: vec![1.0; n],
-            v: vec![1.0; m],
-            t: vec![0.0; m],
-            bv: vec![0.0; m],
-        }
+    fn new(p: &'s LogState<'a>, rho: f64) -> Result<Self, OtError> {
+        Ok({
+            let (n, m) = (p.a.len(), p.b.len());
+            Self {
+                p,
+                rho,
+                k: Kernel::try_new(n, m)?,
+                u: memory::filled(n, 1.0, "unbalanced-workspace")?,
+                v: memory::filled(m, 1.0, "unbalanced-workspace")?,
+                t: memory::filled(m, 0.0, "unbalanced-workspace")?,
+                bv: memory::filled(m, 0.0, "unbalanced-workspace")?,
+            }
+        })
     }
 
     /// `ρ/(ρ+ε)`, and 1 for `ρ = ∞` (balanced).
@@ -265,21 +269,29 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
     }
 
     /// The damped sweep in the log domain (a kernel row or column vanished).
-    fn log_sweep(&mut self, f: &mut [f64], g: &mut [f64], eps: f64, d: f64) -> f64 {
-        self.absorb(f, g, eps);
-        let mut delta = 0.0_f64;
-        let fnew = self.p.update_f_alloc(g, eps);
-        for (x, &y) in f.iter_mut().zip(&fnew) {
-            delta = delta.max((d * y - *x).abs());
-            *x = d * y;
-        }
-        let gnew = self.p.update_g_alloc(f, eps);
-        for (x, &y) in g.iter_mut().zip(&gnew) {
-            delta = delta.max((d * y - *x).abs());
-            *x = d * y;
-        }
-        self.rebuild(f, g, eps);
-        delta
+    fn log_sweep(
+        &mut self,
+        f: &mut [f64],
+        g: &mut [f64],
+        eps: f64,
+        d: f64,
+    ) -> Result<f64, OtError> {
+        Ok({
+            self.absorb(f, g, eps);
+            let mut delta = 0.0_f64;
+            let fnew = self.p.update_f_alloc(g, eps)?;
+            for (x, &y) in f.iter_mut().zip(&fnew) {
+                delta = delta.max((d * y - *x).abs());
+                *x = d * y;
+            }
+            let gnew = self.p.update_g_alloc(f, eps)?;
+            for (x, &y) in g.iter_mut().zip(&gnew) {
+                delta = delta.max((d * y - *x).abs());
+                *x = d * y;
+            }
+            self.rebuild(f, g, eps);
+            delta
+        })
     }
 
     fn run(
@@ -288,54 +300,56 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
         g: &mut [f64],
         schedule: &[f64],
         opts: &UnbalancedOptions,
-    ) -> (usize, bool) {
-        let n_levels = schedule.len();
-        let mut iters = 0;
-        let mut converged = false;
-        let mut prev = schedule[0];
-        for (li, &eps) in schedule.iter().enumerate() {
-            let last = li + 1 == n_levels;
-            let budget = if last {
-                opts.max_iter
-            } else {
-                opts.max_iter.min(50)
-            };
-            let d = self.damping(eps);
-            if li > 0 && !last && eps == 0.5 * prev {
-                self.k.halve_eps(&self.u, &self.v);
-                self.absorb(f, g, prev);
-            } else {
-                self.absorb(f, g, prev);
-                self.rebuild(f, g, eps);
-            }
-            prev = eps;
-            // Coarse levels are warm starts: they stop once the potentials
-            // move by less than ε/10 per sweep (see the module notes).
-            let lvl_tol = if last { opts.tol } else { opts.tol.max(0.1) };
-            let mut relax = (last && opts.overrelaxation).then(Relax::new);
-            for _ in 0..budget {
-                let omega = relax.as_ref().map_or(1.0, Relax::omega);
-                let delta = match self.sweep(f, g, eps, d, omega) {
-                    Some(x) => x,
-                    None => self.log_sweep(f, g, eps, d),
+    ) -> Result<(usize, bool), OtError> {
+        Ok({
+            let n_levels = schedule.len();
+            let mut iters = 0;
+            let mut converged = false;
+            let mut prev = schedule[0];
+            for (li, &eps) in schedule.iter().enumerate() {
+                let last = li + 1 == n_levels;
+                let budget = if last {
+                    opts.max_iter
+                } else {
+                    opts.max_iter.min(50)
                 };
-                if let Some(r) = relax.as_mut() {
-                    r.observe(delta);
-                }
-                iters += 1;
-                if delta <= lvl_tol * eps {
-                    if last {
-                        converged = true;
-                    }
-                    break;
-                }
-                if kernel::out_of_range(&self.u) || kernel::out_of_range(&self.v) {
-                    self.absorb(f, g, eps);
+                let d = self.damping(eps);
+                if li > 0 && !last && eps == 0.5 * prev {
+                    self.k.halve_eps(&self.u, &self.v);
+                    self.absorb(f, g, prev);
+                } else {
+                    self.absorb(f, g, prev);
                     self.rebuild(f, g, eps);
                 }
+                prev = eps;
+                // Coarse levels are warm starts: they stop once the potentials
+                // move by less than ε/10 per sweep (see the module notes).
+                let lvl_tol = if last { opts.tol } else { opts.tol.max(0.1) };
+                let mut relax = (last && opts.overrelaxation).then(Relax::new);
+                for _ in 0..budget {
+                    let omega = relax.as_ref().map_or(1.0, Relax::omega);
+                    let delta = match self.sweep(f, g, eps, d, omega) {
+                        Some(x) => x,
+                        None => self.log_sweep(f, g, eps, d)?,
+                    };
+                    if let Some(r) = relax.as_mut() {
+                        r.observe(delta);
+                    }
+                    iters += 1;
+                    if delta <= lvl_tol * eps {
+                        if last {
+                            converged = true;
+                        }
+                        break;
+                    }
+                    if kernel::out_of_range(&self.u) || kernel::out_of_range(&self.v) {
+                        self.absorb(f, g, eps);
+                        self.rebuild(f, g, eps);
+                    }
+                }
             }
-        }
-        (iters, converged)
+            (iters, converged)
+        })
     }
 }
 
@@ -483,7 +497,10 @@ mod tests {
                 r1.iterations,
                 r0.iterations
             );
-            let (p0, p1) = (r0.plan(&a, b, &c, reg), r1.plan(&a, b, &c, reg));
+            let (p0, p1) = (
+                r0.plan(&a, b, &c, reg).unwrap(),
+                r1.plan(&a, b, &c, reg).unwrap(),
+            );
             let dp = p0
                 .iter()
                 .zip(&p1)

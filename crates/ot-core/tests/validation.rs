@@ -474,7 +474,7 @@ fn unbalanced_validation() {
         },
     )
     .unwrap();
-    let p = r.plan(&H, &H, &C2, 0.5);
+    let p = r.plan(&H, &H, &C2, 0.5).unwrap();
     let mass: f64 = p.iter().sum();
     assert!((mass - r.mass).abs() < 1e-12);
 }

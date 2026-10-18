@@ -26,3 +26,9 @@ for Rust's single-vector address limit. `capacityEstimate` explains its own
 method. A buffer-only ceiling is not an estimate of a complete problem's
 capacity. For converted refusals the loaded instance remains usable. Other
 internal allocation failures can still abort; this is a partial migration.
+
+Native plan materialization now returns `Result<Vec<f64>, OtError>` from
+`SinkhornResult::plan`, `UnbalancedResult::plan`, and `plan_from_potentials`.
+The JavaScript plan API keeps its return type and throws on a refused allocation.
+`OtError::Allocation` contains `phase` and `requested_bytes`; its construction
+and its `Display` implementation allocate no diagnostic string.

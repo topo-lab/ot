@@ -405,4 +405,11 @@ buffers; and EMD's retained input scratch. Network simplex and Sinkhorn
 working allocations, diagram-distance builders, barycenters, Gromov–Wasserstein,
 unbalanced OT, GPU drivers, and JavaScript conversions/results still need a
 complete audit. Native allocation failures use `OtError::Allocation` with
-`phase`, `requested_bytes`, `elements`, and `element_bytes`.
+`phase` and `requested_bytes`. Constructing this variant does not allocate a string. The wasm bridge formats the contextual message in JavaScript.
+
+Sinkhorn's stabilized and dense solvers, underflow fallback, log-weight caches,
+result potentials and plan materialization now use fallible reservations.
+Native `SinkhornResult::plan`, `UnbalancedResult::plan`, and
+`plan_from_potentials` return `Result<Vec<f64>, OtError>`.
+Numerical operations and ordering are unchanged. This does not cover all
+other solvers' internal buffers.

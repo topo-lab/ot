@@ -56,6 +56,13 @@ impl ot_core::certificate::Spelling for Js {
 }
 
 fn err(f: api::Failure) -> JsValue {
+    if let ot_core::OtError::Allocation {
+        phase,
+        requested_bytes,
+    } = f.error
+    {
+        return capacity_failure(phase, requested_bytes);
+    }
     let message = f.message_with(js_number);
     if f.is_argument() {
         JsValue::from(js_sys::RangeError::new(&message))
@@ -363,4 +370,21 @@ pub fn oom_reserve(elements: usize, element_bytes: usize) -> usize {
         8 => reserve::<f64>(elements),
         _ => 0,
     }
+}
+
+fn capacity_failure(phase: &str, requested_bytes: usize) -> JsValue {
+    fn attribute(object: &JsValue, key: &str, value: JsValue) {
+        let _ = js_sys::Reflect::set(object, &JsValue::from_str(key), &value);
+    }
+    let error = js_sys::RangeError::new("allocation failed");
+    let details = js_sys::Object::new();
+    attribute(details.as_ref(), "phase", JsValue::from_str(phase));
+    attribute(
+        details.as_ref(),
+        "requestedBytes",
+        JsValue::from_f64(requested_bytes as f64),
+    );
+    attribute(error.as_ref(), "code", JsValue::from_str("TOO_LARGE"));
+    attribute(error.as_ref(), "details", details.into());
+    error.into()
 }

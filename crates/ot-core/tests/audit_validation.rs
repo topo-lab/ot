@@ -162,7 +162,7 @@ fn dual_divergence_agrees_with_independent_entropic_primal_objectives() {
     fn objective(a: &[f64], b: &[f64], c: &[f64], opts: &SinkhornOptions) -> f64 {
         let r = sinkhorn(a, b, c, opts).unwrap();
         assert!(r.converged);
-        let plan = r.plan(a, b, c, opts.reg);
+        let plan = r.plan(a, b, c, opts.reg).unwrap();
         plan.iter()
             .enumerate()
             .map(|(index, &p)| {

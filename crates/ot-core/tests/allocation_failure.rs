@@ -133,13 +133,20 @@ fn capacity_error_can_be_formatted_when_allocations_are_refused() {
     use core::fmt::Write;
     struct Count(usize);
     impl core::fmt::Write for Count {
-       fn write_str(&mut self,s:&str)->core::fmt::Result {self.0+=s.len();Ok(())}
+        fn write_str(&mut self, s: &str) -> core::fmt::Result {
+            self.0 += s.len();
+            Ok(())
+        }
     }
-    let _guard=TEST_LOCK.lock().unwrap();
-    let error=ot_core::OtError::Allocation{phase:"cost",requested_bytes:1048576};
-    let mut output=Count(0);
-    REJECT_AT.store(1,Ordering::Relaxed);
-    let result=write!(&mut output,"{error}");
-    REJECT_AT.store(usize::MAX,Ordering::Relaxed);
-    assert!(result.is_ok());assert!(output.0>20);
+    let _guard = TEST_LOCK.lock().unwrap();
+    let error = ot_core::OtError::Allocation {
+        phase: "cost",
+        requested_bytes: 1048576,
+    };
+    let mut output = Count(0);
+    REJECT_AT.store(1, Ordering::Relaxed);
+    let result = write!(&mut output, "{error}");
+    REJECT_AT.store(usize::MAX, Ordering::Relaxed);
+    assert!(result.is_ok());
+    assert!(output.0 > 20);
 }

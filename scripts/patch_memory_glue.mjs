@@ -95,7 +95,16 @@ function __oomAllocate(size, align, copies, context) {
     return ptr;
 }
 function __oomNormalize(error, context) {
-    if (error && error.code === 'TOO_LARGE') return error;
+    if (error && error.code === 'TOO_LARGE') {
+        const info = error.details;
+        if (info && !info.function) {
+            const widths = {'pairwise-cost':8,'pairwise-row':8,'transposed-coordinates':8,'sorted-support':16,'sorted-indices':4,'source-projection':8,'target-projection':8,'emd-scratch':8};
+            const width = widths[info.phase];
+            const layout = width ? {...info,elementBytes:width,elements:info.requestedBytes/width} : info;
+            return __oomCapacity(context, info.phase, info.requestedBytes, layout);
+        }
+        return error;
+    }
     const match = /allocation failed[^:]*: phase=([^;]+); requestedBytes=(\\d+); elements=(\\d+); elementBytes=(\\d+)/.exec(error && error.message);
     if (!match) return error;
     return __oomCapacity(context, match[1], Number(match[2]), {elements:Number(match[3]), elementBytes:Number(match[4])});

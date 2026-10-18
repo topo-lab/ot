@@ -55,7 +55,7 @@ fn every_export_runs_and_errors_are_js_errors() {
         let memory = wasm_bindgen::memory().unchecked_into::<js_sys::WebAssembly::Memory>();
         js_sys::Float64Array::new(&memory.buffer())
     };
-    let at = emd_reserve(2 + 2 + 4 + 3 * 4 + 1) / 8;
+    let at = emd_reserve(2 + 2 + 4 + 3 * 4 + 1).unwrap() / 8;
     for (k, &x) in [0.4, 0.6, 0.5, 0.5, 1.0, 3.0, 2.0, 1.0].iter().enumerate() {
         view().set_index((at + k) as u32, x);
     }
@@ -241,7 +241,7 @@ fn a_failure_inside_the_engine_is_an_error_not_a_range_error() {
         let memory = wasm_bindgen::memory().unchecked_into::<js_sys::WebAssembly::Memory>();
         js_sys::Float64Array::new(&memory.buffer())
     };
-    let at = emd_reserve(4 + 4 + 16 + 3 * 8 + 1) / 8;
+    let at = emd_reserve(4 + 4 + 16 + 3 * 8 + 1).unwrap() / 8;
     for (k, &x) in w4.iter().chain(&w4).chain(&c44).enumerate() {
         view().set_index((at + k) as u32, x);
     }

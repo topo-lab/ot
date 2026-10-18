@@ -221,7 +221,7 @@ pub fn entropic_gromov_wasserstein(
         // the inner solve to a tenth of the last outer step (1e-12 at least)
         sk_opts.tol = (0.1 * last_step).clamp(1e-12, 1e-4);
         let (_, inner_converged) =
-            scaling_plan_warm(p, q, &tens, &sk_opts, &mut fp, &mut gp, &mut new_plan);
+            scaling_plan_warm(p, q, &tens, &sk_opts, &mut fp, &mut gp, &mut new_plan)?;
         let mut delta = 0.0;
         for e in 0..n * m {
             let d = new_plan[e] - plan[e];

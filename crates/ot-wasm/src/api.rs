@@ -241,7 +241,7 @@ pub fn sinkhorn_plan(
     if !(reg > 0.0) {
         return Err(fail(OtError::InvalidParameter("reg", reg)));
     }
-    Ok(plan_from_potentials(a, b, cost, f, g, reg))
+    plan_from_potentials(a, b, cost, f, g, reg).map_err(fail)
 }
 
 /// Sinkhorn divergence (transport-cost form) with the status of its three
@@ -350,8 +350,6 @@ impl EmdScratch {
                     named(SAME)(OtError::Allocation {
                         phase: "emd-scratch",
                         requested_bytes: len.saturating_mul(8),
-                        elements: len,
-                        element_bytes: 8,
                     })
                 })?;
             self.buf.resize(len, 0.0);
