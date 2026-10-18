@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/ot-core", "crates/ot-wasm", "crates/musl-math", "crates/musl-math-oracle"]
+members = [
+    "crates/memory-phase", "crates/ot-core", "crates/ot-wasm", "crates/musl-math", "crates/musl-math-oracle"]
 
 [workspace.package]
 version = "0.2.0"

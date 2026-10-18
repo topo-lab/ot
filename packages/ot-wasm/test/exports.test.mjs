@@ -17,7 +17,7 @@ const ROOT_VALUES = [
   "sinkhornUnbalanced", "slicedWasserstein", "unload", "version", "wasserstein1d",
 ];
 const ROOT_TYPES = [
-  "BarycenterOptions", "BarycenterResult", "DiagramMatching", "DiagramWassersteinOptions", "EmdOptions", "EmdPlan",
+  "BarycenterOptions", "BarycenterResult", "CapacityDetails", "CapacityError", "DiagramMatching", "DiagramWassersteinOptions", "EmdOptions", "EmdPlan",
   "EmdResult", "EmdVerification", "EmdVerifyOptions", "EntropicOptions", "GpuSinkhornOptions", "GpuSinkhornProblem",
   "GpuSinkhornResult", "GromovOptions", "GromovResult", "LoadSource", "MetricName", "PairwiseCostOptions", "PointCloud",
   "RandomDirectionsOptions", "SinkhornDivergenceResult", "SinkhornOptions", "SinkhornResult", "SlicedWassersteinOptions",

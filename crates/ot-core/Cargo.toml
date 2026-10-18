@@ -17,6 +17,7 @@ publish = false
 crate-type = ["rlib"]
 
 [dependencies]
+memory-phase = { path = "../memory-phase" }
 # No external runtime dependencies: everything must compile to wasm32-unknown-unknown
 # with no allocator/platform surprises. musl-math is this workspace's port of musl's
 # pow (MIT; copied from tda-wasm, see crates/musl-math/UPSTREAM.json): persistence.rs

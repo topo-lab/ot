@@ -298,6 +298,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "memory-phase"
+version = "0.1.0"
+
+[[package]]
 name = "minicov"
 version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -354,6 +358,7 @@ name = "ot-core"
 version = "0.2.0"
 dependencies = [
  "criterion",
+ "memory-phase",
  "musl-math",
  "proptest",
  "rand 0.8.8",
@@ -366,6 +371,7 @@ name = "ot-wasm"
 version = "0.2.0"
 dependencies = [
  "js-sys",
+ "memory-phase",
  "musl-math-oracle",
  "ot-core",
  "wasm-bindgen",

@@ -126,6 +126,8 @@ pub fn sinkhorn_unbalanced(
     cost: &[f64],
     opts: &UnbalancedOptions,
 ) -> Result<UnbalancedResult, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(11);
     let n = a.len();
     let m = b.len();
     let sa = check_weights(a, "a")?;

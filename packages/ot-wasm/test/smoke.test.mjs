@@ -10,11 +10,11 @@ const exports = await init({ module_or_path: wasm });
 
 test("version", () => assert.match(ot.version(), /^\d+\.\d+\.\d+/));
 
-test("the glue exports what the TypeScript API calls, and __ot_unload", () => {
+test("the glue exports what the TypeScript API calls, and instance recovery hooks", () => {
   assert.deepEqual(
     Object.keys(ot).filter((k) => k !== "default" && k !== "initSync").sort(),
     [
-      "__ot_unload", "barycenter_detailed", "directions_error", "directions_first", "directions_next", "emd_error", "emd_reserve", "emd_run",
+      "__oom_on_recover", "__oom_status", "__ot_unload", "barycenter_detailed", "directions_error", "directions_first", "directions_next", "emd_error", "emd_reserve", "emd_run",
       "emd_verify", "gromov_detailed", "matmul_f32",
       "pairwise_cost", "persistence_bottleneck", "persistence_wasserstein", "sinkhorn_divergence_detailed",
       "sinkhorn_plan", "sinkhorn_plan_packed", "sinkhorn_solve", "sliced_wasserstein_solve", "unbalanced_solve", "version", "wasserstein_1d_solve",

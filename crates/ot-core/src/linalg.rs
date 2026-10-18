@@ -102,6 +102,8 @@ matmul_impl!(matmul_f32_into, tile_f32, f32, 2, 16);
 /// Errors: a zero dimension, or a slice whose length is not `n·k` (`a`) or
 /// `k·m` (`b`).
 pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<Vec<f32>, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(10);
     if n == 0 || k == 0 || m == 0 {
         return Err(OtError::Empty("matrix"));
     }

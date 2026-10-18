@@ -142,6 +142,8 @@ pub fn plan_from_potentials(
     g: &[f64],
     reg: f64,
 ) -> Vec<f64> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(10);
     let m = b.len();
     let inv = 1.0 / reg;
     let ek = ExpK::new();
@@ -184,6 +186,8 @@ pub fn sinkhorn(
     cost: &[f64],
     opts: &SinkhornOptions,
 ) -> Result<SinkhornResult, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(11);
     let n = a.len();
     let m = b.len();
     let sa = check_weights(a, "a")?;
@@ -278,6 +282,8 @@ pub fn symmetric_sinkhorn(
     cost: &[f64],
     opts: &SinkhornOptions,
 ) -> Result<SinkhornResult, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(11);
     let n = a.len();
     check_weights(a, "a")?;
     check_cost(cost, n, n)?;

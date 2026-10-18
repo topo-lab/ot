@@ -227,6 +227,8 @@ pub fn wasserstein(
     order: f64,
     internal_p: f64,
 ) -> Result<DiagramMatching, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(9);
     let x = split(dgm1, "dgm1")?;
     let y = split(dgm2, "dgm2")?;
     if !(order >= 1.0) || !order.is_finite() {
@@ -296,6 +298,8 @@ pub fn wasserstein(
 
 /// Exact bottleneck distance between two diagrams (`L_∞` ground metric).
 pub fn bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<DiagramMatching, OtError> {
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(11);
     let x = split(dgm1, "dgm1")?;
     let y = split(dgm2, "dgm2")?;
     let Some((gaps, mut matching)) = essential(&x, &y) else {

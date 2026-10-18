@@ -38,7 +38,8 @@ CARGO_HOME_DIR="${CARGO_HOME:-$HOME/.cargo}"
 add_remap "$CARGO_HOME_DIR/registry/src" /cargo/registry/src
 add_remap "$CARGO_HOME_DIR/git/checkouts" /cargo/git/checkouts
 toml_str() { local s="${1//\\/\\\\}"; printf '"%s"' "${s//\"/\\\"}"; }
-FLAGS=""
+MAX_MEMORY="${WASM_MAX_MEMORY:-4294967296}"
+FLAGS="$(toml_str "-C"), $(toml_str "link-arg=--max-memory=$MAX_MEMORY")"
 while IFS= read -r m; do
   FLAGS="${FLAGS:+$FLAGS, }$(toml_str "--remap-path-prefix=$m")"
 done < <(printf '%s\n' "${REMAPS[@]}" | sort -n -s -k1,1 | cut -f2-)
@@ -89,6 +90,7 @@ fs.writeFileSync(js, src + "\n/** Added by scripts/build_wasm.sh: forget the ins
 fs.appendFileSync(dts, "\n/** Added by scripts/build_wasm.sh: forget the instance (`unload()` of @topolab/ot-wasm). */\nexport function __ot_unload(): void;\n");
 console.log(`__ot_unload added (clears ${caches.length} memory views)`);
 ' "$STAGE/ot_wasm.js" "$STAGE/ot_wasm.d.ts"
+node scripts/patch_memory_glue.mjs "$STAGE/ot_wasm.js" "$STAGE/ot_wasm_bg.wasm" "$MAX_MEMORY"
 if command -v wasm-opt >/dev/null; then
   # The producers and target_features custom sections are metadata no engine
   # reads (250 bytes); the code is the same with or without them.
