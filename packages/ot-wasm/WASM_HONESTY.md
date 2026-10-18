@@ -1,57 +1,51 @@
 # WebAssembly memory behavior
 
-## Allocation refusals under development
+## WebAssembly allocation failure and recovery
 
-Covered allocation failures throw a `RangeError` with `code === 'TOO_LARGE'`
-and `details`. A handled refusal leaves the instance usable: a smaller call
-can succeed immediately, without `load()`.
+Every engine call is guarded, including main-module, Mapper, ladder and
+CPU preprocessing calls used by WebGPU where those modules are present.
+A wasm-only global allocator delegates to Rust's current `System` allocator.
+On a null allocation or realloc it writes requested bytes, alignment, function
+id and committed wasm pages into a fixed static record before Rust aborts with
+`unreachable`. No string or heap allocation is needed to write the record.
+Core numerical algorithms retain their ordinary allocations.
 
-`details` contains `function`, `phase`, `requestedBytes`, `input`,
-`parameters`, `committedBytes`, `limitBytes`, and `allocationLimitBytes`.
-`requestedBytes` is the capacity requested for the failing buffer, not the
-extra bytes of a realloc. `committedBytes` is the current linear-memory
-buffer size. It includes freed allocator space. It is not live usage;
-`inUseBytes` is therefore `null`. `limitBytes` is the module's declared wasm
-maximum. Rust wasm32 vectors also require each allocation to fit
-`isize::MAX`; `allocationLimitBytes` records that smaller ceiling.
+The JavaScript call boundary reads that record from the trapped instance,
+replaces the instance synchronously using its already compiled
+`WebAssembly.Module`, and throws `RangeError` with `code: 'TOO_LARGE'`.
+Recovery does not fetch or compile the module again. The next small call works
+without `load()`. A trap with an empty allocation record is an internal `Error`
+with the original `WebAssembly.RuntimeError` as its cause, after recovery.
+Prepared complexes and all raw instance handles become invalid; old finalizers
+cannot free pointers in the replacement instance. Already copied results survive.
 
-`capacityEstimate.maximumElements`, when present, is the absolute element
-ceiling for one buffer alone. It excludes the other buffers and allocator
-fragmentation; it does not promise that an entire call fits. For equal-sized
-1-D and sliced-OT supports, `maximumEqualSamples` instead gives a fresh-instance
-peak-buffer estimate with its assumptions in `capacityEstimate.method`.
-These estimates concern wasm memory, not the JavaScript heap or available host RAM.
+`CapacityError.details` includes `function`, `phase`, `requestedBytes`, `input`,
+`parameters`, `memoryBytes`, `committedBytes`, `inUseBytes`, `limitBytes` and
+`allocationLimitBytes`. Recorded allocator failures additionally give `alignment`,
+`functionId`, `phaseId` and `recoveryMilliseconds`. Phase `allocator` means the
+precise internal structure is unknown. `requestedBytes` is the requested total
+buffer capacity, including on realloc. `memoryBytes` and `committedBytes` are
+committed linear memory, including freed allocator space; live usage is unknown,
+so `inUseBytes` is `null`. The error states both the module maximum and, when
+relevant, the wasm32 per-allocation ceiling (`isize::MAX`, 2,147,483,647 bytes).
 
-Use fewer points, samples or cells, or lower the filtration threshold or
-dimension. A native Rust build has no wasm32 address-space limit, but can
-still fail an allocation. The new fallible reservations return a Rust error
-on that failure. Error construction still needs a small amount of memory.
-An OS kill or a JavaScript engine terminating the host process is not a
-catchable package error.
+Input-copy reservations and checked result-copy failures can throw the same
+error without replacing the instance. A single-buffer element ceiling, when
+provided, is explicitly not a largest-fitting whole-input estimate. Equal-sized
+`pairwiseCost` inputs get a fresh-instance working-set estimate at the supplied
+dimension: `8*n*n + 8*n*(3*d+1)` bytes, using 75% of headroom after initial
+memory. Its method and exclusions are in `capacityEstimate.method`; the 64 MiB
+regression test also runs that estimate successfully. Data-dependent geometry,
+1-D sorting and sliced transport do not advertise a whole-input capacity estimate.
+Use fewer points, cells or samples, smaller matrices or lower size-driving
+thresholds/dimensions as applicable.
 
-This work is incomplete. Internal allocations outside the converted paths
-can still abort. A JavaScript or native allocation failure is not yet
-recoverable through every export. Do not interpret the new error as a
-package-wide no-crash guarantee.
-
-Converted paths: numerical wasm-bindgen input copies; returned-vector
-copies in that glue; pairwise cost buffers; 1-D sorting and sliced projection
-buffers; EMD's retained input scratch; and balanced/unbalanced Sinkhorn
-workspaces, fallback buffers and native plan materialization. Network simplex,
-diagram-distance builders, barycenters, outer Gromov–Wasserstein buffers,
-GPU drivers, JavaScript conversions and some binding result packing still
-need a complete audit. Native allocation failures use `OtError::Allocation` with
-`phase` and `requested_bytes`. Constructing this variant does not allocate a string. The wasm bridge formats the contextual message in JavaScript.
-
-Sinkhorn's stabilized and dense solvers, underflow fallback, log-weight caches,
-result potentials and plan materialization now use fallible reservations.
-Native `SinkhornResult::plan`, `UnbalancedResult::plan`, and
-`plan_from_potentials` return `Result<Vec<f64>, OtError>`.
-Numerical operations and ordering are unchanged. This does not cover all
-other solvers' internal buffers.
-
-The 1D transport merge reads values and indices from the sorted support
-buffers directly; it does not allocate separate index copies. On wasm32,
-the equal-size peak-buffer estimate uses 64 bytes per sample pair for 1D
-transport and `16 * dimension + 64` for sliced transport, plus its fixed
-allowance. These are fresh-instance models, not admission guarantees.
+Native Rust allocation failure follows the OS: infallible allocation failure
+aborts the process, and the OS may kill it. Existing fallible `Result` refusals
+remain where already present; there is no package-wide native recovery promise.
+Native builds have no wasm32 address-space limit. This contract covers a live
+JavaScript host and WebAssembly memory exhaustion. It cannot recover an OS kill,
+a JavaScript engine terminating on host heap exhaustion, or failure to allocate
+even the replacement instance and its JavaScript error object. JS-only input
+materialization and GPU device-memory errors retain their existing contracts.
+The wasm allocator record is for single-threaded, unshared-memory builds.

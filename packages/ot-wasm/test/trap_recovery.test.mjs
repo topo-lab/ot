@@ -24,3 +24,20 @@ test('allocator trap replaces the instance synchronously without fetching or loa
  assert.deepEqual(api.pairwiseCost({coords:Float64Array.of(0),d:1},{coords:Float64Array.of(1),d:1}),Float64Array.of(1));
  api.unload();
 });
+
+import {trappingExport} from './trapping-export.mjs';
+test('an empty allocation record is an internal trap, then an unaffected call works',async()=>{
+ api.unload();
+ await api.load(trappingExport(smallMemory(bytes),'pairwise_cost'));
+ const raw=await import('../pkg/ot_wasm.js');
+ assert.throws(()=>raw.directions_first(2,42,5*1024*1024),error=>error.code==='TOO_LARGE');
+ assert.throws(()=>api.pairwiseCost({coords:Float64Array.of(0),d:1},{coords:Float64Array.of(1),d:1}),error=>{
+  assert.notEqual(error.code,'TOO_LARGE');
+  assert.match(error.message,/internal WebAssembly trap/);
+  assert.ok(error.cause instanceof WebAssembly.RuntimeError);
+  return true;
+ });
+ assert.equal(api.isLoaded(),true);
+ assert.equal(api.wasserstein1d([0],[1]),1);
+ api.unload();
+});

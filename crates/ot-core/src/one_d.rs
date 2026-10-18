@@ -40,27 +40,28 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
     if x.iter().chain(y).any(|v| !v.is_finite()) {
         return Err(OtError::InvalidCost);
     }
-    let cost = sorted_cost(&argsort(x)?, &argsort(y)?, a, b, sa, sb, p);
+    let cost = sorted_cost(&argsort(x), &argsort(y), x, y, a, b, sa, sb, p);
     if !cost.is_finite() {
         return Err(OtError::InvalidCost);
     }
     Ok(cost)
 }
 
-/// Supports in increasing order (ties by index, i.e. a stable argsort).
-fn argsort(v: &[f64]) -> Result<Vec<(f64, usize)>, OtError> {
-    let mut keyed = crate::memory::capacity(v.len(), "sorted-support")?;
-    keyed.extend(v.iter().copied().zip(0..));
+/// Indices of `v` in increasing order (ties by index, i.e. a stable argsort).
+fn argsort(v: &[f64]) -> Vec<usize> {
+    let mut keyed: Vec<(f64, usize)> = v.iter().copied().zip(0..).collect();
     sort_pairs(&mut keyed);
-    Ok(keyed)
+    keyed.into_iter().map(|p| p.1).collect()
 }
 
 /// Core merge on pre-sorted index permutations. Weights are divided by the
 /// given sums so mismatched totals are tolerated.
 #[allow(clippy::too_many_arguments)]
 fn sorted_cost(
-    ix: &[(f64, usize)],
-    iy: &[(f64, usize)],
+    ix: &[usize],
+    iy: &[usize],
+    x: &[f64],
+    y: &[f64],
     a: &[f64],
     b: &[f64],
     sa: f64,
@@ -69,14 +70,14 @@ fn sorted_cost(
 ) -> f64 {
     let mut i = 0;
     let mut j = 0;
-    let mut ra = a[ix[0].1] / sa; // remaining mass at current x
-    let mut rb = b[iy[0].1] / sb;
+    let mut ra = a[ix[0]] / sa; // remaining mass at current x
+    let mut rb = b[iy[0]] / sb;
     let mut cost = 0.0;
     let int_p = p == 1.0 || p == 2.0;
     loop {
         let w = ra.min(rb);
         if w > 0.0 {
-            let dlt = (ix[i].0 - iy[j].0).abs();
+            let dlt = (x[ix[i]] - y[iy[j]]).abs();
             cost += w * if int_p {
                 if p == 1.0 {
                     dlt
@@ -104,10 +105,10 @@ fn sorted_cost(
             break;
         }
         if ra <= 0.0 {
-            ra = a[ix[i].1] / sa;
+            ra = a[ix[i]] / sa;
         }
         if rb <= 0.0 {
-            rb = b[iy[j].1] / sb;
+            rb = b[iy[j]] / sb;
         }
     }
     cost
@@ -162,8 +163,8 @@ pub fn sliced_wasserstein(
     check_weights(a, "a")?;
     check_weights(b, "b")?;
     let l = projections.len() / d;
-    let mut px = crate::memory::filled(n, 0.0, "source-projection")?;
-    let mut py = crate::memory::filled(m, 0.0, "target-projection")?;
+    let mut px = vec![0.0; n];
+    let mut py = vec![0.0; m];
     let mut acc = 0.0;
     for k in 0..l {
         let dir = &projections[k * d..(k + 1) * d];

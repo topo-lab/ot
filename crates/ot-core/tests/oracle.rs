@@ -106,7 +106,7 @@ fn sinkhorn_matches_pot() {
                 "n={} m={} reg={} did not converge (err {})",
                 c.n, c.m, c.reg, r.marginal_error
             );
-            let plan = r.plan(&c.a, &c.b, &cost, c.reg).unwrap();
+            let plan = r.plan(&c.a, &c.b, &cost, c.reg);
             let dp = max_abs_diff(&plan, &c.plan);
             assert!(
                 dp < 1e-8,
@@ -312,7 +312,7 @@ fn unbalanced_matches_pot() {
             },
         )
         .unwrap();
-        let plan = r.plan(&c.a, &c.b, &c.cost, c.reg).unwrap();
+        let plan = r.plan(&c.a, &c.b, &c.cost, c.reg);
         let dp = max_abs_diff(&plan, &c.plan);
         assert!(dp < 1e-7, "plan diff {dp}");
         assert!((r.transport_cost - c.transport_cost).abs() < 1e-7);
@@ -656,7 +656,7 @@ fn sinkhorn_with_zero_weights_matches_pot_both_methods() {
             )
             .unwrap();
             assert!(r.converged);
-            let plan = r.plan(&c.a, &c.b, &c.cost, c.reg).unwrap();
+            let plan = r.plan(&c.a, &c.b, &c.cost, c.reg);
             assert!(
                 max_abs_diff(&plan, &c.plan) < 1e-8,
                 "{method:?} vs sinkhorn_log"

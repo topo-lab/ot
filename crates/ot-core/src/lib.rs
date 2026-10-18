@@ -47,7 +47,6 @@ pub(crate) mod fdlibm;
 pub mod gromov;
 pub(crate) mod kernel;
 pub mod linalg;
-pub(crate) mod memory;
 pub mod one_d;
 pub mod persistence;
 pub(crate) mod relax;

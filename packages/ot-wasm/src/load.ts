@@ -2,7 +2,7 @@
  * Loading and unloading the wasm module, shared by the CPU functions
  * (index.ts) and GpuMatmul's wasm path (gpu/matmul.ts).
  */
-import init, { __ot_unload } from "../pkg/ot_wasm.js";
+import init, { __ot_unload, __oom_on_recover } from "../pkg/ot_wasm.js";
 
 /**
  * Where {@link load} reads the module from: a URL or request, a fetch
@@ -50,6 +50,10 @@ export function load(source?: LoadSource): Promise<void> {
             throw new Error("@topolab/ot-wasm: unload() was called while load() was in progress");
           }
           memory = w.memory;
+          __oom_on_recover((next: WebAssembly.Memory) => {
+            memory = next;
+            for (const reset of resets) reset();
+          });
         },
         (e: unknown) => {
           if (mine === generation) ready = null;

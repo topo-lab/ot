@@ -50,13 +50,6 @@ impl Kernel {
             m,
         }
     }
-    pub(crate) fn try_new(n: usize, m: usize) -> Result<Self, OtError> {
-        Ok(Self {
-            k: crate::memory::filled(n * m, 0.0, "kernel")?,
-            n,
-            m,
-        })
-    }
 
     /// `K̂_ij = exp((f_i + g_j − C_ij)/ε)`.
     pub(crate) fn build(&mut self, cost: &[f64], f: &[f64], g: &[f64], eps: f64, gi: &mut [f64]) {
@@ -207,13 +200,13 @@ pub(crate) fn schedule_for(
     relaxed: bool,
 ) -> Result<Vec<f64>, OtError> {
     let Some(r) = ratio else {
-        return crate::memory::filled(1, reg, "epsilon-schedule");
+        return Ok(vec![reg]);
     };
     let (lo, hi) = crate::util::range(cost);
     let top = hi.max(-lo);
     if relaxed && hi - lo <= SCALING_SPREAD * reg {
         coarse_levels(top, reg, r)?;
-        crate::memory::filled(1, reg, "epsilon-schedule")
+        Ok(vec![reg])
     } else {
         geometric(top, reg, r)
     }
@@ -225,14 +218,14 @@ pub(crate) fn schedule_for(
 pub(crate) fn schedule(cost: &[f64], reg: f64, ratio: Option<f64>) -> Result<Vec<f64>, OtError> {
     match ratio {
         Some(r) => geometric(crate::util::max_abs(cost), reg, r),
-        None => crate::memory::filled(1, reg, "epsilon-schedule"),
+        None => Ok(vec![reg]),
     }
 }
 
 /// The levels above `reg` from `top`, then `reg`.
 fn geometric(top: f64, reg: f64, r: f64) -> Result<Vec<f64>, OtError> {
     let k = coarse_levels(top, reg, r)?;
-    let mut s = crate::memory::capacity(k + 1, "epsilon-schedule")?;
+    let mut s = Vec::with_capacity(k + 1);
     let mut e = top.max(reg);
     for _ in 0..k {
         s.push(e);

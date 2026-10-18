@@ -229,7 +229,7 @@ fn check_sinkhorn_case(n: usize, m: usize, reg: f64, seed: u64) -> Result<(), Te
         ..Default::default()
     };
     let r = sinkhorn(&a, &b, &c, &opts).unwrap();
-    let p = r.plan(&a, &b, &c, reg).unwrap();
+    let p = r.plan(&a, &b, &c, reg);
     prop_assert!(p.iter().all(|&x| x >= 0.0 && x.is_finite()));
     for i in 0..n {
         if a[i] == 0.0 {
@@ -347,7 +347,7 @@ fn check_unbalanced_case(n: usize, m: usize, rho: f64, seed: u64) -> Result<(), 
         ..Default::default()
     };
     let r = sinkhorn_unbalanced(&a, &b, &c, &opts).unwrap();
-    let p = r.plan(&a, &b, &c, eps).unwrap();
+    let p = r.plan(&a, &b, &c, eps);
     prop_assert!(p.iter().all(|&x| x >= 0.0 && x.is_finite()));
     let mass: f64 = p.iter().sum();
     prop_assert!(

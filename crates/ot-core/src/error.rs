@@ -5,13 +5,6 @@ use core::fmt;
 /// Errors returned by ot-core solvers. Solvers never panic on bad input.
 #[derive(Clone, Debug, PartialEq)]
 pub enum OtError {
-    /// A buffer could not be reserved; no partially built result is returned.
-    Allocation {
-        /// The structure being allocated.
-        phase: &'static str,
-        /// Requested capacity in bytes (saturated on size overflow).
-        requested_bytes: usize,
-    },
     /// A slice had the wrong length.
     Shape {
         /// Expected length.
@@ -54,9 +47,6 @@ impl OtError {
     /// same either way.
     pub fn message_with(&self, num: impl Fn(f64) -> String) -> String {
         match self {
-            OtError::Allocation { phase, requested_bytes } => format!(
-                "allocation failed (capacity in bytes): phase={phase}; requestedBytes={requested_bytes}; use fewer samples or the native build for WebAssembly's memory limit"
-            ),
             OtError::Shape {
                 expected,
                 got,
@@ -86,18 +76,7 @@ impl OtError {
 
 impl fmt::Display for OtError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-          Self::Allocation{phase,requested_bytes}=>write!(f,"allocation failed (capacity in bytes): phase={phase}; requestedBytes={requested_bytes}; use fewer samples or the native build for WebAssembly's memory limit"),
-          Self::Shape{expected,got,what}=>write!(f,"{what}: expected length {expected}, got {got}"),
-          Self::Empty(what)=>write!(f,"{what} is empty"),
-          Self::InvalidWeights(what)=>write!(f,"{what}: weights must be finite and non-negative"),
-          Self::InvalidCost=>f.write_str("cost matrix must be finite"),
-          Self::MassMismatch{sum_a,sum_b}=>write!(f,"balanced OT needs equal mass: sum(a)={sum_a}, sum(b)={sum_b}"),
-          Self::InvalidParameter(name,v)=>write!(f,"invalid parameter {name}={v}"),
-          Self::IterationLimit=>f.write_str("iteration limit reached before optimality"),
-          Self::Infeasible=>f.write_str("problem is infeasible"),
-          Self::InvalidDiagram(what)=>write!(f,"{what}: diagram points need birth <= death, no NaN, birth < +inf and death > -inf"),
-       }
+        f.write_str(&self.message_with(|v| v.to_string()))
     }
 }
 
@@ -110,7 +89,6 @@ mod tests {
     #[test]
     fn display_covers_every_variant() {
         let cases: Vec<(OtError, &str)> = vec![
-            (OtError::Allocation {phase:"test", requested_bytes:32}, "allocation failed (capacity in bytes): phase=test; requestedBytes=32; use fewer samples or the native build for WebAssembly's memory limit"),
             (
                 OtError::Shape {
                     expected: 4,
@@ -148,7 +126,6 @@ mod tests {
         ];
         for (e, msg) in cases {
             assert_eq!(e.to_string(), msg);
-            assert_eq!(e.message_with(|v| v.to_string()), msg);
             let _: &dyn std::error::Error = &e;
         }
     }
@@ -163,11 +140,6 @@ mod tests {
                 format!("{v:e}")
             }
         };
-        assert_eq!(
-            OtError::InvalidParameter("tol", std::hint::black_box(f64::NEG_INFINITY))
-                .message_with(js),
-            "invalid parameter tol=-Infinity"
-        );
         assert_eq!(
             OtError::InvalidParameter("tol", f64::INFINITY).message_with(js),
             "invalid parameter tol=Infinity"

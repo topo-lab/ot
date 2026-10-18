@@ -2,21 +2,7 @@
 
 ## [Unreleased]
 
-- Read sorted transport supports directly, removing the extra index copies
-  introduced by fallible sorting. Keep the numerical merge order unchanged
-  and update the wasm32 capacity model for the retained support buffers.
-
-
-- Return allocation errors from Sinkhorn workspace, fallback and plan buffers.
-  Native plan materialization returns a `Result`. Add allocation-by-allocation
-  native tests and input-copy refusal tests for every array-taking wasm binding.
-
-
-- Add partial recoverable allocation handling with `RangeError`,
-  `code: 'TOO_LARGE'`, requested bytes, input/parameter details, declared wasm
-  limits and explicitly labelled capacity estimates. Converted failures keep
-  the instance usable. Other internal allocations still need conversion;
-  this change does not establish a package-wide no-crash guarantee.
+- Record wasm allocator failure without allocating diagnostics; recover every engine call by replacing the instance from the compiled module. Throw typed `TOO_LARGE` details; invalidate old handles and keep the next call usable. Empty-record traps remain internal errors. Restore native algorithms and document OS/native abort behavior.
 
 
 

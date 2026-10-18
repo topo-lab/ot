@@ -3,14 +3,6 @@
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 const [file, wasmFile, maximum] = process.argv.slice(2);
 let src=readFileSync(file,'utf8');
-// Only the wasm export is used by the glue allocator; do not expose an
-// unowned raw allocation as a callable JS helper.
-const allocatorWrapper = /^export function oom_reserve\([^\n]*\) \{\n[\s\S]*?^\}\n/gm;
-if ((src.match(allocatorWrapper) ?? []).length !== 1) throw new Error('allocator wrapper shape changed');
-src = src.replace(allocatorWrapper, '');
-const declarations = file.replace(/\.js$/, '.d.ts');
-writeFileSync(declarations, readFileSync(declarations, 'utf8').replace(/^export function oom_reserve[^\n]*\n/gm, ''));
-
 const types = {F64:'Float64Array',F32:'Float32Array',I32:'Int32Array',U32:'Uint32Array',U8:'Uint8Array'};
 src=src.replace(/getArray(F64|F32|I32|U32|U8)FromWasm0\((ret\[0\], ret\[1\])\)\.slice\(\)/g,(_,t,args)=>`new ${types[t]}(getArray${t}FromWasm0(${args}))`);
 const names={
@@ -18,21 +10,28 @@ const names={
  ripsPersistenceFlat:'ripsPersistence',ripsPersistenceFromDistanceMatrixFlat:'ripsPersistence',
  weightedAlphaPipeline:'alphaPersistence',cechPipeline:'cechPersistence',kFoldCoverPipeline:'kFoldCoverPersistence',
  pairwise_cost:'pairwiseCost',sinkhorn_solve:'sinkhorn',sliced_wasserstein_solve:'slicedWasserstein',wasserstein_1d:'wasserstein1d',
- emd_reserve:'emd',emd_run:'emd',wasserstein_1d_solve:'wasserstein1d'
+ emd_reserve:'emd',emd_run:'emd',emd_error:'emd',emd_verify:'emdVerify',wasserstein_1d_solve:'wasserstein1d',
+ sinkhorn_plan:'sinkhornPlan',sinkhorn_plan_packed:'sinkhornPlan',sinkhorn_divergence_detailed:'sinkhornDivergence',
+ directions_first:'randomDirections',directions_next:'randomDirections',directions_error:'randomDirections',
+ unbalanced_solve:'sinkhornUnbalanced',barycenter_detailed:'barycenter',gromov_detailed:'gromovWasserstein',
+ persistence_wasserstein:'diagramWasserstein',persistence_bottleneck:'diagramBottleneck',matmul_f32:'GpuMatmul',
+ weightedAlphaComplexFlat:'alphaComplex',euclideanWitnessComplexFlat:'witnessComplex',
+ computeEllipsoidGeometry:'ellipsoids',computeWingGeometry:'wings',constructor:'prepareComplex'
 };
 const blocks=[];
 // Exported functions and the PreparedComplex constructor (same input ABI).
-const re=/^(export function (\w+)\(([^\n]*)\)|    constructor\(([^\n]*)\)) \{/gm;
+const re=/^(export function (\w+)\(([^\n]*)\)|    (?:(?:static |get )?)(\w+)\(([^\n]*)\)) \{/gm;
 for(const m of src.matchAll(re)) {
  const start=m.index, brace=start+m[0].length-1;
  let at=brace+1, depth=1;
  while(depth && at<src.length) { depth+=(src[at]==='{')-(src[at]==='}');at++; }
  if(depth) throw new Error('unbalanced glue function');
- const body=src.slice(brace+1,at-1), name=m[2]??'prepareComplex', args=(m[3]??m[4]).split(',').map(s=>s.trim()).filter(Boolean);
- if(!body.includes('passArray') && !['emd_reserve'].includes(name)) continue;
+ const body=src.slice(brace+1,at-1), name=m[2]??m[4], args=(m[3]??m[5]).split(',').map(s=>s.trim()).filter(Boolean);
+ if (!body.includes('wasm.') || name.startsWith('__')) continue;
  const arrays=[...body.matchAll(/passArray\w+ToWasm0\((\w+), wasm\.__wbindgen_malloc\)/g)].map(m=>m[1]);
- let input=name === 'emd_reserve' ? 'elements: len' : arrays.map(n=>`${JSON.stringify(n)}: ${n}.length`).join(',');
+ let input=name === 'emd_reserve' ? 'elements: len' : name === 'emd_run' ? 'n, m, elements:len' : name==='directions_first' ? 'dimension:d, rows' : name==='directions_next' ? 'rows' : arrays.map(n=>`${JSON.stringify(n)}: ${n}.length`).join(',');
  if (arrays.includes('points') && args.includes('dimension')) input = 'points: points.length / dimension, dimension, coordinateElements: points.length';
+ if (arrays.includes('points') && /kFold/.test(name)) input = 'points: points.length / 3, dimension:3, coordinateElements:points.length';
  if (arrays.includes('matrix') && args.includes('num_points')) input = 'rows: num_points, columns: num_points, entries: matrix.length';
  if (arrays.includes('coords') && name.startsWith('weightedAlpha')) input = 'points: coords.length / 4, storedCoordinatesPerPoint: 4';
  if (name === 'cubicalPersistenceFlat' || name === 'cubicalComplexFlat') input = 'shape: Array.from(dimensions), cells: values.length';
@@ -48,72 +47,52 @@ for(const m of src.matchAll(re)) {
  if(/passArray\w+ToWasm0\([^\n]*wasm\.__wbindgen_malloc/.test(b)) throw new Error('unpatched input');
  // All input copies are consumed and freed by the Rust shim, including Err.
  b=b.replace(/^(\s*)(const ret = wasm\.)/m,'$1copies.length = 0;\n$1$2');
+ // Known one-shot buffers must also respect Rust Layout's isize ceiling:
+ // capacity overflow happens before the allocator and leaves no null record.
+ const singleBuffer = name==='emd_reserve' ? 'len*8' : name==='pairwise_cost' ? '(x.length/d)*(y.length/d)*8' : name==='directions_first' ? 'd*rows*8' : null;
+ if(singleBuffer) b=`if (${singleBuffer} > 2147483647) throw __oomCapacity(context, 'capacity-check', ${singleBuffer});\n`+b;
+ // Existing free native Result refusal in the streamed directions ABI.
+ if (/^directions_(first|next)$/.test(name)) b=b.replace(/(const ret = wasm\.[^;]+;)/, '$1\n    if (ret < 0) { const r = new Uint32Array(wasm.memory.buffer,__oomRecordAddress,5); if (r[0]) throw __oomCapacity(context,"directions-scratch",r[0],{alignment:r[1],functionId:r[2],memoryBytes:r[4]*65536}); }');
  // Free returned vectors even if the JS output copy fails.
  b=b.replace(/(\s*)var (v\d+) = (new (?:Float64Array|Float32Array|Int32Array|Uint32Array|Uint8Array)\([^\n]+\));\n\s*(wasm\.__wbindgen_free\([^\n]+\);)\n\s*return \2;/g,
  (_,ws,v,expr,free)=>`${ws}try { return ${expr}; } catch (error) {
         if (error instanceof RangeError) throw __oomCapacity(context, 'output-copy', ret[1] * ${expr.includes('64')?8:expr.includes('8Array')?1:4}, {elementBytes:${expr.includes('64')?8:expr.includes('8Array')?1:4}, elements:ret[1]});
         throw error;
     } finally { ${free} }`);
- const context=`const context = { function: ${JSON.stringify(names[name]??name.replace(/Flat$/, ''))}, input: {${input}}, parameters: {${params}} };`;
- blocks.push({start:brace+1,end:at-1,text:`\n    ${context}\n    const copies = [];\n    try {${b}\n    } catch (error) {\n        for (const [ptr, size, align] of copies) wasm.__wbindgen_free(ptr, size, align);\n        throw __oomNormalize(error, context);\n    }\n`});
+ const inherited = m[2] ? '' : '...this.__oomContext?.input,';
+ const context=`const context = { function: ${JSON.stringify(names[name]??name.replace(/Flat$/, ''))}, input: {${inherited}${input}}, parameters: {${params}} };`;
+ blocks.push({start:brace+1,end:at-1,text:`\n    ${context}\n    const copies = [];\n    __oomBegin();\n    try {${b}\n    } catch (error) {\n        if (!__oomPoisoned) for (const [ptr, size, align] of copies) wasm.__wbindgen_free(ptr, size, align);\n        throw __oomNormalize(error, context);\n    }\n`});
 }
 if(blocks.length<10) throw new Error('too few patched glue functions');
 for(const b of blocks.reverse()) src=src.slice(0,b.start)+b.text+src.slice(b.end);
+src=src.replace(/static __wrap\(ptr\)/g,'static __wrap(ptr, context)');
+src=src.replace(/(\w+\.__wrap)\(ret\)/g,'$1(ret, context)');
+src=src.replace(/(\b(this|obj)\.__wbg_ptr = (?!0;)[^;]+;)/g,'$1\n        $2.__oomContext = context;');
+// Handle generations cover getters/methods and delayed finalizers as well as calls.
+src=src.replace(/(\b(this|obj)\.__wbg_ptr = [^;]+;)/g, '$1\n        $2.__oomEpoch = __oomEpoch;');
+// Zeroing a destroyed object's pointer must not revive its generation.
+src=src.replace(/this\.__wbg_ptr = 0;\n        this\.__oomEpoch = __oomEpoch;/g,'this.__wbg_ptr = 0;');
+src=src.replace(/(    (?:get )?\w+\([^\n]*\) \{\n)([\s\S]*?)(?=^    \})/gm,(all,head,body)=>{
+ if (!body.includes('wasm.') || head.includes('constructor(')) return all;
+ return head+'        if (this.__oomEpoch !== undefined && this.__oomEpoch !== __oomEpoch) throw new Error("wasm handle is invalid after instance recovery or unload");\n'+body;
+});
+src=src.replace(/(\w+Finalization)\.register\((this|obj), \2\.__wbg_ptr, \2\)/g,'$1.register($2, {ptr:$2.__wbg_ptr, epoch:__oomEpoch}, $2)');
+src=src.replace(/new FinalizationRegistry\(ptr => wasm\.(\w+)\(ptr, 1\)\)/g,'new FinalizationRegistry(({ptr,epoch}) => { if (epoch === __oomEpoch) wasm.$1(ptr, 1); })');
+// Every raw wasm invocation marks traps before a generated finally can free
+// vectors. Frees become no-ops while poisoned; recovery happens in the outer
+// call catch, after that finally has unwound.
+if ((src.match(/wasm = instance\.exports;/g)??[]).length !== 1) throw new Error('wasm export assignment shape changed');
+src=src.replace('wasm = instance.exports;', 'wasm = __oomExports(instance.exports);\n    __oomEpoch++;\n    __oomInitialBytes = wasm.memory.buffer.byteLength;\n    __oomRecordAddress = wasm.__oom_record();');
+src=src.replace(/(export function __(?:ot|ladder)_unload\(\) \{)/g,'$1\n    __oomEpoch++;');
 const fin='function __wbg_finalize_init(instance, module) {';
 if(!src.includes(fin)) throw new Error('missing glue finalizer');
 src=src.replace(fin,fin+`\n    const limits = WebAssembly.Module.customSections(module, 'topolab.memory-limit');\n    if (limits.length) __oomLimit = Number(new TextDecoder().decode(limits[limits.length - 1]));`);
-const helpers=`
-let __oomLimit = ${Number(maximum)};
-function __oomCapacity(context, phase, requestedBytes, extra = {}) {
-    const details = { ...context, phase, requestedBytes, inUseBytes: null,
-        committedBytes: wasm.memory.buffer.byteLength, limitBytes: __oomLimit, allocationLimitBytes: Math.min(__oomLimit, 2147483647), ...extra };
-    if (extra.elementBytes > 0) details.capacityEstimate = {
-        maximumElements: Math.floor(details.allocationLimitBytes / extra.elementBytes),
-        method: 'Absolute ceiling for this buffer alone; other allocations and fragmentation reduce it. This is not a promise that the entire call fits.'
-    };
-    if (context.function === 'wasserstein1d' || context.function === 'slicedWasserstein') {
-        const perPoint = context.function === 'wasserstein1d' ? 64 : 16 * context.input.dimension + 64;
-        details.capacityEstimate = {
-            maximumEqualSamples: Math.floor(Math.max(0, __oomLimit - 2*1024*1024) / perPoint),
-            method: 'Fresh wasm32 instance peak-buffer model for equal support lengths: input copies, projected supports when sliced, two retained 16-byte keyed sort buffers; 2 MiB fixed allowance. Excludes JS heap, allocator fragmentation and retained memory; an estimate, not a guarantee.'
-        };
-    }
-    const describe = value => JSON.stringify(value, (_key, x) => typeof x === 'number' && !Number.isFinite(x) ? String(x) : x);
-    const remedy = /rips|Rips/.test(context.function) ? 'Use fewer points, a smaller maxEdgeLength or maxDim, or the native build (no wasm32 memory limit).' : /cubical|Cubical/.test(context.function) ? 'Use fewer grid cells, or the native build (no wasm32 memory limit).' : /alpha|Alpha|cech|Cech|kFold/.test(context.function) ? 'Use fewer points, a smaller maxRadius/maxSquaredRadius or maxDim, or the native build (no wasm32 memory limit).' : 'Use fewer points or samples, smaller matrices, or the native build (no wasm32 memory limit).';
-    const error = new RangeError(context.function + ': allocation failed while building ' + phase +
-        '; requested ' + requestedBytes + ' bytes, WebAssembly maximum ' + __oomLimit +
-        ' bytes; input ' + describe(context.input) + '; parameters ' + describe(context.parameters) +
-        (details.capacityEstimate?.maximumEqualSamples !== undefined ? '. About ' + details.capacityEstimate.maximumEqualSamples + ' samples per side fit the fresh-instance buffer model for equal lengths; fragmentation and retained memory reduce this estimate' : details.capacityEstimate ? '. This buffer alone can hold at most ' + details.capacityEstimate.maximumElements + ' elements; other allocations reduce that ceiling' : '') +
-        '. ' + remedy);
-    error.code = 'TOO_LARGE'; error.details = details;
-    return error;
-}
-function __oomAllocate(size, align, copies, context) {
-    const ptr = Number.isSafeInteger(size) && size >= 0 && size <= __oomLimit ? wasm.oom_reserve(size / align, align) >>> 0 : 0;
-    if (ptr === 0) throw __oomCapacity(context, 'input-copy', size, {elements: size / align, elementBytes: align});
-    copies.push([ptr, size, align]);
-    return ptr;
-}
-function __oomNormalize(error, context) {
-    if (error && error.code === 'TOO_LARGE') {
-        const info = error.details;
-        if (info && !info.function) {
-            const widths = {'pairwise-cost':8,'pairwise-row':8,'transposed-coordinates':8,'sorted-support':16,'sorted-indices':4,'source-projection':8,'target-projection':8,'emd-scratch':8};
-            const width = widths[info.phase];
-            const layout = width ? {...info,elementBytes:width,elements:info.requestedBytes/width} : info;
-            return __oomCapacity(context, info.phase, info.requestedBytes, layout);
-        }
-        return error;
-    }
-    const match = /allocation failed[^:]*: phase=([^;]+); requestedBytes=(\\d+); elements=(\\d+); elementBytes=(\\d+)/.exec(error && error.message);
-    if (!match) return error;
-    return __oomCapacity(context, match[1], Number(match[2]), {elements:Number(match[3]), elementBytes:Number(match[4])});
-}
-`;
+const helpers=readFileSync(new URL('./memory_runtime.js',import.meta.url),'utf8').replace('__DEFAULT_LIMIT__',maximum);
 const tail=src.indexOf('\nasync function __wbg_load(module, imports) {');
 if(tail<0) throw new Error('missing glue loader');
 src=src.slice(0,tail)+helpers+src.slice(tail);
 writeFileSync(file,src);
+appendFileSync(file.replace(/\.js$/, '.d.ts'), '\nexport function __oom_on_recover(callback: (memory: WebAssembly.Memory) => void): void;\nexport function __oom_status(): {memory: WebAssembly.Memory; epoch: number};\n');
 // Custom metadata keeps diagnostics correct when load() receives a compiled
 // WebAssembly.Module, whose standard JS API does not expose memory limits.
 const leb=n=>{const a=[];do{const b=n%128;n=Math.floor(n/128);a.push(b|(n?128:0));}while(n);return a;};

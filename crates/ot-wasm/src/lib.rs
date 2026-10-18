@@ -10,8 +10,12 @@
 //! formatting is not linked into the wasm. The logic lives in [`api`]
 //! (natively testable); this file only adapts types.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![allow(clippy::too_many_arguments, clippy::neg_cmp_op_on_partial_ord)]
+
+#[cfg(target_arch = "wasm32")]
+#[allow(unsafe_code)]
+mod oom;
 
 pub mod api;
 
@@ -56,13 +60,6 @@ impl ot_core::certificate::Spelling for Js {
 }
 
 fn err(f: api::Failure) -> JsValue {
-    if let ot_core::OtError::Allocation {
-        phase,
-        requested_bytes,
-    } = f.error
-    {
-        return capacity_failure(phase, requested_bytes);
-    }
     let message = f.message_with(js_number);
     if f.is_argument() {
         JsValue::from(js_sys::RangeError::new(&message))
@@ -74,6 +71,8 @@ fn err(f: api::Failure) -> JsValue {
 /// Crate version string.
 #[wasm_bindgen]
 pub fn version() -> String {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(1);
     env!("CARGO_PKG_VERSION").to_string()
 }
 
@@ -87,6 +86,8 @@ pub fn pairwise_cost(
     metric: u32,
     p: f64,
 ) -> Result<Vec<f64>, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(2);
     api::pairwise_cost(x, y, d, metric, p).map_err(err)
 }
 
@@ -106,6 +107,8 @@ pub fn sinkhorn_solve(
     epsilon_scaling: f64,
     method: u32,
 ) -> Result<Vec<f64>, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(3);
     api::sinkhorn_solve(a, b, cost, reg, max_iter, tol, epsilon_scaling, method).map_err(err)
 }
 
@@ -119,6 +122,8 @@ pub fn sinkhorn_plan(
     g: &[f64],
     reg: f64,
 ) -> Result<Vec<f64>, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(4);
     api::sinkhorn_plan(a, b, cost, f, g, reg).map_err(err)
 }
 
@@ -131,6 +136,8 @@ pub fn sinkhorn_plan_packed(
     m: usize,
     reg: f64,
 ) -> Result<Vec<f64>, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(5);
     let costs = n.saturating_mul(m);
     let expected = n.saturating_add(m).saturating_mul(2).saturating_add(costs);
     if n == 0 || m == 0 || values.len() != expected {
@@ -165,6 +172,8 @@ pub fn sinkhorn_divergence_detailed(
     tol: f64,
     epsilon_scaling: f64,
 ) -> Result<Vec<f64>, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(6);
     api::sinkhorn_divergence_detailed(a, b, c_xy, c_xx, c_yy, reg, max_iter, tol, epsilon_scaling)
         .map_err(err)
 }
@@ -174,8 +183,10 @@ pub fn sinkhorn_divergence_detailed(
 /// address stays valid until the next `emd_reserve`; memory growth only
 /// replaces the `ArrayBuffer` that views of it are built on.
 #[wasm_bindgen]
-pub fn emd_reserve(len: usize) -> Result<usize, JsValue> {
-    EMD.with(|e| e.borrow_mut().try_reserve(len)).map_err(err)
+pub fn emd_reserve(len: usize) -> usize {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(7);
+    EMD.with(|e| e.borrow_mut().reserve(len))
 }
 
 /// Exact OT on the scratch buffer: `a` (n), `b` (m), `M` (`len`), then the
@@ -186,12 +197,16 @@ pub fn emd_reserve(len: usize) -> Result<usize, JsValue> {
 /// the size.
 #[wasm_bindgen]
 pub fn emd_run(n: usize, m: usize, len: usize, max_pivots: usize) -> i32 {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(8);
     EMD.with(|e| e.borrow_mut().run(n, m, len, max_pivots))
 }
 
 /// Message of the last `emd_run` that returned `-1` or `-2`.
 #[wasm_bindgen]
 pub fn emd_error() -> String {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(9);
     EMD.with(|e| e.borrow().error_with(js_number))
 }
 
@@ -209,6 +224,8 @@ pub fn emd_verify(
     v: &[f64],
     tol: f64,
 ) -> Result<String, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(10);
     api::emd_verify(a, b, cost, plan, reported, u, v, tol, &Js)
         .map_err(|m| JsValue::from(js_sys::RangeError::new(&m)))
 }
@@ -219,18 +236,24 @@ pub fn emd_verify(
 /// −1 with the message in `directions_error` (a `RangeError`).
 #[wasm_bindgen]
 pub fn directions_first(d: usize, seed: f64, rows: usize) -> f64 {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(11);
     DIRECTIONS.with(|s| s.borrow_mut().first(d, seed, rows))
 }
 
 /// The next `rows` directions of the stream `directions_first` began, as it.
 #[wasm_bindgen]
 pub fn directions_next(rows: usize) -> f64 {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(12);
     DIRECTIONS.with(|s| s.borrow_mut().next(rows))
 }
 
 /// Message of the last `directions_first` or `directions_next` that returned −1.
 #[wasm_bindgen]
 pub fn directions_error() -> String {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(13);
     DIRECTIONS.with(|s| s.borrow().error_with(js_number))
 }
 
@@ -243,6 +266,8 @@ pub fn wasserstein_1d_solve(
     b: &[f64],
     p: f64,
 ) -> Result<f64, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(14);
     api::wasserstein_1d_solve(x, y, a, b, p).map_err(err)
 }
 
@@ -257,6 +282,8 @@ pub fn sliced_wasserstein_solve(
     projections: &[f64],
     p: f64,
 ) -> Result<f64, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(15);
     api::sliced_wasserstein_solve(x, y, d, a, b, projections, p).map_err(err)
 }
 
@@ -272,6 +299,8 @@ pub fn unbalanced_solve(
     tol: f64,
     epsilon_scaling: f64,
 ) -> Result<Vec<f64>, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(16);
     api::unbalanced_solve(a, b, cost, reg, reg_m, max_iter, tol, epsilon_scaling).map_err(err)
 }
 
@@ -288,6 +317,8 @@ pub fn barycenter_detailed(
     tol: f64,
     debiased: bool,
 ) -> Result<Vec<f64>, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(17);
     api::barycenter_detailed(hists, n, cost, weights, reg, max_iter, tol, debiased).map_err(err)
 }
 
@@ -307,6 +338,8 @@ pub fn gromov_detailed(
     inner_max_iter: usize,
     initial_plan: &[f64],
 ) -> Result<Vec<f64>, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(18);
     api::gromov_detailed(
         c1,
         c2,
@@ -332,6 +365,8 @@ pub fn persistence_wasserstein(
     order: f64,
     internal_p: f64,
 ) -> Result<Vec<f64>, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(19);
     api::persistence_wasserstein_solve(dgm1, dgm2, order, internal_p).map_err(err)
 }
 
@@ -339,6 +374,8 @@ pub fn persistence_wasserstein(
 /// `[distance, i0, j0, i1, j1, ...]`, `-1` standing for the diagonal.
 #[wasm_bindgen]
 pub fn persistence_bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(20);
     api::persistence_bottleneck_solve(dgm1, dgm2).map_err(err)
 }
 
@@ -347,44 +384,7 @@ pub fn persistence_bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, Js
 /// trip (bit-identical to the naive f32 triple loop).
 #[wasm_bindgen]
 pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<Vec<f32>, JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    crate::oom::enter(21);
     api::matmul_f32(a, b, n, k, m).map_err(err)
-}
-
-/// Allocate an uninitialised numerical input buffer without Rust's OOM abort.
-/// The generated shim takes ownership after JS fills it. Its element layout
-/// is identical to this allocation; on an earlier copy failure JS frees it.
-#[wasm_bindgen]
-pub fn oom_reserve(elements: usize, element_bytes: usize) -> usize {
-    fn reserve<T>(n: usize) -> usize {
-        let mut buffer = Vec::<T>::new();
-        if buffer.try_reserve_exact(n).is_err() {
-            return 0;
-        }
-        let ptr = buffer.as_mut_ptr() as usize;
-        core::mem::forget(buffer);
-        ptr
-    }
-    match element_bytes {
-        1 => reserve::<u8>(elements),
-        4 => reserve::<u32>(elements),
-        8 => reserve::<f64>(elements),
-        _ => 0,
-    }
-}
-
-fn capacity_failure(phase: &str, requested_bytes: usize) -> JsValue {
-    fn attribute(object: &JsValue, key: &str, value: JsValue) {
-        let _ = js_sys::Reflect::set(object, &JsValue::from_str(key), &value);
-    }
-    let error = js_sys::RangeError::new("allocation failed");
-    let details = js_sys::Object::new();
-    attribute(details.as_ref(), "phase", JsValue::from_str(phase));
-    attribute(
-        details.as_ref(),
-        "requestedBytes",
-        JsValue::from_f64(requested_bytes as f64),
-    );
-    attribute(error.as_ref(), "code", JsValue::from_str("TOO_LARGE"));
-    attribute(error.as_ref(), "details", details.into());
-    error.into()
 }

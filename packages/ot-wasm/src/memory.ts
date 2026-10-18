@@ -1,31 +1,35 @@
-/** A caught memory-capacity refusal. The instance remains usable on covered paths. */
+/** A WebAssembly memory refusal; the next call needs no load(). */
 export interface CapacityError extends RangeError {
   readonly code: 'TOO_LARGE';
   readonly details: CapacityDetails;
 }
 
-/** Numbers describe the failed reservation, not the host's available RAM. */
+/** Numbers describe a failed buffer request and committed wasm memory. */
 export interface CapacityDetails {
   readonly function: string;
+  /** 'allocator' when the exact internal structure is unknown. */
   readonly phase: string;
   readonly requestedBytes: number;
-  /** Unknown: the wasm memory buffer is a committed high-water mark, not live usage. */
+  /** Unknown: committed pages include free allocator space. */
   readonly inUseBytes: null;
+  readonly memoryBytes: number;
   readonly committedBytes: number;
   readonly limitBytes: number;
-  /** Rust wasm32 Vec also requires each allocation to fit isize::MAX. */
   readonly allocationLimitBytes: number;
-  /** Element counts of the arrays passed to the binding. */
   readonly input: Readonly<Record<string, number | readonly number[]>>;
-  /** Scalar binding parameters, including the dimension and thresholds. */
   readonly parameters: Readonly<Record<string, unknown>>;
+  readonly alignment?: number;
+  readonly functionId?: number;
+  readonly phaseId?: number;
+  readonly recoveryMilliseconds?: number;
   readonly elements?: number;
   readonly elementBytes?: number;
   readonly capacityEstimate?: {
-    /** Absolute element ceiling of this buffer alone, excluding every other allocation. */
+    /** A single-buffer ceiling, not a whole-input estimate. */
     readonly maximumElements?: number;
-    /** Fresh-instance buffer model for equal support lengths, when available. */
+    /** Fresh-instance pairwise estimate at the original dimension. */
     readonly maximumEqualSamples?: number;
+    readonly failingSamples?: number;
     readonly method: string;
   };
 }

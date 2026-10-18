@@ -54,3 +54,25 @@ test('every array-taking wasm binding refuses an oversized input copy and recove
  assert.equal(count,14);
  bindings.__ot_unload();
 });
+
+test('scalar scratch-growth exports trap, recover, and retain sane context',async()=>{
+ const raw=await import('../pkg/ot_wasm.js');
+ for (const invoke of [()=>raw.emd_reserve(9*1024*1024),()=>raw.directions_first(2,42,5*1024*1024)]) {
+  await api.load(smallMemory(bytes));
+  const before=raw.__oom_status();
+  checkCapacityError(assert,invoke);
+  assert.ok(raw.__oom_status().memory);
+  assert.equal(api.emd([1],[1],[2]).cost,2);
+  api.unload();
+ }
+});
+test('pairwise fresh-instance input estimate fits with the same dimension',async()=>{
+ await api.load(smallMemory(bytes));
+ let failure;
+ try {api.pairwiseCost({coords:new Float64Array(4096),d:1},{coords:new Float64Array(4096),d:1});}catch(error){failure=error;}
+ const count=failure.details.capacityEstimate.maximumEqualSamples;
+ assert.ok(count>0 && count<4096);
+ const points={coords:new Float64Array(count),d:1};
+ assert.equal(api.pairwiseCost(points,points).length,count*count);
+ api.unload();
+});

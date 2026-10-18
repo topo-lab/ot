@@ -77,10 +77,7 @@ impl Failure {
     /// for a failure inside the engine (a JS `Error`): the exact solver's
     /// pivot guard.
     pub fn is_argument(&self) -> bool {
-        !matches!(
-            self.error,
-            OtError::IterationLimit | OtError::Infeasible | OtError::Allocation { .. }
-        )
+        !matches!(self.error, OtError::IterationLimit | OtError::Infeasible)
     }
 
     /// `name` as the export calls it.
@@ -241,7 +238,7 @@ pub fn sinkhorn_plan(
     if !(reg > 0.0) {
         return Err(fail(OtError::InvalidParameter("reg", reg)));
     }
-    plan_from_potentials(a, b, cost, f, g, reg).map_err(fail)
+    Ok(plan_from_potentials(a, b, cost, f, g, reg))
 }
 
 /// Sinkhorn divergence (transport-cost form) with the status of its three
@@ -330,31 +327,12 @@ impl EmdScratch {
     /// released. In wasm it is a byte offset into linear memory: the caller
     /// writes and reads the buffer through a view of that memory.
     pub fn reserve(&mut self, len: usize) -> usize {
-        match self.try_reserve(len) {
-            Ok(ptr) => ptr,
-            Err(f) => {
-                self.failure = ScratchFailure::Solver(f);
-                0
-            }
-        }
-    }
-
-    /// Fallible reservation; failure leaves the previous scratch valid.
-    pub fn try_reserve(&mut self, len: usize) -> Result<usize, Failure> {
         if len == 0 {
             self.buf = Vec::new();
         } else if self.buf.len() < len {
-            self.buf
-                .try_reserve_exact(len - self.buf.len())
-                .map_err(|_| {
-                    named(SAME)(OtError::Allocation {
-                        phase: "emd-scratch",
-                        requested_bytes: len.saturating_mul(8),
-                    })
-                })?;
             self.buf.resize(len, 0.0);
         }
-        Ok(self.buf.as_mut_ptr() as usize)
+        self.buf.as_mut_ptr() as usize
     }
 
     /// The buffer, for callers that hold the scratch itself.
