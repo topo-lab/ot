@@ -21,3 +21,26 @@ test('EMD scratch reservation fails without poisoning the instance', async () =>
   assert.equal(api.emd([1], [1], [2]).cost, 2);
   api.unload();
 });
+
+test('input-copy failures are structured and repeated failures do not leak', async () => {
+  await api.load(smallMemory(bytes));
+  const values = new Float64Array(9*1024*1024);
+  for (let i=0;i<12;i++) checkCapacityError(assert, () => api.wasserstein1d(values, values, {a:values,b:values}));
+  assert.ok(api.pairwiseCost({coords: Float64Array.of(0), d:1}, {coords: Float64Array.of(1),d:1}));
+  api.unload();
+});
+
+test('a refused JS result copy frees its Rust result', async () => {
+  await api.load(smallMemory(bytes));
+  const NativeArray = globalThis.Float64Array;
+  globalThis.Float64Array = new Proxy(NativeArray, {
+    construct(target, args, newTarget) {
+      if (args[0] instanceof NativeArray) throw new RangeError('injected JS allocation failure');
+      return Reflect.construct(target, args, newTarget);
+    }
+  });
+  try { checkCapacityError(assert, () => api.pairwiseCost({coords: Float64Array.of(0), d:1}, {coords: Float64Array.of(1),d:1})); }
+  finally { globalThis.Float64Array = NativeArray; }
+  assert.ok(api.pairwiseCost({coords: Float64Array.of(0), d:1}, {coords: Float64Array.of(1),d:1}));
+  api.unload();
+});
