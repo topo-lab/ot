@@ -167,8 +167,8 @@ pub fn sinkhorn_divergence_detailed(
 /// address stays valid until the next `emd_reserve`; memory growth only
 /// replaces the `ArrayBuffer` that views of it are built on.
 #[wasm_bindgen]
-pub fn emd_reserve(len: usize) -> usize {
-    EMD.with(|e| e.borrow_mut().reserve(len))
+pub fn emd_reserve(len: usize) -> Result<usize, JsValue> {
+    EMD.with(|e| e.borrow_mut().try_reserve(len)).map_err(err)
 }
 
 /// Exact OT on the scratch buffer: `a` (n), `b` (m), `M` (`len`), then the
@@ -341,4 +341,26 @@ pub fn persistence_bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, Js
 #[wasm_bindgen]
 pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<Vec<f32>, JsValue> {
     api::matmul_f32(a, b, n, k, m).map_err(err)
+}
+
+/// Allocate an uninitialised numerical input buffer without Rust's OOM abort.
+/// The generated shim takes ownership after JS fills it. Its element layout
+/// is identical to this allocation; on an earlier copy failure JS frees it.
+#[wasm_bindgen]
+pub fn oom_reserve(elements: usize, element_bytes: usize) -> usize {
+    fn reserve<T>(n: usize) -> usize {
+        let mut buffer = Vec::<T>::new();
+        if buffer.try_reserve_exact(n).is_err() {
+            return 0;
+        }
+        let ptr = buffer.as_mut_ptr() as usize;
+        core::mem::forget(buffer);
+        ptr
+    }
+    match element_bytes {
+        1 => reserve::<u8>(elements),
+        4 => reserve::<u32>(elements),
+        8 => reserve::<f64>(elements),
+        _ => 0,
+    }
 }

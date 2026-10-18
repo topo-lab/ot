@@ -310,7 +310,15 @@ export function emd(a: Vec, b: Vec, M: Vec, opts?: EmdOptions): EmdResult {
   const maxPivots = o.maxPivots === undefined ? 0 : u32(o.maxPivots, "maxPivots", 0);
   const n = a.length, m = b.length, l = M.length, len = n + m + l + 3 * (n + m) + 1;
   if (len > scratchLen) {
-    scratch = raw.emd_reserve(len) >>> 3;
+    try { scratch = raw.emd_reserve(len) >>> 3; }
+    catch (error) {
+      if (error instanceof RangeError && (error as RangeError & {code?: string}).code === 'TOO_LARGE') {
+        const e = error as import('./memory.js').CapacityError;
+        Object.assign(e, {details: {...e.details, input: {n, m, costEntries: l}, parameters: {maxPivots}}});
+        e.message += ` Input matrix: ${n} x ${m} (${l} entries), maxPivots ${maxPivots}.`;
+      }
+      throw error;
+    }
     scratchLen = len;
   }
   if (heap.length === 0) heap = new Float64Array(wasmMemory().buffer);
@@ -689,3 +697,5 @@ export function diagramBottleneck(D: Vec, E: Vec): DiagramMatching {
 
 export { GpuSinkhorn } from "../gpu/sinkhorn.js";
 export type { GpuSinkhornOptions, GpuSinkhornProblem, GpuSinkhornResult } from "../gpu/sinkhorn.js";
+
+export type { CapacityError, CapacityDetails } from './memory.js';

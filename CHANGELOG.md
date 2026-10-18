@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+- Add partial recoverable allocation handling with `RangeError`,
+  `code: 'TOO_LARGE'`, requested bytes, input/parameter details, declared wasm
+  limits and explicitly labelled capacity estimates. Converted failures keep
+  the instance usable. Other internal allocations still need conversion;
+  this change does not establish a package-wide no-crash guarantee.
+
+
 
 
 ### Release preparation (2026-10-13)

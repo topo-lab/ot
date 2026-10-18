@@ -40,7 +40,7 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
     if x.iter().chain(y).any(|v| !v.is_finite()) {
         return Err(OtError::InvalidCost);
     }
-    let cost = sorted_cost(&argsort(x), &argsort(y), x, y, a, b, sa, sb, p);
+    let cost = sorted_cost(&argsort(x)?, &argsort(y)?, x, y, a, b, sa, sb, p);
     if !cost.is_finite() {
         return Err(OtError::InvalidCost);
     }
@@ -48,10 +48,13 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
 }
 
 /// Indices of `v` in increasing order (ties by index, i.e. a stable argsort).
-fn argsort(v: &[f64]) -> Vec<usize> {
-    let mut keyed: Vec<(f64, usize)> = v.iter().copied().zip(0..).collect();
+fn argsort(v: &[f64]) -> Result<Vec<usize>, OtError> {
+    let mut keyed = crate::memory::capacity(v.len(), "sorted-support")?;
+    keyed.extend(v.iter().copied().zip(0..));
     sort_pairs(&mut keyed);
-    keyed.into_iter().map(|p| p.1).collect()
+    let mut order = crate::memory::capacity(v.len(), "sorted-indices")?;
+    order.extend(keyed.into_iter().map(|p| p.1));
+    Ok(order)
 }
 
 /// Core merge on pre-sorted index permutations. Weights are divided by the
@@ -163,8 +166,8 @@ pub fn sliced_wasserstein(
     check_weights(a, "a")?;
     check_weights(b, "b")?;
     let l = projections.len() / d;
-    let mut px = vec![0.0; n];
-    let mut py = vec![0.0; m];
+    let mut px = crate::memory::filled(n, 0.0, "source-projection")?;
+    let mut py = crate::memory::filled(m, 0.0, "target-projection")?;
     let mut acc = 0.0;
     for k in 0..l {
         let dir = &projections[k * d..(k + 1) * d];

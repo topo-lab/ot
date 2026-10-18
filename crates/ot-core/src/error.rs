@@ -5,6 +5,17 @@ use core::fmt;
 /// Errors returned by ot-core solvers. Solvers never panic on bad input.
 #[derive(Clone, Debug, PartialEq)]
 pub enum OtError {
+    /// A buffer could not be reserved; no partially built result is returned.
+    Allocation {
+        /// The structure being allocated.
+        phase: &'static str,
+        /// Requested capacity in bytes (saturated on size overflow).
+        requested_bytes: usize,
+        /// Requested capacity in elements.
+        elements: usize,
+        /// Bytes per element on this target.
+        element_bytes: usize,
+    },
     /// A slice had the wrong length.
     Shape {
         /// Expected length.
@@ -47,6 +58,9 @@ impl OtError {
     /// same either way.
     pub fn message_with(&self, num: impl Fn(f64) -> String) -> String {
         match self {
+            OtError::Allocation { phase, requested_bytes, elements, element_bytes } => format!(
+                "allocation failed (capacity in bytes): phase={phase}; requestedBytes={requested_bytes}; elements={elements}; elementBytes={element_bytes}; use fewer samples or the native build for WebAssembly's memory limit"
+            ),
             OtError::Shape {
                 expected,
                 got,
@@ -140,6 +154,10 @@ mod tests {
                 format!("{v:e}")
             }
         };
+        assert_eq!(
+            OtError::InvalidParameter("tol", f64::NEG_INFINITY).message_with(js),
+            "invalid parameter tol=-Infinity"
+        );
         assert_eq!(
             OtError::InvalidParameter("tol", f64::INFINITY).message_with(js),
             "invalid parameter tol=Infinity"

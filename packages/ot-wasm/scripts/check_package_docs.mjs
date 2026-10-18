@@ -9,7 +9,7 @@ import { readFileSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FILES = ["LICENSE", "THIRD_PARTY_LICENSES.md", "README.md", "docs/NUMERICAL_CONTRACTS.md", "docs/MIGRATION-0.2.md"];
+const FILES = ["LICENSE", "THIRD_PARTY_LICENSES.md", "README.md", "docs/NUMERICAL_CONTRACTS.md", "docs/MIGRATION-0.2.md", "docs/MIGRATION-0.3.md", "WASM_HONESTY.md"];
 const write = process.argv.includes("--write");
 let bad = 0;
 for (const f of FILES) {

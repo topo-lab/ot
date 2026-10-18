@@ -17,6 +17,9 @@ export function smallMemory(bytes, pages = 1024) {
     at=end;
   }
   if(!found) throw new Error('no wasm memory section');
+  const name = new TextEncoder().encode('topolab.memory-limit');
+  const payload = [...leb(name.length), ...name, ...new TextEncoder().encode(String(pages*65536))];
+  out.push(0,...leb(payload.length),...payload);
   return Uint8Array.from(out);
 }
 export function checkCapacityError(assert, invoke) {

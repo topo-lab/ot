@@ -137,3 +137,9 @@ Essential-only and one-sided diagrams do not allocate that matrix and are
 not subject to this dense limit. Exactness is unchanged for accepted inputs.
 This is a fixed memory budget, not a promise that all accepted inputs fit on
 every device; use `unload()` to release an instance's high-water memory.
+
+## Allocation-error scope
+
+The allocation changes do not change accepted numerical results or tolerances.
+Handled capacity refusals may occur before a computation. See the README's
+allocation-refusal section for the converted paths and remaining abort risks.

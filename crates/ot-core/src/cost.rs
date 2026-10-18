@@ -71,13 +71,13 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
     let check_rows = !(bound <= f64::MAX / 2.0);
     // Each row is computed in a buffer that stays in cache and appended, so
     // the n·m output is written once (no zero-fill pass first).
-    let mut c = Vec::with_capacity(n * m);
-    let mut row = vec![0.0; m];
+    let mut c = crate::memory::capacity(n.saturating_mul(m), "pairwise-cost")?;
+    let mut row = crate::memory::filled(m, 0.0, "pairwise-row")?;
     // y in structure-of-arrays form, `yt[k*m + j] = y_j[k]`: every row is
     // then a sweep over contiguous columns, which vectorises over `j`
     // (f64x2 on wasm). The coordinates are summed in order k = 0, 1, …, so
     // the values are the same as a per-pair loop.
-    let mut yt = vec![0.0; d * m];
+    let mut yt = crate::memory::filled(d.saturating_mul(m), 0.0, "transposed-coordinates")?;
     for (j, yj) in y.chunks_exact(d).enumerate() {
         for (k, &v) in yj.iter().enumerate() {
             yt[k * m + j] = v;

@@ -240,6 +240,8 @@ option, not another function. TypeDoc pages: `npm run docs` in
 | `Wasserstein1dOptions` | type | Options of `wasserstein1d`. |
 | `SlicedWassersteinOptions` | type | Options of `slicedWasserstein`. |
 | `RandomDirectionsOptions` | type | Options of `randomDirections`. |
+| `CapacityError` | type | A handled `RangeError` with `code: 'TOO_LARGE'` and `details`. |
+| `CapacityDetails` | type | Reservation bytes, input sizes, parameters, memory limits and labelled capacity estimates. |
 | `BarycenterOptions` | type | Options of `barycenter`. |
 | `BarycenterResult` | type | `{ barycenter, iterations, converged, change, residual }`. |
 | `GromovOptions` | type | Options of `gromovWasserstein`. |
@@ -362,3 +364,45 @@ as the wasm; `crates/ot-core/src/fdlibm.rs` carries Sun Microsystems' fdlibm
 notice, which asks that it be preserved; `THIRD_PARTY_LICENSES.md` has the notice, the licence text and
 the other third-party components. Contributing: `CONTRIBUTING.md`. Security
 reports: `SECURITY.md`.
+
+## Allocation refusals under development
+
+Covered allocation failures throw a `RangeError` with `code === 'TOO_LARGE'`
+and `details`. A handled refusal leaves the instance usable: a smaller call
+can succeed immediately, without `load()`.
+
+`details` contains `function`, `phase`, `requestedBytes`, `input`,
+`parameters`, `committedBytes`, `limitBytes`, and `allocationLimitBytes`.
+`requestedBytes` is the capacity requested for the failing buffer, not the
+extra bytes of a realloc. `committedBytes` is the current linear-memory
+buffer size. It includes freed allocator space. It is not live usage;
+`inUseBytes` is therefore `null`. `limitBytes` is the module's declared wasm
+maximum. Rust wasm32 vectors also require each allocation to fit
+`isize::MAX`; `allocationLimitBytes` records that smaller ceiling.
+
+`capacityEstimate.maximumElements`, when present, is the absolute element
+ceiling for one buffer alone. It excludes the other buffers and allocator
+fragmentation; it does not promise that an entire call fits. For equal-sized
+1-D and sliced-OT supports, `maximumEqualSamples` instead gives a fresh-instance
+peak-buffer estimate with its assumptions in `capacityEstimate.method`.
+These estimates concern wasm memory, not the JavaScript heap or available host RAM.
+
+Use fewer points, samples or cells, or lower the filtration threshold or
+dimension. A native Rust build has no wasm32 address-space limit, but can
+still fail an allocation. The new fallible reservations return a Rust error
+on that failure. Error construction still needs a small amount of memory.
+An OS kill or a JavaScript engine terminating the host process is not a
+catchable package error.
+
+This work is incomplete. Internal allocations outside the converted paths
+can still abort. A JavaScript or native allocation failure is not yet
+recoverable through every export. Do not interpret the new error as a
+package-wide no-crash guarantee.
+
+Converted paths: numerical wasm-bindgen input copies; returned-vector
+copies in that glue; pairwise cost buffers; 1-D sorting and sliced projection
+buffers; and EMD's retained input scratch. Network simplex and Sinkhorn
+working allocations, diagram-distance builders, barycenters, Gromov–Wasserstein,
+unbalanced OT, GPU drivers, and JavaScript conversions/results still need a
+complete audit. Native allocation failures use `OtError::Allocation` with
+`phase`, `requested_bytes`, `elements`, and `element_bytes`.
