@@ -36,10 +36,11 @@ package-wide no-crash guarantee.
 
 Converted paths: numerical wasm-bindgen input copies; returned-vector
 copies in that glue; pairwise cost buffers; 1-D sorting and sliced projection
-buffers; and EMD's retained input scratch. Network simplex and Sinkhorn
-working allocations, diagram-distance builders, barycenters, Gromov–Wasserstein,
-unbalanced OT, GPU drivers, and JavaScript conversions/results still need a
-complete audit. Native allocation failures use `OtError::Allocation` with
+buffers; EMD's retained input scratch; and balanced/unbalanced Sinkhorn
+workspaces, fallback buffers and native plan materialization. Network simplex,
+diagram-distance builders, barycenters, outer Gromov–Wasserstein buffers,
+GPU drivers, JavaScript conversions and some binding result packing still
+need a complete audit. Native allocation failures use `OtError::Allocation` with
 `phase` and `requested_bytes`. Constructing this variant does not allocate a string. The wasm bridge formats the contextual message in JavaScript.
 
 Sinkhorn's stabilized and dense solvers, underflow fallback, log-weight caches,
