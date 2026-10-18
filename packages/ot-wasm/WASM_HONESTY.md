@@ -49,3 +49,28 @@ a JavaScript engine terminating on host heap exhaustion, or failure to allocate
 even the replacement instance and its JavaScript error object. JS-only input
 materialization and GPU device-memory errors retain their existing contracts.
 The wasm allocator record is for single-threaded, unshared-memory builds.
+
+## Input size limits
+
+These are measured largest successful calls, not guaranteed limits. Report 42 used a doubling ladder, fresh process per size, a 60 second call budget after input generation, and a 10,000,000 native ceiling for sample and point counts. Native processes were killed above 68,719,476,736 bytes (64 GiB) RSS. Measurements were Node v24.4.0, Chrome for Testing, Playwright WebKit, and native Rust on Apple M2 Ultra, macOS arm64. Sizes, cost and weight settings are included below; for sliced Wasserstein size is points on each side, and for wasserstein1d it is sample length.
+
+| Workload and parameters | Node 24 | Chrome | WebKit | Native Rust |
+|---|---:|---:|---:|---:|
+| emd, n by n, weights 1/n, cost = squared Euclidean between two independent uniform clouds in the unit square [0,1]^2, maxPivots omitted (the default) | 8192 | 8192 | 8192 | 32768 |
+| sinkhorn, same n by n cost and uniform weights as emd, reg 0.1, tol 1e-6, maxIter 10000 (the default), epsilonScaling 0.5 (the default), method log (the default), overrelaxation true (the default) | 8192 | 8192 | 8192 | 32768 |
+| slicedWasserstein, two uniform clouds in the unit square [0,1]^2, p 2, four axis directions (1,0), (-1,0), (0,1), (0,-1). Size is the number of points on each side | 33554432 | 33554432 | 33554432 | 10000000 |
+| wasserstein1d, two independent uniform samples in [0,1], p 1, weights omitted (uniform). The return value is W_1^1. Size is the sample length | 67108864 | 67108864 | 67108864 | 10000000 |
+
+
+Next tested size and stop by runtime:
+
+| Workload | Node next size / stop | Chrome next size / stop | WebKit next size / stop | Native next size / stop |
+|---|---|---|---|---|
+| EMD | 16384 trap; Report 45 `TOO_LARGE` | 16384 trap; `TOO_LARGE` | 16384 trap; `TOO_LARGE` | 65536 timeout at 60000 ms |
+| Sinkhorn | 16384 trap; Report 45 `TOO_LARGE` | 16384 trap; `TOO_LARGE` | 16384 trap; `TOO_LARGE` | 65536 killed at the 68,719,476,736 byte RSS guard |
+| Sliced Wasserstein | 67108864 trap; Report 45 `TOO_LARGE` | 67108864 trap; `TOO_LARGE` | 67108864 trap; `TOO_LARGE` | ceiling 10000000; returned ok |
+| Wasserstein 1D | 134217728 trap; Report 45 `TOO_LARGE` | 134217728 trap; `TOO_LARGE` | 134217728 trap; `TOO_LARGE` | ceiling 10000000; returned ok |
+
+At the next WebAssembly size, the module trapped on allocation. Report 45 recovers the instance and throws a `RangeError` with `code: "TOO_LARGE"`, the function, phase, requested bytes, input, parameters, committed memory and WebAssembly maximum. The next small call works without calling `load()`. The specific next sizes were 16384 for `emd` and `sinkhorn`, 67108864 for `slicedWasserstein`, and 134217728 for `wasserstein1d`. Native `emd` next timed out at 65536; native `sinkhorn` next crossed the 68,719,476,736 byte RSS guard at 65536. Native sliced and 1D sizes reached the 10,000,000 measurement ceiling and returned ok. Native infallible allocation failure follows the OS and can abort the process.
+
+Run large calls in a Web Worker so a long synchronous computation does not freeze the page. A worker keeps the page responsive; it does not increase the WebAssembly memory limit.
