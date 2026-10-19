@@ -530,8 +530,8 @@ impl<'a> Bottleneck<'a> {
         Self {
             a,
             b,
-            da: a.iter().map(|&u| half_life(u)).collect(),
-            db: b.iter().map(|&u| half_life(u)).collect(),
+            da: memory_phase::capacity_collect!(a.iter().map(|&u| half_life(u))),
+            db: memory_phase::capacity_collect!(b.iter().map(|&u| half_life(u))),
             tree_a: KdTree::new(a),
             tree_b: KdTree::new(b),
             stack: Vec::new(),

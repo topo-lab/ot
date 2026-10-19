@@ -53,7 +53,7 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
 fn argsort(v: &[f64]) -> Vec<usize> {
     let mut keyed: Vec<(f64, usize)> = memory_phase::capacity_collect!(v.iter().copied().zip(0..));
     sort_pairs(&mut keyed);
-    keyed.into_iter().map(|p| p.1).collect()
+    memory_phase::capacity_collect!(keyed.into_iter().map(|p| p.1))
 }
 
 /// Core merge on pre-sorted index permutations. Weights are divided by the

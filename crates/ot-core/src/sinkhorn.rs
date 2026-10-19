@@ -830,12 +830,12 @@ impl<'a> LogState<'a> {
     // only if a log-domain fallback (or a dense result check) actually needs them.
     fn log_a(&self) -> &[f64] {
         self.log_a
-            .get_or_init(|| self.a.iter().map(|&x| safe_ln(x)).collect())
+            .get_or_init(|| memory_phase::capacity_collect!(self.a.iter().map(|&x| safe_ln(x))))
     }
 
     fn log_b(&self) -> &[f64] {
         self.log_b
-            .get_or_init(|| self.b.iter().map(|&x| safe_ln(x)).collect())
+            .get_or_init(|| memory_phase::capacity_collect!(self.b.iter().map(|&x| safe_ln(x))))
     }
 
     /// `out_i = −ε LSE_j[ log b_j + (g_j − C_ij)/ε ]`; `w`, `buf` scratch (m).

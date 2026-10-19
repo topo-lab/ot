@@ -174,7 +174,7 @@ pub fn entropic_gromov_wasserstein(
     check_cost(&const_c, n, m)?;
     let d2t = transpose(d2, m, m);
     let mut plan: Vec<f64> = match &opts.initial_plan {
-        None => (0..n * m).map(|e| (p[e / m] / sp) * q[e % m]).collect(),
+        None => memory_phase::capacity_collect!((0..n * m).map(|e| (p[e / m] / sp) * q[e % m])),
         Some(initial) => {
             if initial.len() != n * m {
                 return Err(OtError::Shape {
@@ -359,7 +359,7 @@ struct Lo32 {
 
 impl Lo32 {
     fn new(d1: &[f64], d2t: &[f64], n: usize, m: usize) -> Self {
-        let f32s = |v: &[f64]| v.iter().map(|&x| x as f32).collect::<Vec<f32>>();
+        let f32s = |v: &[f64]| memory_phase::capacity_collect!(v.iter().map(|&x| x as f32));
         Self {
             d1: f32s(d1),
             d2t: f32s(d2t),

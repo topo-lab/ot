@@ -298,7 +298,7 @@ impl<'a> LogIbp<'a> {
         Self {
             n,
             lam,
-            log_b: hists.iter().map(|&x| safe_ln(x)).collect(),
+            log_b: memory_phase::capacity_collect!(hists.iter().map(|&x| safe_ln(x))),
             log_k,
             log_kt,
             log_u: memory_phase::capacity_repeat!(0.0, k * n, (k) as u64 * (n) as u64),
@@ -427,7 +427,7 @@ impl<'a> KernelIbp<'a> {
             hists,
             cost,
             base,
-            own: (0..k).map(|_| None).collect(),
+            own: memory_phase::capacity_collect!((0..k).map(|_| None)),
             fh: memory_phase::capacity_repeat!(0.0, k * n, (k) as u64 * (n) as u64),
             gh: memory_phase::capacity_repeat!(0.0, k * n, (k) as u64 * (n) as u64),
             u: memory_phase::capacity_repeat!(1.0, k * n, (k) as u64 * (n) as u64),
