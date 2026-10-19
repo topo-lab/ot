@@ -165,7 +165,7 @@ pub fn barycenter(
     if opts.max_iter == 0 {
         return Err(OtError::InvalidParameter("max_iter", 0.0));
     }
-    let lam: Vec<f64> = weights.iter().map(|w| w / sw).collect();
+    let lam: Vec<f64> = memory_phase::capacity_collect!(weights.iter().map(|w| w / sw));
     // The histograms must carry one mass: the barycenter has it, and the
     // couplings cannot match histograms of different masses to one `p`.
     let mass = check_weights(&hists[..n], "hists")?;
@@ -176,7 +176,7 @@ pub fn barycenter(
     if !(max_abs(cost).max(1.0) / opts.reg).is_finite() {
         return Err(OtError::InvalidParameter("reg_numerical_range", opts.reg));
     }
-    let mut p = vec![f64::NAN; n];
+    let mut p = memory_phase::capacity_repeat!(f64::NAN, n, (n) as u64);
     let mut iters = 0;
     let mut converged = false;
     let mut change = f64::INFINITY;
@@ -288,8 +288,8 @@ impl<'a> LogIbp<'a> {
     fn new(hists: &[f64], n: usize, cost: &[f64], lam: &'a [f64], eps: f64) -> Self {
         let k = lam.len();
         let inv = 1.0 / eps;
-        let log_k: Vec<f64> = cost.iter().map(|&c| -c * inv).collect();
-        let mut log_kt = vec![0.0; n * n];
+        let log_k: Vec<f64> = memory_phase::capacity_collect!(cost.iter().map(|&c| -c * inv));
+        let mut log_kt = memory_phase::capacity_repeat!(0.0, n * n, (n) as u64 * (n) as u64);
         for i in 0..n {
             for j in 0..n {
                 log_kt[j * n + i] = log_k[i * n + j];
@@ -301,12 +301,12 @@ impl<'a> LogIbp<'a> {
             log_b: hists.iter().map(|&x| safe_ln(x)).collect(),
             log_k,
             log_kt,
-            log_u: vec![0.0; k * n],
-            log_v: vec![0.0; k * n],
-            log_p: vec![0.0; n],
-            log_d: vec![0.0; n],
-            ktu: vec![0.0; k * n],
-            buf: vec![0.0; n],
+            log_u: memory_phase::capacity_repeat!(0.0, k * n, (k) as u64 * (n) as u64),
+            log_v: memory_phase::capacity_repeat!(0.0, k * n, (k) as u64 * (n) as u64),
+            log_p: memory_phase::capacity_repeat!(0.0, n, (n) as u64),
+            log_d: memory_phase::capacity_repeat!(0.0, n, (n) as u64),
+            ktu: memory_phase::capacity_repeat!(0.0, k * n, (k) as u64 * (n) as u64),
+            buf: memory_phase::capacity_repeat!(0.0, n, (n) as u64),
         }
     }
 
@@ -416,9 +416,9 @@ struct KernelIbp<'a> {
 impl<'a> KernelIbp<'a> {
     fn new(hists: &'a [f64], n: usize, cost: &'a [f64], lam: &'a [f64], eps: f64) -> Self {
         let k = lam.len();
-        let zeros = vec![0.0; n];
+        let zeros = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
         let mut base = Kernel::new(n, n);
-        let mut scratch = vec![0.0; n];
+        let mut scratch = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
         base.build(cost, &zeros, &zeros, eps, &mut scratch);
         Self {
             n,
@@ -428,14 +428,14 @@ impl<'a> KernelIbp<'a> {
             cost,
             base,
             own: (0..k).map(|_| None).collect(),
-            fh: vec![0.0; k * n],
-            gh: vec![0.0; k * n],
-            u: vec![1.0; k * n],
-            v: vec![1.0; k * n],
-            t: vec![0.0; k * n],
-            log_q: vec![0.0; k * n],
-            log_p: vec![0.0; n],
-            cols: vec![0.0; k],
+            fh: memory_phase::capacity_repeat!(0.0, k * n, (k) as u64 * (n) as u64),
+            gh: memory_phase::capacity_repeat!(0.0, k * n, (k) as u64 * (n) as u64),
+            u: memory_phase::capacity_repeat!(1.0, k * n, (k) as u64 * (n) as u64),
+            v: memory_phase::capacity_repeat!(1.0, k * n, (k) as u64 * (n) as u64),
+            t: memory_phase::capacity_repeat!(0.0, k * n, (k) as u64 * (n) as u64),
+            log_q: memory_phase::capacity_repeat!(0.0, k * n, (k) as u64 * (n) as u64),
+            log_p: memory_phase::capacity_repeat!(0.0, n, (n) as u64),
+            cols: memory_phase::capacity_repeat!(0.0, k, (k) as u64),
             scratch,
             fallback: None,
         }

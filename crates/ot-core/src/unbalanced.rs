@@ -108,7 +108,7 @@ impl UnbalancedResult {
     pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Vec<f64> {
         let n = a.len();
         let m = b.len();
-        let mut p = vec![0.0; n * m];
+        let mut p = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64);
         for i in 0..n {
             for j in 0..m {
                 p[i * m + j] =
@@ -152,8 +152,8 @@ pub fn sinkhorn_unbalanced(
     }
     let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, opts.overrelaxation)?;
     let state = LogState::new(a, b, cost);
-    let mut f = vec![0.0; n];
-    let mut g = vec![0.0; m];
+    let mut f = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
+    let mut g = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
     let mut s = Unbalanced::new(&state, opts.reg_m);
     let (iterations, converged) = s.run(&mut f, &mut g, &schedule, opts);
     let (transport_cost, _, mass) = plan_stats(&s.k, cost, a, &s.u, b, &s.v, &mut s.bv, &mut s.t);
@@ -187,10 +187,10 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
             p,
             rho,
             k: Kernel::new(n, m),
-            u: vec![1.0; n],
-            v: vec![1.0; m],
-            t: vec![0.0; m],
-            bv: vec![0.0; m],
+            u: memory_phase::capacity_repeat!(1.0, n, (n) as u64),
+            v: memory_phase::capacity_repeat!(1.0, m, (m) as u64),
+            t: memory_phase::capacity_repeat!(0.0, m, (m) as u64),
+            bv: memory_phase::capacity_repeat!(0.0, m, (m) as u64),
         }
     }
 

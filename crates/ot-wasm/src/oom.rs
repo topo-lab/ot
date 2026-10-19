@@ -82,3 +82,9 @@ pub extern "C" fn oom_reserve(elements: usize, width: usize) -> *mut u8 {
     };
     unsafe { ALLOCATOR.alloc(layout) }
 }
+
+/// Layout-refusal record, separate from null-allocation telemetry.
+#[unsafe(no_mangle)]
+pub extern "C" fn __capacity_record() -> *const core::sync::atomic::AtomicUsize {
+    memory_phase::capacity_record()
+}

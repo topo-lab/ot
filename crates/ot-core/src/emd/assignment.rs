@@ -161,7 +161,7 @@ impl Work {
         out.support
             .extend(self.x.iter().enumerate().map(|(i, &j)| i * n + j));
         out.mass.clear();
-        out.mass.resize(n, w);
+        memory_phase::capacity_resize!(out.mass, n, (n) as u64, w);
         out.cost = out.support.iter().fold(0.0, |t, &e| t + w * c[e]);
         out.u.clear();
         out.u.extend_from_slice(&self.u);
@@ -404,7 +404,7 @@ impl Work {
         }
         // some row has another arc that fails the screen: arc by arc
         self.flag.clear();
-        self.flag.resize(n, false);
+        memory_phase::capacity_resize!(self.flag, n, (n) as u64, false);
         self.queue.clear();
         let mut budget = 4 * n + 8;
         for i in 0..n {
@@ -648,7 +648,7 @@ impl Work {
 /// buffers of [`Work::prepare`] share one copy of it per type.
 #[inline(never)]
 fn fit<T: Copy>(buf: &mut Vec<T>, n: usize, x: T) {
-    buf.resize(n, x);
+    memory_phase::capacity_resize!(buf, n, (n) as u64, x);
 }
 
 /// `b_i = 16ε |u_i| + 2⁻¹⁰⁷²`, the screen's bound for a row (an arc adds

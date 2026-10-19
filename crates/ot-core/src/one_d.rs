@@ -51,7 +51,7 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
 
 /// Indices of `v` in increasing order (ties by index, i.e. a stable argsort).
 fn argsort(v: &[f64]) -> Vec<usize> {
-    let mut keyed: Vec<(f64, usize)> = v.iter().copied().zip(0..).collect();
+    let mut keyed: Vec<(f64, usize)> = memory_phase::capacity_collect!(v.iter().copied().zip(0..));
     sort_pairs(&mut keyed);
     keyed.into_iter().map(|p| p.1).collect()
 }
@@ -167,8 +167,8 @@ pub fn sliced_wasserstein(
     check_weights(a, "a")?;
     check_weights(b, "b")?;
     let l = projections.len() / d;
-    let mut px = vec![0.0; n];
-    let mut py = vec![0.0; m];
+    let mut px = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
+    let mut py = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
     let mut acc = 0.0;
     for k in 0..l {
         let dir = &projections[k * d..(k + 1) * d];

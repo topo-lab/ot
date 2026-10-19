@@ -18,6 +18,8 @@ export interface CapacityDetails {
   readonly allocationLimitBytes: number;
   readonly input: Readonly<Record<string, number | readonly number[]>>;
   readonly parameters: Readonly<Record<string, unknown>>;
+  /** True for a checked Rust Layout refusal before the allocator. */
+  readonly capacityOverflow?: boolean;
   readonly alignment?: number;
   readonly functionId?: number;
   readonly phaseId?: number;

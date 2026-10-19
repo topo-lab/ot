@@ -148,8 +148,8 @@ pub fn entropic_gromov_wasserstein(
     }
     check_tolerance(opts.tol)?;
     // Constant part: [D² p]_i + [D'² q]_j
-    let mut const_c = vec![0.0; n * m];
-    let mut d1sq_p = vec![0.0; n];
+    let mut const_c = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64);
+    let mut d1sq_p = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
     for i in 0..n {
         let mut s = 0.0;
         for k in 0..n {
@@ -157,7 +157,7 @@ pub fn entropic_gromov_wasserstein(
         }
         d1sq_p[i] = s;
     }
-    let mut d2sq_q = vec![0.0; m];
+    let mut d2sq_q = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
     for j in 0..m {
         let mut s = 0.0;
         for l in 0..m {
@@ -190,8 +190,8 @@ pub fn entropic_gromov_wasserstein(
             initial.clone()
         }
     };
-    let mut tens = vec![0.0; n * m];
-    let mut tmp = vec![0.0; n * m]; // D P
+    let mut tens = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64);
+    let mut tmp = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64); // D P
     let mut sk_opts = SinkhornOptions {
         reg: opts.reg,
         max_iter: opts.inner_max_iter,
@@ -204,8 +204,11 @@ pub fn entropic_gromov_wasserstein(
     // Each inner solve starts from the previous one's potentials: the
     // gradient moves little between outer steps, so this saves most sweeps
     // and lands on the same fixed point (to the inner tolerance).
-    let (mut fp, mut gp) = (vec![0.0; n], vec![0.0; m]);
-    let mut new_plan = vec![0.0; n * m];
+    let (mut fp, mut gp) = (
+        memory_phase::capacity_repeat!(0.0, n, (n) as u64),
+        memory_phase::capacity_repeat!(0.0, m, (m) as u64),
+    );
+    let mut new_plan = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64);
     let mut iters = 0;
     let mut converged = false;
     // f32 products while the plan still moves by more than `F32_SWITCH` per
@@ -262,7 +265,7 @@ fn marginal_error(plan: &[f64], p: &[f64], q: &[f64]) -> f64 {
     if !plan.iter().all(|x| x.is_finite()) {
         return f64::INFINITY;
     }
-    let mut cols = vec![0.0; m];
+    let mut cols = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
     let mut rows = 0.0;
     for (row, &pi) in plan.chunks_exact(m).zip(p) {
         let mut s = 0.0;
@@ -360,9 +363,9 @@ impl Lo32 {
         Self {
             d1: f32s(d1),
             d2t: f32s(d2t),
-            plan: vec![0.0; n * m],
-            tmp: vec![0.0; n * m],
-            tens: vec![0.0; n * m],
+            plan: memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64),
+            tmp: memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64),
+            tens: memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64),
             n,
             m,
             base: Vec::new(),
@@ -383,7 +386,7 @@ impl Lo32 {
     ) {
         let (n, m) = (self.n, self.m);
         if self.prev.is_empty() {
-            self.base = vec![0.0; n * m];
+            self.base = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64);
             matmul(d1, plan, tmp, n, n, m);
             matmul(tmp, d2t, &mut self.base, n, m, m);
         } else {

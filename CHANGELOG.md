@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Report checked wasm32 vector Layout overflows as `TOO_LARGE`, with wide requested
+  bytes, phase, input metadata and the single-allocation ceiling. Preserve native
+  allocation expressions and all numerical fixtures.
+
 - Name large allocation stages, format memory sizes in MiB/GiB, and offer
   rounded-down fresh-instance fit estimates with growth methods and labelled
   report-42 references. Exercise each estimate at 64 MiB; retain exact bytes
