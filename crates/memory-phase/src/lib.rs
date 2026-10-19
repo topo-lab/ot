@@ -185,7 +185,7 @@ macro_rules! capacity_collect {
     ($iterator:expr) => {{
         #[cfg(not(target_arch = "wasm32"))]
         {
-            ($iterator).collect()
+            ($iterator).collect::<Vec<_>>()
         }
         #[cfg(target_arch = "wasm32")]
         {
