@@ -83,3 +83,23 @@ Next tested size and stop by runtime:
 At the next WebAssembly size, the module trapped on allocation. Report 45 recovers the instance and throws a `RangeError` with `code: "TOO_LARGE"`, the function, phase, requested bytes, input, parameters, committed memory and WebAssembly maximum. The next small call works without calling `load()`. The specific next sizes were 16384 for `emd` and `sinkhorn`, 67108864 for `slicedWasserstein`, and 134217728 for `wasserstein1d`. Native `emd` next timed out at 65536; native `sinkhorn` next crossed the 68,719,476,736 byte RSS guard at 65536. Native sliced and 1D sizes reached the 10,000,000 measurement ceiling and returned ok. Native infallible allocation failure follows the OS and can abort the process.
 
 Run large calls in a Web Worker so a long synchronous computation does not freeze the page. A worker keeps the page responsive; it does not increase the WebAssembly memory limit.
+
+
+### Checked WebAssembly capacity overflow (report 51)
+
+Large up-front vector reservations, repeated buffers, resizes and known-length
+collections check their byte count before Rust constructs a wasm32 Layout.
+The arithmetic is wide before multiplication or narrowing. A refusal records
+requested bytes, alignment, phase and committed pages without allocating, then
+uses the existing instance-recovery path. It reports `RangeError` with
+`code: 'TOO_LARGE'`, `details.capacityOverflow: true`, and the single-allocation
+ceiling of 2,147,483,647 bytes as `limitBytes` (or a lower declared module maximum).
+`declaredMaxBytes` still identifies the module maximum. Amortized reserves also
+check the capacity Vec would request after doubling. Unknown traps with neither
+record remain internal errors. Existing native allocation calls and numerical
+fixtures are unchanged; native infallible OOM may still abort.
+
+The checked ceiling describes one buffer, not the whole live working set.
+Geometry and zigzag still omit whole-input fit estimates because their later
+allocations depend on the data. A live JS host and memory for recovery are still
+required; this does not promise survival of host heap termination or an OS kill.

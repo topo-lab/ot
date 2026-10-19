@@ -42,7 +42,7 @@ pub fn capacity_record() -> *const AtomicUsize {
 
 /// Refuse before narrowing a capacity or entering Vec's capacity-overflow panic.
 #[cfg(target_arch = "wasm32")]
-#[inline(always)]
+#[inline(never)]
 pub fn checked_count<T>(count: u64) -> usize {
     if let Some(bytes) = excess_bytes::<T>(count) {
         refuse(bytes, core::mem::align_of::<T>());
