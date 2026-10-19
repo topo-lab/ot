@@ -174,7 +174,11 @@ pub struct EmdSparse {
 impl From<EmdSparse> for EmdResult {
     /// The dense `n × m` plan (`n = u.len()`, `m = v.len()`).
     fn from(s: EmdSparse) -> Self {
-        let mut plan = vec![0.0; s.u.len() * s.v.len()];
+        let mut plan = memory_phase::capacity_repeat!(
+            0.0,
+            s.u.len() * s.v.len(),
+            (s.u.len()) as u64 * (s.v.len()) as u64
+        );
         for (&e, &p) in s.support.iter().zip(&s.mass) {
             plan[e] = p;
         }
@@ -283,7 +287,7 @@ impl EmdSolver {
             }
         }
         check_cost(cost, n, m)?;
-        let b_scaled: Vec<f64> = b.iter().map(|&x| x * scale).collect();
+        let b_scaled: Vec<f64> = memory_phase::capacity_collect!(b.iter().map(|&x| x * scale));
         let mut ns = NetworkSimplex::new(n, m, cost, opts);
         ns.init(a, &b_scaled);
         ns.solve()?;
@@ -320,9 +324,9 @@ const ASSIGNMENT_MAX: usize = 512;
 /// pair), so some optimum avoids them.
 pub(crate) fn diagonal_matching(n: usize, m: usize, cost: &[f64]) -> Result<EmdSparse, OtError> {
     let (rows, cols) = (n + 1, m + 1);
-    let mut a = vec![1.0; rows];
+    let mut a = memory_phase::capacity_repeat!(1.0, rows, (rows) as u64);
     a[n] = m as f64;
-    let mut b = vec![1.0; cols];
+    let mut b = memory_phase::capacity_repeat!(1.0, cols, (cols) as u64);
     b[m] = n as f64;
     let mut ns = NetworkSimplex::new(rows, cols, cost, &EmdOptions::default());
     for i in 0..n {
@@ -421,21 +425,21 @@ impl<'a> NetworkSimplex<'a> {
             root: node_num,
             cost,
             max_pivots,
-            flow: vec![0.0; all_arcs],
-            state: vec![STATE_LOWER; all_arcs],
+            flow: memory_phase::capacity_repeat!(0.0, all_arcs, (all_arcs) as u64),
+            state: memory_phase::capacity_repeat!(STATE_LOWER, all_arcs, (all_arcs) as u64),
             price: cost.to_vec(),
             unit: Unit::Pow2(0),
-            active: vec![false; node_num],
-            pi: vec![0.0; node_num + 1],
-            pi_lo: vec![0.0; node_num + 1],
+            active: memory_phase::capacity_repeat!(false, node_num, (node_num) as u64),
+            pi: memory_phase::capacity_repeat!(0.0, node_num + 1, (node_num) as u64 + 1u64),
+            pi_lo: memory_phase::capacity_repeat!(0.0, node_num + 1, (node_num) as u64 + 1u64),
             accurate: false,
-            parent: vec![NONE; node_num + 1],
-            pred: vec![NONE; node_num + 1],
-            pred_dir: vec![0; node_num + 1],
-            thread: vec![0; node_num + 1],
-            rev_thread: vec![0; node_num + 1],
-            succ_num: vec![0; node_num + 1],
-            last_succ: vec![0; node_num + 1],
+            parent: memory_phase::capacity_repeat!(NONE, node_num + 1, (node_num) as u64 + 1u64),
+            pred: memory_phase::capacity_repeat!(NONE, node_num + 1, (node_num) as u64 + 1u64),
+            pred_dir: memory_phase::capacity_repeat!(0, node_num + 1, (node_num) as u64 + 1u64),
+            thread: memory_phase::capacity_repeat!(0, node_num + 1, (node_num) as u64 + 1u64),
+            rev_thread: memory_phase::capacity_repeat!(0, node_num + 1, (node_num) as u64 + 1u64),
+            succ_num: memory_phase::capacity_repeat!(0, node_num + 1, (node_num) as u64 + 1u64),
+            last_succ: memory_phase::capacity_repeat!(0, node_num + 1, (node_num) as u64 + 1u64),
             dirty_revs: Vec::new(),
             block_size,
             next_arc: 0,
@@ -455,11 +459,11 @@ impl<'a> NetworkSimplex<'a> {
         let (n, m) = (self.n, self.m);
         let (qa, mut qb) = self.masses(a, b);
         // Greedy allocation: each row to its cheapest columns with demand left.
-        let mut closed: Vec<f64> = qb
+        let mut closed: Vec<f64> = memory_phase::capacity_collect!(qb
             .iter()
-            .map(|&q| if q > 0.0 { 0.0 } else { f64::INFINITY })
-            .collect();
-        let mut adj: Vec<Vec<usize>> = vec![Vec::new(); self.node_num];
+            .map(|&q| if q > 0.0 { 0.0 } else { f64::INFINITY }));
+        let mut adj: Vec<Vec<usize>> =
+            memory_phase::capacity_repeat!(Vec::new(), self.node_num, (self.node_num) as u64);
         for i in 0..n {
             let mut rem = qa[i];
             while rem > 0.0 {
@@ -483,7 +487,8 @@ impl<'a> NetworkSimplex<'a> {
     fn init_diagonal(&mut self, a: &[f64], b: &[f64]) {
         let (n, m) = (self.n, self.m);
         let (qa, qb) = self.masses(a, b);
-        let mut adj: Vec<Vec<usize>> = vec![Vec::new(); self.node_num];
+        let mut adj: Vec<Vec<usize>> =
+            memory_phase::capacity_repeat!(Vec::new(), self.node_num, (self.node_num) as u64);
         let mut put = |s: &mut Self, i: usize, j: usize, x: f64| {
             let e = i * m + j;
             s.flow[e] = x;
@@ -526,8 +531,9 @@ impl<'a> NetworkSimplex<'a> {
     /// depth-first search, then `succ_num`, `last_succ` and the potentials.
     fn build_tree(&mut self, adj: &[Vec<usize>]) {
         let (n, m, root) = (self.n, self.m, self.root);
-        let mut seen = vec![false; self.node_num];
-        let mut order = Vec::with_capacity(self.node_num + 1);
+        let mut seen = memory_phase::capacity_repeat!(false, self.node_num, (self.node_num) as u64);
+        let mut order =
+            memory_phase::capacity_vec!(self.node_num + 1, (self.node_num) as u64 + 1u64);
         order.push(root);
         let mut stack = Vec::new();
         for s in 0..self.node_num {
@@ -564,7 +570,8 @@ impl<'a> NetworkSimplex<'a> {
             let p = self.parent[u];
             self.succ_num[p] += self.succ_num[u];
         }
-        let mut pos = vec![0; self.node_num + 1];
+        let mut pos =
+            memory_phase::capacity_repeat!(0, self.node_num + 1, (self.node_num) as u64 + 1u64);
         for (k, &u) in order.iter().enumerate() {
             pos[u] = k;
         }
@@ -596,7 +603,10 @@ impl<'a> NetworkSimplex<'a> {
         let root = self.root;
         self.pi[root] = 0.0;
         self.pi_lo[root] = 0.0;
-        let (mut err, mut bound) = (vec![0.0; self.node_num + 1], 0.0_f64);
+        let (mut err, mut bound) = (
+            memory_phase::capacity_repeat!(0.0, self.node_num + 1, (self.node_num) as u64 + 1u64),
+            0.0_f64,
+        );
         let mut u = self.thread[root];
         while u != root {
             let p = self.parent[u];
@@ -1148,23 +1158,20 @@ impl<'a> NetworkSimplex<'a> {
         self.refresh_potentials();
         let (n, m, cost) = (self.n, self.m, self.cost);
         // arcs off the tree are at their lower bound 0: the flow is on tree arcs
-        let mut support: Vec<usize> = self.pred[..self.node_num]
+        let mut support: Vec<usize> = memory_phase::capacity_collect!(self.pred[..self.node_num]
             .iter()
             .copied()
-            .filter(|&e| e < self.arc_num && self.flow[e] > 0.0)
-            .collect();
+            .filter(|&e| e < self.arc_num && self.flow[e] > 0.0));
         support.sort_unstable();
-        let mass: Vec<f64> = support
-            .iter()
-            .map(|&e| self.unit.mass(self.flow[e]))
-            .collect();
+        let mass: Vec<f64> =
+            memory_phase::capacity_collect!(support.iter().map(|&e| self.unit.mass(self.flow[e])));
         let total = support
             .iter()
             .zip(&mass)
             .fold(0.0, |t, (&e, &p)| t + p * cost[e]);
         // Duals: reduced cost C_ij + π_i − π_j ≥ 0 ⇒ u_i = −π_i, v_j = π_j.
-        let mut u: Vec<f64> = (0..n).map(|i| -self.pi[i]).collect();
-        let mut v: Vec<f64> = (0..m).map(|j| self.pi[n + j]).collect();
+        let mut u: Vec<f64> = memory_phase::capacity_collect!((0..n).map(|i| -self.pi[i]));
+        let mut v: Vec<f64> = memory_phase::capacity_collect!((0..m).map(|j| self.pi[n + j]));
         for j in (0..m).filter(|&j| !self.active[n + j]) {
             v[j] = (0..n)
                 .filter(|&i| self.active[i])
@@ -1243,7 +1250,7 @@ fn integer_masses(a: &[f64], b: &[f64]) -> (Unit, Vec<f64>, Vec<f64>) {
         .chain(b)
         .fold(f64::INFINITY, |s, &x| if x > 0.0 && x < s { x } else { s });
     let whole = |q: &[f64]| -> Option<Vec<f64>> {
-        let k: Vec<f64> = q.iter().map(|&x| (x / w).round()).collect();
+        let k: Vec<f64> = memory_phase::capacity_collect!(q.iter().map(|&x| (x / w).round()));
         k.iter().zip(q).all(|(&k, &x)| k * w == x).then_some(k)
     };
     if let (Some(ka), Some(kb)) = (whole(a), whole(b)) {
@@ -1253,8 +1260,8 @@ fn integer_masses(a: &[f64], b: &[f64]) -> (Unit, Vec<f64>, Vec<f64>) {
         }
     }
     let k = 51 - exponent(a.iter().sum());
-    let mut qa: Vec<f64> = a.iter().map(|&x| scale2(x, k).round()).collect();
-    let mut qb: Vec<f64> = b.iter().map(|&x| scale2(x, k).round()).collect();
+    let mut qa: Vec<f64> = memory_phase::capacity_collect!(a.iter().map(|&x| scale2(x, k).round()));
+    let mut qb: Vec<f64> = memory_phase::capacity_collect!(b.iter().map(|&x| scale2(x, k).round()));
     let (sa, sb): (f64, f64) = (qa.iter().sum(), qb.iter().sum());
     let largest = |q: &[f64]| (0..q.len()).fold(0, |t, i| if q[i] > q[t] { i } else { t });
     if sa > sb {

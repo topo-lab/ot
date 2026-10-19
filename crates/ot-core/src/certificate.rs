@@ -404,8 +404,8 @@ fn violation(
     if !r.cost.is_finite() {
         return Some(Violation::CostNotFinite(r.cost));
     }
-    let mut rows = vec![0.0; n];
-    let mut cols = vec![0.0; m];
+    let mut rows = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
+    let mut cols = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
     for i in 0..n {
         for j in 0..m {
             rows[i] += r.plan[i * m + j];

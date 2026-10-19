@@ -128,8 +128,8 @@ fn split(d: &[f64], what: &'static str) -> Result<Split, OtError> {
         });
     }
     let mut s = Split {
-        pts: Vec::with_capacity(d.len() / 2),
-        idx: Vec::with_capacity(d.len() / 2),
+        pts: memory_phase::capacity_vec!(d.len() / 2, (d.len()) as u64 / 2u64),
+        idx: memory_phase::capacity_vec!(d.len() / 2, (d.len()) as u64 / 2u64),
         births: Vec::new(),
         deaths: Vec::new(),
         both: Vec::new(),
@@ -269,7 +269,7 @@ pub fn wasserstein(
         // points of Y and a diagonal node of demand n.
         let (rows, cols) = (n + 1, m + 1);
         let entries = dense_cost_entries(rows, cols)?;
-        let mut c = vec![0.0; entries];
+        let mut c = memory_phase::capacity_repeat!(0.0, entries, (entries) as u64);
         for (i, &u) in x.pts.iter().enumerate() {
             let row = &mut c[i * cols..(i + 1) * cols];
             for (cj, &v) in row.iter_mut().zip(&y.pts) {
@@ -353,14 +353,14 @@ struct KdTree {
 impl KdTree {
     fn new(points: &[[f64; 2]]) -> Self {
         let n = points.len();
-        let mut ids: Vec<usize> = (0..n).collect();
+        let mut ids: Vec<usize> = memory_phase::capacity_collect!(0..n);
         let mut t = KdTree {
-            pts: vec![[0.0; 2]; n],
+            pts: memory_phase::capacity_repeat!([0.0; 2], n, (n) as u64),
             ids: Vec::new(),
-            bbox: vec![[0.0; 4]; n],
-            parent: vec![NONE; n],
-            live: vec![0; n],
-            alive: vec![true; n],
+            bbox: memory_phase::capacity_repeat!([0.0; 4], n, (n) as u64),
+            parent: memory_phase::capacity_repeat!(NONE, n, (n) as u64),
+            live: memory_phase::capacity_repeat!(0, n, (n) as u64),
+            alive: memory_phase::capacity_repeat!(true, n, (n) as u64),
             deleted: Vec::new(),
         };
         t.build(points, &mut ids, 0, n, 0, NONE);
@@ -505,8 +505,8 @@ struct OneSided {
 impl OneSided {
     fn new(n: usize, m: usize) -> Self {
         Self {
-            mate_src: vec![NONE; n],
-            mate_dst: vec![NONE; m],
+            mate_src: memory_phase::capacity_repeat!(NONE, n, (n) as u64),
+            mate_dst: memory_phase::capacity_repeat!(NONE, m, (m) as u64),
         }
     }
 }
@@ -530,14 +530,18 @@ impl<'a> Bottleneck<'a> {
         Self {
             a,
             b,
-            da: a.iter().map(|&u| half_life(u)).collect(),
-            db: b.iter().map(|&u| half_life(u)).collect(),
+            da: memory_phase::capacity_collect!(a.iter().map(|&u| half_life(u))),
+            db: memory_phase::capacity_collect!(b.iter().map(|&u| half_life(u))),
             tree_a: KdTree::new(a),
             tree_b: KdTree::new(b),
             stack: Vec::new(),
             found: Vec::new(),
             queue: Vec::new(),
-            parent: vec![NONE; a.len().max(b.len())],
+            parent: memory_phase::capacity_repeat!(
+                NONE,
+                a.len().max(b.len()),
+                (a.len().max(b.len())) as u64
+            ),
         }
     }
 
@@ -684,24 +688,22 @@ impl<'a> Bottleneck<'a> {
     /// Distinct candidate values in `(lo, hi]`, sorted: diagonal distances and
     /// point–point `L_∞` distances.
     fn candidates(&self, lo: f64, hi: f64) -> Vec<f64> {
-        let mut out: Vec<f64> = self
+        let mut out: Vec<f64> = memory_phase::capacity_collect!(self
             .da
             .iter()
             .chain(&self.db)
             .copied()
-            .filter(|&d| d > lo && d <= hi)
-            .collect();
+            .filter(|&d| d > lo && d <= hi));
         // A pair's distance is |Δb| or |Δd|: sweep each coordinate.
         for axis in 0..2 {
-            let mut sorted: Vec<(f64, usize)> = self
+            let mut sorted: Vec<(f64, usize)> = memory_phase::capacity_collect!(self
                 .b
                 .iter()
                 .enumerate()
-                .map(|(j, p)| (p[axis], j))
-                .collect();
+                .map(|(j, p)| (p[axis], j)));
             sort_pairs(&mut sorted);
-            let keys: Vec<f64> = sorted.iter().map(|p| p.0).collect();
-            let order: Vec<usize> = sorted.iter().map(|p| p.1).collect();
+            let keys: Vec<f64> = memory_phase::capacity_collect!(sorted.iter().map(|p| p.0));
+            let order: Vec<usize> = memory_phase::capacity_collect!(sorted.iter().map(|p| p.1));
             for &u in self.a {
                 let x = u[axis];
                 // generous slack for rounding; the exact test is below
@@ -719,9 +721,10 @@ impl<'a> Bottleneck<'a> {
                 }
             }
         }
-        let mut keyed: Vec<(f64, usize)> = out.into_iter().map(|d| (d, 0)).collect();
+        let mut keyed: Vec<(f64, usize)> =
+            memory_phase::capacity_collect!(out.into_iter().map(|d| (d, 0)));
         sort_pairs(&mut keyed);
-        let mut out: Vec<f64> = keyed.into_iter().map(|p| p.0).collect();
+        let mut out: Vec<f64> = memory_phase::capacity_collect!(keyed.into_iter().map(|p| p.0));
         out.dedup();
         out
     }
@@ -756,7 +759,7 @@ impl<'a> Bottleneck<'a> {
             }
         }
         let mut worst = 0.0_f64;
-        let mut pairs = Vec::with_capacity(n + m);
+        let mut pairs = memory_phase::capacity_vec!(n + m, (n) as u64 + (m) as u64);
         for i in 0..n {
             let j = mate_a[i];
             if j != NONE {

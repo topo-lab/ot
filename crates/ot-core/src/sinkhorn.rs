@@ -147,7 +147,7 @@ pub fn plan_from_potentials(
     let m = b.len();
     let inv = 1.0 / reg;
     let ek = ExpK::new();
-    let mut p = vec![0.0; a.len() * m];
+    let mut p = memory_phase::capacity_repeat!(0.0, a.len() * m, (a.len()) as u64 * (m) as u64);
     for (((out, row), &ai), &fi) in p
         .chunks_exact_mut(m)
         .zip(cost.chunks_exact(m))
@@ -206,8 +206,8 @@ pub fn sinkhorn(
     // cost spread is large against ε (see `kernel::SCALING_SPREAD`).
     let relaxed = opts.method == Method::Log && opts.overrelaxation;
     let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, relaxed)?;
-    let mut f = vec![0.0; n];
-    let mut g = vec![0.0; m];
+    let mut f = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
+    let mut g = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
     // The full residual is authoritative, including for zero tolerance and
     // zero budget. Cheap in-loop estimates only trigger its certification.
     let (iterations, transport_cost, marginal_error) = match opts.method {
@@ -290,7 +290,7 @@ pub fn symmetric_sinkhorn(
     check_reg_and_scaling(opts)?;
     let state = LogState::new(a, a, cost);
     let schedule = kernel::schedule(cost, opts.reg, opts.epsilon_scaling)?;
-    let mut f = vec![0.0; n];
+    let mut f = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
     let mut s = SymScaling::new(&state);
     let result = s.run(&mut f, &schedule, opts);
     let (transport_cost, marginal_error, _) =
@@ -438,11 +438,11 @@ impl<'s, 'a> Scaling<'s, 'a> {
         Self {
             p,
             k: Kernel::new(n, m),
-            u: vec![1.0; n],
-            v: vec![1.0; m],
-            unew: vec![1.0; n],
-            t: vec![0.0; m],
-            bv: vec![0.0; m],
+            u: memory_phase::capacity_repeat!(1.0, n, (n) as u64),
+            v: memory_phase::capacity_repeat!(1.0, m, (m) as u64),
+            unew: memory_phase::capacity_repeat!(1.0, n, (n) as u64),
+            t: memory_phase::capacity_repeat!(0.0, m, (m) as u64),
+            bv: memory_phase::capacity_repeat!(0.0, m, (m) as u64),
         }
     }
 
@@ -681,10 +681,10 @@ impl<'s, 'a> SymScaling<'s, 'a> {
         Self {
             p,
             k: Kernel::new(n, n),
-            u: vec![1.0; n],
-            unew: vec![1.0; n],
-            au: vec![0.0; n],
-            col: vec![0.0; n],
+            u: memory_phase::capacity_repeat!(1.0, n, (n) as u64),
+            unew: memory_phase::capacity_repeat!(1.0, n, (n) as u64),
+            au: memory_phase::capacity_repeat!(0.0, n, (n) as u64),
+            col: memory_phase::capacity_repeat!(0.0, n, (n) as u64),
         }
     }
 
@@ -830,12 +830,12 @@ impl<'a> LogState<'a> {
     // only if a log-domain fallback (or a dense result check) actually needs them.
     fn log_a(&self) -> &[f64] {
         self.log_a
-            .get_or_init(|| self.a.iter().map(|&x| safe_ln(x)).collect())
+            .get_or_init(|| memory_phase::capacity_collect!(self.a.iter().map(|&x| safe_ln(x))))
     }
 
     fn log_b(&self) -> &[f64] {
         self.log_b
-            .get_or_init(|| self.b.iter().map(|&x| safe_ln(x)).collect())
+            .get_or_init(|| memory_phase::capacity_collect!(self.b.iter().map(|&x| safe_ln(x))))
     }
 
     /// `out_i = −ε LSE_j[ log b_j + (g_j − C_ij)/ε ]`; `w`, `buf` scratch (m).
@@ -859,7 +859,11 @@ impl<'a> LogState<'a> {
     }
 
     pub(crate) fn update_f_alloc(&self, g: &[f64], eps: f64) -> Vec<f64> {
-        let (mut out, mut w, mut buf) = (vec![0.0; self.n], vec![0.0; self.m], vec![0.0; self.m]);
+        let (mut out, mut w, mut buf) = (
+            memory_phase::capacity_repeat!(0.0, self.n, (self.n) as u64),
+            memory_phase::capacity_repeat!(0.0, self.m, (self.m) as u64),
+            memory_phase::capacity_repeat!(0.0, self.m, (self.m) as u64),
+        );
         self.update_f(g, eps, &mut out, &mut w, &mut buf);
         out
     }
@@ -900,7 +904,11 @@ impl<'a> LogState<'a> {
     }
 
     pub(crate) fn update_g_alloc(&self, f: &[f64], eps: f64) -> Vec<f64> {
-        let (mut out, mut mx, mut sm) = (vec![0.0; self.m], vec![0.0; self.m], vec![0.0; self.m]);
+        let (mut out, mut mx, mut sm) = (
+            memory_phase::capacity_repeat!(0.0, self.m, (self.m) as u64),
+            memory_phase::capacity_repeat!(0.0, self.m, (self.m) as u64),
+            memory_phase::capacity_repeat!(0.0, self.m, (self.m) as u64),
+        );
         self.update_g(f, eps, &mut out, &mut mx, &mut sm);
         out
     }
@@ -953,12 +961,12 @@ impl<'a> LogState<'a> {
         to_tolerance: bool,
     ) -> (usize, bool) {
         let (n, m) = (self.n, self.m);
-        let mut w = vec![0.0; m];
-        let mut buf = vec![0.0; m];
-        let mut mx = vec![0.0; m];
-        let mut sm = vec![0.0; m];
-        let mut fnew = vec![0.0; n];
-        let mut gnew = vec![0.0; m];
+        let mut w = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
+        let mut buf = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
+        let mut mx = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
+        let mut sm = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
+        let mut fnew = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
+        let mut gnew = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
         let mut iters = 0;
         let mut hit = false;
         for it in 0..budget {
@@ -1007,12 +1015,13 @@ impl<'a> LogState<'a> {
         let (n, m) = (self.n, self.m);
         let inv = 1.0 / eps;
         let ek = ExpK::new();
-        let k: Vec<f64> = self.cost.iter().map(|&c| ek.exp(-c * inv)).collect();
+        let k: Vec<f64> =
+            memory_phase::capacity_collect!(self.cost.iter().map(|&c| ek.exp(-c * inv)));
         // Warm start: u = exp(f/ε), v = exp(g/ε) (with the a⊗b reference measure).
-        let mut u: Vec<f64> = f.iter().map(|&x| (x * inv).exp()).collect();
-        let mut v: Vec<f64> = g.iter().map(|&x| (x * inv).exp()).collect();
-        let mut bv = vec![0.0; m];
-        let mut ktu = vec![0.0; m];
+        let mut u: Vec<f64> = memory_phase::capacity_collect!(f.iter().map(|&x| (x * inv).exp()));
+        let mut v: Vec<f64> = memory_phase::capacity_collect!(g.iter().map(|&x| (x * inv).exp()));
+        let mut bv = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
+        let mut ktu = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
         let set_bv = |bv: &mut [f64], v: &[f64]| {
             for ((x, &bj), &vj) in bv.iter_mut().zip(self.b).zip(v) {
                 *x = bj * vj;
@@ -1086,8 +1095,8 @@ impl<'a> LogState<'a> {
         let m = self.m;
         let inv = 1.0 / eps;
         let log_b = self.log_b();
-        let w: Vec<f64> = (0..m).map(|j| log_b[j] + g[j] * inv).collect();
-        let mut buf = vec![0.0; m];
+        let w: Vec<f64> = memory_phase::capacity_collect!((0..m).map(|j| log_b[j] + g[j] * inv));
+        let mut buf = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
         let ek = ExpK::new();
         let mut err = 0.0;
         for i in 0..self.n {
@@ -1108,9 +1117,9 @@ impl<'a> LogState<'a> {
         let m = self.m;
         let inv = 1.0 / eps;
         let log_b = self.log_b();
-        let w: Vec<f64> = (0..m).map(|j| log_b[j] + g[j] * inv).collect();
-        let mut buf = vec![0.0; m];
-        let mut col = vec![0.0; m];
+        let w: Vec<f64> = memory_phase::capacity_collect!((0..m).map(|j| log_b[j] + g[j] * inv));
+        let mut buf = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
+        let mut col = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
         let ek = ExpK::new();
         let mut tc = 0.0;
         let mut err = 0.0;

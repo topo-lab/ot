@@ -105,7 +105,7 @@ src=src.replace(/new FinalizationRegistry\(ptr => wasm\.(\w+)\(ptr, 1\)\)/g,'new
 // vectors. Frees become no-ops while poisoned; recovery happens in the outer
 // call catch, after that finally has unwound.
 if ((src.match(/wasm = instance\.exports;/g)??[]).length !== 1) throw new Error('wasm export assignment shape changed');
-src=src.replace('wasm = instance.exports;', 'wasm = __oomExports(instance.exports);\n    __oomEpoch++;\n    __oomInitialBytes = wasm.memory.buffer.byteLength;\n    __oomRecordAddress = wasm.__oom_record();');
+src=src.replace('wasm = instance.exports;', 'wasm = __oomExports(instance.exports);\n    __oomEpoch++;\n    __oomInitialBytes = wasm.memory.buffer.byteLength;\n    __oomRecordAddress = wasm.__oom_record();\n    __capacityRecordAddress = wasm.__capacity_record();');
 src=src.replace(/(export function __(?:ot|ladder)_unload\(\) \{)/g,'$1\n    __oomEpoch++;');
 const fin='function __wbg_finalize_init(instance, module) {';
 if(!src.includes(fin)) throw new Error('missing glue finalizer');

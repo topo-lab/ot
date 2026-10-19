@@ -33,6 +33,7 @@ function __oomBegin() {
     // A previous fallible reservation may have returned an ordinary error.
     // Clear only the failure marker; Rust exports set their own function id.
     new Uint32Array(wasm.memory.buffer, __oomRecordAddress, 5)[0] = 0;
+    new Uint32Array(wasm.memory.buffer, __capacityRecordAddress, 5).fill(0);
 }
 function __oomCapacity(context, phase, requestedBytes, extra = {}) {
     const memoryBytes = wasm.memory.buffer.byteLength;
@@ -80,7 +81,10 @@ function __oomNormalize(error, context) {
         // Read the poisoned instance before replacing any glue state. Do not
         // call back into it: even the record's address is cached at finalize.
         const record=Array.from(new Uint32Array(wasm.memory.buffer,__oomRecordAddress,5));
-        const failure=record[0] ? __oomCapacity(context,__oomPhases[record[3]]??'allocator',record[0],{
+        const capacity=Array.from(new Uint32Array(wasm.memory.buffer,__capacityRecordAddress,5));
+        const failure=(capacity[0] || capacity[1]) ? __oomCapacity(context,__oomPhases[capacity[3]]??'allocator',capacity[0]+4294967296*capacity[1],{
+            capacityOverflow:true,alignment:capacity[2],functionId:record[2],phaseId:capacity[3],memoryBytes:capacity[4]*65536
+        }) : record[0] ? __oomCapacity(context,__oomPhases[record[3]]??'allocator',record[0],{
             alignment:record[1],functionId:record[2],phaseId:record[3],memoryBytes:record[4]*65536
         }) : new Error(context.function+': internal WebAssembly trap ('+error.message+'); instance recovered',{cause:error});
         const compiled=wasmModule;
@@ -107,4 +111,4 @@ function __oomNormalize(error, context) {
     }
     return error;
 }
-let __oomRecordAddress=0;
+let __oomRecordAddress=0, __capacityRecordAddress=0;

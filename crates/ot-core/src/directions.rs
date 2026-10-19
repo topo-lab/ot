@@ -236,7 +236,7 @@ pub fn random_directions(count: usize, d: usize, seed: i64) -> Result<Vec<f64>, 
                 "count · d",
                 count as f64 * d as f64,
             ))?;
-    let mut out = vec![0.0; len];
+    let mut out = memory_phase::capacity_repeat!(0.0, len, (len) as u64);
     stream.fill(&mut out);
     Ok(out)
 }

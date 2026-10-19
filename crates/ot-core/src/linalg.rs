@@ -35,7 +35,7 @@ macro_rules! matmul_impl {
             let (a, b, c) = (&a[..n * k], &b[..k * m], &mut c[..n * m]);
             let m_full = m - m % NR;
             let n_full = n - n % MR;
-            let mut panel = vec![[0.0 as $t; NR]; k];
+            let mut panel = memory_phase::capacity_repeat!([0.0 as $t; NR], k, (k) as u64);
             for j0 in (0..m_full).step_by(NR) {
                 for (p, brow) in panel.iter_mut().zip(b.chunks_exact(m)) {
                     p.copy_from_slice(&brow[j0..j0 + NR]);
@@ -119,14 +119,14 @@ pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<
     let len = n
         .checked_mul(m)
         .ok_or(OtError::InvalidParameter("n·m", f64::INFINITY))?;
-    let mut c = vec![0.0; len];
+    let mut c = memory_phase::capacity_repeat!(0.0, len, (len) as u64);
     matmul_f32_into(a, b, &mut c, n, k, m);
     Ok(c)
 }
 
 /// `bᵀ` of a row-major n×m matrix (m×n).
 pub(crate) fn transpose(b: &[f64], n: usize, m: usize) -> Vec<f64> {
-    let mut t = vec![0.0; n * m];
+    let mut t = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64);
     for i in 0..n {
         for j in 0..m {
             t[j * n + i] = b[i * m + j];

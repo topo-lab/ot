@@ -45,7 +45,7 @@ pub(crate) struct Kernel {
 impl Kernel {
     pub(crate) fn new(n: usize, m: usize) -> Self {
         Self {
-            k: vec![0.0; n * m],
+            k: memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64),
             n,
             m,
         }
@@ -225,7 +225,7 @@ pub(crate) fn schedule(cost: &[f64], reg: f64, ratio: Option<f64>) -> Result<Vec
 /// The levels above `reg` from `top`, then `reg`.
 fn geometric(top: f64, reg: f64, r: f64) -> Result<Vec<f64>, OtError> {
     let k = coarse_levels(top, reg, r)?;
-    let mut s = Vec::with_capacity(k + 1);
+    let mut s = memory_phase::capacity_vec!(k + 1, (k) as u64 + 1u64);
     let mut e = top.max(reg);
     for _ in 0..k {
         s.push(e);
