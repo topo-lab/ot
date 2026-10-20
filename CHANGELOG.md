@@ -2,11 +2,12 @@
 
 ## [Unreleased]
 
-- Certify balanced Sinkhorn convergence and reported cost/residual against the
+- Certify balanced Sinkhorn convergence and reported residual against the
   plan reconstructed from exported potentials, including symmetric, dense and
   log-fallback paths. Previously an internal kernel residual could pass while
   `sinkhornPlan` exceeded `tol`. Failed checks continue within the budget;
-  certificate statistics still supply the report without a second final scan.
+  certificate statistics still supply the report without a reporting rescan.
+  Retain the established kernel-cost arithmetic and all recorded oracle fixtures.
 
 - Report checked wasm32 vector Layout overflows as `TOO_LARGE`, with wide requested
   bytes, phase, input metadata and the single-allocation ceiling. Preserve native

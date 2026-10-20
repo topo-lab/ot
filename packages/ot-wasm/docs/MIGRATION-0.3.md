@@ -92,7 +92,7 @@ required; this does not promise survival of host heap termination or an OS kill.
 `sinkhorn` now certifies the plan returned by `sinkhornPlan` from its exported
 potentials, rather than an internal kernel representation. `marginalError` is
 the sum of absolute row and column violations, accumulated sequentially in
-index order; `cost` uses that same reconstructed plan. At tight tolerances,
-rounding can change `iterations`, `converged`, potentials and cost. Failed
+index order. Kernel solves retain their established cost arithmetic. At tight
+tolerances, rounding can change `iterations`, `converged`, potentials and cost. Failed
 certificates continue within `maxIter`; no tolerance is loosened. The same
 rule applies to symmetric solves, dense/log fallback and divergence components.

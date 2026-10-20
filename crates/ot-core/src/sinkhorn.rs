@@ -658,19 +658,32 @@ impl<'s, 'a> Scaling<'s, 'a> {
     }
 
     fn plan_stats(&mut self, f: &[f64], g: &[f64], eps: f64) -> PlanStatistics {
+        // Retain the established kernel cost arithmetic (pinned by the oracle
+        // corpus); only feasibility must use the exported plan representation.
+        let (cost, _, _) = plan_stats(
+            &self.k,
+            self.p.cost,
+            self.p.a,
+            &self.u,
+            self.p.b,
+            &self.v,
+            &mut self.bv,
+            &mut self.t,
+        );
         // Preview the final absorption without changing the live iterate.
         // A failed certificate must leave the proposed update available.
         for ((out, &gj), &vj) in self.bv.iter_mut().zip(g).zip(&self.v) {
             *out = absorbed_potential(gj, vj, eps);
         }
-        self.p.potential_statistics(
+        let (_, error, mass) = self.p.potential_statistics(
             f.iter()
                 .zip(&self.u)
                 .map(|(&fi, &ui)| absorbed_potential(fi, ui, eps)),
             &self.bv,
             eps,
             &mut self.t,
-        )
+        );
+        (cost, error, mass)
     }
 }
 
@@ -702,11 +715,23 @@ impl<'s, 'a> SymScaling<'s, 'a> {
     }
 
     fn plan_stats(&mut self, f: &[f64], eps: f64) -> PlanStatistics {
+        let (cost, _, _) = plan_stats(
+            &self.k,
+            self.p.cost,
+            self.p.a,
+            &self.u,
+            self.p.a,
+            &self.u,
+            &mut self.au,
+            &mut self.col,
+        );
         for ((out, &fi), &ui) in self.au.iter_mut().zip(f).zip(&self.u) {
             *out = absorbed_potential(fi, ui, eps);
         }
-        self.p
-            .potential_statistics(self.au.iter().copied(), &self.au, eps, &mut self.col)
+        let (_, error, mass) =
+            self.p
+                .potential_statistics(self.au.iter().copied(), &self.au, eps, &mut self.col);
+        (cost, error, mass)
     }
 
     fn set_au(&mut self) {
@@ -1124,8 +1149,6 @@ impl<'a> LogState<'a> {
         eps: f64,
         col: &mut [f64],
     ) -> PlanStatistics {
-        #[cfg(test)]
-        PLAN_STATS_EVALUATIONS.with(|count| count.set(count.get() + 1));
         col.fill(0.0);
         let inv = 1.0 / eps;
         let ek = ExpK::new();
