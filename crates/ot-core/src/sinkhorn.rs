@@ -1268,6 +1268,15 @@ mod tests {
         type Problem<'a> = (&'a [f64], &'a [f64], &'a [f64], f64);
         let problems: &[Problem<'_>] = &[
             (&[0.3, 0.7], &[0.6, 0.4], &[0.0, 0.2, 0.8, 0.1], 0.05),
+            // The internal symmetric screen can pass below the rounding floor
+            // of the exported potentials. Exercise failed certification in the
+            // unit instance too, and require continuation to the full budget.
+            (
+                &[0.3, 0.7],
+                &[0.3, 0.7],
+                &[1000.0, 1000.4, 1000.4, 1000.1],
+                0.2,
+            ),
             (
                 &[0.1, 0.2, 0.7],
                 &[0.1, 0.2, 0.7],
