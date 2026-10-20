@@ -125,6 +125,7 @@ export interface SinkhornResult {
   /** Sweeps over all ε levels. */
   iterations: number;
   /** True exactly when the finite reported `marginalError` is at most `tol`.
+   * The residual uses `sinkhornPlan` arithmetic and sequential marginal sums.
    * `tol: 0` requires an evaluated floating-point zero, not exact real feasibility. */
   converged: boolean;
 }

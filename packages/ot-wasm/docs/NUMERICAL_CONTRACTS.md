@@ -15,8 +15,12 @@ the log fallback of the dense method. A feasible initial plan can therefore
 converge with `maxIter: 0`. With `tol: 0`, only an evaluated residual of exactly
 zero qualifies; a positive floating-point residual never does. This is a
 numerical residual certificate, not proof of exact feasibility in real
-arithmetic. Reconstructing a plan from exported potentials can round differently
-from the solver's internal plan, especially at large cost/regularization ratios.
+arithmetic. The certificate uses the same potential absorption, exponentiation
+and multiplication as `sinkhornPlan` (Rust `SinkhornResult::plan`), with row and
+column sums accumulated sequentially in index order. It does not certify the
+pre-absorption internal kernel plan: that representation can round differently,
+especially at large cost/regularization ratios. Cost and residual statistics
+from the successful certificate are reused for reporting.
 The warm-started inner solver used by Gromov–Wasserstein certifies the actual
 materialized plan it returns, and continues if that plan fails certification.
 

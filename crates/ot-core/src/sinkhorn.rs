@@ -115,7 +115,7 @@ pub struct SinkhornResult {
     pub transport_cost: f64,
     /// Dual objective `⟨f, a⟩ + ⟨g, b⟩` (equals `OT_ε` at convergence).
     pub dual_value: f64,
-    /// Final marginal violation (L¹).
+    /// Final L¹ violation of [`Self::plan`], with sequential row/column sums.
     pub marginal_error: f64,
     /// Total sweeps performed (all ε levels).
     pub iterations: usize,
@@ -565,7 +565,7 @@ impl<'s, 'a> Scaling<'s, 'a> {
                 let (row_err, ok) = self.sweep(omega);
                 let err = row_err + col_err;
                 if last && it > 0 && ok && err <= opts.tol {
-                    let (error, statistics) = self.certify(plan.as_deref_mut());
+                    let (error, statistics) = self.certify(plan.as_deref_mut(), f, g, eps);
                     if error <= opts.tol {
                         result.statistics = statistics;
                         hit = true;
@@ -609,7 +609,7 @@ impl<'s, 'a> Scaling<'s, 'a> {
                 // Includes a feasible initial iterate with a zero budget.
                 result.converged = hit;
                 if !hit {
-                    let (error, statistics) = self.certify(plan.as_deref_mut());
+                    let (error, statistics) = self.certify(plan.as_deref_mut(), f, g, eps);
                     result.converged = error <= opts.tol;
                     result.statistics = statistics;
                 }
@@ -621,9 +621,15 @@ impl<'s, 'a> Scaling<'s, 'a> {
     /// Full residual in the arithmetic of this consumer's returned result.
     /// When a plan is requested, write it here so an uncertified materialized
     /// plan resumes iteration rather than only changing the final status.
-    fn certify(&mut self, plan: Option<&mut [f64]>) -> (f64, Option<PlanStatistics>) {
+    fn certify(
+        &mut self,
+        plan: Option<&mut [f64]>,
+        f: &[f64],
+        g: &[f64],
+        eps: f64,
+    ) -> (f64, Option<PlanStatistics>) {
         let Some(plan) = plan else {
-            let statistics = self.plan_stats();
+            let statistics = self.plan_stats(f, g, eps);
             return (statistics.1, Some(statistics));
         };
         self.set_bv();
@@ -651,15 +657,18 @@ impl<'s, 'a> Scaling<'s, 'a> {
         (error, None)
     }
 
-    fn plan_stats(&mut self) -> (f64, f64, f64) {
-        plan_stats(
-            &self.k,
-            self.p.cost,
-            self.p.a,
-            &self.u,
-            self.p.b,
-            &self.v,
-            &mut self.bv,
+    fn plan_stats(&mut self, f: &[f64], g: &[f64], eps: f64) -> PlanStatistics {
+        // Preview the final absorption without changing the live iterate.
+        // A failed certificate must leave the proposed update available.
+        for ((out, &gj), &vj) in self.bv.iter_mut().zip(g).zip(&self.v) {
+            *out = absorbed_potential(gj, vj, eps);
+        }
+        self.p.potential_statistics(
+            f.iter()
+                .zip(&self.u)
+                .map(|(&fi, &ui)| absorbed_potential(fi, ui, eps)),
+            &self.bv,
+            eps,
             &mut self.t,
         )
     }
@@ -692,17 +701,12 @@ impl<'s, 'a> SymScaling<'s, 'a> {
         self.k.build(self.p.cost, f, f, eps, &mut self.au);
     }
 
-    fn plan_stats(&mut self) -> (f64, f64, f64) {
-        plan_stats(
-            &self.k,
-            self.p.cost,
-            self.p.a,
-            &self.u,
-            self.p.a,
-            &self.u,
-            &mut self.au,
-            &mut self.col,
-        )
+    fn plan_stats(&mut self, f: &[f64], eps: f64) -> PlanStatistics {
+        for ((out, &fi), &ui) in self.au.iter_mut().zip(f).zip(&self.u) {
+            *out = absorbed_potential(fi, ui, eps);
+        }
+        self.p
+            .potential_statistics(self.au.iter().copied(), &self.au, eps, &mut self.col)
     }
 
     fn set_au(&mut self) {
@@ -756,7 +760,7 @@ impl<'s, 'a> SymScaling<'s, 'a> {
                 // The plan is symmetric: the column error equals the row error.
                 let err = 2.0 * err;
                 if last && it > 0 && ok && err <= opts.tol {
-                    let statistics = self.plan_stats();
+                    let statistics = self.plan_stats(f, eps);
                     if statistics.1 <= opts.tol {
                         result.statistics = Some(statistics);
                         hit = true;
@@ -790,7 +794,7 @@ impl<'s, 'a> SymScaling<'s, 'a> {
             if last {
                 result.converged = hit;
                 if !hit {
-                    let statistics = self.plan_stats();
+                    let statistics = self.plan_stats(f, eps);
                     result.converged = statistics.1 <= opts.tol;
                     result.statistics = Some(statistics);
                 }
@@ -1111,35 +1115,54 @@ impl<'a> LogState<'a> {
         err
     }
 
-    /// `(⟨P, C⟩, ‖P1 − a‖₁ + ‖Pᵀ1 − b‖₁)` without materialising `P`.
-    fn cost_and_marginal_error(&self, f: &[f64], g: &[f64], eps: f64) -> (f64, f64) {
-        let log_a = self.log_a();
-        let m = self.m;
+    /// Statistics in exactly the arithmetic of `plan_from_potentials`.
+    /// Sequential row/column sums define the reported floating-point residual.
+    fn potential_statistics(
+        &self,
+        f: impl Iterator<Item = f64>,
+        g: &[f64],
+        eps: f64,
+        col: &mut [f64],
+    ) -> PlanStatistics {
+        #[cfg(test)]
+        PLAN_STATS_EVALUATIONS.with(|count| count.set(count.get() + 1));
+        col.fill(0.0);
         let inv = 1.0 / eps;
-        let log_b = self.log_b();
-        let w: Vec<f64> = memory_phase::capacity_collect!((0..m).map(|j| log_b[j] + g[j] * inv));
-        let mut buf = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
-        let mut col = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
         let ek = ExpK::new();
         let mut tc = 0.0;
         let mut err = 0.0;
-        for i in 0..self.n {
-            let row = &self.cost[i * m..(i + 1) * m];
-            // log a_i = −∞ for a zero weight: the row of P is exactly 0.
-            let base = log_a[i] + f[i] * inv;
-            for ((x, &ww), &c) in buf.iter_mut().zip(&w).zip(row) {
-                *x = ek.exp(base + ww - c * inv);
+        let mut mass = 0.0;
+        for ((row, &ai), fi) in self.cost.chunks_exact(self.m).zip(self.a).zip(f) {
+            let mut row_sum = 0.0;
+            for (((&c, &bj), &gj), cj) in row.iter().zip(self.b).zip(g).zip(col.iter_mut()) {
+                let p = ai * bj * ek.exp((fi + gj - c) * inv);
+                row_sum += p;
+                *cj += p;
+                tc += p * c;
             }
-            for (cl, &p) in col.iter_mut().zip(&buf) {
-                *cl += p;
-            }
-            tc += fastmath::dot(&buf, row);
-            err += (fastmath::sum(&buf) - self.a[i]).abs();
+            mass += row_sum;
+            err += (row_sum - ai).abs();
         }
-        for j in 0..m {
-            err += (col[j] - self.b[j]).abs();
+        for (&cj, &bj) in col.iter().zip(self.b) {
+            err += (cj - bj).abs();
         }
-        (tc, err)
+        (tc, err, mass)
+    }
+
+    /// Public-plan cost and residual without allocating the dense plan.
+    fn cost_and_marginal_error(&self, f: &[f64], g: &[f64], eps: f64) -> (f64, f64) {
+        let mut col = memory_phase::capacity_repeat!(0.0, self.m, (self.m) as u64);
+        let (cost, error, _) = self.potential_statistics(f.iter().copied(), g, eps, &mut col);
+        (cost, error)
+    }
+}
+
+/// Preview `kernel::absorb` without changing the solver state.
+fn absorbed_potential(potential: f64, scale: f64, eps: f64) -> f64 {
+    if scale == 1.0 {
+        potential
+    } else {
+        potential + eps * scale.ln()
     }
 }
 
@@ -1213,7 +1236,10 @@ mod tests {
                         ..Default::default()
                     };
                     let result = scaling.run(&mut f, &mut g, &[0.8, 0.4, 0.2], &opts, None);
-                    assert_eq!(result.statistics, Some(scaling.plan_stats()));
+                    assert_eq!(
+                        result.statistics,
+                        Some(scaling.plan_stats(&f, &g, opts.reg))
+                    );
                     assert_eq!(result.converged, result.statistics.unwrap().1 <= tol);
                 }
             }
@@ -1231,7 +1257,7 @@ mod tests {
                     ..Default::default()
                 };
                 let result = scaling.run(&mut f, &[0.8, 0.4, 0.2], &opts);
-                assert_eq!(result.statistics, Some(scaling.plan_stats()));
+                assert_eq!(result.statistics, Some(scaling.plan_stats(&f, opts.reg)));
                 assert_eq!(result.converged, result.statistics.unwrap().1 <= tol);
             }
         }
@@ -1604,8 +1630,8 @@ mod tests {
 
     #[test]
     fn plans_are_invariant_under_a_constant_cost_shift() {
-        // P(C + c) = P(C): large positive or negative levels only move the
-        // potentials, which the absorption must carry without loss.
+        // P(C + c) = P(C) in real arithmetic. Exported f64 potentials lose
+        // precision at large offsets, so test plan agreement and honest status.
         let a = [0.05, 0.2, 0.3, 0.1, 0.15, 0.2];
         let b = [0.3, 0.1, 0.2, 0.25, 0.15];
         let c: Vec<f64> = (0..30).map(|e| ((e * 13) % 7) as f64 * 0.21).collect();
@@ -1624,8 +1650,16 @@ mod tests {
                     ..opts.clone()
                 };
                 let r = sinkhorn(&a, &b, &cs, &o).unwrap();
-                assert!(r.converged, "shift {shift} {es:?}");
                 let p = r.plan(&a, &b, &cs, opts.reg);
+                let mut residual = 0.0;
+                for (i, &ai) in a.iter().enumerate() {
+                    residual += (p[i * b.len()..(i + 1) * b.len()].iter().sum::<f64>() - ai).abs();
+                }
+                for (j, &bj) in b.iter().enumerate() {
+                    residual += ((0..a.len()).map(|i| p[i * b.len() + j]).sum::<f64>() - bj).abs();
+                }
+                assert_eq!(r.marginal_error, residual);
+                assert_eq!(r.converged, residual <= opts.tol, "shift {shift} {es:?}");
                 let dp = p
                     .iter()
                     .zip(&p0)

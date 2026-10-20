@@ -285,8 +285,9 @@ Behaviour worth knowing:
 - Balanced CPU `sinkhorn` reports `converged: true` exactly when its finite
   reported L1 `marginalError` is at most `tol`. Failed full residual checks
   continue within the iteration budget. `tol: 0` requires an evaluated
-  floating-point zero, not proof of exact real feasibility. A plan reconstructed
-  from exported potentials can round differently; see the numerical contracts.
+  floating-point zero, not proof of exact real feasibility. Certification uses
+  the plan reconstructed from exported potentials, with sequential marginal
+  sums; see the numerical contracts.
 - `emdVerify` returns `ok: true` only when the certificate holds at `tol`.
   A defect of the result's values (a non-finite entry, a wrong length, a
   negative plan entry, a cost that does not match the plan) is a violation
