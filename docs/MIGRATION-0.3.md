@@ -86,3 +86,13 @@ The checked ceiling describes one buffer, not the whole live working set.
 Geometry and zigzag still omit whole-input fit estimates because their later
 allocations depend on the data. A live JS host and memory for recovery are still
 required; this does not promise survival of host heap termination or an OS kill.
+
+## Balanced Sinkhorn residual certification
+
+`sinkhorn` now certifies the plan returned by `sinkhornPlan` from its exported
+potentials, rather than an internal kernel representation. `marginalError` is
+the sum of absolute row and column violations, accumulated sequentially in
+index order. Kernel solves retain their established cost arithmetic. At tight
+tolerances, rounding can change `iterations`, `converged`, potentials and cost. Failed
+certificates continue within `maxIter`; no tolerance is loosened. The same
+rule applies to symmetric solves, dense/log fallback and divergence components.
