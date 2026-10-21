@@ -1,0 +1,17 @@
+# Version updates. Alerts and security updates are repository settings and are
+# switched on with the repository, not here. Updates arrive as pull requests that
+# the local gate (scripts/ci-local.sh) must pass like any other change.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+  - package-ecosystem: "npm"
+    directory: "/packages/ot-wasm"
+    schedule:
+      interval: "monthly"

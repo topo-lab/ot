@@ -69,3 +69,29 @@ test("every crate that is not meant for crates.io says publish = false", () => {
   const open = manifests.filter((f) => !/^publish\s*=\s*false\s*$/m.test(read(f)));
   assert.deepEqual(open, []);
 });
+
+const workflows = tracked.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f));
+
+test("no workflow uses a floating runner image", () => {
+  assert.ok(workflows.length >= 1);
+  assert.deepEqual(offenders(/ubuntu-latest|macos-latest|windows-latest/).filter((h) => h.startsWith(".github/")), []);
+});
+
+test("Dependabot covers github-actions, cargo and npm monthly", () => {
+  assert.ok(tracked.includes(".github/dependabot.yml"));
+  const text = read(".github/dependabot.yml");
+  for (const eco of ["github-actions", "cargo", "npm"]) assert.match(text, new RegExp(`package-ecosystem: "${eco}"`));
+  assert.equal((text.match(/interval: "monthly"/g) ?? []).length, 3);
+});
+
+test("the npm publish job is manual, protected, off by default and uses provenance", () => {
+  const f = workflows.find((w) => /publish/.test(w));
+  assert.ok(f, "a publish workflow exists");
+  const text = read(f);
+  assert.match(text, /^on:\n  workflow_dispatch:/m);
+  assert.doesNotMatch(text, /^\s+(push|pull_request|release|schedule):/m);
+  assert.match(text, /environment:\s*\n?\s*name: npm-publish|environment: npm-publish/);
+  assert.match(text, /id-token: write/);
+  assert.match(text, /npm publish .*--provenance/);
+  assert.match(text, /if: vars\.NPM_PUBLISH_ENABLED == 'true'/);
+});
