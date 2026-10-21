@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+### Release preparation (2026-10-21)
+
+Nothing was published and no repository setting changed; the licence is unchanged.
+
+- README rewritten for a newcomer: an `npm install` line, requirements, a quick
+  start that is run by a test, an Errors section for `TOO_LARGE`, stability labels,
+  the platforms tested, and the reviewed pipeline results (Stage S and Stage M,
+  Apple M2 Ultra, one thread, 2026-10-20) in place of the 2026-10-05 numbers. The
+  old ratios ("89 of the 92", "252 of the 271", Sinkhorn 21 against 105 ms) are
+  gone, and the in-repo benchmark documents carry a status note.
+- In Node, `load()` without an argument cannot fetch the binary (`fetch` does not
+  read `file:` URLs); the README now reads the file and passes the bytes.
+- `capacityReference` no longer has a `report` field; `functionId`, `phaseId`,
+  `recoveryMilliseconds` and `inUseBytes` are marked `@internal`.
+- Runtime notices for every crate compiled into the wasm are generated from
+  `cargo metadata` (`scripts/runtime_notices.mjs`), with the Unicode-3.0 text of
+  `unicode-ident`, the Rust standard library parts and `memory-phase`;
+  `TEST_DATA_NOTICES.md` carries the licence texts of the copied POT, OTT and
+  SciPy test inputs.
+- References to private research folders, reports and agent files are removed
+  from tracked files, and `repo_hygiene.test.mjs` fails if one returns (the
+  `report15` key of `diagram_wasserstein_bits.json` is now `emscripten_pow`; no
+  value changes). Copied files whose recorded SHA-256 changed because of this
+  (`musl-math/src/lib.rs`, `musl-math-oracle/examples/bench.rs`,
+  `f64_lane_reads.mjs`, `rosetta_probe.mjs`) say so in their `UPSTREAM.json`.
+- One spelling, Topolab; security reports to security@topolab.app; `author` in
+  `package.json`; `publish = false` on `memory-phase`; `ubuntu-24.04` pinned in
+  CI; Dependabot (monthly: github-actions, cargo, npm); an npm publish workflow
+  with provenance that is disabled (manual dispatch, repository variable
+  `NPM_PUBLISH_ENABLED`, protected environment `npm-publish`).
+
 - Certify balanced Sinkhorn convergence and reported residual against the
   plan reconstructed from exported potentials, including symmetric, dense and
   log-fallback paths. Previously an internal kernel residual could pass while
@@ -15,7 +46,7 @@
 
 - Name large allocation stages, format memory sizes in MiB/GiB, and offer
   rounded-down fresh-instance fit estimates with growth methods and labelled
-  report-42 references. Exercise each estimate at 64 MiB; retain exact bytes
+  benchmark references. Exercise each estimate at 64 MiB; retain exact bytes
   and unknown live usage in the typed error details.
 
 - Record wasm allocator failure without allocating diagnostics; recover every engine call by replacing the instance from the compiled module. Throw typed `TOO_LARGE` details; invalidate old handles and keep the next call usable. Empty-record traps remain internal errors. Restore native algorithms and document OS/native abort behavior.

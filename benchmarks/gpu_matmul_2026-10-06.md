@@ -1,5 +1,10 @@
 # GpuMatmul, 2026-10-06 (branch feat/gpu-matmul)
 
+> **Status.** An in-repo measurement, made before the pipeline benchmark's rule of comparing with the fastest
+> measured configuration of every other package, and not independently reviewed. It is history, not a current
+> claim: the reviewed results are the pipeline benchmark report's Stage S and Stage M, summarised in the README
+> (Speed). The ratios below compare with the competitor's settings of the day, which were not always its fastest.
+
 Machine: Apple M2 Ultra (60-core GPU, about 21.5 TFLOP/s f32 peak), macOS;
 headless Chrome 154 (WebGPU on Metal); Node 24.4.0; Python 3.13 with NumPy
 2.1.3 (OpenBLAS 0.3.29, one thread) and torch 2.12.1 (MPS). Other work kept
