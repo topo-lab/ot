@@ -122,3 +122,27 @@ test("no tracked file cites a private path, private report or agent artefact", (
   }
   assert.deepEqual(hits, []);
 });
+
+// Test inputs copied from other projects must come from permissive ones. The
+// inputs of HomCloud, CubicalRipser, giotto-tda and PHAT (GPL, AGPL, LGPL) are not
+// part of this repository, and neither are third-party logos.
+const PERMISSIVE = new Set(["MIT", "Apache-2.0", "BSD-3-Clause", "BSL-1.0"]);
+
+test("copied upstream test inputs are all from permissive projects", () => {
+  const manifests = tracked.filter((f) => /^packages\/ot-wasm\/test\/fixtures\/upstream\/[^/]+\/MANIFEST\.json$/.test(f));
+  assert.deepEqual(manifests.map((f) => f.split("/")[5]).sort(), ["lemon", "ott", "pot", "scipy"]);
+  for (const f of manifests) {
+    const licences = new Set();
+    (function walk(o) {
+      if (Array.isArray(o)) o.forEach(walk);
+      else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) (k === "license" ? licences.add(v) : walk(v));
+    })(JSON.parse(read(f)));
+    assert.ok(licences.size >= 1, f);
+    for (const l of licences) assert.ok(PERMISSIVE.has(l), `${f}: ${l}`);
+  }
+});
+
+test("no copyleft project's test inputs and no logo is tracked", () => {
+  const bad = tracked.filter((f) => /homcloud|cubicalripser|giotto|(^|[/_-])phat([/_.-]|$)/i.test(f) || /\.(svg|png|jpe?g|gif|ico)$/i.test(f));
+  assert.deepEqual(bad, []);
+});
