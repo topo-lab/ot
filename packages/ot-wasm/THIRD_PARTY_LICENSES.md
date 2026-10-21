@@ -12,8 +12,7 @@ licence text below), the natural logarithm in `crates/ot-core/src/fdlibm.rs`
 (used by `randomDirections`), from fdlibm (Sun Microsystems' notice, SPDX
 `SunPro`; below), and `crates/musl-math` (the `pow` of `diagramWasserstein`),
 from musl and Arm Limited's optimized-routines (MIT; below). The other solvers
-are written from the papers cited in their module documentation and in the
-repository's `docs/REFERENCES.md`. No file of this repository is derived from
+are written from the papers cited in their module documentation. No file of this repository is derived from
 LLVM, so no LLVM-exception text is needed here.
 
 ## Code derived from LEMON (Boost Software License 1.0)
