@@ -38,3 +38,6 @@ benchmarks/results/
 
 # Local approval artifacts
 release/
+
+# README example runs (test/readme_examples.test.mjs)
+packages/*/test/.readme-*/

@@ -38,6 +38,39 @@ pull request's head), with the tool versions the repository pins;
 `CI_LOCAL_GPU=1` adds the WebGPU job. Its header lists the tools.
 `property.proptest-regressions` is not updated by pull requests.
 
+## Tests and oracles
+
+What each suite covers (counts change with every commit, so they are not listed;
+`cargo test --workspace --release` and `npm test --prefix packages/ot-wasm` print
+them):
+
+| Suite | Oracle |
+|---|---|
+| Rust unit tests (`ot-core`) | closed forms, hand-solved instances, LP-duality certificate (failing closed on non-finite input), pivot-by-pivot tree invariants (also for the diagonal-start simplex), vectorised `exp` within 2 ulp of libm, tiled matrix product bit-identical to the naive loop, kernel fallbacks, the ε-schedule cap |
+| Rust oracle tests | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`cdist` for every metric, `linear_sum_assignment`, HiGHS LP), exact integer min-cost flow (networkx, for tiny cost scales and separated clusters), 1-D Gaussian closed form, GUDHI 3.12 and Hera (persistence diagrams; also scaled by 10^±60, and with a shifted copy 10^3 or 10^6 away whose share is solved on its own), brute force |
+| Rust property tests (proptest) | unit directions that depend on the seed modulo 2³² and not on how they are requested, a certificate that holds for optima and catches tampering, duality certificate, transpose symmetry, scale invariance of `emd` (k = 10^-150 … 10^150), marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds, diagram distances = brute force with metric axioms |
+| Rust validation, audit and transport regression tests | every error path of every public function; non-finite controls, unbounded ε schedules and derived overflow; barycenter and GW stopping certificates, initial plans and starts that differ; small residual masses on the line; certificates of unequal masses |
+| TypeScript contract (`ot-core`, native) | `randomDirections` (468 cases: SHA-256 of every output and its first and last rows, bit for bit) and `emdVerify` (187 cases: verdicts and messages word for word) as the 0.2.0 TypeScript code returned them; fdlibm's `log` against V8's `Math.log` (x86-64) on 2,866 arguments and JavaScript's spelling of numbers on 2,704 |
+| Binding logic tests (`ot-wasm::api`, native) | every export and error path, the packed layouts, the TypeScript parameter names in error messages and which errors are `RangeError`s |
+| wasm-bindgen wrapper tests (real wasm in Node) | every `#[wasm_bindgen]` export, JS `RangeError` and `Error` mapping, the assignment kernels |
+| Node package tests | the `randomDirections` and `emdVerify` fixtures again through the TypeScript API (216 `emdVerify` cases with the TypeScript plumbing of arrays, typed arrays and argument errors), and differentials against the old TypeScript code (2,000 `randomDirections` calls, 20,000 `emdVerify` results); all 105 fixture cases again through the compiled wasm and the TypeScript API (SciPy `cdist` for every metric included, POT's default exponents of `wasserstein1d` and `slicedWasserstein`); the experimental POT corpus; each entry point's exports pinned against this README; `load`, `unload` and `isLoaded`; results that survive `postMessage` whole; `TypeError` and `RangeError` naming the parameter; integer controls, fail-closed `emdVerify`, convergence diagnostics, budget exhaustion, GPU host preflight, `dispose` and `using`, JavaScript's spelling of numbers in wasm errors |
+| Experimental POT corpus (`test/fixtures/experimental.json`) | 2 unresolved debiased references kept; full GW plans, independently summed quadratic objectives, three shared initial plans |
+| WebGPU parity (headless Chrome) | f64 CPU solver: balanced, unbalanced, d = 1…4, ω = 1.5, no ε-scaling, zero weights, budget exhaustion, error paths; f64 product: `GpuMatmul` on both paths (wasm, GPU) with padded shapes and non-f32 inputs, chains, resident matrices, error paths, `dispose` and the `using` key; invalid controls, input f32 cannot hold and unequal balanced masses fail before any buffer is allocated, and no solve leaves a buffer behind |
+
+Line coverage of the Rust workspace is 100% (`cargo llvm-cov`, command above),
+excluding the `#[wasm_bindgen]` wrappers in `crates/ot-wasm/src/lib.rs`, which
+cannot run natively and are executed as wasm in Node by the wrapper tests. The
+gate is run locally with `scripts/ci-local.sh` while hosted CI is off, and hosted
+CI enforces it once it is re-enabled. The README's examples are run by
+`packages/ot-wasm/test/readme_examples.test.mjs`.
+
+Two findings from the oracle work are recorded in the code rather than hidden by
+loose tolerances: POT's classical `method='sinkhorn'` does not reach the
+`sinkhorn_log` fixed point on zero-mass atoms, and some POT `barycenter_debiased`
+references fail convergence or doubled-budget drift checks. Those unresolved
+cases are kept alongside the 15 accepted small-support references;
+`debiased` remains experimental (`crates/ot-core/src/barycenter.rs`).
+
 ## Public API
 
 Each entry point of `@topolab/ot-wasm` exports exactly what the README's API

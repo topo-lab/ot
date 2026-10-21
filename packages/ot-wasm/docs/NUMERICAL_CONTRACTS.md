@@ -64,7 +64,11 @@ costs are refused when the sum of squares overflows (points `1e200` apart).
 ## Scope and comparison evidence
 
 Plain barycenters and the ordinary CPU solver fixtures keep their existing
-POT/SciPy comparison gates. These are finite-corpus tests, not uniform error
+POT/SciPy comparison gates. The comparison with POT uses an **absolute**
+difference: every plan entry, transport cost and barycenter entry of the
+committed fixtures differs from POT's by less than 1e-7 in absolute value, which
+is not a relative bound (the gates are in `crates/ot-core/tests/oracle.rs` of the
+source repository). These are finite-corpus tests, not uniform error
 bounds over arbitrary inputs. Exact EMD additionally has independently checked
 LP feasibility and duality certificates, including randomized property tests,
 and exact optima from integer min-cost flow.
@@ -110,14 +114,29 @@ within the same relative 1e-9 input tolerance as the CPU; a finite `regM`
 permits unequal masses. The CPU and GPU ε schedules have at most 1024 levels,
 and the CPU rejects a scaling ratio outside 0 or (0,1) as the GPU does.
 
+## Platforms tested
+
+Every bound above was checked on one Apple M2 Ultra (macOS, arm64): native Rust
+tests, Node 24.4 with the built wasm, and headless Chrome with WebGPU (Metal) for
+the f32 parity gate. The input-size measurements also ran in Chrome for Testing and
+Playwright WebKit on that machine, and the package's test suite ran in a
+linux/amd64 container under Rosetta on it. Where a statement says "the same bits on
+every host" (`randomDirections`, the diagram distances), it was checked against
+recordings made on arm64 and x86-64, not on every platform. Not tested: Windows,
+Linux on x86-64 hardware (continuous integration is off), Android, Safari and
+Firefox, the iOS Simulator and physical iPhones and iPads, and GPUs or drivers
+other than Apple's Metal in Chrome.
+
 ## Fresh references and other checks
+
+In a checkout of the source repository:
 
 ```sh
 python -m pip install -r scripts/requirements-oracles.txt
 python scripts/check_python_oracles.py
 ```
 
-The runner generates the 97 ordinary POT/SciPy/GUDHI/networkx cases and the
+In the source repository, the runner generates the 97 ordinary POT/SciPy/GUDHI/networkx cases and the
 experimental corpus in a temporary directory, copies the recorded v0.1.1
 far-pair plans (`emd_far_pair.json`, which no Python library produces), then
 compares them through the current built WASM and TypeScript package. It
@@ -126,7 +145,8 @@ after downloading that run's built package; local success and remote CI
 success are separate evidence.
 
 Run native Rust unit/property/validation/API tests, real wasm-bindgen tests in
-Node, package tests, typechecks and clippy with the commands in the README.
+Node, package tests, typechecks and clippy with the commands in the source
+repository's contributor guide.
 Rust's 100% line coverage gate excludes the thin `lib.rs` JS wrappers, which
 must run as actual WASM. High coverage does not establish mathematical
 correctness; it complements the independent comparisons and certificates.
@@ -141,56 +161,56 @@ At most 16,777,216 entries are accepted (128 MiB of f64 costs, plus solver
 workspace). Larger requests throw `RangeError` before the matrix allocation.
 Essential-only and one-sided diagrams do not allocate that matrix and are
 not subject to this dense limit. Exactness is unchanged for accepted inputs.
-This is a fixed memory budget, not a promise that all accepted inputs fit on
-every device; use `unload()` to release an instance's high-water memory.
+This is a fixed memory budget (the error is a `RangeError` without a code, not
+`TOO_LARGE`), not a promise that all accepted inputs fit on every device; use `unload()` to release an instance's high-water memory.
 
 ## WebAssembly allocation failure and recovery
 
-Every engine call is guarded, including main-module, Mapper, ladder and
-CPU preprocessing calls used by WebGPU where those modules are present.
-A wasm-only global allocator delegates to Rust's current `System` allocator.
-On a null allocation or realloc it writes requested bytes, alignment, function
-id, current large-stage id and committed wasm pages into a fixed static record before Rust aborts with
-`unreachable`. No string or heap allocation is needed to write the record.
-Core numerical algorithms retain their ordinary allocations.
+Every engine call is guarded, including the CPU preprocessing calls the WebGPU
+solver uses. A wasm-only global allocator delegates to Rust's current `System`
+allocator. On a null allocation or realloc it writes requested bytes, alignment,
+function id, current large-stage id and committed wasm pages into a fixed static
+record before Rust aborts with `unreachable`. No string or heap allocation is
+needed to write the record. Core numerical algorithms retain their ordinary
+allocations.
 
 The JavaScript call boundary reads that record from the trapped instance,
 replaces the instance synchronously using its already compiled
 `WebAssembly.Module`, and throws `RangeError` with `code: 'TOO_LARGE'`.
 Recovery does not fetch or compile the module again. The next small call works
 without `load()`. A trap with an empty allocation record is an internal `Error`
-with the original `WebAssembly.RuntimeError` as its cause, after recovery.
-Prepared complexes and all raw instance handles become invalid; old finalizers
-cannot free pointers in the replacement instance. Already copied results survive.
+with the original `WebAssembly.RuntimeError` as its cause, after recovery. All
+raw instance handles become invalid; old finalizers cannot free pointers in the
+replacement instance. Already copied results survive.
 
 `CapacityError.details` includes `function`, `phase`, `requestedBytes`, `input`,
-`parameters`, `memoryBytes`, `committedBytes`, `inUseBytes`, `limitBytes` and
-`allocationLimitBytes`. Recorded allocator failures additionally give `alignment`,
-`functionId`, `phaseId` and `recoveryMilliseconds`. Phase `allocator` means the
-precise internal structure is unknown. `requestedBytes` is the requested total
-buffer capacity, including on realloc. `memoryBytes` and `committedBytes` are
-committed linear memory, including freed allocator space; live usage is unknown,
-so `inUseBytes` is `null`. The error states both the module maximum and, when
-relevant, the wasm32 per-allocation ceiling (`isize::MAX`, 2,147,483,647 bytes).
+`parameters`, `memoryBytes`, `committedBytes`, `limitBytes` and
+`allocationLimitBytes`. Recorded allocator failures additionally give `alignment`.
+Phase `allocator` means the precise internal structure is unknown; the named
+phases are `input-copy`, `output-copy`, `input validation`, `cost matrix`,
+`transport plan`, `transport solver`, `sorted samples`, `projections`,
+`directions` and `result`. `requestedBytes` is the requested total buffer
+capacity, including on realloc. `memoryBytes` and `committedBytes` are committed
+linear memory, including freed allocator space; live usage is unknown. The error
+message states both the module maximum (4 GiB in this build) and, when relevant,
+the wasm32 per-allocation ceiling (`isize::MAX`, 2,147,483,647 bytes).
+`functionId`, `phaseId`, `recoveryMilliseconds` and `inUseBytes` (always `null`)
+are internal diagnostics, not part of the stable API.
 
 Input-copy reservations and checked result-copy failures can throw the same
 error without replacing the instance. Messages use binary sizes such as
-`1.00 GiB requested; 1.00 GiB committed (live usage unknown) of a 2.00 GiB maximum`;
-exact byte counts remain in details. Large-stage entry stores one phase id;
-examples include `edge list`, `coboundary columns`, `Delaunay triangulation`,
-`filtration`, `boundary matrix`, `cost matrix` and `transport plan`.
+`1.00 GiB requested; 1.00 GiB committed (live usage unknown) of a 4.00 GiB maximum`;
+exact byte counts remain in details.
 
 Where a growth model is available, `details.estimatedMaxInput` is a rounded-down
-fresh-instance estimate, labelled by `estimateUnit` and (for grids/matrices)
+fresh-instance estimate, labelled by `estimateUnit` and (for matrices)
 `estimatedInputShape`. `estimateMethod` states the growth, failed-request scaling,
 working-set allowance and exclusions. `capacityReference`, when present, is the
-measured report-42 success for the explicitly labelled uniform-data parameters.
-It is not a universal input limit. Discard retained handles before retrying;
-fragmentation and later data-dependent reductions can lower capacity. Tests
-actually execute every offered estimate in a real 64 MiB variant. Data-dependent
-geometry, finite-threshold Rips and reductions without a fixed storage model
-omit whole-input estimates and give the reason. A single-buffer ceiling in
-`capacityEstimate` remains distinct from this estimate. See
+largest size a benchmark run completed at the explicitly labelled uniform-data
+parameters. It is not a universal input limit. Discard retained handles before
+retrying; fragmentation and later data-dependent reductions can lower capacity.
+Tests execute every offered estimate in a real 64 MiB variant. A single-buffer
+ceiling in `capacityEstimate` remains distinct from this estimate. See
 [FIT_ESTIMATES.md](FIT_ESTIMATES.md) for the per-export laws and omissions.
 
 Native Rust allocation failure follows the OS: infallible allocation failure
@@ -199,26 +219,25 @@ remain where already present; there is no package-wide native recovery promise.
 Native builds have no wasm32 address-space limit. This contract covers a live
 JavaScript host and WebAssembly memory exhaustion. It cannot recover an OS kill,
 a JavaScript engine terminating on host heap exhaustion, or failure to allocate
-even the replacement instance and its JavaScript error object. JS-only input
-materialization and GPU device-memory errors retain their existing contracts.
-The wasm allocator record is for single-threaded, unshared-memory builds.
+even the replacement instance and its JavaScript error object. GPU device-memory
+errors keep their own contract: a buffer above the device's limit is a
+`RangeError` without a code. The wasm allocator record is for single-threaded,
+unshared-memory builds.
 
-
-### Checked WebAssembly capacity overflow (report 51)
+## Checked WebAssembly capacity overflow
 
 Large up-front vector reservations, repeated buffers, resizes and known-length
 collections check their byte count before Rust constructs a wasm32 Layout.
 The arithmetic is wide before multiplication or narrowing. A refusal records
 requested bytes, alignment, phase and committed pages without allocating, then
 uses the existing instance-recovery path. It reports `RangeError` with
-`code: 'TOO_LARGE'`, `details.capacityOverflow: true`, and the single-allocation
-ceiling of 2,147,483,647 bytes as `limitBytes` (or a lower declared module maximum).
-`declaredMaxBytes` still identifies the module maximum. Amortized reserves also
-check the capacity Vec would request after doubling. Unknown traps with neither
-record remain internal errors. Existing native allocation calls and numerical
-fixtures are unchanged; native infallible OOM may still abort.
+`code: 'TOO_LARGE'`, `details.capacityOverflow: true`, and `allocationLimitBytes`
+of 2,147,483,647 bytes as the single-allocation ceiling (or a lower module
+maximum in `limitBytes`). Amortized reserves also check the capacity a `Vec` would
+request after doubling. Unknown traps with neither record remain internal errors.
+Existing native allocation calls and numerical fixtures are unchanged; native
+infallible OOM may still abort.
 
-The checked ceiling describes one buffer, not the whole live working set.
-Geometry and zigzag still omit whole-input fit estimates because their later
-allocations depend on the data. A live JS host and memory for recovery are still
-required; this does not promise survival of host heap termination or an OS kill.
+The checked ceiling describes one buffer, not the whole live working set. A live
+JS host and memory for recovery are still required; this does not promise
+survival of host heap termination or an OS kill.
