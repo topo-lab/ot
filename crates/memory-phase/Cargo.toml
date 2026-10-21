@@ -4,3 +4,5 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Allocation-free unshared wasm stage telemetry"
+# Not released on crates.io; the npm package is the distribution.
+publish = false
