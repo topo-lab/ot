@@ -11,7 +11,7 @@
     "license": "Apache-2.0"
   },
   "policy": "Only numerical inputs, outputs, properties and source identifiers are redistributed. No upstream code or comments.",
-  "inventory_file": "External topolab research: rust-port-2026-10/37-upstream-tests/droid-ot/ott-inventory.json (documentation only; not required to run tests)",
+  "inventory_file": "A discovery inventory of the upstream tests was kept outside this repository (documentation only; not required to run tests)",
   "coverage": "Inventoried repository sources; converted and excluded cases below. An inventory is discovery, not a claim that every discovered test has been converted.",
   "cases": [
     {
@@ -864,5 +864,5 @@
       "reason": "No low-rank solver API."
     }
   ],
-  "inventory_path_base": "external topolab research folder (not a runtime dependency)"
+  "inventory_path_base": "not tracked in this repository (not a runtime dependency)"
 }

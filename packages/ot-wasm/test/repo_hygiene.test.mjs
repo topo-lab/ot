@@ -95,3 +95,30 @@ test("the npm publish job is manual, protected, off by default and uses provenan
   assert.match(text, /npm publish .*--provenance/);
   assert.match(text, /if: vars\.NPM_PUBLISH_ENABLED == 'true'/);
 });
+
+// Paths and names that exist only on the maintainers' machines or in their private
+// notes. scripts/check_wasm_paths.mjs lists "/Users/" on purpose: it rejects such
+// paths in the built wasm.
+const PRIVATE = [
+  /rust-port-2026-10/,
+  /\/Users\//,
+  /\/private\/tmp/,
+  /Documents\/topolab/,
+  /engineering\/(reports|agents|release)/,
+  /benchmarks\/reports/,
+  /storage\/private/,
+  /\bCONTEXT\.md\b/,
+  /\bAGENTS\.md\b/,
+  /FLEET-RULES/,
+  /\bclaude\.ai\b/i,
+  /\b(Claude|Codex|Droid)\b/,
+  /topolab research/i,
+];
+
+test("no tracked file cites a private path, private report or agent artefact", () => {
+  const hits = [];
+  for (const pattern of PRIVATE) {
+    hits.push(...offenders(pattern, { except: pattern.source === "\\/Users\\/" ? ["scripts/check_wasm_paths.mjs"] : [] }));
+  }
+  assert.deepEqual(hits, []);
+});

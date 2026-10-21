@@ -18,7 +18,7 @@ const bits = (x) => new BigUint64Array(Float64Array.of(x).buffer)[0].toString(16
 
 test("diagramWasserstein has tda-wasm's bits", () => {
   let compared = 0;
-  let report15 = 0;
+  let emscriptenPow = 0;
   const differ = [];
   for (const c of fixture.cases) {
     const x = c.x.map(num), y = c.y.map(num);
@@ -29,10 +29,10 @@ test("diagramWasserstein has tda-wasm's bits", () => {
         differ.push(`${c.name} (order ${e.order}, internalP ${e.internal_p}): ${bits(r.distance)} (${r.distance}) vs tda-wasm ${e.bits}${sameMatching ? "" : ", matching differs"}`);
       }
       compared++;
-      if (e.report15) report15++;
+      if (e.emscripten_pow) emscriptenPow++;
     }
   }
   assert.ok(compared >= 1300, `${compared} results`);
-  assert.equal(report15, 7, "report 15's seven calls");
+  assert.equal(emscriptenPow, 7, "the seven calls where Emscripten's pow differs from compiler_builtins'");
   assert.deepEqual(differ, [], `${differ.length} of ${compared} results differ from tda-wasm's`);
 });
