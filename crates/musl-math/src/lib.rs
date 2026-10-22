@@ -7,7 +7,7 @@
 //! wasm-bindgen module), and those differ from musl's by 1 ulp on about 10%
 //! (exp, pow), 2% (log) and 13% (hypot) of arguments. For exp, pow and log,
 //! musl's results are the correctly rounded ones in all but about 0.25% of
-//! the differing cases (`research/rust-port-2026-10/15-wasm-bindgen-shadow.md`).
+//! the differing cases (measured against a 200-bit mpmath reference).
 //! For hypot it is the other way round: compiler_builtins' result was the
 //! correctly rounded one in 2,000 of 2,000 differing cases in `[-10, 10]²`
 //! (200-bit mpmath); [`hypot`] keeps musl's for bit parity with the C++ it

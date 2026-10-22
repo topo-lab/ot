@@ -2,7 +2,7 @@
 //! libm) on the oracle's random ranges. Single thread, alternating rounds,
 //! the same arguments; before timing, every result pair is compared (at
 //! most 1 ulp apart, NaN with NaN). Timings mean something only on a quiet
-//! machine (research/rust-port-2026-10/CONTEXT.md, rule 6).
+//! machine, with no other heavy job running.
 //!
 //!   cargo run --release -p musl-math-oracle --example bench [rounds]
 

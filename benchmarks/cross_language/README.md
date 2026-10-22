@@ -1,5 +1,10 @@
 # Cross-language comparison
 
+> **Status.** An in-repo measurement, made before the pipeline benchmark's rule of comparing with the fastest
+> measured configuration of every other package, and not independently reviewed. It is history, not a current
+> claim: the reviewed results are the pipeline benchmark report's Stage S and Stage M, summarised in the README
+> (Speed). The ratios below compare with the competitor's settings of the day, which were not always its fastest.
+
 This is a **sampled** comparison, not a rerun of every public export or every
 intermediate size in the Python sweep. `REPORT.md` is generated from
 `results/cross-language.json`; every excluded check remains in the JSON.

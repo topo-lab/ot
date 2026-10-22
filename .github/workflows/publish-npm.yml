@@ -1,0 +1,75 @@
+name: Publish to npm (disabled)
+
+# Prepared, not enabled. Nothing here runs on a push, a tag or a pull request.
+# Three separate locks must all be opened, by the owner, to publish:
+#   1. The repository variable NPM_PUBLISH_ENABLED must be set to 'true'
+#      (the job below is skipped otherwise).
+#   2. Someone must start the workflow by hand (workflow_dispatch).
+#   3. The environment `npm-publish` must exist with required reviewers, and
+#      hold the npm credential (an automation token as NPM_TOKEN, or npm
+#      trusted publishing for this repository and workflow).
+# packages/ot-wasm/package.json is still "private": true and its licence and
+# repository fields are pending decisions; prepare-publication.mjs makes the
+# publishable archive from it without changing the source manifest. The npm
+# provenance statement names the repository that runs this job, so the
+# `repository` field of package.json must match the public repository first.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type the version to publish (for example 0.2.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: "1.98.1"
+
+jobs:
+  publish:
+    name: npm publish with provenance
+    if: vars.NPM_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: The typed version is the package version
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          VER=$(node -p "require('./packages/ot-wasm/package.json').version")
+          test "$VER" = "$CONFIRM"
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master, 2026-10-10
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Install wasm-bindgen-cli (pinned to Cargo.lock) and binaryen 123
+        run: |
+          VER=$(grep -A1 'name = "wasm-bindgen"' Cargo.lock | grep version | head -1 | sed 's/.*"\(.*\)"/\1/')
+          cargo install wasm-bindgen-cli --locked --version "$VER"
+          curl -fsSL -o binaryen.tar.gz https://github.com/WebAssembly/binaryen/releases/download/version_123/binaryen-version_123-x86_64-linux.tar.gz
+          echo "e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe  binaryen.tar.gz" | sha256sum -c -
+          tar xzf binaryen.tar.gz
+          echo "$PWD/binaryen-version_123/bin" >> "$GITHUB_PATH"
+      - run: scripts/build_wasm.sh
+      - run: npm ci --prefix packages/ot-wasm
+      - run: npm run build:ts --prefix packages/ot-wasm
+      - run: npm test --prefix packages/ot-wasm
+      - name: Build the publication archive and test it in a fresh consumer
+        run: npm run prepare:publication --prefix packages/ot-wasm -- --out "$RUNNER_TEMP/approval"
+      - name: Publish the archive
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish "$RUNNER_TEMP"/approval/*.tgz --access public --provenance

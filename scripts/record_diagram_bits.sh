@@ -3,7 +3,7 @@
 # Wasserstein distance between persistence diagrams (and its matching) as
 # @topolab/tda-wasm computes it, on a grid of orders and ground metrics, so
 # that ot-wasm's diagramWasserstein can be held to them bit for bit
-# (research/rust-port-2026-10/20-ot-wasm-musl.md).
+# (ot-wasm links the same musl pow, crates/musl-math).
 #
 #   scripts/record_diagram_bits.sh <tda-wasm checkout> [ref] [--out file]
 #
@@ -32,7 +32,7 @@
 # compiler_builtins' pow and musl's agree on it for p = 1.5 and 3 (and for
 # every p = k/100 below 20), not for p = 1.063.
 #
-# Report 15 of research/rust-port-2026-10 lists the seven calls where the
+# There are seven calls where the
 # wasm-bindgen build's f64::powf (compiler_builtins' libm) gave other bits than
 # tda-wasm's Emscripten build; each is a result here and the script checks
 # that the recorded value is the Emscripten value printed there.
@@ -155,7 +155,7 @@ for (const c of distanceCases()) {
   }
 }
 // tda-wasm test/fixtures/python_oracles.json, Wasserstein cases at order 3
-// (report 15's 94b06e4f and 8a5f7318).
+// (the fingerprints 94b06e4f and 8a5f7318).
 cases.push({ name: 'python_oracles/94b06e4f',
   x: [1.5297319820744886, 2.4970569926215918, 1.7612492085055347, 4.786394640911664, 0.3552836454074877, 'inf'],
   y: [0.4945054557535997, 'inf'] });
@@ -183,8 +183,8 @@ node - "$WORK/cases.json" "$OUT" "$COMMIT" "$RUSTC" "$HOST" <<'EOF'
 const [casesFile, out, commit, rustc, host] = process.argv.slice(2);
 const fs = await import('node:fs');
 const cases = JSON.parse(fs.readFileSync(casesFile, 'utf8'));
-// Report 15's seven calls: case, order (internalP Infinity), Emscripten value.
-const report15 = [
+// The seven calls: case, order (internalP Infinity), Emscripten value.
+const emscriptenPow = [
   ['4ebf56e8', 'engine_routing/empty_vs_three/all', 1.5, 0.24698191315155213],
   ['b9f80a4d', 'engine_routing/one_vs_one/all', 1.5, 0.2000000000000001],
   ['19be0769', 'engine_routing/random_40_vs_35/all', 1.5, 1.1788010510851803],
@@ -193,15 +193,15 @@ const report15 = [
   ['94b06e4f', 'python_oracles/94b06e4f', 3, 1.5292653907644633],
   ['8a5f7318', 'python_oracles/8a5f7318', 3, 1.355552000673099],
 ];
-for (const [fp, name, q, value] of report15) {
+for (const [fp, name, q, value] of emscriptenPow) {
   const r = cases.find((c) => c.name === name)?.results.find((r) => r.order === q && r.internal_p === 'inf');
   if (!r || r.distance !== value) throw new Error(`${fp} (${name}, order ${q}): recorded ${r?.distance}, Emscripten ${value}`);
-  r.report15 = fp;
+  r.emscripten_pow = fp;
 }
 const fixture = {
-  oracle: `diagramWasserstein of @topolab/tda-wasm: rust/ot-diagram of tda-wasm ${commit} (ot-core's persistence.rs with musl_math::pow, the port of Emscripten 4.0.15's musl pow), built natively (${rustc}, ${host}) by scripts/record_diagram_bits.sh on ${new Date().toISOString().slice(0, 10)}. bits: the distance's IEEE-754 bit pattern; matching: [i, j] per matched pair as the API returns it (-1 = the diagonal). report15: the seven calls of research/rust-port-2026-10/15-wasm-bindgen-shadow.md where compiler_builtins' pow gave other bits; each recorded value equals the Emscripten module's value printed there.`,
+  oracle: `diagramWasserstein of @topolab/tda-wasm: rust/ot-diagram of tda-wasm ${commit} (ot-core's persistence.rs with musl_math::pow, the port of Emscripten 4.0.15's musl pow), built natively (${rustc}, ${host}) by scripts/record_diagram_bits.sh on ${new Date().toISOString().slice(0, 10)}. bits: the distance's IEEE-754 bit pattern; matching: [i, j] per matched pair as the API returns it (-1 = the diagonal). emscripten_pow: the seven calls where compiler_builtins' pow (the wasm-bindgen build's f64::powf) gave other bits than tda-wasm's Emscripten build; each recorded value equals the Emscripten module's value printed there.`,
   cases,
 };
 fs.writeFileSync(out, JSON.stringify(fixture) + '\n');
-console.log(`${out}: ${cases.length} diagram pairs, ${cases.reduce((n, c) => n + c.results.length, 0)} results; report 15's seven calls equal the Emscripten values`);
+console.log(`${out}: ${cases.length} diagram pairs, ${cases.reduce((n, c) => n + c.results.length, 0)} results; the seven emscripten_pow calls equal the Emscripten values`);
 EOF

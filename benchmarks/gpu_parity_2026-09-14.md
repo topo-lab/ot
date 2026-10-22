@@ -1,5 +1,10 @@
 # GPU parity and scaling, 2026-09-14
 
+> **Status.** An in-repo measurement, made before the pipeline benchmark's rule of comparing with the fastest
+> measured configuration of every other package, and not independently reviewed. It is history, not a current
+> claim: the reviewed results are the pipeline benchmark report's Stage S and Stage M, summarised in the README
+> (Speed). The ratios below compare with the competitor's settings of the day, which were not always its fastest.
+
 Machine: Apple Silicon Mac, Chrome 153 headless (Metal), `packages/ot-wasm/test/run_gpu_parity.mjs`.
 CPU = ot-core f64 log-domain Sinkhorn in wasm (single thread, simd128). GPU = `gpu/sinkhorn.wgsl` f32, on-the-fly cost.
 Both use ε-scaling (ratio 0.5). CPU tol 1e-10 in parity rows; GPU tol 1e-5 (L¹ marginal).

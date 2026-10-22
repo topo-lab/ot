@@ -20,6 +20,7 @@
   "type": "module",
   "private": true,
   "license": "MIT",
+  "author": "Topolab <hello@topolab.app>",
   "repository": {
     "type": "git",
     "url": "https://github.com/topo-lab/ot-wasm.git"
@@ -53,7 +54,6 @@
     "docs/NUMERICAL_CONTRACTS.md",
     "docs/FIT_ESTIMATES.md",
     "docs/MIGRATION-0.2.md",
-    "docs/PUBLICATION.md",
     "docs/MIGRATION-0.3.md",
     "WASM_HONESTY.md"
   ],

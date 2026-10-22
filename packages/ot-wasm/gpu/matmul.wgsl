@@ -17,7 +17,7 @@
 // 8×8 per thread or 128×128 tiles (register pressure), register prefetch of
 // the next tile, two workgroup buffers, BK = 8 or 32, a grouped workgroup
 // order, and A shared by subgroupShuffle instead of workgroup memory (2.5×
-// slower); benchmarks/gpu_matmul/ has the numbers.
+// slower).
 //
 // f32 throughout, so the relative error grows like √k · 2⁻²⁴ of the largest
 // |C| entry; the f64 CPU product (crates/ot-core/src/linalg.rs) stays the

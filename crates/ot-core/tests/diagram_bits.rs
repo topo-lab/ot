@@ -54,7 +54,7 @@ struct Expected {
     internal_p: Num,
     bits: String,
     matching: Vec<i64>,
-    report15: Option<String>,
+    emscripten_pow: Option<String>,
 }
 
 fn load() -> Fixture {
@@ -70,7 +70,7 @@ fn load() -> Fixture {
 fn diagram_wasserstein_has_tda_wasms_bits() {
     let fx = load();
     assert!(fx.oracle.contains("musl_math::pow"), "{}", fx.oracle);
-    let (mut compared, mut report15) = (0, 0);
+    let (mut compared, mut emscripten_pow) = (0, 0);
     let mut differ = Vec::new();
     for c in &fx.cases {
         let x: Vec<f64> = c.x.iter().map(|v| v.get()).collect();
@@ -101,11 +101,14 @@ fn diagram_wasserstein_has_tda_wasms_bits() {
                 ));
             }
             compared += 1;
-            report15 += usize::from(e.report15.is_some());
+            emscripten_pow += usize::from(e.emscripten_pow.is_some());
         }
     }
     assert!(compared >= 1300, "{compared} results");
-    assert_eq!(report15, 7, "report 15's seven calls");
+    assert_eq!(
+        emscripten_pow, 7,
+        "the seven calls where Emscripten's pow differs from compiler_builtins'"
+    );
     assert!(
         differ.is_empty(),
         "{} of {compared} results differ from tda-wasm's:\n{}",
