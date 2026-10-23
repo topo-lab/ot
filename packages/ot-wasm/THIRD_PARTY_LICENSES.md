@@ -174,7 +174,7 @@ without procedural macros. Each is offered under MIT (and Apache-2.0); the MIT t
 | unicode-ident | 1.0.24 | (MIT OR Apache-2.0) AND Unicode-3.0 | MIT text 3 |
 | wasm-bindgen | 0.2.128 | MIT OR Apache-2.0 | MIT text 1 |
 | wasm-bindgen-shared | 0.2.128 | MIT OR Apache-2.0 | MIT text 1 |
-| memory-phase | 0.1.0 | MIT OR Apache-2.0 | this repository (see above) |
+| memory-phase | 0.1.0 | MIT | this repository (see above) |
 | musl-math | 0.2.0 | MIT | this repository (see above) |
 | ot-core | 0.2.0 | MIT AND BSL-1.0 AND SunPro | this repository (see above) |
 | ot-wasm | 0.2.0 | MIT | this repository (see above) |
