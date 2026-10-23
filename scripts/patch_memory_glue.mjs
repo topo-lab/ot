@@ -6,7 +6,7 @@ let src=readFileSync(file,'utf8');
 const types = {F64:'Float64Array',F32:'Float32Array',I32:'Int32Array',U32:'Uint32Array',U8:'Uint8Array'};
 src=src.replace(/getArray(F64|F32|I32|U32|U8)FromWasm0\((ret\[0\], ret\[1\])\)\.slice\(\)/g,(_,t,args)=>`new ${types[t]}(getArray${t}FromWasm0(${args}))`);
 const names={
- mapperFlat:'mapper',longPairsFlat:'longPairs',persistenceFlat:'persistence',
+ longPairsFlat:'longPairs',persistenceFlat:'persistence',
  zigzagPersistenceFlat:'zigzagPersistence',volumeOptimalCyclesFlat:'volumeOptimalCycles',
  bettiCurveFlat:'bettiCurve',bettiNumbersFlat:'bettiNumbers',
  ellipsoidRipsComplexFlat:'ellipsoidRipsComplex',ellipsoidRipsPipeline:'ellipsoidRipsPersistence',

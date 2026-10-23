@@ -41,7 +41,7 @@ const consumer = mkdtempSync(join(tmpdir(), 'topolab-installed-consumer-'));
 writeFileSync(join(consumer, 'package.json'), '{"private":true,"type":"module"}\n');
 run('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', archive], consumer);
 const check = tda
-  ? `const d = api.ripsPersistence(api.pointCloud([[0,0],[1,0],[0,1]]), {maxDim:1,maxEdgeLength:2}); if(d.pairs[0].length !== 6) throw new Error('Rips smoke failed'); const {mapper}=await import('${manifest.name}/mapper'); if(typeof mapper!=='function') throw new Error('Mapper export missing'); await import('${manifest.name}/ladder');`
+  ? `const d = api.ripsPersistence(api.pointCloud([[0,0],[1,0],[0,1]]), {maxDim:1,maxEdgeLength:2}); if(d.pairs[0].length !== 6) throw new Error('Rips smoke failed'); await import('${manifest.name}/ladder');`
   : `const r=api.emd([0.5,0.5],[0.5,0.5],[0,1,1,0]); if(r.cost!==0 || !api.emdVerify([0.5,0.5],[0.5,0.5],[0,1,1,0],r).ok) throw new Error('EMD smoke failed'); await import('${manifest.name}/experimental');`;
 const source = `import {readFile} from 'node:fs/promises'; import * as api from '${manifest.name}'; await api.load(await readFile(new URL(import.meta.resolve('${manifest.name}/${tda ? 'tda' : 'ot'}.wasm')))); if(api.version()!==${JSON.stringify(manifest.version)}) throw new Error('Version mismatch'); ${check} api.unload();`;
 writeFileSync(join(consumer, 'worker.mjs'), source);

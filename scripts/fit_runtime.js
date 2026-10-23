@@ -5,7 +5,7 @@ const __oomPhases = ['allocator','edge list','adjacency matrix','edge collapse',
     'cubical cells','cost matrix','transport plan','transport solver',
     'sorted samples','projections','directions','result','input validation',
     'geometric neighborhoods','zigzag interval state','volume optimization',
-    'representation grid','ladder matrices','mapper cover','catalogue'];
+    'representation grid','ladder matrices','(unused)','catalogue'];
 function __oomSize(bytes) {
     const units=['bytes','KiB','MiB','GiB'];
     let u=0; while(bytes>=1024 && u<3) {bytes/=1024;u++;}
