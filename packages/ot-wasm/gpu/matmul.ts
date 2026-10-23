@@ -1,3 +1,6 @@
+/// <reference lib="esnext.disposable" preserve="true" />
+// (The classes declare [Symbol.dispose], which needs the lib's Symbol.dispose in
+// the user's program; the reference above brings it with the declarations.)
 /**
  * Experimental: f32 matrix product on WebGPU (gpu/matmul.wgsl), the building
  * block for Gromov–Wasserstein's gradient `C1 · P · C2ᵀ`. Products too small
@@ -19,6 +22,15 @@ import { load, need } from "../src/load.js";
 import { ensureDisposeKeys } from "../src/dispose_keys.js";
 import { num, options as checkOptions } from "../src/check.js";
 import { matmul_f32 } from "../pkg/ot_wasm.js";
+
+// The declarations name GPUDevice and GPUBuffer. A program without
+// @webgpu/types could not compile them with skipLibCheck off; these empty
+// interfaces give the names a meaning there and merge with @webgpu/types'
+// declarations where that is present.
+declare global {
+  interface GPUDevice {}
+  interface GPUBuffer {}
+}
 
 /** Tile of C per workgroup (gpu/matmul.wgsl). */
 const TILE_ROWS = 32;

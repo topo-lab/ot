@@ -22,6 +22,14 @@ import { SINKHORN_WGSL } from "./sinkhorn_wgsl.js";
 import { cloud, kind, num, options, sized, u32 } from "../src/check.js";
 import type { PointCloud } from "../src/check.js";
 
+// The declarations name GPUDevice. A program without @webgpu/types (a Node app,
+// or a browser app that does not use WebGPU) could not compile them with
+// skipLibCheck off; this empty interface gives the name a meaning there and
+// merges with @webgpu/types' GPUDevice where that is present.
+declare global {
+  interface GPUDevice {}
+}
+
 /** The problem {@link GpuSinkhorn.solve} solves: two point clouds of the same dimension d ≤ 4 and their weights. */
 export interface GpuSinkhornProblem {
   /** Source points (n points, `x.d` from 1 to 4). */
