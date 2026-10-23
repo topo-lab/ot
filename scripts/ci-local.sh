@@ -8,7 +8,8 @@
 #   scripts/ci-local.sh                 # HEAD
 #   scripts/ci-local.sh <commit-ish>    # a branch, tag or commit
 #   scripts/ci-local.sh <number>        # the head of that pull request, fetched from origin
-#   CI_LOCAL_GPU=1 scripts/ci-local.sh  # also the WebGPU parity job (manual in CI; needs a GPU)
+#   CI_LOCAL_GPU=1 scripts/ci-local.sh  # also the WebGPU parity job (manual in CI; needs a GPU),
+#                                       # with the consumer test's bundle run in headless Chrome
 #
 # Tools, at the versions the tested commit pins. A different version stops the
 # run; CI_LOCAL_ALLOW_VERSION_MISMATCH=1 continues with a warning.
@@ -130,13 +131,18 @@ step wasm_web on22 cargo test -p ot-wasm --release --target wasm32-unknown-unkno
 step npm_ci on22 npm ci --prefix packages/ot-wasm --no-audit --no-fund
 step build_ts on22 npm run build:ts --prefix packages/ot-wasm
 step npm_test on22 npm test --prefix packages/ot-wasm
+step consumer on22 npm run test:consumer --prefix packages/ot-wasm
 step no_local_paths on22 node scripts/check_wasm_paths.mjs packages/ot-wasm/pkg packages/ot-wasm/dist
 step size_budget bash -c "test \$(wc -c < packages/ot-wasm/pkg/ot_wasm_bg.wasm) -le $SIZE_BUDGET"
 # Job "WebGPU parity" (manual in CI).
-if [ "${CI_LOCAL_GPU:-0}" = 1 ]; then step gpu on22 npm run test:gpu --prefix packages/ot-wasm; fi
+if [ "${CI_LOCAL_GPU:-0}" = 1 ]; then
+  step gpu on22 npm run test:gpu --prefix packages/ot-wasm
+  step consumer_browser on22 npm run test:consumer --prefix packages/ot-wasm -- --browser
+fi
 
 echo "cargo: $(grep -h -E '^test result:' "$LOGS/test.log" | awk '{p += $4; f += $6} END {print p " passed, " f " failed"}'); line coverage: $(grep -E '^TOTAL' "$LOGS/coverage.log" | awk '{print $(NF-3)}')"
 echo "npm: $(grep -h -E '^(# |ℹ )(tests|pass|fail) [0-9]+' "$LOGS/npm_test.log" | sed -E 's/^(# |ℹ )//' | tr '\n' ' ')"
+echo "consumer: $(grep -h -E '^consumer: (run in Node|bundle with Vite|all checks passed|FAILED)' "$LOGS/consumer.log" | sed -E 's/^consumer: //' | tr '\n' ' ')"
 echo "wasm: $(wc -c < packages/ot-wasm/pkg/ot_wasm_bg.wasm 2>/dev/null | tr -d ' ') bytes (budget $SIZE_BUDGET)"
 if [ "$fail" = 0 ] && [ "${CI_LOCAL_KEEP:-0}" != 1 ]; then cd / && rm -rf "$CLONE"; fi
 if [ "$fail" = 0 ]; then echo "ci-local: all steps passed"; else echo "ci-local: FAILED; the clone is kept at $CLONE"; fi

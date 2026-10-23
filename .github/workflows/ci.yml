@@ -87,6 +87,8 @@ jobs:
       - run: npm ci --prefix packages/ot-wasm
       - run: npm run build:ts --prefix packages/ot-wasm
       - run: npm test --prefix packages/ot-wasm
+      - name: Consumer test (the packed package in a fresh project, type-checked, run and bundled)
+        run: npm run test:consumer --prefix packages/ot-wasm
       - name: No local paths in the built package
         run: node scripts/check_wasm_paths.mjs packages/ot-wasm/pkg packages/ot-wasm/dist
       - name: Size budget (wasm ≤ 256 KB)
@@ -154,3 +156,4 @@ jobs:
       - run: scripts/build_wasm.sh
       - run: npm ci --prefix packages/ot-wasm && npm run build:ts --prefix packages/ot-wasm
       - run: npm run test:gpu --prefix packages/ot-wasm
+      - run: npm run test:consumer --prefix packages/ot-wasm -- --browser
