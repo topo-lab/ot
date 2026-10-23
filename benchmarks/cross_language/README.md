@@ -126,7 +126,7 @@ are outside timers. Process timeouts terminate only harness-owned workers.
   the committed C++ files are drivers. FZZ and fzzpy are not used.
 
 Unmeasured exports include landscapes/images, representatives, k-fold cover,
-volume-optimal cycles, ellipsoid/wing/box/ladder/Mapper operations, full unthresholded
+volume-optimal cycles, ellipsoid/wing/box/ladder operations, full unthresholded
 Rips and additional homology dimensions; alpha/Čech pipeline persistence; OT
 barycenters, unbalanced/Gromov/sliced/divergence and matrix products. There are no
 claims about these functions, mobile/browser runtimes or other machines.

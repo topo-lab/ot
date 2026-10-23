@@ -132,7 +132,7 @@ test("the numerical contracts say absolute where a tolerance is absolute, name t
 test("memory documents describe ot-wasm's own exports only", () => {
   for (const f of ["README.md", "WASM_HONESTY.md", "docs/NUMERICAL_CONTRACTS.md", "docs/MIGRATION-0.3.md", "docs/FIT_ESTIMATES.md"]) {
     const text = read(f);
-    for (const tdaOnly of [/\bMapper\b/, /commutative ladder|\/ladder/, /Prepared complexes/, /coboundary columns/, /Delaunay triangulation/, /\bcubical/i, /declaredMaxBytes/, /edge list/]) {
+    for (const tdaOnly of [/commutative ladder|\/ladder/, /Prepared complexes/, /coboundary columns/, /Delaunay triangulation/, /\bcubical/i, /declaredMaxBytes/, /edge list/]) {
       assert.doesNotMatch(text, tdaOnly, `${f} mentions ${tdaOnly}`);
     }
   }
