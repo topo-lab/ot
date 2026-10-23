@@ -5,17 +5,30 @@
 import init, { __ot_unload, __oom_on_recover } from "../pkg/ot_wasm.js";
 
 /**
- * Where {@link load} reads the module from: a URL or request, a fetch
- * `Response` (or a promise of one), the bytes, or a compiled
+ * A compiled `WebAssembly.Module` where the environment's types declare one
+ * (TypeScript's DOM lib), otherwise any object: written without DOM-only
+ * names so that a Node project compiles without the DOM lib.
+ */
+type CompiledModule = typeof globalThis extends { WebAssembly: { Module: abstract new (...args: never[]) => infer M } }
+  ? M & object
+  : object;
+
+/** The bytes of a module. */
+type ModuleBytes = ArrayBuffer | ArrayBufferView;
+
+/**
+ * Where {@link load} reads the module from: a URL (or its string) or request,
+ * a fetch `Response` (or a promise of one), the bytes, or a compiled
  * `WebAssembly.Module`.
  */
 export type LoadSource =
-  | RequestInfo
+  | string
+  | Request
   | URL
   | Response
-  | BufferSource
-  | WebAssembly.Module
-  | Promise<RequestInfo | URL | Response | BufferSource | WebAssembly.Module>;
+  | ModuleBytes
+  | CompiledModule
+  | Promise<string | Request | URL | Response | ModuleBytes | CompiledModule>;
 
 /** The load in progress or done, `null` when none is. */
 let ready: Promise<void> | null = null;
@@ -87,7 +100,7 @@ export function isLoaded(): boolean {
 }
 
 /** @internal The module's linear memory; throws when the module is not loaded. */
-export function wasmMemory(): WebAssembly.Memory {
+export function wasmMemory(): { readonly buffer: ArrayBuffer } {
   if (memory === undefined) notLoaded();
   return memory;
 }

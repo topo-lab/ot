@@ -8,6 +8,7 @@ import {
   emd,
   emdVerify,
   gromovWasserstein,
+  load,
   pairwiseCost,
   pointCloud,
   randomDirections,
@@ -87,3 +88,6 @@ export async function misuse(): Promise<void> {
   void opts;
   void code;
 }
+
+// @ts-expect-error a number is not a module source
+void load(42);
