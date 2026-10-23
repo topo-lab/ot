@@ -8,6 +8,10 @@ import type { LoadSource } from "@topolab/ot-wasm";
 import { check, runCpu } from "./shared.js";
 import { runGpu } from "./gpu.js";
 
+// A Node project without the DOM lib has no WebAssembly global in its types
+// (@types/node does not declare it); this is what such a user writes.
+declare const WebAssembly: { compile(bytes: Uint8Array): Promise<object> };
+
 const manifest: unknown = JSON.parse(await readFile(new URL(import.meta.resolve("@topolab/ot-wasm/package.json")), "utf8"));
 check(typeof manifest === "object" && manifest !== null && "version" in manifest && typeof manifest.version === "string", "package.json has a version");
 const expectedVersion = manifest.version;
