@@ -40,6 +40,12 @@ promises no compatibility.
 - **Runtimes.** ES modules only, no runtime dependencies. Node.js 20 or later,
   or a browser with WebAssembly SIMD, bulk memory and non-trapping
   float-to-integer conversion; WebGPU only for `GpuSinkhorn` and `GpuMatmul`.
+- **Fixed: zero-weight points at small `reg`.** A zero-weight point far from
+  the mass made the stabilised kernel overflow (`exp(2 f_i / reg)` on its
+  diagonal), and `0 · ∞` turned the result of `sinkhorn` (`cost`,
+  `marginalError`), `sinkhornPlan` and `sinkhornDivergence` into `NaN`. Such
+  entries now multiply their zero weight to exactly zero, and the results
+  equal those without the point (#11).
 - **Licence.** MIT (LICENSE); third-party notices in THIRD_PARTY_LICENSES.md.
 
 The record of development before this release, with the measurements and
