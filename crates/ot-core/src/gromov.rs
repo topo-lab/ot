@@ -282,7 +282,7 @@ fn marginal_error(plan: &[f64], p: &[f64], q: &[f64]) -> f64 {
 /// Below this outer step `‖P_new − P‖_F` the f32 products of the whole
 /// plan give way to f32 products of its change (see the module notes). f32
 /// products alone stall the outer step near 2e-8 (measured with the GPU
-/// product, `CHANGELOG.md`).
+/// product, `docs/DEVELOPMENT_HISTORY.md`).
 const F32_SWITCH: f64 = 1e-7;
 
 /// How the next gradient is computed.

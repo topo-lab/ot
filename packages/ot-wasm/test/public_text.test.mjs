@@ -25,9 +25,12 @@ const section = (name) => {
 };
 
 test("the package ships the documents the README relies on", () => {
-  for (const f of ["README.md", "LICENSE", "THIRD_PARTY_LICENSES.md", "docs/NUMERICAL_CONTRACTS.md", "docs/FIT_ESTIMATES.md", "WASM_HONESTY.md"]) {
+  for (const f of ["README.md", "CHANGELOG.md", "LICENSE", "THIRD_PARTY_LICENSES.md", "docs/NUMERICAL_CONTRACTS.md", "docs/FIT_ESTIMATES.md", "WASM_HONESTY.md"]) {
     assert.ok(packed.includes(f), `${f} is in the package`);
   }
+  // The development record before the first public release stays in the repository.
+  assert.ok(!packed.includes("docs/DEVELOPMENT_HISTORY.md"), "the development history is not shipped");
+  for (const gone of ["docs/MIGRATION-0.2.md", "docs/MIGRATION-0.3.md"]) assert.ok(!packed.includes(gone), `${gone} is not shipped`);
   assert.ok(!packed.includes("docs/PUBLICATION.md"), "the internal publication procedure is not shipped");
   assert.doesNotMatch(read("package.json"), /PUBLICATION/);
 });
@@ -55,7 +58,7 @@ test("shipped documents and sources cite no private report, decision record or u
       /\bADR-\d+/,
       /docs\/(DECISIONS|ARCHITECTURE|ROADMAP|REFERENCES|PUBLICATION|RESEARCH_[A-Z]+)/,
       /benchmarks\/[a-z_]+/,
-      /\b(CONTRIBUTING|SECURITY|CHANGELOG)\.md|CITATION\.cff/,
+      /\b(CONTRIBUTING|SECURITY)\.md|CITATION\.cff/,
       /rust-port/,
     ]) {
       const m = text.match(p);
@@ -130,7 +133,7 @@ test("the numerical contracts say absolute where a tolerance is absolute, name t
 });
 
 test("memory documents describe ot-wasm's own exports only", () => {
-  for (const f of ["README.md", "WASM_HONESTY.md", "docs/NUMERICAL_CONTRACTS.md", "docs/MIGRATION-0.3.md", "docs/FIT_ESTIMATES.md"]) {
+  for (const f of ["README.md", "WASM_HONESTY.md", "docs/NUMERICAL_CONTRACTS.md", "docs/FIT_ESTIMATES.md"]) {
     const text = read(f);
     for (const tdaOnly of [/commutative ladder|\/ladder/, /Prepared complexes/, /coboundary columns/, /Delaunay triangulation/, /\bcubical/i, /declaredMaxBytes/, /edge list/]) {
       assert.doesNotMatch(text, tdaOnly, `${f} mentions ${tdaOnly}`);

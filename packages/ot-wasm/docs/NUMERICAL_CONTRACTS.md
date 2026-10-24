@@ -32,17 +32,15 @@ materialized plan it returns, and continues if that plan fails certification.
 | `sinkhorn` | Transport cost `cost = ⟨P, M⟩` under the entropic plan (no entropy term); separate dual objective `dualValue` and potentials | Check `converged` and L1 `marginalError`; regularization changes the problem |
 | `sinkhornDivergence` | `divergence = costXY − ½ costXX − ½ costYY`, the transport costs of the three solves | This is the transport-cost form, not the dual-objective form; `converged` requires all three solves to pass, `marginalError` is their maximum (`NaN` if any is `NaN`), and `iterations` their sum |
 | `wasserstein1d` | `W_p^p`, with `p = 1` by default (POT's `wasserstein_1d`) | Take the p-th root when a distance is needed |
-| `slicedWasserstein` | `W_p`: the p-th root of the mean of `W_p^p` over the supplied projections, with `p = 2` by default (POT's `sliced_wasserstein_distance`) | Supplied directions determine the approximation; `randomDirections` has a deterministic seed and gives the same bits on every host (fdlibm's logarithm; until 2026-10-15 its d ≥ 4 output depended on the host's `Math.log`) |
+| `slicedWasserstein` | `W_p`: the p-th root of the mean of `W_p^p` over the supplied projections, with `p = 2` by default (POT's `sliced_wasserstein_distance`) | Supplied directions determine the approximation; `randomDirections` has a deterministic seed and gives the same bits on every host (fdlibm's logarithm, not the host's `Math.log`) |
 | `sinkhornUnbalanced` | Transport cost `cost` and resulting `mass` under KL marginal penalties `regM` | Check status; relaxed marginal equality is part of the problem. `regM = Infinity` is balanced OT and needs equal masses |
 | `barycenter` | Last fixed-support histogram | `converged` requires the L1 histogram `change` and the largest L1 coupling `residual` (rows against each histogram, columns against the barycenter, and for debiasing the self-coupling) to meet `tol`; `maxIter` must be at least 1 |
 | `gromovWasserstein` | Square-loss quadratic objective `cost` and local plan | `change` is the Frobenius plan change; `marginalError` is the maximum L1 marginal error. Success also requires the last inner Sinkhorn solve to converge, to a tenth of the previous outer step (between 1e-12 and 1e-4), and the returned plan to be within that tolerance. The value is not a square-root distance or proof of a global minimum |
 | `diagramWasserstein`, `diagramBottleneck` | Exact Wasserstein distance of order `order` (no default) and bottleneck distance between two persistence diagrams of one homology dimension, with a matching | Exact (no tolerance); `Infinity` when the essential parts cannot be matched. Powers are musl's `pow` (crate `musl-math`), so `diagramWasserstein` gives the bits and matching of `@topolab/tda-wasm`'s (`test/fixtures/diagram_wasserstein_bits.json`, checked natively and in the wasm) |
 
-The wasm exports under `pkg/` are private to the package since 0.2.0 (no
-`./pkg/*` export): the TypeScript API is the only interface, and the JS and
-wasm of one build ship together. Rust `GromovOptions` has `initial_plan`;
-consumers with explicit full struct literals must add it or use
-`..Default::default()`.
+The wasm exports under `pkg/` are private to the package (no `./pkg/*`
+export): the TypeScript API is the only interface, and the JS and wasm of one
+build ship together.
 
 The 1D quantile merge retains every positive representable residual mass; a
 small mass can still carry a large cost across a distant support gap. Both 1D
@@ -137,7 +135,7 @@ python scripts/check_python_oracles.py
 ```
 
 In the source repository, the runner generates the 97 ordinary POT/SciPy/GUDHI/networkx cases and the
-experimental corpus in a temporary directory, copies the recorded v0.1.1
+experimental corpus in a temporary directory, copies the recorded
 far-pair plans (`emd_far_pair.json`, which no Python library produces), then
 compares them through the current built WASM and TypeScript package. It
 preserves committed fixtures. The manual CI `oracle-check` job performs this

@@ -4,9 +4,7 @@ Optimal transport for the browser, Web Workers and Node.js: exact earth mover's
 distance with an optimality certificate, entropic Sinkhorn on the CPU (f64) and
 on WebGPU (f32), unbalanced, sliced and one-dimensional transport, barycenters,
 Gromov–Wasserstein, and exact distances between persistence diagrams. A Rust
-core compiled to WebAssembly behind a typed TypeScript API. Version 0.2.0 changed
-the whole API: [the migration guide](docs/MIGRATION-0.2.md) maps every 0.1 call to
-its replacement.
+core compiled to WebAssembly behind a typed TypeScript API.
 
 ## Install
 
@@ -108,13 +106,13 @@ console.log(ot.diagramBottleneck(D, E).distance.toFixed(6));                  //
 | Fixed-support entropic barycenters (IBP on stabilised kernels, over-relaxed); debiased variant (Janati et al. 2020, log domain) | `ot-core::barycenter` | stable (plain IBP) / **experimental** (`debiased=true`) | POT `bregman.barycenter` for plain IBP; log-domain IBP; symmetry tests; debiased: 15 accepted small-support POT references, unresolved cases kept, not under the 1e-7 POT claim |
 | Entropic Gromov–Wasserstein (f32 gradient products for the early outer steps, f64 to the tolerance) | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init); 12 full plans with three shared initial plans; all-f64 run |
 | Persistence-diagram distances: exact `W_q` (`L_p` ground metric, `q ≥ 1`) and exact bottleneck, essential points matched by kind | `ot-core::persistence` | stable | GUDHI `wasserstein_distance` (POT exact) and `bottleneck_distance(e=0)`, Hera bottleneck (δ=0), brute force over partial matchings; metric axioms (proptest) |
-| LP-duality certificate of an exact result (`emdVerify`): feasibility, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves | `ot-core::certificate` | stable | the 0.2.0 TypeScript code's recorded verdicts and messages; that code as a differential oracle |
-| Reproducible unit directions on the sphere (`randomDirections`): xoshiro128**, Marsaglia's disc-to-sphere map (d = 3), polar-method normals (d ≥ 4), fdlibm's logarithm, the same bits on every host | `ot-core::directions` | stable | the 0.2.0 TypeScript code's recorded output, bit for bit; the reference xoshiro128** stream |
+| LP-duality certificate of an exact result (`emdVerify`): feasibility, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves | `ot-core::certificate` | stable | the recorded verdicts and messages of an earlier TypeScript implementation; that code as a differential oracle |
+| Reproducible unit directions on the sphere (`randomDirections`): xoshiro128**, Marsaglia's disc-to-sphere map (d = 3), polar-method normals (d ≥ 4), fdlibm's logarithm, the same bits on every host | `ot-core::directions` | stable | the recorded output of an earlier TypeScript implementation, bit for bit; the reference xoshiro128** stream |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver (parity scenarios in headless Chrome) |
 | **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU; imported from `@topolab/ot-wasm/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
 
 Stable means part of the API that this package intends to keep: a change to it
-is listed in a migration guide. Experimental means it may change or go away in
+is listed in [CHANGELOG.md](CHANGELOG.md). Experimental means it may change or go away in
 any release. The label, not the entry point, tells which is which:
 `gromovWasserstein` and `barycenter`'s `debiased: true` are experimental and are
 exported from the root, while the `@topolab/ot-wasm/experimental` entry holds
@@ -389,11 +387,9 @@ cannot represent (see Precision).
   needs equal masses. It does not restart a stalled cold start on the
   ε-scaling schedule as `sinkhorn` does; use `sinkhorn` for balanced problems.
 - `randomDirections` gives the same bits on every host for a seed (seeds
-  that differ by a multiple of 2³² give the same stream). Before
-  2026-10-15 it was TypeScript and called `Math.log` for d ≥ 4, which V8
-  computes differently on arm64 than on x86-64: those outputs depended on
-  the host: on arm64, 114 of the 234 d ≥ 4 cases of the fixture grid differ
-  from today's output.
+  that differ by a multiple of 2³² give the same stream): for d ≥ 4 it takes
+  fdlibm's logarithm, not `Math.log`, which V8 computes differently on arm64
+  than on x86-64.
 - Rosetta for Linux (Docker Desktop's linux/amd64 containers on Apple
   silicon) mis-executes two x86-64 patterns that V8 emits for f64x2 lane
   reads. The build reads every lane through an integer lane instead

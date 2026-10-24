@@ -19,7 +19,7 @@ Perf targets are for a 2024-class laptop (Apple M-series or comparable) in Chrom
 | `wasm-bindgen` surface + TypeScript wrapper + `scripts/build_wasm.sh` | done (119 KB .wasm) | `wasm-bindgen-test`, Node tests reuse fixtures | `.wasm` under 300 KB gzipped |
 | WGSL Sinkhorn (on-the-fly cost, tiled online LSE, residual reduction) | done (parity 1e-6; n=8192 in 0.5 s) | CPU f64 parity within ADR-005 bound | n=m=10⁴, ε/‖C‖∞=1e-3: under 50 ms per 100 iterations |
 | CI: native tests, wasm build, headless-Chrome GPU test, size budget | done (GPU job needs a self-hosted `gpu` runner) | | |
-| README with CPU and GPU examples, CHANGELOG 0.1.0 | done | | |
+| README with CPU and GPU examples, CHANGELOG 0.1.0 (now in `docs/DEVELOPMENT_HISTORY.md`) | done | | |
 
 Exit criterion. `cargo test --release`, `npm test`, and the GPU parity test all green in CI; tagged `v0.1.0`.
 

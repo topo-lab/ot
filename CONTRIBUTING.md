@@ -50,7 +50,7 @@ them):
 | Rust oracle tests | POT 0.9.6 (`sinkhorn_log`, `emd`, `wasserstein_1d`, `sliced`, `unbalanced`, `barycenter`, `entropic_gromov`), SciPy (`cdist` for every metric, `linear_sum_assignment`, HiGHS LP), exact integer min-cost flow (networkx, for tiny cost scales and separated clusters), 1-D Gaussian closed form, GUDHI 3.12 and Hera (persistence diagrams; also scaled by 10^±60, and with a shifted copy 10^3 or 10^6 away whose share is solved on its own), brute force |
 | Rust property tests (proptest) | unit directions that depend on the seed modulo 2³² and not on how they are requested, a certificate that holds for optima and catches tampering, duality certificate, transpose symmetry, scale invariance of `emd` (k = 10^-150 … 10^150), marginal feasibility, `OT_ε ≥ EMD`, `S_ε ≥ 0`, 1-D = simplex, mass bounds, diagram distances = brute force with metric axioms |
 | Rust validation, audit and transport regression tests | every error path of every public function; non-finite controls, unbounded ε schedules and derived overflow; barycenter and GW stopping certificates, initial plans and starts that differ; small residual masses on the line; certificates of unequal masses |
-| TypeScript contract (`ot-core`, native) | `randomDirections` (468 cases: SHA-256 of every output and its first and last rows, bit for bit) and `emdVerify` (187 cases: verdicts and messages word for word) as the 0.2.0 TypeScript code returned them; fdlibm's `log` against V8's `Math.log` (x86-64) on 2,866 arguments and JavaScript's spelling of numbers on 2,704 |
+| TypeScript contract (`ot-core`, native) | `randomDirections` (468 cases: SHA-256 of every output and its first and last rows, bit for bit) and `emdVerify` (187 cases: verdicts and messages word for word) as an earlier TypeScript implementation returned them; fdlibm's `log` against V8's `Math.log` (x86-64) on 2,866 arguments and JavaScript's spelling of numbers on 2,704 |
 | Binding logic tests (`ot-wasm::api`, native) | every export and error path, the packed layouts, the TypeScript parameter names in error messages and which errors are `RangeError`s |
 | wasm-bindgen wrapper tests (real wasm in Node) | every `#[wasm_bindgen]` export, JS `RangeError` and `Error` mapping, the assignment kernels |
 | Node package tests | the `randomDirections` and `emdVerify` fixtures again through the TypeScript API (216 `emdVerify` cases with the TypeScript plumbing of arrays, typed arrays and argument errors), and differentials against the old TypeScript code (2,000 `randomDirections` calls, 20,000 `emdVerify` results); all 105 fixture cases again through the compiled wasm and the TypeScript API (SciPy `cdist` for every metric included, POT's default exponents of `wasserstein1d` and `slicedWasserstein`); the experimental POT corpus; each entry point's exports pinned against this README; `load`, `unload` and `isLoaded`; results that survive `postMessage` whole; `TypeError` and `RangeError` naming the parameter; integer controls, fail-closed `emdVerify`, convergence diagnostics, budget exhaustion, GPU host preflight, `dispose` and `using`, JavaScript's spelling of numbers in wasm errors |
@@ -78,7 +78,11 @@ section lists, and `packages/ot-wasm/test/exports.test.mjs` fails otherwise
 (its run-time exports, its declared types and the README's tables). Results
 are plain data (`test/plain_data.test.mjs`); a bad argument throws a
 `TypeError` or `RangeError` naming the parameter. A change to a name records
-the old and the new call in the CHANGELOG.
+the old and the new call in CHANGELOG.md.
+
+Add an entry under `[Unreleased]` in CHANGELOG.md for every user-visible
+change. `docs/DEVELOPMENT_HISTORY.md` is the record from before the first
+public release; it is cited as evidence and gets no new entries.
 
 ## Oracles and parity
 

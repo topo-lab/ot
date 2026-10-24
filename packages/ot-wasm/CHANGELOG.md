@@ -1,0 +1,47 @@
+# Changelog
+
+Every user-visible change to `@topolab/ot-wasm` is listed here. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
+follow [Semantic Versioning](https://semver.org/), under which a 0.x version
+promises no compatibility.
+
+## [Unreleased] — first public release
+
+- **Entry points.** `@topolab/ot-wasm` (the root), `@topolab/ot-wasm/experimental`
+  (`GpuMatmul`, `GpuMatrix`), the binary `@topolab/ot-wasm/ot.wasm` for
+  `load(source)`, and `@topolab/ot-wasm/package.json`.
+- **Loading.** `load`, `unload`, `isLoaded` and `version`; the functions that
+  need the module throw until `load()` resolves. Without an argument `load()`
+  reads the packaged binary (from the file in Node, by `fetch` in a browser).
+- **Costs.** `pairwiseCost` (squared Euclidean, Euclidean, Minkowski distance)
+  and `pointCloud`.
+- **Exact OT.** `emd` by network simplex (equal-mass square problems up to
+  n = 512 first as assignments), with the potentials, and `emdVerify`, its
+  LP-duality certificate.
+- **Entropic OT.** `sinkhorn` (stabilised kernel scaling with over-relaxation
+  by default, log-domain fallback, ε-scaling), `sinkhornPlan`,
+  `sinkhornDivergence`, KL-unbalanced `sinkhornUnbalanced`, fixed-support
+  `barycenter` (`debiased: true` experimental) and entropic
+  `gromovWasserstein` (experimental).
+- **WebGPU.** `GpuSinkhorn`: log-domain Sinkhorn in f32 between point clouds of
+  at most four coordinates, with the cost computed on the fly (no n×m matrix),
+  balanced or unbalanced. `GpuMatmul` (experimental): f32 matrix products.
+- **One-dimensional and sliced.** `wasserstein1d`, `slicedWasserstein` and
+  `randomDirections` (the same bits on every host for a seed).
+- **Persistence diagrams.** The exact `diagramWasserstein` and
+  `diagramBottleneck` between the pairs of one homology dimension, with the
+  matching.
+- **Errors.** `TypeError` or `RangeError` naming the parameter for a bad
+  argument, `Error` for a failure inside the engine or a call before `load()`.
+  An input too large for the module's memory is a `RangeError` with
+  `code: 'TOO_LARGE'` and a `details` object (types `CapacityError`,
+  `CapacityDetails`); the instance is replaced before the error is thrown, so
+  the next call needs no `load()`.
+- **Runtimes.** ES modules only, no runtime dependencies. Node.js 20 or later,
+  or a browser with WebAssembly SIMD, bulk memory and non-trapping
+  float-to-integer conversion; WebGPU only for `GpuSinkhorn` and `GpuMatmul`.
+- **Licence.** MIT (LICENSE); third-party notices in THIRD_PARTY_LICENSES.md.
+
+The record of development before this release, with the measurements and
+oracles that the documents and tests cite, is `docs/DEVELOPMENT_HISTORY.md` in
+the source repository.
