@@ -2,7 +2,7 @@
 
 Status on 2026-10-15: the six commits of this experiment were landed on main
 together, with the certification of `a2ddd7a` (the `converged` change in
-`CHANGELOG.md`), on branch `land/sinkhorn-certified`. The warnings below
+`docs/DEVELOPMENT_HISTORY.md`), on branch `land/sinkhorn-certified`. The warnings below
 about `1d9e223` alone describe that commit before certification; they do not
 describe main. The current contract is `docs/NUMERICAL_CONTRACTS.md`. The
 `_scratch/` paths below are outside this repository and are not published.
