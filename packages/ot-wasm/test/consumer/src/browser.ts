@@ -1,5 +1,5 @@
 // A browser app built by a bundler (Vite): load() with no argument, as the
-// README documents for browsers, so the bundler has to emit the wasm that the
+// README documents, so the bundler has to emit the wasm that the
 // package's code locates with new URL(…, import.meta.url). It also imports the
 // "./ot.wasm" export as an asset URL and checks that it is the same binary.
 // With WebGPU it passes an explicit device and uses `using` for GpuMatmul.

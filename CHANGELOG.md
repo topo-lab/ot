@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+### Fixed: `load()` in Node, stalled Sinkhorn cold starts, `Vec` contract (2026-10-25)
+
+- `load()` without an argument now works in Node (20, 22 and 24): the packaged
+  binary is read from the file with `node:fs` instead of `fetch`, which does not
+  read `file:` URLs there. A `file:` URL (or its string) passed to `load` is read
+  the same way. `node:fs` is reached through `process.getBuiltinModule` (or an
+  import whose specifier is built at run time), so browser bundles see no
+  dependency on it; in a browser `load()` still fetches the binary that the
+  bundler emits for the glue's `new URL(…, import.meta.url)`, and the shipped
+  types still need neither the DOM lib nor `@types/node`. The README examples
+  call `load()` in Node; the consumer test loads with `load()` first in its
+  DOM-free Node project, then from the bytes, a `file:` URL and a compiled module.
+- Balanced `sinkhorn` (default `method: "log"` with over-relaxation) no longer
+  stalls on a cold start. For a cost spread below 1500 ε it skips the ε-scaling
+  levels and starts at the target ε from zero, which can enter a phase in which
+  the marginal error falls only like `1/t`: the README's three points with
+  `reg: 0.05` ran 10,000 sweeps and stopped at a marginal error of 4.4e-5
+  (`converged: false`), and `reg` 0.02 and 0.01 did the same. Now, when the
+  error does not halve over a window of 50 sweeps, the solve starts again from
+  zero on the ε-scaling schedule within the same `maxIter` (179 sweeps at 0.05,
+  181 at 0.01, cost 1.333333). `sinkhornUnbalanced` is unchanged: a finite
+  `regM` contracts, and with `regM: Infinity` (balanced) the same three points
+  still stall; the restart there would put the binary over its 256 KiB budget,
+  so the README points balanced problems to `sinkhorn`. Results on the comparison
+  inputs (n = 512 and 1024, ε from 0.05 to 5e-4) are unchanged sweep for sweep;
+  the README example at `reg: 0.1`, whose final rate is slow, takes 3612 sweeps
+  instead of 2896 and gives the same printed values.
+- `Vec` stays `Float64Array | number[]`, as in `@topolab/tda-wasm`: TypeScript
+  (4.9 to 7.1) already rejects a `Float32Array` or other typed array there, and
+  the run-time check throws a `TypeError` naming the parameter. Both are now
+  pinned: `@ts-expect-error` lines in the consumer test and a run-time test of
+  the CPU solvers. Convert with `Float64Array.from(v)`.
+- The README's TypeScript examples are type-checked after the quick start by
+  `test/readme_examples.test.mjs`, besides the JavaScript examples it runs.
+
 ### Fixed: `LoadSource` compiles without the DOM lib (2026-10-24)
 
 - `LoadSource` (the argument of `load`) no longer names the DOM-only types

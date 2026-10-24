@@ -72,3 +72,19 @@ test("unload while a load is in progress: that load rejects and drops its instan
   assert.equal(api.isLoaded(), true);
   assert.ok(Math.abs(api.emd([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 1]).cost - 1.1) < 1e-12);
 });
+
+test("in Node, load() without a source reads the packaged binary, and a file: URL or its string is read from the file", async () => {
+  const file = new URL("../pkg/ot_wasm_bg.wasm", import.meta.url);
+  for (const source of [undefined, file, file.href, Promise.resolve(file)]) {
+    api.unload();
+    await api.load(source);
+    assert.equal(api.isLoaded(), true, `load(${source === undefined ? "" : String(source)})`);
+    assert.ok(Math.abs(api.emd([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 1]).cost - 1.1) < 1e-12);
+  }
+  // a missing file is the file system's error, and the failed load is not kept
+  api.unload();
+  await assert.rejects(api.load(new URL("./no-such.wasm", file)), { code: "ENOENT" });
+  assert.equal(api.isLoaded(), false);
+  await api.load();
+  assert.equal(api.isLoaded(), true);
+});

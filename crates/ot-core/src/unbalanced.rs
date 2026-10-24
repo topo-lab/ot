@@ -150,7 +150,11 @@ pub fn sinkhorn_unbalanced(
             return Err(OtError::InvalidParameter("epsilon_scaling", r));
         }
     }
-    let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, opts.overrelaxation)?;
+    // The skipped schedule is not run if the single level stalls (as balanced
+    // `crate::sinkhorn` does): a finite ρ contracts at rate at most ρ/(ρ+ε)
+    // (module notes); for ρ = ∞, call the balanced solver.
+    let (schedule, _) =
+        kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, opts.overrelaxation)?;
     let state = LogState::new(a, b, cost);
     let mut f = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
     let mut g = memory_phase::capacity_repeat!(0.0, m, (m) as u64);

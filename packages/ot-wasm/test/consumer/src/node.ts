@@ -1,7 +1,8 @@
-// A Node user's program: load the module as the README documents for Node (the
-// bytes, read from the "./ot.wasm" export; `fetch` cannot read file: URLs), run
-// every export, unload and load again from a compiled WebAssembly.Module.
-// Prints one JSON line for the runner.
+// A Node user's program: load the module as the README documents (load()
+// without a source, which reads the packaged binary from the file), run every
+// export, unload and load again from the bytes of the "./ot.wasm" export, from
+// its file: URL and from a compiled WebAssembly.Module. Prints one JSON line
+// for the runner.
 import { readFile } from "node:fs/promises";
 import { emd, isLoaded, load, unload, version } from "@topolab/ot-wasm";
 import type { LoadSource } from "@topolab/ot-wasm";
@@ -25,16 +26,28 @@ try {
 }
 check(before.includes("await load() first"), `a call before load() throws: ${before}`);
 
-const bytes = await readFile(new URL(import.meta.resolve("@topolab/ot-wasm/ot.wasm")));
-const source: LoadSource = bytes;
-await load(source);
+const loads: string[] = [];
+await load();
+loads.push("load()");
 const cpu = runCpu(expectedVersion);
 const gpu = await runGpu();
 
 unload();
 check(!isLoaded(), "unload()");
+const wasmUrl = new URL(import.meta.resolve("@topolab/ot-wasm/ot.wasm"));
+const bytes = await readFile(wasmUrl);
+const source: LoadSource = bytes;
+await load(source);
+check(isLoaded() && version() === expectedVersion, "load(bytes) after unload()");
+loads.push("load(bytes)");
+unload();
+await load(wasmUrl);
+check(isLoaded() && version() === expectedVersion, "load(file: URL) after unload()");
+loads.push("load(file: URL)");
+unload();
 await load(await WebAssembly.compile(bytes));
 check(isLoaded() && version() === expectedVersion, "load(WebAssembly.Module) after unload()");
+loads.push("load(WebAssembly.Module)");
 unload();
 
-console.log(JSON.stringify({ runtime: `node ${process.version}`, version: expectedVersion, cpu, gpu }));
+console.log(JSON.stringify({ runtime: `node ${process.version}`, version: expectedVersion, loads, cpu, gpu }));

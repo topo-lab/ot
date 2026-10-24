@@ -30,6 +30,53 @@ export type LoadSource =
   | CompiledModule
   | Promise<string | Request | URL | Response | ModuleBytes | CompiledModule>;
 
+/**
+ * Node's `process`, read off `globalThis` so that the package's types need
+ * neither @types/node nor the DOM lib.
+ */
+const nodeProcess = (globalThis as { process?: { versions?: { node?: unknown }; getBuiltinModule?: (id: string) => unknown } }).process;
+const isNode = typeof nodeProcess?.versions?.node === "string";
+
+/** What {@link nodeReadFile} needs of `node:fs/promises`. */
+type ReadFile = (path: URL) => Promise<Uint8Array>;
+
+/**
+ * Node's `readFile`, reached so that no bundler sees a dependency on
+ * `node:fs`: a literal `import("node:fs/promises")` fails or warns in
+ * browser bundles (esbuild, webpack 5, Vite), although this branch only runs
+ * in Node. `process.getBuiltinModule` (Node 20.16 and 22.3 and later) needs
+ * no import; the fallback builds the specifier at run time, which bundlers
+ * leave alone.
+ */
+async function nodeReadFile(): Promise<ReadFile> {
+  const get = nodeProcess?.getBuiltinModule;
+  const fs = (typeof get === "function"
+    ? get.call(nodeProcess, "node:fs/promises")
+    : await import(/* @vite-ignore */ /* webpackIgnore: true */ ["node", "fs/promises"].join(":"))) as { readFile: ReadFile };
+  return fs.readFile;
+}
+
+/**
+ * The binary next to the compiled code (dist/src/load.js → pkg/), built at
+ * run time: a literal `new URL("…", import.meta.url)` here would make
+ * bundlers emit the binary a second time (the glue's own
+ * `new URL("ot_wasm_bg.wasm", import.meta.url)` is the one they rewrite).
+ */
+const packagedWasm = (): URL => new URL(["..", "..", "pkg", "ot_wasm_bg.wasm"].join("/"), import.meta.url);
+
+/**
+ * In Node, where `fetch` does not read `file:` URLs, the bytes of a `file:`
+ * source (and of the packaged binary when there is no source); anything else
+ * is passed on to wasm-bindgen's loader as it is.
+ */
+async function resolveSource(source: LoadSource | undefined): Promise<LoadSource | undefined> {
+  if (!isNode) return source;
+  const s = await source;
+  const url = s === undefined ? packagedWasm() : s instanceof URL ? s : typeof s === "string" && s.startsWith("file:") ? new URL(s) : undefined;
+  if (url === undefined || url.protocol !== "file:") return s;
+  return (await nodeReadFile())(url);
+}
+
 /** The load in progress or done, `null` when none is. */
 let ready: Promise<void> | null = null;
 /** Settles when the last load started has settled: a new load waits for it, so two never instantiate at once. */
@@ -42,9 +89,11 @@ let generation = 0;
 const resets: (() => void)[] = [];
 
 /**
- * Load the module. Without `source` it is fetched from `ot.wasm` next to
- * the package's code (`@topolab/ot-wasm/ot.wasm`), which bundlers that
- * understand `new URL(…, import.meta.url)` resolve.
+ * Load the module. Without `source` it is read from `ot.wasm` next to the
+ * package's code (`@topolab/ot-wasm/ot.wasm`): from the file in Node, by
+ * `fetch` in a browser, where bundlers that understand
+ * `new URL(…, import.meta.url)` resolve it. In Node a `file:` URL (or its
+ * string) is read from the file too.
  *
  * Calling `load` again while a load is in progress or done returns the same
  * promise and ignores `source`; a failed load is not kept, so a later call
@@ -54,7 +103,8 @@ export function load(source?: LoadSource): Promise<void> {
   if (!ready) {
     const mine = generation;
     const p = settled
-      .then(() => init({ module_or_path: source }))
+      .then(() => resolveSource(source))
+      .then((s) => init({ module_or_path: s }))
       .then(
         (w) => {
           if (mine !== generation) {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { load, sinkhorn, sinkhornDivergence, sinkhornUnbalanced, emd, slicedWasserstein, randomDirections, barycenter, gromovWasserstein } from "../dist/src/index.js";
+import { load, sinkhorn, sinkhornDivergence, sinkhornUnbalanced, emd, slicedWasserstein, randomDirections, barycenter, gromovWasserstein, wasserstein1d, diagramBottleneck, pairwiseCost, pointCloud } from "../dist/src/index.js";
 await load(readFileSync(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url)));
 const H = [0.5, 0.5], C = [0, 1, 1, 0];
 const line = (...v) => ({ coords: Float64Array.from(v), d: 1 });
@@ -67,6 +67,36 @@ test("required options are TypeErrors when missing", () => {
   assert.throws(() => barycenter(H, 2, C, [1]), { name: "TypeError", message: "reg must be a number, got undefined" });
   assert.throws(() => gromovWasserstein(C, C, H, H), { name: "TypeError", message: "reg must be a number, got undefined" });
   assert.throws(() => slicedWasserstein(line(0), line(1)), { name: "TypeError", message: "projections must be a Float64Array or an array of numbers, got undefined" });
+});
+
+test("a relaxed cold start that stalls restarts on the ε schedule: the README's three points converge at small reg", () => {
+  // before: 10,000 sweeps, marginal error 4.4e-5, converged false, for reg 0.05, 0.02 and 0.01
+  const M = pairwiseCost(pointCloud([[0, 0], [1, 0], [0, 1]]), pointCloud([[1, 1], [2, 0], [0, 2]]));
+  const w = [1 / 3, 1 / 3, 1 / 3];
+  for (const reg of [0.05, 0.02, 0.01]) {
+    const r = sinkhorn(w, w, M, { reg });
+    assert.ok(r.converged && r.marginalError <= 1e-9 && r.iterations < 300, `reg ${reg}: ${r.iterations} sweeps, ${r.marginalError}`);
+    assert.equal(r.cost.toFixed(6), "1.333333");
+  }
+  // without ε-scaling there is nothing to restart on: the run says it did not converge
+  assert.equal(sinkhorn(w, w, M, { reg: 0.05, epsilonScaling: 0 }).converged, false);
+});
+
+test("a Vec is a Float64Array or an array of numbers: other typed arrays are TypeErrors, as the type says", () => {
+  // test/consumer/src/misuse.ts holds the matching @ts-expect-error lines
+  for (const T of [Float32Array, Int32Array, Uint8Array]) {
+    const v = new T([1, 1]);
+    const message = `a must be a Float64Array or an array of numbers, got a ${T.name}`;
+    assert.throws(() => emd(v, H, C), { name: "TypeError", message });
+    assert.throws(() => sinkhorn(v, H, C, { reg: 0.1 }), { name: "TypeError", message });
+    assert.throws(() => sinkhornUnbalanced(v, H, C, { reg: 0.1, regM: 1 }), { name: "TypeError", message });
+    assert.throws(() => emd(H, H, new T(4)), { name: "TypeError", message: `M must be a Float64Array or an array of numbers, got a ${T.name}` });
+    assert.throws(() => wasserstein1d(v, H), { name: "TypeError", message: `x must be a Float64Array or an array of numbers, got a ${T.name}` });
+    assert.throws(() => diagramBottleneck(v, H), { name: "TypeError", message: `D must be a Float64Array or an array of numbers, got a ${T.name}` });
+    assert.throws(() => slicedWasserstein(line(0), line(1), { projections: new T([1]) }), { name: "TypeError", message: `projections must be a Float64Array or an array of numbers, got a ${T.name}` });
+  }
+  // converted, it is accepted
+  assert.equal(emd(Float64Array.from(new Float32Array([0.5, 0.5])), H, C).cost, 0);
 });
 
 test("derived numerical overflow is rejected by experimental solvers", () => {

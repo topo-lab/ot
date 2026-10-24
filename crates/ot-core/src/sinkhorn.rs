@@ -202,10 +202,11 @@ pub fn sinkhorn(
         return symmetric_sinkhorn(a, cost, opts);
     }
     let state = LogState::new(a, b, cost);
-    // With over-relaxed sweeps, ε-scaling's warm starts only pay off when the
-    // cost spread is large against ε (see `kernel::SCALING_SPREAD`).
+    // With over-relaxed sweeps, ε-scaling's warm starts usually only pay off
+    // when the cost spread is large against ε (see `kernel::SCALING_SPREAD`);
+    // `fallback` is the schedule to restart on if the single level stalls.
     let relaxed = opts.method == Method::Log && opts.overrelaxation;
-    let schedule = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, relaxed)?;
+    let (schedule, fallback) = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, relaxed)?;
     let mut f = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
     let mut g = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
     // The full residual is authoritative, including for zero tolerance and
@@ -213,7 +214,20 @@ pub fn sinkhorn(
     let (iterations, transport_cost, marginal_error) = match opts.method {
         Method::Log => {
             let mut s = Scaling::new(&state);
-            let result = s.run(&mut f, &mut g, &schedule, opts, None);
+            let watch = fallback.is_some().then(kernel::Progress::new);
+            let mut result = s.run(&mut f, &mut g, &schedule, opts, None, watch);
+            if let (true, Some(full)) = (result.stalled, fallback) {
+                // The cold start stalled: start again from zero on the ε
+                // schedule, with the sweeps left of the target level's budget.
+                s.reset(&mut f, &mut g);
+                let rest = SinkhornOptions {
+                    max_iter: opts.max_iter - result.iterations,
+                    ..opts.clone()
+                };
+                let spent = result.iterations;
+                result = s.run(&mut f, &mut g, &full, &rest, None, None);
+                result.iterations += spent;
+            }
             let (tc, err, _) = result.statistics.expect("kernel statistics requested");
             s.absorb(&mut f, &mut g, opts.reg);
             (result.iterations, tc, err)
@@ -325,7 +339,7 @@ pub(crate) fn scaling_plan_warm(
     let state = LogState::new(a, b, cost);
     let mut s = Scaling::new(&state);
     // Certify the same materialized arithmetic that the caller receives.
-    let result = s.run(f, g, &[opts.reg], opts, Some(plan));
+    let result = s.run(f, g, &[opts.reg], opts, Some(plan), None);
     s.absorb(f, g, opts.reg);
     (result.iterations, result.converged)
 }
@@ -419,6 +433,9 @@ struct ScalingResult {
     iterations: usize,
     converged: bool,
     statistics: Option<PlanStatistics>,
+    /// The target level stopped because its [`kernel::Progress`] test failed
+    /// (no statistics then; the caller restarts on the ε schedule).
+    stalled: bool,
 }
 
 /// Balanced scaling iterations on the stabilised kernel.
@@ -449,6 +466,14 @@ impl<'s, 'a> Scaling<'s, 'a> {
     fn absorb(&mut self, f: &mut [f64], g: &mut [f64], eps: f64) {
         kernel::absorb(f, &mut self.u, eps);
         kernel::absorb(g, &mut self.v, eps);
+    }
+
+    /// Back to the cold start: zero potentials, unit scalings.
+    fn reset(&mut self, f: &mut [f64], g: &mut [f64]) {
+        f.fill(0.0);
+        g.fill(0.0);
+        self.u.fill(1.0);
+        self.v.fill(1.0);
     }
 
     fn rebuild(&mut self, f: &[f64], g: &[f64], eps: f64) {
@@ -532,6 +557,7 @@ impl<'s, 'a> Scaling<'s, 'a> {
         schedule: &[f64],
         opts: &SinkhornOptions,
         mut plan: Option<&mut [f64]>,
+        mut progress: Option<kernel::Progress>,
     ) -> ScalingResult {
         let n_levels = schedule.len();
         let coarse_tol = coarse_tol(self.p.a, opts.tol);
@@ -599,13 +625,18 @@ impl<'s, 'a> Scaling<'s, 'a> {
                 if !last && (coarse || delta < 1e-9) {
                     break;
                 }
+                // A stall at the end of the budget is an ordinary exhausted run.
+                if last && it < budget && progress.as_mut().is_some_and(|p| p.stalled(err)) {
+                    result.stalled = true;
+                    break;
+                }
                 if kernel::out_of_range(&self.u) || kernel::out_of_range(&self.v) {
                     self.absorb(f, g, eps);
                     self.rebuild(f, g, eps);
                 }
             }
             result.iterations += it;
-            if last {
+            if last && !result.stalled {
                 // Includes a feasible initial iterate with a zero budget.
                 result.converged = hit;
                 if !hit {
@@ -1258,7 +1289,7 @@ mod tests {
                         tol,
                         ..Default::default()
                     };
-                    let result = scaling.run(&mut f, &mut g, &[0.8, 0.4, 0.2], &opts, None);
+                    let result = scaling.run(&mut f, &mut g, &[0.8, 0.4, 0.2], &opts, None, None);
                     assert_eq!(
                         result.statistics,
                         Some(scaling.plan_stats(&f, &g, opts.reg))
@@ -1658,6 +1689,81 @@ mod tests {
             .unwrap();
             assert_eq!(r1.f == r2.f, reg == 4e-3, "ε {reg}");
         }
+    }
+
+    #[test]
+    fn a_stalled_cold_start_restarts_on_the_epsilon_schedule() {
+        // The README's three points: x = (0,0), (1,0), (0,1), y = (1,1),
+        // (2,0), (0,2), squared distances. The plan is close to a
+        // permutation; from zero at ε ≤ 0.05 the relaxed sweeps enter a 1/t
+        // phase (10,000 sweeps left the marginal error at 4.4e-5), while the
+        // ε schedule converges in about 30 sweeps.
+        let a = [1.0 / 3.0; 3];
+        let c = [2.0, 4.0, 4.0, 1.0, 1.0, 5.0, 1.0, 5.0, 1.0];
+        for reg in [0.05, 0.02, 0.01] {
+            let opts = SinkhornOptions {
+                reg,
+                ..Default::default()
+            };
+            let r = sinkhorn(&a, &a, &c, &opts).unwrap();
+            assert!(
+                r.converged,
+                "ε {reg}: {} after {}",
+                r.marginal_error, r.iterations
+            );
+            assert!(
+                (r.transport_cost - 4.0 / 3.0).abs() < 1e-6,
+                "ε {reg}: {}",
+                r.transport_cost
+            );
+            // three windows of the progress test, then the schedule
+            assert!(
+                r.iterations <= 3 * kernel::PROGRESS_WINDOW + 40,
+                "ε {reg}: {}",
+                r.iterations
+            );
+            // the restart is the scheduled solve from zero, sweep for sweep
+            let (_, full) = kernel::schedule_for(&c, reg, opts.epsilon_scaling, true).unwrap();
+            let state = LogState::new(&a, &a, &c);
+            let mut s = Scaling::new(&state);
+            let (mut f, mut g) = (vec![0.0; 3], vec![0.0; 3]);
+            let scheduled = s.run(&mut f, &mut g, &full.unwrap(), &opts, None, None);
+            s.absorb(&mut f, &mut g, reg);
+            assert_eq!((r.f, r.g), (f, g), "ε {reg}");
+            assert_eq!(
+                r.iterations,
+                3 * kernel::PROGRESS_WINDOW + scheduled.iterations
+            );
+            // the remaining budget is respected
+            let short = SinkhornOptions {
+                max_iter: 3 * kernel::PROGRESS_WINDOW + 5,
+                ..opts.clone()
+            };
+            let r = sinkhorn(&a, &a, &c, &short).unwrap();
+            assert!(
+                r.iterations <= short.max_iter + full_coarse_sweeps(&c, reg),
+                "ε {reg}: {}",
+                r.iterations
+            );
+        }
+        // without ε-scaling there is nothing to fall back to: the stall is reported
+        let r = sinkhorn(
+            &a,
+            &a,
+            &c,
+            &SinkhornOptions {
+                reg: 0.05,
+                epsilon_scaling: None,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(!r.converged && r.iterations == 10_000);
+    }
+
+    /// At most `LEVEL_BUDGET` sweeps per coarse level of the schedule.
+    fn full_coarse_sweeps(c: &[f64], reg: f64) -> usize {
+        (kernel::schedule(c, reg, Some(0.5)).unwrap().len() - 1) * LEVEL_BUDGET
     }
 
     #[test]

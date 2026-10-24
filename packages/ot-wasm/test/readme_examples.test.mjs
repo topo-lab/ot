@@ -7,13 +7,17 @@
  * that Node resolves the package name through the package's own `exports`, as
  * it does for a user. A `console.log` line without a value comment, a block
  * that prints more or fewer times than it has comments, and a block that throws
- * all fail. Blocks marked ```ts (browser and WebGPU code) are not run.
+ * all fail. Blocks marked ```ts (browser and WebGPU code) are not run here but
+ * type-checked, each after the quick start (whose names they use), against the
+ * package's declarations with the DOM and WebGPU types; the consumer test
+ * (test/consumer) runs the same calls in a browser.
  *
  * Values are compared exactly (assert.deepStrictEqual), typed arrays as arrays,
  * and a comment is read as a list of JavaScript values: `// true, '1.3334'` is
  * `[true, '1.3334']`.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import ts from "typescript";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,8 +25,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const PKG = fileURLToPath(new URL("..", import.meta.url));
 const readme = readFileSync(`${PKG}README.md`, "utf8");
 
-/** The ```js blocks, each with the heading it sits under and its first line number. */
-function jsBlocks(text) {
+/** The ```js blocks (or those of another language), each with the heading it sits under and its first line number. */
+function jsBlocks(text, lang = "js") {
   const lines = text.split("\n");
   const out = [];
   let heading = "";
@@ -32,7 +36,7 @@ function jsBlocks(text) {
       let j = i + 1;
       while (j < lines.length && lines[j] !== "```") j++;
       assert.ok(j < lines.length, `README.md line ${i + 1}: a code block is not closed`);
-      if (fence[1] === "js") out.push({ heading, line: i + 2, code: lines.slice(i + 1, j).join("\n") });
+      if (fence[1] === lang) out.push({ heading, line: i + 2, code: lines.slice(i + 1, j).join("\n") });
       i = j;
       continue;
     }
@@ -106,3 +110,28 @@ for (const block of blocks) {
     got.forEach((args, k) => assert.deepStrictEqual(plain(args), want[k].value, `README.md line ${want[k].line}: // ${want[k].source}`));
   });
 }
+
+const tsBlocks = jsBlocks(readme, "ts");
+
+test("the README's TypeScript examples type-check after the quick start", () => {
+  assert.equal(tsBlocks.length, 2, "the ```ts blocks: load(url) and GpuSinkhorn");
+  const dir = mkdtempSync(`${PKG}test/.readme-`);
+  try {
+    // what Vite's client types declare for `?url` imports
+    writeFileSync(`${dir}/env.d.ts`, 'declare module "*?url" { const url: string; export default url; }\n');
+    const files = tsBlocks.map((block, k) => {
+      const file = `${dir}/block${k}.ts`;
+      writeFileSync(file, `${blocks[0].code}\n${block.code}\n`);
+      return file;
+    });
+    const options = { strict: true, noEmit: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, lib: ["lib.es2022.d.ts", "lib.dom.d.ts"], types: ["@webgpu/types"], skipLibCheck: true };
+    const program = ts.createProgram([`${dir}/env.d.ts`, ...files], options);
+    const diagnostics = ts.getPreEmitDiagnostics(program).map((d) => {
+      const at = d.file ? `${d.file.fileName.split("/").pop()}:${d.file.getLineAndCharacterOfPosition(d.start).line + 1}: ` : "";
+      return at + ts.flattenDiagnosticMessageText(d.messageText, "\n");
+    });
+    assert.deepEqual(diagnostics, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
