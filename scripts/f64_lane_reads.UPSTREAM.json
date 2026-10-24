@@ -1,15 +1,15 @@
 {
   "repository": "https://github.com/topo-lab/tda-wasm",
-  "commit": "54c731cd6db215c3e12945bc7d80c790e31071e4",
-  "note": "Verbatim copies; their comments name tda-wasm paths (scripts/build_wasm.sh, test/rosetta_lane_reads.test.mjs, scripts/rosetta_check.sh). Here the build step is in scripts/build_wasm.sh, the test is packages/ot-wasm/test/rosetta_lane_reads.test.mjs and the Docker check scripts/rosetta_check.sh. Since the release preparation the copies differ from that commit by one comment (the reference to a private research folder was replaced by a pointer to CHANGELOG.md); the recorded hashes are those of the edited copies. Re-copy with --from once tda-wasm carries the same edit.",
+  "commit": "1fbe0663d59cb4cf9858f9b46e79b02a4e3d361e",
+  "note": "Verbatim copies; their comments name tda-wasm paths (scripts/build_wasm.sh, test/rosetta_lane_reads.test.mjs, scripts/rosetta_check.sh). Here the build step is in scripts/build_wasm.sh, the test is packages/ot-wasm/test/rosetta_lane_reads.test.mjs and the Docker check scripts/rosetta_check.sh.",
   "files": {
     "scripts/f64_lane_reads.mjs": {
       "copy": "scripts/f64_lane_reads.mjs",
-      "sha256": "9feaab3e35e8008176179cb092e6cec16acb52814e76b58668f0d58e86192ab5"
+      "sha256": "2b431efaaccd154c7ae631d0080d39496e4ed9da6a0b1184f069521437dd7662"
     },
     "test/fixtures/rosetta_probe.mjs": {
       "copy": "packages/ot-wasm/test/fixtures/rosetta_probe.mjs",
-      "sha256": "f99b5709170b06f78c2514ff75f7b874adacdb3c1a0632953f9da74afdb48170"
+      "sha256": "406b7fbc3a395a859303e18a54ad2dc2ad78800f77bfe356a1ded836d08dadad"
     }
   }
 }
