@@ -167,19 +167,19 @@ without procedural macros. Each is offered under MIT (and Apache-2.0); the MIT t
 | futures-core | 0.3.34 | MIT OR Apache-2.0 | MIT text 2 |
 | futures-task | 0.3.34 | MIT OR Apache-2.0 | MIT text 2 |
 | futures-util | 0.3.34 | MIT OR Apache-2.0 | MIT text 2 |
-| js-sys | 0.3.105 | MIT OR Apache-2.0 | MIT text 1 |
+| js-sys | 0.3.106 | MIT OR Apache-2.0 | MIT text 1 |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 | MIT text 3 |
 | pin-project-lite | 0.2.17 | Apache-2.0 OR MIT | MIT text 3 |
 | slab | 0.4.12 | MIT | MIT text 4 |
 | unicode-ident | 1.0.24 | (MIT OR Apache-2.0) AND Unicode-3.0 | MIT text 3 |
-| wasm-bindgen | 0.2.128 | MIT OR Apache-2.0 | MIT text 1 |
-| wasm-bindgen-shared | 0.2.128 | MIT OR Apache-2.0 | MIT text 1 |
+| wasm-bindgen | 0.2.129 | MIT OR Apache-2.0 | MIT text 1 |
+| wasm-bindgen-shared | 0.2.129 | MIT OR Apache-2.0 | MIT text 1 |
 | memory-phase | 0.1.0 | MIT | this repository (see above) |
 | musl-math | 0.2.0 | MIT | this repository (see above) |
 | ot-core | 0.2.0 | MIT AND BSL-1.0 AND SunPro | this repository (see above) |
 | ot-wasm | 0.2.0 | MIT | this repository (see above) |
 
-### MIT text 1: cfg-if 1.0.4, js-sys 0.3.105, wasm-bindgen 0.2.128, wasm-bindgen-shared 0.2.128
+### MIT text 1: cfg-if 1.0.4, js-sys 0.3.106, wasm-bindgen 0.2.129, wasm-bindgen-shared 0.2.129
 
 ```
 Copyright (c) 2014 Alex Crichton

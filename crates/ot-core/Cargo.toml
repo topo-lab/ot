@@ -30,7 +30,7 @@ serde = { version = "1", features = ["derive"] }
 # (the default parser can be one ulp off).
 serde_json = { version = "1", features = ["float_roundtrip"] }
 criterion = { version = "0.5", default-features = false }
-rand = "0.8"
+rand = "0.9"
 
 [[bench]]
 name = "solvers"
