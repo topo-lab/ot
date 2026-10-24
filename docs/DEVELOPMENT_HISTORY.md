@@ -115,7 +115,7 @@ Nothing was published and no repository setting changed; the licence is unchange
   allocation; accepted results retain their exact-distance contract.
 - Prepare reviewed npm archives and exercise installed-package/worker imports
   locally, without changing repository visibility or publishing anything.
-## Development under version 0.2.0
+## Internal development, 2026-09-14 to 2026-10-13 (unpublished)
 
 - Add data-only upstream OT regression fixtures with pinned provenance for
   POT, SciPy, LEMON and OTT-JAX, explicit scope exclusions and disagreement
@@ -1057,7 +1057,7 @@ First milestone. Rust core, wasm bindings, WebGPU Sinkhorn.
 - Oracles: POT 0.9.6 fixtures for every solver (`scripts/gen_fixtures.py`).
 - Docs: library/licence survey, algorithm memo, ADRs, team roster, roadmap.
 
-## Migration notes from 0.1 to 0.2 (2026-10-10)
+## Internal API change notes (2026-10-10)
 
 The text of `docs/MIGRATION-0.2.md`, removed before the first public release
 (0.1 was never published). The entry "The public API of the 2026-10
