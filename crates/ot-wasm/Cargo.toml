@@ -17,7 +17,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 memory-phase = { path = "../memory-phase" }
 ot-core = { path = "../ot-core" }
-wasm-bindgen = "0.2.128"
+wasm-bindgen = "0.2.129"
 js-sys = "0.3"
 
 [dev-dependencies]
