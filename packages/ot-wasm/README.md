@@ -386,7 +386,8 @@ cannot represent (see Precision).
   `iterations` for its three solves together. Inspect them before using
   the value.
 - `sinkhornUnbalanced` with `regM: Infinity` is balanced Sinkhorn and
-  needs equal masses.
+  needs equal masses. It does not restart a stalled cold start on the
+  ε-scaling schedule as `sinkhorn` does; use `sinkhorn` for balanced problems.
 - `randomDirections` gives the same bits on every host for a seed (seeds
   that differ by a multiple of 2³² give the same stream). Before
   2026-10-15 it was TypeScript and called `Math.log` for d ≥ 4, which V8

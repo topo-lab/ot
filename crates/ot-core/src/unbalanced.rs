@@ -150,31 +150,16 @@ pub fn sinkhorn_unbalanced(
             return Err(OtError::InvalidParameter("epsilon_scaling", r));
         }
     }
-    let (schedule, fallback) =
+    // The skipped schedule is not run if the single level stalls (as balanced
+    // `crate::sinkhorn` does): a finite ρ contracts at rate at most ρ/(ρ+ε)
+    // (module notes); for ρ = ∞, call the balanced solver.
+    let (schedule, _) =
         kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, opts.overrelaxation)?;
     let state = LogState::new(a, b, cost);
     let mut f = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
     let mut g = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
     let mut s = Unbalanced::new(&state, opts.reg_m);
-    // Only ρ = ∞ can stall: a finite ρ contracts at rate at most ρ/(ρ+ε)
-    // (module notes), and its residual need not halve every window there.
-    let watch = (fallback.is_some() && opts.reg_m == f64::INFINITY).then(kernel::Progress::new);
-    let (mut iterations, mut converged, stalled) = s.run(&mut f, &mut g, &schedule, opts, watch);
-    if let (true, Some(full)) = (stalled, fallback) {
-        // The balanced cold start stalled (as in `crate::sinkhorn`): start again from
-        // zero on the ε schedule, with the sweeps left of the target budget.
-        f.fill(0.0);
-        g.fill(0.0);
-        s.u.fill(1.0);
-        s.v.fill(1.0);
-        let rest = UnbalancedOptions {
-            max_iter: opts.max_iter - iterations,
-            ..opts.clone()
-        };
-        let (more, ok, _) = s.run(&mut f, &mut g, &full, &rest, None);
-        iterations += more;
-        converged = ok;
-    }
+    let (iterations, converged) = s.run(&mut f, &mut g, &schedule, opts);
     let (transport_cost, _, mass) = plan_stats(&s.k, cost, a, &s.u, b, &s.v, &mut s.bv, &mut s.t);
     kernel::absorb(&mut f, &mut s.u, opts.reg);
     kernel::absorb(&mut g, &mut s.v, opts.reg);
@@ -309,8 +294,7 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
         g: &mut [f64],
         schedule: &[f64],
         opts: &UnbalancedOptions,
-        mut progress: Option<kernel::Progress>,
-    ) -> (usize, bool, bool) {
+    ) -> (usize, bool) {
         let n_levels = schedule.len();
         let mut iters = 0;
         let mut converged = false;
@@ -335,7 +319,7 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
             // move by less than ε/10 per sweep (see the module notes).
             let lvl_tol = if last { opts.tol } else { opts.tol.max(0.1) };
             let mut relax = (last && opts.overrelaxation).then(Relax::new);
-            for it in 1..=budget {
+            for _ in 0..budget {
                 let omega = relax.as_ref().map_or(1.0, Relax::omega);
                 let delta = match self.sweep(f, g, eps, d, omega) {
                     Some(x) => x,
@@ -351,17 +335,13 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
                     }
                     break;
                 }
-                // A stall at the end of the budget is an ordinary exhausted run.
-                if last && it < budget && progress.as_mut().is_some_and(|p| p.stalled(delta)) {
-                    return (iters, false, true);
-                }
                 if kernel::out_of_range(&self.u) || kernel::out_of_range(&self.v) {
                     self.absorb(f, g, eps);
                     self.rebuild(f, g, eps);
                 }
             }
         }
-        (iters, converged, false)
+        (iters, converged)
     }
 }
 
@@ -369,40 +349,6 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
 mod tests {
     use super::*;
     use crate::sinkhorn::{sinkhorn, SinkhornOptions};
-
-    #[test]
-    fn infinite_reach_restarts_a_stalled_cold_start_and_finite_reach_never_does() {
-        // The three points of `crate::sinkhorn`'s stall test, at ε = 0.01.
-        let a = [1.0 / 3.0; 3];
-        let c = [2.0, 4.0, 4.0, 1.0, 1.0, 5.0, 1.0, 5.0, 1.0];
-        let opts = UnbalancedOptions {
-            reg: 0.01,
-            reg_m: f64::INFINITY,
-            ..Default::default()
-        };
-        let r = sinkhorn_unbalanced(&a, &a, &c, &opts).unwrap();
-        assert!(r.converged && r.iterations < 300, "{} sweeps", r.iterations);
-        assert!(
-            (r.transport_cost - 4.0 / 3.0).abs() < 1e-9,
-            "{}",
-            r.transport_cost
-        );
-        // a finite reach contracts: same sweeps as the single level without a schedule
-        let finite = UnbalancedOptions { reg_m: 1.0, ..opts };
-        let with = sinkhorn_unbalanced(&a, &a, &c, &finite).unwrap();
-        let without = sinkhorn_unbalanced(
-            &a,
-            &a,
-            &c,
-            &UnbalancedOptions {
-                epsilon_scaling: None,
-                ..finite.clone()
-            },
-        )
-        .unwrap();
-        assert!(with.converged);
-        assert_eq!((with.iterations, with.f), (without.iterations, without.f));
-    }
 
     #[test]
     fn large_reach_recovers_balanced() {

@@ -78,9 +78,6 @@ test("a relaxed cold start that stalls restarts on the ε schedule: the README's
     assert.ok(r.converged && r.marginalError <= 1e-9 && r.iterations < 300, `reg ${reg}: ${r.iterations} sweeps, ${r.marginalError}`);
     assert.equal(r.cost.toFixed(6), "1.333333");
   }
-  // regM: Infinity is balanced and restarts the same way
-  const u = sinkhornUnbalanced(w, w, M, { reg: 0.01, regM: Infinity });
-  assert.ok(u.converged && u.iterations < 300, `unbalanced: ${u.iterations} sweeps`);
   // without ε-scaling there is nothing to restart on: the run says it did not converge
   assert.equal(sinkhorn(w, w, M, { reg: 0.05, epsilonScaling: 0 }).converged, false);
 });

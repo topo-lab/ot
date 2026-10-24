@@ -187,8 +187,8 @@ pub(crate) fn out_of_range(scale: &[f64]) -> bool {
 /// (three points whose plan is close to a permutation, at ε = 0.05 for unit
 /// cost gaps, run 10,000 sweeps without reaching tol 1e-9, while the
 /// schedule converges in 29). So the skipped schedule comes back with the
-/// single level, and the solver switches to it when [`Progress`] reports a
-/// stall.
+/// single level, and balanced Sinkhorn switches to it when [`Progress`]
+/// reports a stall.
 pub(crate) const SCALING_SPREAD: f64 = 1500.0;
 
 /// Sweeps per window of [`Progress`].

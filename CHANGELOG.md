@@ -22,8 +22,10 @@
   (`converged: false`), and `reg` 0.02 and 0.01 did the same. Now, when the
   error does not halve over a window of 50 sweeps, the solve starts again from
   zero on the ε-scaling schedule within the same `maxIter` (179 sweeps at 0.05,
-  181 at 0.01, cost 1.333333). `sinkhornUnbalanced` with `regM: Infinity` does the
-  same; a finite `regM` contracts and is unchanged. Results on the comparison
+  181 at 0.01, cost 1.333333). `sinkhornUnbalanced` is unchanged: a finite
+  `regM` contracts, and with `regM: Infinity` (balanced) the same three points
+  still stall; the restart there would put the binary over its 256 KiB budget,
+  so the README points balanced problems to `sinkhorn`. Results on the comparison
   inputs (n = 512 and 1024, ε from 0.05 to 5e-4) are unchanged sweep for sweep;
   the README example at `reg: 0.1`, whose final rate is slow, takes 3612 sweeps
   instead of 2896 and gives the same printed values.
