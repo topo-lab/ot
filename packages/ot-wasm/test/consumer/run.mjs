@@ -11,13 +11,15 @@
 //    package is assembled for publication.
 // 2. Creates a fresh project ("type": "module") in a temporary directory and
 //    installs the tarball offline; the package must bring no dependency.
-//    The type packages a user would add (@types/node, @webgpu/types) are copied
-//    from this package's node_modules, so nothing is fetched.
+//    The type package a user would add (@types/node) is copied from this
+//    package's node_modules, so nothing is fetched.
 // 3. Type-checks the user code in src/ with this package's TypeScript, under
 //    three strict configurations (skipLibCheck false, so the shipped
 //    declarations are checked too): NodeNext for Node, Bundler with the DOM
-//    and WebGPU types for a browser app, and Bundler with the DOM only for a
-//    browser app that does not use WebGPU. src/misuse.ts holds
+//    for a browser app, and Bundler with the DOM only for a browser app that
+//    does not use WebGPU. TypeScript 6's DOM library declares WebGPU, so the
+//    browser app adds no @webgpu/types (with skipLibCheck off, its copy of
+//    the declarations conflicts with the library's). src/misuse.ts holds
 //    `@ts-expect-error` lines, each of which must be a type error.
 // 4. Fails when an export that test/exports.test.mjs lists (values and types,
 //    both entry points) is not used by the user code outside src/misuse.ts.
@@ -162,8 +164,8 @@ try {
     const pkg = JSON.parse(readFileSync(join(app, "node_modules/@topolab/ot-wasm/package.json"), "utf8"));
     if (pkg.version !== manifest.version || pkg.private !== undefined || pkg.dependencies !== undefined || pkg.scripts !== undefined)
       fail(`the installed manifest is not the publication one: ${JSON.stringify({ version: pkg.version, private: pkg.private, dependencies: pkg.dependencies })}`);
-    // what a user adds for types: @types/node (with its dependency) and @webgpu/types
-    const typePackages = ["@types/node", "@webgpu/types"];
+    // what a user adds for types: @types/node (with its dependency)
+    const typePackages = ["@types/node"];
     for (const dep of Object.keys(JSON.parse(readFileSync(join(PKG, "node_modules/@types/node/package.json"), "utf8")).dependencies ?? {})) typePackages.push(dep);
     for (const p of typePackages) cpSync(join(PKG, "node_modules", p), join(app, "node_modules", p), { recursive: true });
     cpSync(SRC, app, { recursive: true });

@@ -51,7 +51,13 @@ impl Kernel {
         }
     }
 
-    /// `K̂_ij = exp((f_i + g_j − C_ij)/ε)`.
+    /// `K̂_ij = exp((f_i + g_j − C_ij)/ε)`, saturating at `f64::MAX` instead
+    /// of overflowing. Between zero-weight points (a point and itself
+    /// included) far from the mass, the exponent can exceed ~709 at small
+    /// ε; such an entry only ever multiplies a zero weight, and `0 · ∞`
+    /// would make the row sums and the plan statistics NaN (issue #11). An
+    /// entry that meets a positive weight still overflows the sum or pushes
+    /// a scaling out of `[1/τ, τ]`, as an infinite one did.
     pub(crate) fn build(&mut self, cost: &[f64], f: &[f64], g: &[f64], eps: f64, gi: &mut [f64]) {
         let (n, m) = (self.n, self.m);
         let inv = 1.0 / eps;
@@ -59,7 +65,7 @@ impl Kernel {
             *x = gj * inv;
         }
         let gi = &gi[..m];
-        let ek = ExpK::new();
+        let ek = ExpK::saturating();
         for i in 0..n {
             let fi = f[i] * inv;
             let row = &cost[i * m..(i + 1) * m];
@@ -74,6 +80,8 @@ impl Kernel {
     /// `K̂'_ij = exp(2 (f̂_i + ε ln u_i + ĝ_j + ε ln v_j − C_ij)/ε) = (u_i K̂_ij v_j)²`.
     /// Rounding grows by a factor of two per call, so this is for warm-start
     /// levels only; the target level is always built with [`Kernel::build`].
+    /// A saturated entry squares to `+∞`; if that gives a NaN row sum, the
+    /// level takes a log-domain step and rebuilds.
     pub(crate) fn halve_eps(&mut self, u: &[f64], v: &[f64]) {
         let m = self.m;
         let v = &v[..m];

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { load, sinkhorn, sinkhornDivergence, sinkhornUnbalanced, emd, slicedWasserstein, randomDirections, barycenter, gromovWasserstein, wasserstein1d, diagramBottleneck, pairwiseCost, pointCloud } from "../dist/src/index.js";
+import { load, sinkhorn, sinkhornDivergence, sinkhornPlan, sinkhornUnbalanced, emd, slicedWasserstein, randomDirections, barycenter, gromovWasserstein, wasserstein1d, diagramBottleneck, pairwiseCost, pointCloud } from "../dist/src/index.js";
 await load(readFileSync(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url)));
 const H = [0.5, 0.5], C = [0, 1, 1, 0];
 const line = (...v) => ({ coords: Float64Array.from(v), d: 1 });
@@ -32,15 +32,39 @@ test("Sinkhorn and divergence certify the reported residual, including zero tole
   const exact = sinkhorn(H, [0.25, 0.75], [0, 0, 0, 0], {reg: 1, tol: 0, maxIter: 0, epsilonScaling: 0});
   assert.equal(exact.marginalError, 0);
   assert.equal(exact.converged, true, "an initially feasible plan needs no sweeps");
-  // A zero-weight point far from the others at small ε: the symmetric solve's
-  // residual is NaN. It is not converged, and the divergence reports the NaN.
-  const z = [0.5, 0, 0.5], Mzz = [0, 1, 0.01, 1, 0, 0.81, 0.01, 0.81, 0];
-  const nan = sinkhorn(z, z, Mzz, {reg: 0.001, tol: 1e-9, maxIter: 50, epsilonScaling: 0});
+  // Weights near Number.MAX_VALUE overflow the plan's row sums: the residual
+  // is ∞ − ∞ = NaN. It is not converged, and the divergence reports the NaN.
+  const big = [Number.MAX_VALUE / 2, Number.MAX_VALUE / 2];
+  const nan = sinkhorn(big, big, C, {reg: 0.5, tol: 1e-9, maxIter: 50, epsilonScaling: 0});
   assert.ok(Number.isNaN(nan.marginalError));
   assert.equal(nan.converged, false);
-  const d = sinkhornDivergence(z, H, [0, 1, 1, 0, 0.01, 0.81], Mzz, C, {reg: 0.001, tol: 1e-9, maxIter: 50, epsilonScaling: 0});
+  const d = sinkhornDivergence(big, big, C, C, C, {reg: 0.5, tol: 1e-9, maxIter: 50, epsilonScaling: 0});
   assert.ok(Number.isNaN(d.marginalError));
   assert.equal(d.converged, false);
+});
+
+test("a zero-weight point whose kernel entry overflows gives finite results (issue #11)", () => {
+  // Point 1 has no mass and lies far from the others, so at reg 0.001 its
+  // kernel diagonal exp(2 f_1 / reg) overflows; it only multiplies zero mass.
+  const z = [0.5, 0, 0.5], Mzz = [0, 1, 0.01, 1, 0, 0.81, 0.01, 0.81, 0];
+  const two = sinkhorn(H, H, [0, 0.01, 0.01, 0], {reg: 0.001, tol: 1e-9, maxIter: 50, epsilonScaling: 0});
+  for (const epsilonScaling of [0, 0.5]) {
+    const opts = {reg: 0.001, tol: 1e-9, maxIter: 1000, epsilonScaling};
+    const r = sinkhorn(z, z, Mzz, opts);
+    assert.equal(r.converged, true, `epsilonScaling ${epsilonScaling}: marginalError ${r.marginalError}`);
+    assert.ok(r.marginalError <= 1e-9);
+    assert.ok(Math.abs(r.cost - two.cost) <= 1e-12 * two.cost, `cost ${r.cost} vs ${two.cost}`);
+    assert.ok([...r.f].every(Number.isFinite));
+    const plan = sinkhornPlan(z, z, Mzz, r.f, r.g, 0.001);
+    assert.ok(plan.every(Number.isFinite));
+    assert.deepEqual([...plan.subarray(3, 6)], [0, 0, 0]);
+    const unequal = sinkhorn(z, [0.4, 0, 0.6], Mzz, opts);
+    assert.ok(unequal.converged && Number.isFinite(unequal.cost), `marginalError ${unequal.marginalError}`);
+    const d = sinkhornDivergence(z, z, Mzz, Mzz, Mzz, opts);
+    assert.equal(d.converged, true);
+    assert.equal(d.divergence, 0);
+    assert.ok(Number.isFinite(d.costXX));
+  }
 });
 
 test("integer controls reject truncation or wraparound at the wasm boundary, as RangeErrors naming them", () => {

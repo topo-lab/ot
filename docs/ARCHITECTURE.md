@@ -9,7 +9,7 @@ ot-wasm/
 │   │   ├── src/sinkhorn.rs     # Sinkhorn: stabilised kernel scaling (default, over-relaxed), log-domain fallback, dense method, ε-scaling, symmetric fixed point, S_ε, plan from potentials
 │   │   ├── src/kernel.rs       # stabilised kernel K̂ = exp((f̂+ĝ−C)/ε): build, exp-free ε halving, fused row/column pass, absorption, ε schedule
 │   │   ├── src/relax.rs        # over-relaxed scaling steps: dual-ascent safeguard, adaptive ω (Young's relation)
-│   │   ├── src/fastmath.rs     # vectorisable exp, fixed-lane reductions (no algebraic_*, MSRV 1.85)
+│   │   ├── src/fastmath.rs     # vectorisable exp, fixed-lane reductions (no algebraic_*, MSRV 1.86)
 │   │   ├── src/linalg.rs       # register-tiled matrix products, f64 and f32 (bit-identical to the naive loops); public matmul_f32 for GpuMatmul
 │   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots certified by exact cycle sums (the pivot's tree update derived from LEMON, see THIRD_PARTY_LICENSES.md); plans as non-zero entries (`emd_sparse`); `EmdSolver` keeps buffers between solves
 │   │   ├── src/emd/assignment.rs # square equal-mass problems (n ≤ 512) first: Jonker–Volgenant shortest augmenting paths (wasm SIMD kernels with scalar twins), kept only with an exact LP certificate (per-arc screen, exact signs, ADR-014)

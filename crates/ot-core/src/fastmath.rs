@@ -109,6 +109,16 @@ impl ExpK {
         }
     }
 
+    /// [`ExpK::new`], except that `e^x` above the range is `f64::MAX`
+    /// instead of `+∞`, so a product with a zero weight stays zero.
+    #[inline(always)]
+    pub(crate) fn saturating() -> ExpK {
+        ExpK {
+            inf: f64::MAX,
+            ..ExpK::new()
+        }
+    }
+
     /// Vectorisable `e^x` (see the module docs for domain and accuracy).
     #[inline(always)]
     pub(crate) fn exp(&self, x: f64) -> f64 {

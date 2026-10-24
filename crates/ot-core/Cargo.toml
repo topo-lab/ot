@@ -29,7 +29,7 @@ serde = { version = "1", features = ["derive"] }
 # float_roundtrip: fixtures parse to the exact doubles they were written from
 # (the default parser can be one ulp off).
 serde_json = { version = "1", features = ["float_roundtrip"] }
-criterion = { version = "0.5", default-features = false }
+criterion = { version = "0.8", default-features = false }
 rand = "0.9"
 
 [[bench]]

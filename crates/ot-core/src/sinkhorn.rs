@@ -155,10 +155,22 @@ pub fn plan_from_potentials(
         .zip(f)
     {
         for (((o, &c), &bj), &gj) in out.iter_mut().zip(row).zip(b).zip(g) {
-            *o = ai * bj * ek.exp((fi + gj - c) * inv);
+            *o = weighted_exp(ai * bj, (fi + gj - c) * inv, &ek);
         }
     }
     p
+}
+
+/// `w · exp(x)`, and exactly zero for `w = 0`: a plan entry of a zero-weight
+/// point is zero even where `exp(x)` overflows (`0 · ∞` would be NaN).
+#[inline]
+fn weighted_exp(w: f64, x: f64, ek: &ExpK) -> f64 {
+    let p = w * ek.exp(x);
+    if w == 0.0 {
+        0.0
+    } else {
+        p
+    }
 }
 
 /// `reg` must be positive and finite, `tol` finite and non-negative; an
@@ -1189,7 +1201,7 @@ impl<'a> LogState<'a> {
         for ((row, &ai), fi) in self.cost.chunks_exact(self.m).zip(self.a).zip(f) {
             let mut row_sum = 0.0;
             for (((&c, &bj), &gj), cj) in row.iter().zip(self.b).zip(g).zip(col.iter_mut()) {
-                let p = ai * bj * ek.exp((fi + gj - c) * inv);
+                let p = weighted_exp(ai * bj, (fi + gj - c) * inv, &ek);
                 row_sum += p;
                 *cj += p;
                 tc += p * c;
@@ -1877,6 +1889,78 @@ mod tests {
         .unwrap();
         assert_ne!(r.f, r.g);
         assert!(!is_symmetric(&c2, 2) && is_symmetric(&c, 2));
+    }
+
+    #[test]
+    fn zero_weight_point_with_an_overflowing_kernel_entry_gives_finite_results() {
+        // Issue #11: point 1 has no mass and lies far from the weighted
+        // points, so f_1 ≈ 0.81 and K̂_11 = exp(2 f_1 / ε) overflows at
+        // ε = 1e-3. It only ever multiplies a_1 = 0; 0 · ∞ must not make
+        // the cost, the residual or the plan NaN.
+        let z = [0.5, 0.0, 0.5];
+        let c = [0.0, 1.0, 0.01, 1.0, 0.0, 0.81, 0.01, 0.81, 0.0];
+        let opts = SinkhornOptions {
+            reg: 1e-3,
+            tol: 1e-9,
+            max_iter: 50,
+            epsilon_scaling: None,
+            ..Default::default()
+        };
+        // The same problem without the zero-weight point.
+        let two = symmetric_sinkhorn(&[0.5, 0.5], &[0.0, 0.01, 0.01, 0.0], &opts).unwrap();
+        assert!(two.converged);
+        for r in [
+            sinkhorn(&z, &z, &c, &opts).unwrap(),
+            symmetric_sinkhorn(&z, &c, &opts).unwrap(),
+        ] {
+            assert!(r.f.iter().all(|x| x.is_finite()), "f = {:?}", r.f);
+            assert!(r.converged, "err = {}", r.marginal_error);
+            let rel = (r.transport_cost - two.transport_cost).abs() / two.transport_cost;
+            assert!(
+                rel < 1e-12,
+                "cost = {} vs {}",
+                r.transport_cost,
+                two.transport_cost
+            );
+            assert!((r.f[0] - two.f[0]).abs() < 1e-12 && (r.f[2] - two.f[1]).abs() < 1e-12);
+            let plan = r.plan(&z, &z, &c, opts.reg);
+            assert!(plan.iter().all(|p| p.is_finite()), "plan = {plan:?}");
+            assert!(plan[3..6].iter().all(|&p| p == 0.0));
+        }
+        let (d, xy, xx, yy) = sinkhorn_divergence(&z, &z, &c, &c, &c, &opts).unwrap();
+        assert!(
+            xy.is_finite() && xy == xx && xx == yy && d == 0.0,
+            "S = {d}"
+        );
+        // Balanced kernel scaling: K̂_11 = exp((f_1 + g_1) / ε) overflows too.
+        let b = [0.4, 0.0, 0.6];
+        let r = sinkhorn(&z, &b, &c, &opts).unwrap();
+        let two = sinkhorn(&[0.5, 0.5], &[0.4, 0.6], &[0.0, 0.01, 0.01, 0.0], &opts).unwrap();
+        let rel = (r.transport_cost - two.transport_cost).abs() / two.transport_cost;
+        assert!(
+            rel < 1e-12,
+            "cost = {} vs {}",
+            r.transport_cost,
+            two.transport_cost
+        );
+        assert!((r.marginal_error - two.marginal_error).abs() < 1e-12);
+        assert!(r.plan(&z, &b, &c, opts.reg).iter().all(|p| p.is_finite()));
+        // With ε-scaling, the halved coarse kernels overflow as well.
+        let scaled = SinkhornOptions {
+            epsilon_scaling: Some(0.5),
+            max_iter: 1000,
+            ..opts.clone()
+        };
+        for r in [
+            sinkhorn(&z, &z, &c, &scaled).unwrap(),
+            sinkhorn(&z, &b, &c, &scaled).unwrap(),
+        ] {
+            assert!(
+                r.converged && r.transport_cost.is_finite(),
+                "err = {}",
+                r.marginal_error
+            );
+        }
     }
 
     #[test]
