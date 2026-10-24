@@ -15,3 +15,11 @@ updates:
     directory: "/packages/ot-wasm"
     schedule:
       interval: "monthly"
+    ignore:
+      # The types stay on Node 22, the Node that CI and the local gate test
+      # (engines.node is >=20), so no API newer than that gets typed in.
+      - dependency-name: "@types/node"
+        versions: [">=23"]
+      # typedoc does not support TypeScript 7 yet (0.28.x allows up to 6.0.x).
+      - dependency-name: "typescript"
+        versions: [">=7"]
