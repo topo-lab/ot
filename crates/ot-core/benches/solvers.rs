@@ -1,8 +1,9 @@
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
 use ot_core::cost::{pairwise, Metric};
 use ot_core::emd::{emd, EmdOptions};
 use ot_core::persistence::{bottleneck, wasserstein};
 use ot_core::sinkhorn::{sinkhorn, SinkhornOptions};
+use std::hint::black_box;
 
 fn lcg(seed: &mut u64) -> f64 {
     *seed = seed

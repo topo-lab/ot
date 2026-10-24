@@ -8,7 +8,7 @@ Decision. The CPU solvers (`crates/ot-core`) are written in Rust, compiled to `w
 
 Reasoning.
 - Kernel speed is a wash. rustc and clang both lower to LLVM; no credible 2024 to 2026 benchmark separates them on numerical wasm code. What differs is the surroundings.
-- Rust defaults are the right defaults for this workload: `&mut` is `noalias` (mat-vec loops vectorise without `__restrict`), no `-ffast-math` foot-guns. Reductions vectorise through fixed lanes rather than reassociation (ADR-008), so the minimum supported Rust stays 1.85. Bounds checks are confined to a handful of hot loops and removed with `chunks_exact` and iterators.
+- Rust defaults are the right defaults for this workload: `&mut` is `noalias` (mat-vec loops vectorise without `__restrict`), no `-ffast-math` foot-guns. Reductions vectorise through fixed lanes rather than reassociation (ADR-008), so the minimum supported Rust is set by the dependencies, not by the vectorised code (1.86 since criterion 0.8, a benchmark dependency). Bounds checks are confined to a handful of hot loops and removed with `chunks_exact` and iterators.
 - No Emscripten runtime. `wasm-bindgen` emits glue only; there is no libc/libc++ layer, no Embind registration tables, and the wasm feature floor (`bulk-memory`, `nontrapping-fptoint`, `simd128`) is set in `.cargo/config.toml`.
 - Test and bench tooling is native: `cargo test`, `proptest`, `criterion`, `wasm-bindgen-test` in headless Chrome. The network simplex is property-tested against an LP-duality certificate, which is exactly the kind of test the C++ side of tda-wasm lacks.
 - Toolchain weight and pinning: `rustup` + `rust-toolchain.toml` + an exact `wasm-bindgen-cli` pin is lighter and more reproducible than emsdk, which does not follow semantic versioning.
@@ -81,7 +81,7 @@ Amended 2026-10-05 (ADR-009): with over-relaxed sweeps the ε-scaling warm start
 
 ## ADR-008 Vectorisation without `algebraic_*` (MSRV stays 1.85) (2026-10-04)
 
-Decision. Hot reductions keep 4 or 8 independent partial sums in fixed lanes combined in a fixed order (`crates/ot-core/src/fastmath.rs`), and `Σ exp` is a map into a buffer followed by such a sum. No `algebraic_add`/`algebraic_mul` (stable only since Rust 1.98), so `rust-version` stays 1.85.
+Decision. Hot reductions keep 4 or 8 independent partial sums in fixed lanes combined in a fixed order (`crates/ot-core/src/fastmath.rs`), and `Σ exp` is a map into a buffer followed by such a sum. No `algebraic_add`/`algebraic_mul` (stable only since Rust 1.98), so `rust-version` stays 1.85. Amended 2026-10-25: `rust-version` is 1.86, which criterion 0.8 (the benchmark harness, a dev-dependency) requires; the vectorised code still needs nothing newer than 1.85.
 
 Reasoning. Checked with `wasm-dis` and timed in Node: an 8-lane dot product vectorises (f64x2) and runs at 0.20 ns per element against 0.45 for an `algebraic_add` loop; the fused 4-row kernel sweep at 0.268 against 0.282 for the 2-row `algebraic_*` prototype; only `Σ exp` is slower (2.41 against 2.25 ns per element). Fixed lanes also fix the summation order in the source, so the vectorised `exp` and every lane reduction give the same bits on native targets and in wasm. Two traps: a lane reduction fused with the `exp` body stays scalar (hence the buffer), and multi-row lane accumulators sharing one input stay scalar (hence one 8-lane dot per row, rows fused only in the axpy).
 
