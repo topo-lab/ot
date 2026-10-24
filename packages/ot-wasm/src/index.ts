@@ -98,7 +98,11 @@ export interface EntropicOptions {
   maxIter?: number;
   /** Stopping tolerance on the L¹ marginal error, finite and ≥ 0. Default 1e-9 (1e-10 for {@link sinkhornUnbalanced}). */
   tol?: number;
-  /** ε-scaling ratio in (0, 1), or 0 for none. Default 0.5. */
+  /**
+   * ε-scaling ratio in (0, 1), or 0 for none. Default 0.5. Over-relaxed solves
+   * skip the schedule when the cost spread is below 1500 ε and return to it
+   * if the cold start stalls (see the README, Behaviour worth knowing).
+   */
   epsilonScaling?: number;
 }
 

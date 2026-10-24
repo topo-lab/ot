@@ -21,7 +21,9 @@
 //    `@ts-expect-error` lines, each of which must be a type error.
 // 4. Fails when an export that test/exports.test.mjs lists (values and types,
 //    both entry points) is not used by the user code outside src/misuse.ts.
-// 5. Compiles the Node configuration, runs it in Node and checks its report.
+// 5. Compiles the Node configuration, runs it in Node (loading first with
+//    load() and no source, then from the bytes, a file: URL and a compiled
+//    module) and checks its report.
 // 6. Bundles src/browser.ts with Vite and checks that the binary is emitted as
 //    an asset (through the package's new URL(…, import.meta.url) and through
 //    the "./ot.wasm" export) with the package's bytes.
@@ -193,7 +195,8 @@ try {
     const report = JSON.parse(out[out.length - 1]);
     if (report.version !== manifest.version) fail(`version ${report.version}`);
     checkCpu(report.cpu, "node");
-    return `${report.runtime}, ${report.cpu.calls} calls; GPU: ${gpuNote(report.gpu)}`;
+    if (report.loads?.[0] !== "load()") fail(`node: the first load was not load() without a source: ${JSON.stringify(report.loads)}`);
+    return `${report.runtime}, ${report.cpu.calls} calls after ${report.loads.join(", then ")}; GPU: ${gpuNote(report.gpu)}`;
   });
 
   await step("bundle with Vite", async () => {

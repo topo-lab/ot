@@ -22,19 +22,20 @@ npm install @topolab/ot-wasm
   Platforms tested, and are not minimums).
 - WebGPU, only for `GpuSinkhorn` and the experimental `GpuMatmul`. Everything
   else runs on the CPU.
-- No runtime dependencies and no bundler for Node. In a browser, a bundler that
-  understands `new URL(…, import.meta.url)` finds the binary, or you pass its URL
-  to `load`.
+- No runtime dependencies and no bundler for Node: `load()` reads the binary
+  from the package's files. In a browser, a bundler that understands
+  `new URL(…, import.meta.url)` finds the binary, or you pass its URL to `load`.
 
 ## Quick start
 
-In Node the binary is read from disk (`fetch` does not read `file:` URLs there):
+Call `load()` once, then use the functions. Without an argument it reads
+`ot.wasm` next to the package's code: from the file in Node, by `fetch` in a
+browser.
 
 ```js
-import { readFile } from "node:fs/promises";
 import * as ot from "@topolab/ot-wasm";
 
-await ot.load(await readFile(new URL(import.meta.resolve("@topolab/ot-wasm/ot.wasm"))));
+await ot.load();
 
 const x = ot.pointCloud([[0, 0], [1, 0], [0, 1]]);   // { coords: Float64Array, d: 2 }
 const y = ot.pointCloud([[1, 1], [2, 0], [0, 2]]);
@@ -51,13 +52,13 @@ const soft = ot.sinkhorn(a, b, M, { reg: 0.1 });     // entropic transport
 console.log(soft.converged, soft.cost.toFixed(4));   // true, '1.3334'
 ```
 
-In a browser (or any bundler) call `load()` without arguments, once, and then use
-the functions as above; `load(url)`, a `Response`, bytes or a compiled
-`WebAssembly.Module` also work:
+`load(url)` (in Node a `file:` URL is read from the file), a `Response`, the
+bytes or a compiled `WebAssembly.Module` also work, for a binary served from
+elsewhere:
 
 ```ts
-import * as ot from "@topolab/ot-wasm";
-await ot.load();                                     // fetches ot.wasm from next to the package's code
+import wasmUrl from "@topolab/ot-wasm/ot.wasm?url";  // Vite: the binary's URL in the bundle
+await ot.load(wasmUrl);
 ```
 
 WebGPU Sinkhorn between point clouds (no n×m matrix in memory), in a browser
@@ -85,10 +86,9 @@ which gives the same distances from the same code: for example `ripsPersistence`
 `pairs` per dimension.
 
 ```js
-import { readFile } from "node:fs/promises";
 import * as ot from "@topolab/ot-wasm";
 
-await ot.load(await readFile(new URL(import.meta.resolve("@topolab/ot-wasm/ot.wasm"))));
+await ot.load();
 
 const D = [0, 1, 0.2, 0.5];                          // two pairs: (0, 1) and (0.2, 0.5)
 const E = [0, 0.8, 0.3, 0.6];
@@ -296,10 +296,9 @@ This is the expected way to learn that an input is too big; test the code, not
 the message.
 
 ```js
-import { readFile } from "node:fs/promises";
 import * as ot from "@topolab/ot-wasm";
 
-await ot.load(await readFile(new URL(import.meta.resolve("@topolab/ot-wasm/ot.wasm"))));
+await ot.load();
 
 const n = 100_000;                                   // a 100,000 × 100,000 cost matrix is 74.5 GiB
 const cloud = { coords: new Float64Array(2 * n), d: 2 };
@@ -362,6 +361,13 @@ cannot represent (see Precision).
   floating-point zero, not proof of exact real feasibility. Certification uses
   the plan reconstructed from exported potentials, with sequential marginal
   sums; see the numerical contracts.
+- With over-relaxation (the default) and a cost spread below 1500 ε, `sinkhorn`
+  first runs at the target ε from zero, without the ε-scaling levels. When that
+  stalls (the marginal error does not halve over 50 sweeps), it starts again
+  from zero on the ε-scaling schedule, within the same `maxIter`; so a cold
+  start whose error falls only slowly, as for a plan close to a permutation at
+  small ε, still converges. With `epsilonScaling: 0` there is no schedule to
+  return to, and such a run reports `converged: false`.
 - `emdVerify` returns `ok: true` only when the certificate holds at `tol`.
   A defect of the result's values (a non-finite entry, a wrong length, a
   negative plan entry, a cost that does not match the plan) is a violation

@@ -17,7 +17,7 @@ import {
   slicedWasserstein,
   wasserstein1d,
 } from "@topolab/ot-wasm";
-import type { CapacityError, PointCloud, SinkhornOptions } from "@topolab/ot-wasm";
+import type { CapacityError, PointCloud, SinkhornOptions, Vec } from "@topolab/ot-wasm";
 import { GpuMatmul } from "@topolab/ot-wasm/experimental";
 
 export async function misuse(): Promise<void> {
@@ -27,6 +27,12 @@ export async function misuse(): Promise<void> {
   // wrong argument types
   // @ts-expect-error a string is not a Vec
   emd("0.5,0.5", b, M);
+  // @ts-expect-error a Float32Array is not a Vec (the CPU solvers take f64; the run-time check throws the same)
+  emd(new Float32Array([0.5, 0.5]), b, M);
+  // @ts-expect-error nor is any other typed array
+  sinkhorn(a, b, new Int32Array([0, 1, 1, 0]), { reg: 0.1 });
+  // @ts-expect-error a Vec is a number[] or a Float64Array, as in @topolab/tda-wasm
+  const f32: Vec = new Float32Array(2);
   // @ts-expect-error a point cloud's coords are a Float64Array, not number[]
   const bad: PointCloud = { coords: [0, 1], d: 2 };
   // @ts-expect-error pairwiseCost takes point clouds, not rows
@@ -85,6 +91,7 @@ export async function misuse(): Promise<void> {
   GpuSinkhorn.available = true;
 
   void bad;
+  void f32;
   void opts;
   void code;
 }

@@ -173,15 +173,58 @@ pub(crate) fn out_of_range(scale: &[f64]) -> bool {
     scale.iter().any(|&s| !(s < TAU && s > 1.0 / TAU))
 }
 
-/// With over-relaxed sweeps ([`crate::relax`]), ε-scaling's warm starts only
-/// pay off when the cost spread is large against ε: [`schedule_for`] skips
-/// them when `max C − min C ≤ SCALING_SPREAD · ε`. Measured on the comparison
-/// inputs (uniform weights, squared distances in the unit square,
-/// n = 1024–2048, tol 1e-6), relaxed sweeps from zero against the scaled
-/// schedule: balanced 39 vs 81 sweeps at spread/ε ≈ 190, 98 vs 164 at 940,
-/// 195 vs 191 at 1880, 445 vs 306 at 3760; KL-unbalanced (ρ = 1) 34–40 vs 45
-/// at 38.
+/// With over-relaxed sweeps ([`crate::relax`]), ε-scaling's warm starts
+/// usually only pay off when the cost spread is large against ε:
+/// [`schedule_for`] skips them when `max C − min C ≤ SCALING_SPREAD · ε`.
+/// Measured on the comparison inputs (uniform weights, squared distances in
+/// the unit square, n = 1024–2048, tol 1e-6), relaxed sweeps from zero
+/// against the scaled schedule: balanced 39 vs 81 sweeps at spread/ε ≈ 190,
+/// 98 vs 164 at 940, 195 vs 191 at 1880, 445 vs 306 at 3760; KL-unbalanced
+/// (ρ = 1) 34–40 vs 45 at 38.
+///
+/// The rule is a guess about the input, not a guarantee: a cold start at the
+/// target ε can enter a phase in which the error falls only like `1/t`
+/// (three points whose plan is close to a permutation, at ε = 0.05 for unit
+/// cost gaps, run 10,000 sweeps without reaching tol 1e-9, while the
+/// schedule converges in 29). So the skipped schedule comes back with the
+/// single level, and the solver switches to it when [`Progress`] reports a
+/// stall.
 pub(crate) const SCALING_SPREAD: f64 = 1500.0;
+
+/// Sweeps per window of [`Progress`].
+pub(crate) const PROGRESS_WINDOW: usize = 50;
+
+/// Progress test of a target level started cold because [`schedule_for`]
+/// skipped the ε schedule: the error must at least halve over every window
+/// of [`PROGRESS_WINDOW`] sweeps. Linear convergence at a rate up to
+/// `0.5^(1/50) ≈ 0.986` per sweep passes; a `1/t` phase fails by its third
+/// window.
+#[derive(Clone, Debug)]
+pub(crate) struct Progress {
+    sweeps: usize,
+    window_start: f64,
+}
+
+impl Progress {
+    pub(crate) fn new() -> Self {
+        Self {
+            sweeps: 0,
+            window_start: f64::INFINITY,
+        }
+    }
+
+    /// Record the error after one more sweep; true when a window just ended
+    /// without halving it (a NaN error counts as no progress).
+    pub(crate) fn stalled(&mut self, err: f64) -> bool {
+        self.sweeps += 1;
+        if self.sweeps % PROGRESS_WINDOW != 0 {
+            return false;
+        }
+        let stalled = !(err <= 0.5 * self.window_start);
+        self.window_start = err;
+        stalled
+    }
+}
 
 /// Most levels an ε schedule may have, the target level included. A ratio
 /// so close to 1 that the schedule would need more is a configuration error
@@ -189,26 +232,28 @@ pub(crate) const SCALING_SPREAD: f64 = 1500.0;
 pub(crate) const MAX_LEVELS: usize = 1024;
 
 /// [`schedule`] for a solver whose iterations are over-relaxed (`relaxed`):
-/// a single level at `reg` when the spread rule above applies. A ratio whose
-/// schedule would exceed [`MAX_LEVELS`] is refused even then, so whether a
-/// ratio is accepted does not depend on the costs' spread. One pass over
-/// `cost` gives both the spread and `max |C|`.
+/// a single level at `reg` when the spread rule above applies, returned with
+/// the schedule it replaces (`Some` only when that has more than one level),
+/// which the solver runs instead when the single level stalls
+/// ([`Progress`]). A ratio whose schedule would exceed [`MAX_LEVELS`] is
+/// refused even then, so whether a ratio is accepted does not depend on the
+/// costs' spread. One pass over `cost` gives both the spread and `max |C|`.
 pub(crate) fn schedule_for(
     cost: &[f64],
     reg: f64,
     ratio: Option<f64>,
     relaxed: bool,
-) -> Result<Vec<f64>, OtError> {
+) -> Result<(Vec<f64>, Option<Vec<f64>>), OtError> {
     let Some(r) = ratio else {
-        return Ok(vec![reg]);
+        return Ok((vec![reg], None));
     };
     let (lo, hi) = crate::util::range(cost);
     let top = hi.max(-lo);
+    let full = geometric(top, reg, r)?;
     if relaxed && hi - lo <= SCALING_SPREAD * reg {
-        coarse_levels(top, reg, r)?;
-        Ok(vec![reg])
+        Ok((vec![reg], (full.len() > 1).then_some(full)))
     } else {
-        geometric(top, reg, r)
+        Ok((full, None))
     }
 }
 
@@ -322,20 +367,28 @@ mod tests {
         assert_eq!(schedule(&[0.5], 1.0, Some(0.5)), Ok(vec![1.0]));
         // over-relaxed solvers skip the warm starts unless the spread is large
         let c = [1.0, 1.0 + 3000.0 * 1e-3];
-        assert_eq!(schedule_for(&c, 2e-3, Some(0.5), true), Ok(vec![2e-3]));
+        // (and keep the skipped schedule for a stalled single level)
+        let full = schedule(&c, 2e-3, Some(0.5)).unwrap();
+        assert!(full.len() > 1);
         assert_eq!(
-            schedule_for(&c, 2e-3, Some(0.5), false),
-            schedule(&c, 2e-3, Some(0.5))
+            schedule_for(&c, 2e-3, Some(0.5), true),
+            Ok((vec![2e-3], Some(full.clone())))
         );
+        assert_eq!(schedule_for(&c, 2e-3, Some(0.5), false), Ok((full, None)));
         assert_eq!(
             schedule_for(&c, 1e-3, Some(0.5), true),
-            schedule(&c, 1e-3, Some(0.5))
+            Ok((schedule(&c, 1e-3, Some(0.5)).unwrap(), None))
         );
-        assert_eq!(schedule_for(&c, 1e-3, None, true), Ok(vec![1e-3]));
+        assert_eq!(schedule_for(&c, 1e-3, None, true), Ok((vec![1e-3], None)));
+        // a schedule of one level has nothing to fall back to
+        assert_eq!(
+            schedule_for(&[0.5], 1.0, Some(0.5), true),
+            Ok((vec![1.0], None))
+        );
         // negative costs: the schedule starts at max |C|
         assert_eq!(
             schedule_for(&[-8.0, 4.0], 1.0, Some(0.5), false),
-            Ok(vec![8.0, 4.0, 2.0, 1.0])
+            Ok((vec![8.0, 4.0, 2.0, 1.0], None))
         );
         // at most MAX_LEVELS levels (1, 1/2, …, 2⁻¹⁰²² and then reg), whether
         // or not the schedule is used
@@ -362,5 +415,27 @@ mod tests {
                 ))
             );
         }
+    }
+
+    #[test]
+    fn progress_needs_the_error_halved_every_window() {
+        let w = PROGRESS_WINDOW;
+        // linear decay at 0.98 per sweep: 0.98^50 ≈ 0.36 per window
+        let mut p = Progress::new();
+        let mut e = 1.0;
+        for _ in 0..10 * w {
+            e *= 0.98;
+            assert!(!p.stalled(e));
+        }
+        // 1/t decay: halved over the first window after the first, not after
+        let mut p = Progress::new();
+        let first = (1..=3 * w).position(|t| p.stalled(1.0 / t as f64));
+        assert_eq!(first, Some(3 * w - 1));
+        // NaN is no progress
+        let mut p = Progress::new();
+        for _ in 1..w {
+            assert!(!p.stalled(f64::NAN));
+        }
+        assert!(p.stalled(f64::NAN));
     }
 }
