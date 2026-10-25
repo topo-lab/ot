@@ -35,27 +35,27 @@ function offenders(pattern, { except = [] } = {}) {
   return hits;
 }
 
-test("the name is spelled Topolab", () => {
-  assert.deepEqual(offenders(/TopoLab|Topo Lab|TOPOLAB/), []);
+test("the name is spelled topolab", () => {
+  assert.deepEqual(offenders(/TopoLab|Topo Lab|TOPOLAB|(?<![A-Za-z@/.])Topolab(?![A-Za-z])/), []);
 });
 
-test("every email address in a tracked file is a topolab.app address", () => {
+test("every email address in a tracked file is a topolab.ai address", () => {
   const hits = [];
   for (const [f, text] of textFiles()) {
     for (const m of text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g)) {
-      if (!/@topolab\.app$/.test(m[0])) hits.push(`${f}: ${m[0]}`);
+      if (!/@topolab\.ai$/.test(m[0])) hits.push(`${f}: ${m[0]}`);
     }
   }
   assert.deepEqual(hits, []);
 });
 
-test("contact addresses: hello@ for the project, security@ in SECURITY.md", () => {
-  assert.match(read("SECURITY.md"), /security@topolab\.app/);
-  assert.doesNotMatch(read("SECURITY.md"), /hello@topolab\.app/);
+test("contact addresses: dev@ for the project, security@ in SECURITY.md", () => {
+  assert.match(read("SECURITY.md"), /security@topolab\.ai/);
+  assert.doesNotMatch(read("SECURITY.md"), /dev@topolab\.ai|topolab\.app/);
   const cff = read("CITATION.cff");
-  assert.match(cff, /- name: "Topolab"\n\s+email: "hello@topolab\.app"/);
+  assert.match(cff, /- name: "topolab"\n\s+email: "dev@topolab\.ai"/);
   const pkg = JSON.parse(read("packages/ot-wasm/package.json"));
-  assert.equal(pkg.author, "Topolab <hello@topolab.app>");
+  assert.equal(pkg.author, "topolab <dev@topolab.ai>");
 });
 
 test("CITATION.cff names the version the package has", () => {

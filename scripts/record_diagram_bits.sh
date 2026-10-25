@@ -69,7 +69,7 @@ version = "0.0.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/topo-lab/tda-wasm"
-authors = ["Topolab"]
+authors = ["topolab"]
 rust-version = "1.85"
 EOF
 mkdir -p "$WORK/rust/recorder/src"
