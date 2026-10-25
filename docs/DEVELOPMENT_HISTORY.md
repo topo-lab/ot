@@ -82,7 +82,7 @@ Nothing was published and no repository setting changed; the licence is unchange
   value changes). Copied files whose recorded SHA-256 changed because of this
   (`musl-math/src/lib.rs`, `musl-math-oracle/examples/bench.rs`,
   `f64_lane_reads.mjs`, `rosetta_probe.mjs`) say so in their `UPSTREAM.json`.
-- One spelling, Topolab; security reports to security@topolab.app; `author` in
+- One spelling, topolab; security reports to security@topolab.ai; `author` in
   `package.json`; `publish = false` on `memory-phase`; `ubuntu-24.04` pinned in
   CI; Dependabot (monthly: github-actions, cargo, npm); an npm publish workflow
   with provenance that is disabled (manual dispatch, repository variable

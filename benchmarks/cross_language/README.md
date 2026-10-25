@@ -8,7 +8,7 @@
 This is a **sampled** comparison, not a rerun of every public export or every
 intermediate size in the Python sweep. `REPORT.md` is generated from
 `results/cross-language.json`; every excluded check remains in the JSON.
-Ratios are comparator median / Topolab median; above one favors Topolab.
+Ratios are comparator median / topolab median; above one favors topolab.
 
 ## Layers and coverage
 
@@ -16,7 +16,7 @@ Ratios are comparator median / Topolab median; above one favors Topolab.
   explicit persistence, 2D/3D cubical persistence and bottleneck; original
   Ripser; CubicalRipser T/V; Hera bottleneck and Wasserstein; Dionysus zigzag;
   PHAT twist reduction; POT EMD core and LEMON network simplex.
-* Topolab native: the pinned Rust cores, and C++ geometry headers with
+* topolab native: the pinned Rust cores, and C++ geometry headers with
   the same vendored Geogram source. The wasm build comes from a fresh clone.
 * Other languages: Julia Ripserer, PersistenceDiagrams and OptimalTransport;
   R TDA, TDAstats and transport; Rust lophat's serial reducer; npm TopoJS and
@@ -97,7 +97,7 @@ are outside timers. Process timeouts terminate only harness-owned workers.
 * GUDHI uses its fast kernel (Epick_d), all persistence is F2. Rips uses the
   sweep's diameter cutoff and computes H0/H1. PHAT and lophat take boundary matrices: facet lookup and initial column
   construction are outside the timer; cloning their mutable matrix and reduction
-  are inside. Topolab's public API takes vertices and builds facets inside.
+  are inside. topolab's public API takes vertices and builds facets inside.
   This API/input-representation difference is not an algorithm-only comparison.
 * Original Ripser uses f32. Its four stream output sites are replaced with a
   vector collector in the isolated source copy. Function-static enumerators
@@ -111,7 +111,7 @@ are outside timers. Process timeouts terminate only harness-owned workers.
   maxIter=100000, requested tolerance 1e-9. Ranking requires both marginal L1
   error <=1e-6 and transport-cost agreement <=1e-6 absolute (unit-scale costs).
   Hera Wasserstein uses order=2, internal L-infinity and delta=1e-6; it is
-  approximate, whereas Topolab's diagram transport is exact.
+  approximate, whereas topolab's diagram transport is exact.
 * Geometry requires identical simplex sets and values within atol=1e-10,
   rtol=1e-9. Ripser and the R Rips adapters allow 2e-6; accepted R TDA values differed
   by at most 2.23e-16 after essential-bar censoring. Other diagrams/distances allow 1e-10

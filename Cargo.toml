@@ -9,7 +9,7 @@ edition = "2021"
 license = "MIT"
 repository = "https://github.com/topo-lab/ot-wasm"
 readme = "README.md"
-authors = ["Topolab <hello@topolab.app>"]
+authors = ["topolab <dev@topolab.ai>"]
 rust-version = "1.86"
 
 [profile.release]

@@ -65,7 +65,7 @@
 | wasserstein1d | 1048576 | wasm | 124.939 | 1 | 0.901 |
 | wasserstein1d | 1048576 | native | 138.599 | 1.11 | 1 |
 
-Ratios = comparator / ours. Above one favors Topolab. Native and wasm are distinct columns.
+Ratios = comparator / ours. Above one favors topolab. Native and wasm are distinct columns.
 
 Build: `1c33a4cba65efe10de6a57d7c1f6a7bf8f430885`. Machine: Apple M2 Ultra, macOS-26.6.2-arm64-arm-64bit.
 

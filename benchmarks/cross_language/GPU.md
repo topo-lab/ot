@@ -26,7 +26,7 @@ checks the transport cost, not GeomLoss's regularized objective.
 Scaling schedules 0.5, 0.9 and 0.99 failed even the probe's relaxed 1e-4
 marginal/cost gate (the CPU ranking uses 1e-6). Consequently no timings were
 collected or ranked. These failures do not prove GeomLoss cannot reach matched
-accuracy: further solver tuning or dual refinement is unfinished. Topolab's
+accuracy: further solver tuning or dual refinement is unfinished. topolab's
 WebGPU path was not measured here. The earlier GPU matrix-product losses
 are a different operation and are not reused as Sinkhorn evidence.
 

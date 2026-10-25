@@ -20,7 +20,7 @@
   "type": "module",
   "private": true,
   "license": "MIT",
-  "author": "Topolab <hello@topolab.app>",
+  "author": "topolab <dev@topolab.ai>",
   "repository": {
     "type": "git",
     "url": "https://github.com/topo-lab/ot-wasm.git"
