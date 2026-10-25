@@ -93,6 +93,8 @@ Reasoning. Same fixed points and stopping rules, so the results move only within
 
 Reopen if. A problem class shows the safeguard rejecting most relaxed steps (the solve then degrades to plain sweeps), or ε-scaling with relaxed coarse levels beats the 1500 threshold rule.
 
+Amended 2026-10-25: `Method::Dense` over-relaxes its target-level updates the same way (it keeps the full ε-scaling schedule) and screens every sweep with the row error of the `u` update plus the column error of the previous `v` update, at no extra mat-vec. Plain dense sweeps did not converge on the docs quick-start problem at ε = 0.1 (marginal error 1.9e-7 after the default 10,000 sweeps; the plain rate there is λ = 1 − 9.1e-5); relaxed, they converge in 3289. `overrelaxation: false` keeps plain dense sweeps.
+
 ## ADR-010 IBP barycenters on stabilised kernels (2026-10-05)
 
 Decision. Plain IBP runs on `K = exp(−C/ε)` shared by all problems, one fused pass per problem computing `K̂ v`, the new `u` and `K̂ᵀu` (the balanced kernel pass), with per-problem absorption into `F̂_k, Ĝ_k` and an own kernel once a scaling leaves `[1/τ, τ]`, and a log-domain iteration when a row or column sum vanishes; over-relaxed as in ADR-009, the `v`-step safeguarded per column with the constraint `Σ_k λ_k G_k = 0` preserved. The log-domain IBP remains for the debiased variant and as the fallback.

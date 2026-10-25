@@ -36,6 +36,18 @@ was published. Changes from the first public release on are in
   inputs (n = 512 and 1024, ε from 0.05 to 5e-4) are unchanged sweep for sweep;
   the README example at `reg: 0.1`, whose final rate is slow, takes 3612 sweeps
   instead of 2896 and gives the same printed values.
+- `sinkhorn(..., { method: "dense" })` converges on the docs quick-start
+  problem (three points, uniform weights) at `reg: 0.1`. Its plan is close to a
+  permutation, so plain Sinkhorn sweeps contract at λ = 1 − 9.1e-5 there (about
+  11,000 sweeps per e-fold of the error), and the dense method, the only one
+  without over-relaxation, stopped at a marginal error of 1.9e-7 after 10,000
+  sweeps (`converged: false`). The kernel did not underflow (smallest entry
+  e^−130), so the log-domain fallback correctly stayed off; plain log-domain
+  sweeps stall the same way. The dense method now over-relaxes its target-level
+  sweeps as `method: "log"` does and screens every sweep at no extra mat-vec:
+  3289 sweeps at 0.1, 170 at 0.05, costs within 2.4e-10 relative of a 50-digit
+  Newton solution and POT `sinkhorn2`. `overrelaxation: false` now applies to
+  the dense method as well.
 - `Vec` stays `Float64Array | number[]`, as in `@topolab/tda-wasm`: TypeScript
   (4.9 to 7.1) already rejects a `Float32Array` or other typed array there, and
   the run-time check throws a `TypeError` naming the parameter. Both are now

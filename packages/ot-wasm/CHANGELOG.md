@@ -19,7 +19,8 @@ promises no compatibility.
   n = 512 first as assignments), with the potentials, and `emdVerify`, its
   LP-duality certificate.
 - **Entropic OT.** `sinkhorn` (stabilised kernel scaling with over-relaxation
-  by default, log-domain fallback, ε-scaling), `sinkhornPlan`,
+  by default, log-domain fallback, ε-scaling; `method: "dense"` is over-relaxed
+  too), `sinkhornPlan`,
   `sinkhornDivergence`, KL-unbalanced `sinkhornUnbalanced`, fixed-support
   `barycenter` (`debiased: true` experimental) and entropic
   `gromovWasserstein` (experimental).

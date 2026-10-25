@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { load, wasserstein1d, slicedWasserstein, emd, emdVerify } from "../dist/src/index.js";
+import { load, wasserstein1d, slicedWasserstein, emd, emdVerify, pointCloud, pairwiseCost, sinkhorn } from "../dist/src/index.js";
 
 await load(readFileSync(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url)));
 
@@ -43,4 +43,20 @@ test("real wasm rejects unsupported exponents and overflowing 1-D costs", () => 
   assert.throws(() => wasserstein1d([0], [1e308], { p: 2 }), { name: "RangeError", message: "cost matrix must be finite" });
   assert.throws(() => slicedWasserstein(line(0), line(1e308), { projections: [1] }), { name: "RangeError", message: "cost matrix must be finite" });
   assert.equal(slicedWasserstein(line(0), line(1e154), { projections: [1, 1] }), 1e154);
+});
+
+test("sinkhorn converges on the docs quick-start problem with both methods", () => {
+  const x = pointCloud([[0, 0], [1, 0], [0, 1]]);
+  const y = { coords: Float64Array.of(2, 2, 3, 2, 2, 3), d: 2 };
+  const a = new Float64Array([1 / 3, 1 / 3, 1 / 3]);
+  const M = pairwiseCost(x, y);
+  // ⟨P_ε, M⟩ from Newton's method on the marginal equations at 50 digits
+  // (mpmath); POT 0.9.6 sinkhorn2(method="sinkhorn_log") agrees to 4e-16.
+  for (const [reg, reference] of [[0.1, 8.000060531865659], [0.05, 8.000000002748205]]) {
+    for (const method of ["log", "dense"]) {
+      const r = sinkhorn(a, a, M, { reg, method });
+      assert.ok(r.converged && r.iterations < 10000, `ε ${reg} ${method}: error ${r.marginalError} after ${r.iterations} sweeps`);
+      assert.ok(Math.abs(r.cost - reference) / reference <= 1e-6, `ε ${reg} ${method}: cost ${r.cost}`);
+    }
+  }
 });
