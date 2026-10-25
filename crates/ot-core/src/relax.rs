@@ -50,7 +50,9 @@ pub(crate) fn gain(l: f64, r: f64, p: f64, omega: f64) -> bool {
 /// The safeguarded relaxed update of one scaling `x` whose plain update is
 /// `1/s`: `x (x s)^{−ω}` when that increases the dual term, else `1/s`.
 /// `omega == 1` returns `1/s` exactly (the plain iteration, bit for bit).
-#[inline]
+/// Called once per row or column of a sweep, not per kernel entry, so it is
+/// kept out of line: one copy in the wasm binary instead of one per caller.
+#[inline(never)]
 pub(crate) fn step(x: f64, s: f64, omega: f64, ek: &ExpK) -> f64 {
     if omega == 1.0 {
         return 1.0 / s;

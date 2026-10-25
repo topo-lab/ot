@@ -111,7 +111,7 @@ export interface EntropicOptions {
 export interface SinkhornOptions extends EntropicOptions {
   /** `"log"` (stabilised, default) or `"dense"` (multiplicative; falls back to the log domain on underflow). */
   method?: "log" | "dense";
-  /** `"log"` only: over-relaxed sweeps (default `true`; the same fixed point in fewer sweeps). `false` runs plain sweeps. */
+  /** Over-relaxed sweeps at the target ε (default `true`; the same fixed point in fewer sweeps). `false` runs plain sweeps. */
   overrelaxation?: boolean;
 }
 
@@ -159,7 +159,7 @@ export function sinkhorn(a: Vec, b: Vec, M: Vec, opts: SinkhornOptions): Sinkhor
   const method = o.method === undefined ? "log" : oneOf(o.method, "method", METHODS);
   const over = o.overrelaxation === undefined || bool(o.overrelaxation, "overrelaxation");
   // [cost, dualValue, marginalError, iterations, converged, f (n), g (m)]
-  const r = raw.sinkhorn_solve(f64(a, "a"), f64(b, "b"), f64(M, "M"), reg, maxIter, tol, scaling, method === "dense" ? 1 : over ? 0 : 2);
+  const r = raw.sinkhorn_solve(f64(a, "a"), f64(b, "b"), f64(M, "M"), reg, maxIter, tol, scaling, method === "dense" ? (over ? 1 : 3) : over ? 0 : 2);
   const n = a.length;
   return { f: r.subarray(5, 5 + n), g: r.subarray(5 + n), cost: r[0], dualValue: r[1], marginalError: r[2], iterations: r[3], converged: r[4] === 1 };
 }

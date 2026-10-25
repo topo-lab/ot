@@ -60,9 +60,10 @@ pub enum Method {
     /// Stabilised iterations (default; safe for any ε): kernel scaling with
     /// absorption, log-domain sweeps where the kernel underflows.
     Log,
-    /// Multiplicative iterations on `K = exp(−C/ε)`. Faster for large ε, but
-    /// under/overflows when `max(C)/ε ≳ 700`. Falls back to log-domain sweeps
-    /// automatically if `K` underflows to zero in a row or column.
+    /// Multiplicative iterations on `K = exp(−C/ε)`, over-relaxed at the
+    /// target ε like [`Method::Log`]. Faster for large ε, but under/overflows
+    /// when `max(C)/ε ≳ 700`. Falls back to log-domain sweeps automatically
+    /// if `K` underflows to zero in a row or column.
     Dense,
 }
 
@@ -80,13 +81,15 @@ pub struct SinkhornOptions {
     /// Use ε-scaling: geometric schedule from `max(C)` down to `reg` with this
     /// ratio per step (`0 < ratio < 1`). `None` disables scaling.
     pub epsilon_scaling: Option<f64>,
-    /// [`Method::Dense`]: check convergence every `check_every` sweeps (the
-    /// screen costs a mat-vec). [`Method::Log`] screens every sweep for free.
-    /// Both methods certify candidate stops against the full reported residual.
+    /// Log-domain sweeps (the fallback of [`Method::Dense`] on a vanishing
+    /// kernel row or column): check convergence every `check_every` sweeps
+    /// (the screen costs a pass over the cost). Kernel sweeps of both methods
+    /// screen every sweep for free. Both methods certify candidate stops
+    /// against the full reported residual.
     pub check_every: usize,
-    /// [`Method::Log`]: over-relax the scaling updates at the target ε with a
-    /// monotone safeguard and an adaptive ω (see the private module `relax`). Same fixed
-    /// point and stopping rule; fewer sweeps. Default `true`.
+    /// Over-relax the scaling updates at the target ε with a monotone
+    /// safeguard and an adaptive ω (see the private module `relax`), for both
+    /// methods. Same fixed point and stopping rule; fewer sweeps. Default `true`.
     pub overrelaxation: bool,
 }
 
@@ -1075,6 +1078,12 @@ impl<'a> LogState<'a> {
 
     /// Multiplicative Sinkhorn on `K = exp(−C/ε)`. Returns `None` if K
     /// underflows (a zero row/column sum), so the caller can fall back to log.
+    ///
+    /// At the target level (`to_tolerance`) the updates are over-relaxed as
+    /// in [`Scaling::run`] when `opts.overrelaxation` is set, and every sweep
+    /// is screened with the marginal error of its incoming iterate: the row
+    /// error falls out of the `u` update and the column error out of the
+    /// previous `v` update, so the screen costs no extra mat-vec.
     fn iterate_dense(
         &self,
         f: &mut [f64],
@@ -1092,34 +1101,52 @@ impl<'a> LogState<'a> {
         // Warm start: u = exp(f/ε), v = exp(g/ε) (with the a⊗b reference measure).
         let mut u: Vec<f64> = memory_phase::capacity_collect!(f.iter().map(|&x| (x * inv).exp()));
         let mut v: Vec<f64> = memory_phase::capacity_collect!(g.iter().map(|&x| (x * inv).exp()));
+        let mut unew = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
         let mut bv = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
         let mut ktu = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
-        let set_bv = |bv: &mut [f64], v: &[f64]| {
-            for ((x, &bj), &vj) in bv.iter_mut().zip(self.b).zip(v) {
-                *x = bj * vj;
-            }
-        };
-        // row marginal: Σ_i |a_i u_i Σ_j K_ij b_j v_j − a_i|
-        let row_err = |u: &[f64], bv: &[f64]| -> f64 {
-            let mut err = 0.0;
-            for i in 0..n {
-                let s = fastmath::dot(&k[i * m..(i + 1) * m], bv);
-                err += (self.a[i] * u[i] * s - self.a[i]).abs();
-            }
-            err
-        };
+        // Over-relaxation at the target level only; coarse levels are warm starts.
+        let mut relax = (to_tolerance && opts.overrelaxation).then(Relax::new);
+        // Column error of (u, v): unknown before the first `v` update.
+        let mut col_err = f64::INFINITY;
         let mut iters = 0;
         let mut hit = false;
         for it in 0..budget {
-            // kv_i = Σ_j K_ij b_j v_j ; u_i = 1 / kv_i   (P_ij = a_i u_i K_ij b_j v_j)
-            set_bv(&mut bv, &v);
+            let omega = relax.as_ref().map_or(1.0, Relax::omega);
+            // kv_i = Σ_j K_ij b_j v_j ; u_i ← 1 / kv_i   (P_ij = a_i u_i K_ij b_j v_j)
+            for ((x, &bj), &vj) in bv.iter_mut().zip(self.b).zip(&v) {
+                *x = bj * vj;
+            }
+            let mut row_err = 0.0;
             for i in 0..n {
                 let kv = fastmath::dot(&k[i * m..(i + 1) * m], &bv);
-                if self.a[i] > 0.0 && !(kv > 0.0 && kv.is_finite()) {
-                    return None;
+                if self.a[i] > 0.0 {
+                    if !(kv > 0.0 && kv.is_finite()) {
+                        return None;
+                    }
+                    row_err += self.a[i] * (u[i] * kv - 1.0).abs();
                 }
-                u[i] = if kv > 0.0 { 1.0 / kv } else { 0.0 };
+                unew[i] = if kv > 0.0 {
+                    relax::step(u[i], kv, omega, &ek)
+                } else {
+                    0.0
+                };
             }
+            if to_tolerance {
+                let err = row_err + col_err;
+                // The screen is exact only in real arithmetic: certify (u, v)
+                // against the reported residual before stopping on it.
+                if it > 0 && err <= opts.tol {
+                    dense_potentials(f, g, &u, &v, eps);
+                    if self.cost_and_marginal_error(f, g, eps).1 <= opts.tol {
+                        hit = true;
+                        break;
+                    }
+                }
+                if let Some(r) = relax.as_mut() {
+                    r.observe(err);
+                }
+            }
+            u.copy_from_slice(&unew);
             for x in ktu.iter_mut() {
                 *x = 0.0;
             }
@@ -1131,27 +1158,25 @@ impl<'a> LogState<'a> {
                 }
             }
             let mut delta = 0.0_f64;
+            col_err = 0.0;
             for j in 0..m {
-                if self.b[j] > 0.0 && !(ktu[j] > 0.0 && ktu[j].is_finite()) {
+                let t = ktu[j];
+                if self.b[j] > 0.0 && !(t > 0.0 && t.is_finite()) {
                     return None;
                 }
-                let nv = if ktu[j] > 0.0 { 1.0 / ktu[j] } else { 0.0 };
+                let nv = if t > 0.0 {
+                    relax::step(v[j], t, omega, &ek)
+                } else {
+                    0.0
+                };
+                if self.b[j] > 0.0 {
+                    col_err += self.b[j] * (nv * t - 1.0).abs();
+                }
                 delta = delta.max((nv - v[j]).abs() / nv.abs().max(1e-300));
                 v[j] = nv;
             }
             iters += 1;
-            if to_tolerance {
-                if it % opts.check_every == 0 {
-                    set_bv(&mut bv, &v);
-                    if row_err(&u, &bv) <= opts.tol {
-                        dense_potentials(f, g, &u, &v, eps);
-                        if self.cost_and_marginal_error(f, g, eps).1 <= opts.tol {
-                            hit = true;
-                            break;
-                        }
-                    }
-                }
-            } else if delta < 1e-9 {
+            if !to_tolerance && delta < 1e-9 {
                 break;
             }
         }
@@ -1700,6 +1725,44 @@ mod tests {
             )
             .unwrap();
             assert_eq!(r1.f == r2.f, reg == 4e-3, "ε {reg}");
+        }
+    }
+
+    /// The ot-site quick start: x = {(0,0), (1,0), (0,1)}, y = x + (2,2) with
+    /// the last two points swapped, uniform weights, squared distances. Its
+    /// entropic plan is close to a permutation, so plain sweeps contract at
+    /// `λ = 1 − 9.1e-5` (second singular value squared of
+    /// `diag(a)^{-½} P diag(b)^{-½}`) at ε = 0.1, about 11 000 sweeps per
+    /// e-fold of the error; plain dense sweeps stopped at 1.9e-7 after the
+    /// default 10 000.
+    #[test]
+    fn quick_start_problem_converges_with_both_methods() {
+        let c = [8.0, 13.0, 13.0, 5.0, 8.0, 10.0, 5.0, 10.0, 8.0];
+        let w = [1.0 / 3.0; 3];
+        // ⟨P_ε, C⟩ from Newton's method on the marginal equations at 50
+        // digits (mpmath); POT 0.9.6 `sinkhorn2(method="sinkhorn_log")`
+        // agrees to 4e-16 relative.
+        for (reg, reference) in [(0.1, 8.000_060_531_865_659), (0.05, 8.000_000_002_748_205)] {
+            for method in [Method::Log, Method::Dense] {
+                let opts = SinkhornOptions {
+                    reg,
+                    method,
+                    ..Default::default()
+                };
+                let r = sinkhorn(&w, &w, &c, &opts).unwrap();
+                assert!(
+                    r.converged && r.iterations < opts.max_iter,
+                    "ε {reg} {method:?}: error {} after {} sweeps",
+                    r.marginal_error,
+                    r.iterations
+                );
+                let rel = (r.transport_cost - reference).abs() / reference;
+                assert!(
+                    rel <= 1e-6,
+                    "ε {reg} {method:?}: cost {} ({rel:e})",
+                    r.transport_cost
+                );
+            }
         }
     }
 

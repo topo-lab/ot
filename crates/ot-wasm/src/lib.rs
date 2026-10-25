@@ -93,7 +93,8 @@ pub fn pairwise_cost(
 
 /// Entropic OT (log-domain Sinkhorn with ε-scaling). `cost` (`M`) is n×m row-major.
 /// `epsilon_scaling` ≤ 0 disables scaling; `method` 0 = log (stabilised, over-relaxed),
-/// 1 = dense, 2 = log without over-relaxation. Returns `[cost, dual_value,
+/// 1 = dense (over-relaxed), 2 = log without over-relaxation, 3 = dense without
+/// over-relaxation. Returns `[cost, dual_value,
 /// marginal_error, iterations, converged (1 or 0), f (n), g (m)]` (one array,
 /// so one copy out of wasm).
 #[wasm_bindgen]

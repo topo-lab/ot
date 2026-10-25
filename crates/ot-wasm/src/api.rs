@@ -154,7 +154,7 @@ fn sinkhorn_options(
         reg,
         max_iter,
         tol,
-        method: if method == 1 {
+        method: if method == 1 || method == 3 {
             Method::Dense
         } else {
             Method::Log
@@ -165,8 +165,8 @@ fn sinkhorn_options(
             None
         },
         check_every: 10,
-        // method 2: the stabilised iteration without over-relaxation
-        overrelaxation: method != 2,
+        // methods 2 and 3: log and dense without over-relaxation
+        overrelaxation: method != 2 && method != 3,
     }
 }
 
