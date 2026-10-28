@@ -148,3 +148,14 @@ header .social-icons::after {
     animation-duration: 150ms;
   }
 }
+
+/*
+ * The search fields Head.astro writes for ranking (concept, symbol) are not for reading: Pagefind UI would
+ * list them under each result as "Concept: Alpha complex". Their tags, and a tag list holding only them, go.
+ */
+.pagefind-ui__result-tag:is([data-pagefind-ui-meta="concept"], [data-pagefind-ui-meta="symbol"]),
+.pagefind-ui__result-tags:not(
+  :has(.pagefind-ui__result-tag:not([data-pagefind-ui-meta="concept"], [data-pagefind-ui-meta="symbol"]))
+) {
+  display: none;
+}

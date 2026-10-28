@@ -128,6 +128,8 @@ describe("search ranking", () => {
     firstResult("barycenter", /\/ot\/guides\/barycenters\/$/);
     firstResult("sinkhornDivergence", /\/ot\/api\/topolab\/ot-wasm\/functions\/sinkhorndivergence\/$/);
     firstResult("emdVerify", /\/ot\/api\/topolab\/ot-wasm\/functions\/emdverify\/$/);
+    // The ranking fields are not listed under the results.
+    cy.get("dialog[open] .pagefind-ui__result-tag").should("not.be.visible");
   });
 });
 
