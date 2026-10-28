@@ -1,0 +1,115 @@
+// @ts-check
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "astro/config";
+import { unified } from "@astrojs/markdown-remark";
+import react from "@astrojs/react";
+import starlight from "@astrojs/starlight";
+import tailwindcss from "@tailwindcss/vite";
+import starlightLinksValidator from "starlight-links-validator";
+import starlightTypeDoc, { typeDocSidebarGroup } from "starlight-typedoc";
+import { sharedContent } from "./src/integrations/shared-content.mjs";
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * The shared docs content: ot-site's docs-content/ (one source, two renderers). Until ot-site's
+ * docs/multipage branch is merged it lives in that branch's worktree; OT_DOCS_CONTENT points elsewhere.
+ */
+const CONTENT = path.resolve(
+  root,
+  process.env.OT_DOCS_CONTENT ?? "../../worktrees/ot-site-docs/docs-content",
+);
+
+/** /ot/ as ot-site; BASE_PATH=/ for a preview deployment at a domain root. */
+const base = process.env.BASE_PATH ?? "/ot/";
+
+const { default: remarkDocsLinks } = await import(/* @vite-ignore */ path.join(CONTENT, "_plugins/remark-docs-links.mjs"));
+
+/** nav.json orders the sidebar for both renderers; its "generated: api" group is TypeDoc's. */
+const nav = JSON.parse(readFileSync(path.join(CONTENT, "nav.json"), "utf8"));
+const sidebar = nav.groups.map((/** @type {{ label: string, items?: string[], generated?: string }} */ g) =>
+  g.generated === "api"
+    ? { ...typeDocSidebarGroup, label: g.label }
+    : { label: g.label, items: (g.items ?? []).map((slug) => (slug === "" ? { slug: "index" } : { slug })) },
+);
+
+export default defineConfig({
+  site: "https://topolab.ai",
+  base,
+  integrations: [
+    sharedContent({ from: CONTENT }),
+    starlight({
+      title: "ot-wasm",
+      description:
+        "Documentation of @topolab/ot-wasm: optimal transport in the browser, Web Workers and Node.js, from a Rust core compiled to WebAssembly.",
+      favicon: "/favicon.svg",
+      components: {
+        SiteTitle: "./src/components/SiteTitle.astro",
+        ThemeProvider: "./src/components/ThemeProvider.astro",
+        ThemeSelect: "./src/components/ThemeSelect.astro",
+        Footer: "./src/components/Footer.astro",
+      },
+      customCss: ["./src/styles/global.css"],
+      expressiveCode: {
+        themes: ["github-dark-default"],
+        styleOverrides: {
+          borderRadius: "0",
+          borderColor: "var(--night-line)",
+          borderWidth: "0.5px",
+          codeBackground: "var(--night)",
+          codeFontFamily: "var(--font-mono)",
+          codeFontSize: "var(--text-label)",
+          codeLineHeight: "1.9",
+          uiFontFamily: "var(--font-mono)",
+          frames: {
+            editorTabBarBackground: "var(--night-surface)",
+            terminalTitlebarBackground: "var(--night-surface)",
+            frameBoxShadowCssValue: "none",
+          },
+        },
+      },
+      sidebar,
+      plugins: [
+        starlightTypeDoc({
+          entryPoints: [path.join(root, ".typedoc/ot-wasm.ts"), path.join(root, ".typedoc/experimental.ts")],
+          tsconfig: path.join(root, ".typedoc/tsconfig.json"),
+          output: "api",
+          sidebar: { label: "API reference", collapsed: true },
+          typeDoc: {
+            name: "@topolab/ot-wasm",
+            readme: "none",
+            entryFileName: "index",
+            disableSources: true,
+            excludeInternal: true,
+            excludePrivate: true,
+            useCodeBlocks: true,
+            parametersFormat: "table",
+            interfacePropertiesFormat: "table",
+            classPropertiesFormat: "table",
+            typeDeclarationFormat: "table",
+            expandParameters: true,
+          },
+        }),
+        starlightLinksValidator({ errorOnLocalLinks: true }),
+      ],
+    }),
+    react(),
+  ],
+  markdown: {
+    // Starlight's own plugins (asides, headings) are added to this processor by the integration.
+    processor: unified({ remarkPlugins: [[remarkDocsLinks, { prefix: base, trailingSlash: true }]] }),
+  },
+  vite: {
+    plugins: [tailwindcss()],
+    resolve: {
+      alias: {
+        // The one component the shared content imports; ot-site aliases it to its own React component.
+        "@ot-docs/RunExample": path.join(root, "src/components/RunExample.astro"),
+      },
+    },
+    optimizeDeps: { exclude: ["@topolab/ot-wasm"] },
+    server: { fs: { allow: [root, CONTENT] } },
+  },
+});

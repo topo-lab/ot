@@ -1,0 +1,350 @@
+/*
+ * The topolab theme.
+ *
+ * Installed by `npx shadcn@latest add topo-lab/web-ui/theme` into
+ * src/styles/topolab.css. Do not hand-edit this file in a consumer: the next
+ * add overwrites it. Change it in topo-lab/web-ui and add again.
+ *
+ * Import it after Tailwind in the consumer's index.css (Tailwind v4 wants
+ * the @import lines first):
+ *
+ *   @import "tailwindcss";
+ *   @import "tw-animate-css";
+ *   @import "shadcn/tailwind.css";
+ *   @import "./styles/topolab.css";
+ *
+ * What this file carries: the two faces (Space Grotesk Variable, IBM Plex
+ * Mono), the dark variant, the shadcn semantic variables on the cold ground, the
+ * homology hues, night, radius, the flat base layer,
+ * and the rules the chrome components rely on (.section-kicker, .brand-mark,
+ * .skip-link, .num). Product hues stay in the product's own stylesheet; there
+ * is an example at the end. src/brand/brand.json mirrors the values for
+ * engines that cannot read CSS.
+ */
+@import "@radix-ui/colors/slate.css";
+@import "@radix-ui/colors/slate-dark.css";
+@import "@radix-ui/colors/cyan.css";
+@import "@radix-ui/colors/cyan-dark.css";
+@import "@radix-ui/colors/blue.css";
+@import "@radix-ui/colors/blue-dark.css";
+@import "@radix-ui/colors/orange.css";
+@import "@radix-ui/colors/orange-dark.css";
+@import "@radix-ui/colors/green.css";
+@import "@radix-ui/colors/green-dark.css";
+@import "@radix-ui/colors/purple.css";
+@import "@radix-ui/colors/purple-dark.css";
+@import "@radix-ui/colors/teal.css";
+@import "@radix-ui/colors/teal-dark.css";
+@import "@radix-ui/colors/amber.css";
+@import "@radix-ui/colors/amber-dark.css";
+@import "@radix-ui/colors/violet.css";
+@import "@radix-ui/colors/violet-dark.css";
+@import "@radix-ui/colors/red.css";
+@import "@radix-ui/colors/red-dark.css";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * The faces. A plain @theme, not inline, so font-sans / font-mono / font-display
+ * resolve through var() and a scoped theme (instrument.css) can swap them.
+ */
+@theme {
+  --font-sans: "Space Grotesk Variable", ui-sans-serif, sans-serif;
+  --font-display: "Space Grotesk Variable", ui-sans-serif, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-heading: var(--font-display);
+
+  /*
+   * The type scale, shared by both themes. Four sizes, 12px floor: nothing on a page is set smaller
+   * than text-label. Use these instead of arbitrary text-[…rem] sizes.
+   */
+  --text-xs: 0.75rem;
+  --text-sm: 1rem;
+  --text-base: 1rem;
+  --text-lg: 1rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.5rem;
+  --text-4xl: 3rem;
+  --text-5xl: 3rem;
+  --text-6xl: 3rem;
+  --text-7xl: 3rem;
+  --text-8xl: 3rem;
+  --text-9xl: 3rem;
+  --text-label: 0.75rem; /* 12px: kickers, mono metadata, chips, copyright */
+  --text-label--line-height: 1rem;
+  --text-caption: 1rem; /* 16px: captions, nav, secondary text */
+  --text-caption--line-height: 1.35rem;
+  --text-body: 1rem; /* 16px: running text */
+  --text-body--line-height: 1.6;
+  --text-lead: 1rem; /* 16px: a section's opening paragraph */
+  --text-lead--line-height: 1.6;
+  --text-title: 1.5rem; /* 24px: h3, card and figure titles */
+  --text-title--line-height: 1.25;
+  --text-headline: 1.5rem; /* h2 */
+  --text-headline--line-height: 1.1;
+  --text-display: 3rem; /* the one hero headline */
+  --text-display--line-height: 1.02;
+}
+
+/* Colours and radii map onto the :root variables below, the shadcn way. */
+@theme inline {
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-h0: var(--h0);
+  --color-h1: var(--h1);
+  --color-h2: var(--h2);
+  --color-signal: var(--signal);
+  --color-kicker: var(--kicker);
+  --color-surface-cold: var(--surface-cold);
+  --color-night: var(--night);
+  --color-night-surface: var(--night-surface);
+  --color-night-line: var(--night-line);
+  --color-night-text: var(--night-text);
+  --color-night-muted: var(--night-muted);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-4xl: var(--radius);
+}
+
+/*
+ * The palette. Cold ground, ink, the three homology hues, one signal, and the
+ * night surface for the hero and code. Night stays dark; semantic roles follow the Radix light and dark scales.
+ * Light text is the night ink (#111113, Radix slate-dark step 1) rather than slate-12: a muted link
+ * (slate-11) then darkens visibly on hover, 3.2:1 against slate-12's 2.8:1. .dark takes slate-12 back.
+ */
+:root,
+.light,
+.dark {
+  --background: var(--slate-1);
+  --foreground: var(--night);
+  --card: var(--slate-2);
+  --card-foreground: var(--night);
+  --popover: var(--slate-1);
+  --popover-foreground: var(--night);
+  --primary: var(--cyan-11);
+  --primary-foreground: var(--slate-1);
+  --secondary: var(--slate-3);
+  --secondary-foreground: var(--night);
+  --muted: var(--slate-3);
+  --muted-foreground: var(--slate-11);
+  --accent: var(--cyan-3);
+  --accent-foreground: var(--cyan-12);
+  --destructive: var(--red-11);
+  --border: var(--slate-6);
+  --input: var(--slate-7);
+  --ring: var(--cyan-8);
+  --chart-1: var(--cyan-9);
+  --chart-2: var(--violet-9);
+  --chart-3: var(--red-9);
+  --chart-4: var(--slate-11);
+  --chart-5: var(--green-9);
+  --sidebar: var(--slate-2);
+  --sidebar-foreground: var(--night);
+  --sidebar-primary: var(--cyan-11);
+  --sidebar-primary-foreground: var(--slate-1);
+  --sidebar-accent: var(--cyan-3);
+  --sidebar-accent-foreground: var(--cyan-12);
+  --sidebar-border: var(--slate-6);
+  --sidebar-ring: var(--cyan-8);
+  --h0: var(--cyan-9);
+  --h1: var(--violet-9);
+  --h2: var(--red-9);
+  --signal: var(--green-9);
+  --kicker: var(--cyan-11);
+  --surface-cold: var(--slate-2);
+  --night: #111113;
+  --night-surface: #18191b;
+  --night-line: #363a3f;
+  --night-text: #edeef0;
+  --night-muted: #b0b4ba;
+  --radius: 0.25rem;
+  --border-width: 0.5px;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  /* The cold ground: two faint hue tints and a 48px drafting grid. */
+  body {
+    @apply bg-background text-foreground antialiased;
+    min-width: 320px;
+  }
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection {
+    background: var(--cyan-5);
+  }
+  section[id] {
+    scroll-margin-top: 74px;
+  }
+}
+
+/*
+ * Reduced motion for everything that animates through CSS: tw-animate-css (the animate-in and
+ * animate-out utilities that tooltips and popovers use), Tailwind transitions and native smooth
+ * scroll. tw-animate-css has no reduced-motion rules of its own. Unlayered on purpose, so these
+ * declarations win over the utilities layer. Reveal (Motion) and useSmoothScroll (Lenis) read the
+ * setting in JavaScript; this block is what covers the rest.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Print and PDF. Reveal starts each element at opacity 0 and only an IntersectionObserver ever shows
+ * it, so content the reader never scrolled to would print blank. `data-reveal` marks every Reveal.
+ */
+@media print {
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+}
+
+/* Component defaults remain overridable by surface-specific text utilities. */
+@layer components {
+  .section-kicker {
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    font-weight: 500;
+    letter-spacing: 0.24em;
+    line-height: 1.4;
+    text-transform: uppercase;
+    color: var(--kicker);
+  }
+}
+
+/*
+ * The official logo (src/brand/, Porcelain / Cobalt): outlined SVG, so the
+ * wordmark never falls back to a system font. The mark scales with the font
+ * size of its context: the horizontal lockup is 1.5em tall (its wordmark then
+ * sits close to the surrounding type's cap height), the stacked one 3.6em.
+ */
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.brand-mark__art {
+  display: block;
+  height: 1.5em;
+  width: auto;
+  max-width: 100%;
+}
+.brand-mark--stacked .brand-mark__art {
+  height: 3.6em;
+}
+
+/*
+ * The first keyboard stop. Visually hidden but present for assistive tech;
+ * on focus it becomes a solid ink pill at the top left.
+ */
+.skip-link {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0.65rem 0.95rem;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  border-radius: var(--radius);
+  background: var(--night);
+  color: var(--night-text);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  outline: 2px solid var(--h0);
+  outline-offset: 2px;
+}
+
+/* Any number a reader may compare: mono, tabular figures. */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.dark {
+  color-scheme: dark;
+  --foreground: var(--slate-12);
+  --card-foreground: var(--slate-12);
+  --popover-foreground: var(--slate-12);
+  --secondary-foreground: var(--slate-12);
+  --sidebar-foreground: var(--slate-12);
+}
+.light {
+  color-scheme: light;
+}
