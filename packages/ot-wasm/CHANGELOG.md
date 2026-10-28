@@ -47,6 +47,14 @@ promises no compatibility.
   `marginalError`), `sinkhornPlan` and `sinkhornDivergence` into `NaN`. Such
   entries now multiply their zero weight to exactly zero, and the results
   equal those without the point (#11).
+- **Fixed: `gromovWasserstein` reports `converged` once the plan has
+  stopped.** Each inner Sinkhorn solve ran to a tenth of the last outer step,
+  down to 1e-12; when the plan had stopped moving, that asked a
+  near-permutation plan for a marginal error Sinkhorn cannot reach, and
+  `converged` stayed `false` until `maxIter` ran out (three points at `reg`
+  0.05, 0.1, 0.25 and 0.3). The inner tolerance no longer goes below `tol`,
+  so `converged` means an f64 step within `tol` and a plan feasible to `tol`
+  (to 1e-12 for a smaller `tol`).
 - **Licence.** MIT (LICENSE); third-party notices in THIRD_PARTY_LICENSES.md.
 
 The record of development before this release, with the measurements and

@@ -190,6 +190,50 @@ fn gw_outer_stopping_cannot_hide_an_unconverged_inner_solve() {
     assert!(!r.converged && r.marginal_error > 1e-12);
 }
 
+/// Three points on a line against three in the plane (the guide's example):
+/// the plan stops moving within a few outer steps, and `converged` must then
+/// report the documented criterion, an f64 step within `tol` with a plan
+/// feasible to `tol`. A floor of 1e-12 on the inner tolerance, a tenth of a
+/// vanishing step, kept it false for ε = 0.05, 0.1, 0.25 and 0.3 until
+/// `max_iter` ran out. At ε = 0.4 the plan is a near-permutation whose blocks
+/// exchange mass through entries of about 2e-8, and Sinkhorn leaves an L¹
+/// marginal error near 2e-7: `converged` stays false there because the plan
+/// is not feasible to `tol`, not because of the step.
+#[test]
+fn gw_converged_reports_a_stopped_feasible_plan() {
+    let x = [0.0f64, 1.0, 3.0];
+    let y = [(0.0f64, 0.0f64), (2.0, 0.0), (0.0, 1.0)];
+    let mut d1 = vec![0.0; 9];
+    let mut d2 = vec![0.0; 9];
+    for i in 0..3 {
+        for j in 0..3 {
+            d1[i * 3 + j] = (x[i] - x[j]).abs();
+            d2[i * 3 + j] = (y[i].0 - y[j].0).hypot(y[i].1 - y[j].1);
+        }
+    }
+    let w = [1.0 / 3.0; 3];
+    let tol = GromovOptions::default().tol;
+    for reg in [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 1.0] {
+        let r = entropic_gromov_wasserstein(
+            &d1,
+            &w,
+            &d2,
+            &w,
+            &GromovOptions {
+                reg,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let stopped_and_feasible = r.change <= tol && r.marginal_error <= tol;
+        assert_eq!(r.converged, stopped_and_feasible, "reg {reg}: {r:?}");
+        assert_eq!(r.converged, reg != 0.4, "reg {reg}: {r:?}");
+        if r.converged {
+            assert!(r.iterations < 1000, "reg {reg}: {}", r.iterations);
+        }
+    }
+}
+
 /// The certified stop also holds after plain IBP falls back to a log-domain
 /// iteration (C ≥ 5 at ε = 5e-3: every entry of exp(−C/ε) underflows), with
 /// and without a problem of weight 0.
