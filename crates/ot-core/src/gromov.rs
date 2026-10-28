@@ -15,16 +15,21 @@
 //! `P⁰ = p qᵀ / Σp` (a coupling of `p` and `q` whatever their common mass) or
 //! from [`GromovOptions::initial_plan`]; the products are register-tiled ([`crate::linalg`]) and each
 //! inner Sinkhorn is warm-started from the previous step's potentials and
-//! runs to an L¹ marginal error of a tenth of the previous outer step
-//! (`1e-4` at most, `1e-12` at least): an inner solve far more accurate than
-//! the step it feeds only costs sweeps (6–36 % of the time at n = 64–512). This is a non-convex problem: the result is a stationary point
+//! runs to an L¹ marginal error of a tenth of the previous outer step, but
+//! never below `tol` (nor below `1e-12`) and never above `1e-4`: an inner
+//! solve far more accurate than the step it feeds only costs sweeps (6–36 %
+//! of the time at n = 64–512), and once the plan has stopped moving a tenth
+//! of a vanishing step would ask for a marginal error that Sinkhorn cannot
+//! reach on a near-permutation plan, whose blocks exchange mass only
+//! through near-zero entries. This is a non-convex problem: the result is a stationary point
 //! that depends on the initialisation, and agreement with other implementations
 //! is expected only up to that caveat.
 //!
 //! **Stopping.** `converged` requires an f64 outer step within `tol`, the
 //! last inner Sinkhorn solve to have converged, and the returned plan's
-//! marginals to be within that solve's tolerance (L¹): a loose outer `tol`
-//! cannot hide an inner solve that ran out of sweeps
+//! marginals to be within that solve's tolerance (L¹), which is then `tol`
+//! itself (kept within `[1e-12, 1e-4]`): a loose outer `tol` cannot hide an
+//! inner solve that ran out of sweeps
 //! ([`GromovOptions::inner_max_iter`]). [`GromovResult::change`] and
 //! [`GromovResult::marginal_error`] report the last step and the returned
 //! plan's feasibility. The structures must be symmetric (the gradient formula
@@ -223,8 +228,10 @@ pub fn entropic_gromov_wasserstein(
             Phase::F64 => gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut tmp, &mut tens),
         }
         check_cost(&tens, n, m)?;
-        // the inner solve to a tenth of the last outer step (1e-12 at least)
-        sk_opts.tol = (0.1 * last_step).clamp(1e-12, 1e-4);
+        // the inner solve to a tenth of the last outer step, but not below
+        // `tol`: a step far within `tol` must not demand a plan more feasible
+        // than `tol` (1e-12 at least, for `tol = 0`; 1e-4 at most)
+        sk_opts.tol = inner_tol(last_step, opts.tol);
         let (_, inner_converged) =
             scaling_plan_warm(p, q, &tens, &sk_opts, &mut fp, &mut gp, &mut new_plan);
         let mut delta = 0.0;
@@ -257,6 +264,12 @@ pub fn entropic_gromov_wasserstein(
         change: last_step,
         marginal_error,
     })
+}
+
+/// L¹ tolerance of the inner solve after an outer step of `step`: a tenth
+/// of the step, at least `tol` and `1e-12`, at most `1e-4`.
+fn inner_tol(step: f64, tol: f64) -> f64 {
+    (0.1 * step).max(tol).clamp(1e-12, 1e-4)
 }
 
 /// `max(‖P1 − p‖₁, ‖Pᵀ1 − q‖₁)`, `∞` if `P` has a non-finite entry.
@@ -476,6 +489,17 @@ mod tests {
         }
         assert_eq!(s.now, Phase::F64, "50 steps without a new minimum");
         assert_eq!(Precision::new(false).now, Phase::F64);
+    }
+
+    #[test]
+    fn inner_tolerance_is_a_tenth_of_the_step_but_not_below_tol() {
+        assert_eq!(inner_tol(f64::INFINITY, 1e-9), 1e-4);
+        assert_eq!(inner_tol(1e-6, 1e-9), 0.1 * 1e-6);
+        // a step within tol asks for a plan feasible to tol, not to step / 10
+        assert_eq!(inner_tol(1e-10, 1e-9), 1e-9);
+        assert_eq!(inner_tol(0.0, 1e-9), 1e-9);
+        assert_eq!(inner_tol(0.0, 0.0), 1e-12);
+        assert_eq!(inner_tol(0.0, 1e-2), 1e-4);
     }
 
     #[test]

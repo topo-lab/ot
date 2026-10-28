@@ -13,7 +13,9 @@
 //! g_j ← −(ρ/(ρ+ε)) ε LSE_i[ log a_i + (f_i − C_ij)/ε ]
 //! ```
 //!
-//! `ρ → ∞` recovers balanced Sinkhorn; `ρ → 0` gives the zero plan. Masses of
+//! `ρ → ∞` recovers balanced Sinkhorn; as `ρ → 0` the damping factor
+//! vanishes, `f, g → 0` and the plan tends to `a_i b_j e^{−C_ij/ε}` (the
+//! marginals no longer constrain it). Masses of
 //! `a` and `b` may differ. Convergence is a contraction with rate ≤ ρ/(ρ+ε),
 //! strictly faster than the balanced case.
 //!
@@ -64,7 +66,9 @@ pub struct UnbalancedOptions {
     pub reg_m: f64,
     /// Maximum sweeps at the final ε.
     pub max_iter: usize,
-    /// Stop when `max |f_new − f| ≤ tol · ε` (fixed-point residual; marginals are not prescribed).
+    /// Stop when a sweep at the final ε moves no potential by more than
+    /// `tol · ε`: `max(|f_new − f|, |g_new − g|) ≤ tol · ε` (a fixed-point
+    /// residual; the marginals are penalised, not prescribed).
     pub tol: f64,
     /// ε-scaling ratio (see [`crate::sinkhorn::SinkhornOptions`]); `None` disables.
     pub epsilon_scaling: Option<f64>,
@@ -99,7 +103,8 @@ pub struct UnbalancedResult {
     pub mass: f64,
     /// Sweeps performed.
     pub iterations: usize,
-    /// Whether the fixed-point residual fell below `tol · ε`.
+    /// Whether a sweep at the final ε moved no potential by more than
+    /// `tol · ε` within `max_iter` sweeps there.
     pub converged: bool,
 }
 
