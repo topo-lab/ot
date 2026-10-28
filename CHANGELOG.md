@@ -55,6 +55,9 @@ promises no compatibility.
   0.05, 0.1, 0.25 and 0.3). The inner tolerance no longer goes below `tol`,
   so `converged` means an f64 step within `tol` and a plan feasible to `tol`
   (to 1e-12 for a smaller `tol`).
+- **Docs: the unbalanced `tol`.** `sinkhornUnbalanced` stops when a sweep at
+  the final ε moves no potential by more than `tol · ε`; `EntropicOptions.tol`
+  described it as an L¹ marginal error.
 - **Licence.** MIT (LICENSE); third-party notices in THIRD_PARTY_LICENSES.md.
 
 The record of development before this release, with the measurements and

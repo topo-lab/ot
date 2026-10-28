@@ -96,7 +96,11 @@ export interface EntropicOptions {
   reg: number;
   /** Most sweeps at the final ε (an integer ≥ 0). Default 10000. */
   maxIter?: number;
-  /** Stopping tolerance on the L¹ marginal error, finite and ≥ 0. Default 1e-9 (1e-10 for {@link sinkhornUnbalanced}). */
+  /**
+   * Stopping tolerance, finite and ≥ 0. {@link sinkhorn} and {@link sinkhornDivergence} stop when the L¹ marginal
+   * error is at most `tol` (default 1e-9); {@link sinkhornUnbalanced}, whose marginals are penalised rather than
+   * prescribed, stops when a sweep at the final ε moves no potential by more than `tol · ε` (default 1e-10).
+   */
   tol?: number;
   /**
    * ε-scaling ratio in (0, 1), or 0 for none. Default 0.5. Over-relaxed solves
@@ -224,6 +228,11 @@ export function sinkhornDivergence(a: Vec, b: Vec, MXY: Vec, MXX: Vec, MYY: Vec,
 export interface UnbalancedOptions extends EntropicOptions {
   /** KL penalty ρ > 0 on each marginal (POT's `reg_m`); `Infinity` is balanced OT, which needs equal masses. Required. */
   regM: number;
+  /**
+   * Stop when a sweep at the final ε moves no potential (`f` or `g`) by more than `tol · ε`, finite and ≥ 0.
+   * The marginals are penalised, not prescribed, so this is a fixed-point residual, not a marginal error. Default 1e-10.
+   */
+  tol?: number;
 }
 
 /** Result of {@link sinkhornUnbalanced}. */
@@ -238,7 +247,7 @@ export interface UnbalancedResult {
   mass: number;
   /** Sweeps over all ε levels. */
   iterations: number;
-  /** Whether the fixed-point residual met `tol` within `maxIter`. */
+  /** Whether a sweep at the final ε moved no potential by more than `tol · ε` within `maxIter` sweeps there. */
   converged: boolean;
 }
 
