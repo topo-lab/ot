@@ -1,6 +1,6 @@
 /*
  * Starlight in the topolab brand. topolab.css is web-ui's theme sheet, copied byte for byte from
- * products/web-ui/src/styles/topolab.css (68cc6e6) with the brand SVGs in src/assets/brand/; it needs
+ * products/web-ui/src/styles/topolab.css (tag v0.2.3) with the brand SVGs in src/assets/brand/; it needs
  * Tailwind v4, which @astrojs/starlight-tailwind layers under Starlight's own styles. The mapping below
  * points Starlight's variables at the topolab tokens; nothing here introduces a colour of its own.
  */

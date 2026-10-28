@@ -128,6 +128,8 @@
   --color-h2: var(--h2);
   --color-signal: var(--signal);
   --color-kicker: var(--kicker);
+  --color-link-muted: var(--link-muted);
+  --color-link-accent: var(--link-accent);
   --color-surface-cold: var(--surface-cold);
   --color-night: var(--night);
   --color-night-surface: var(--night-surface);
@@ -189,11 +191,24 @@
   --signal: var(--green-9);
   --kicker: var(--cyan-11);
   --surface-cold: var(--slate-2);
+  /*
+   * The two colours a chrome link moves between. A header link rests at --link-muted and hovers to
+   * --foreground; a footer link rests at --foreground and hovers to --link-accent. On a light ground they
+   * are the muted text and the kicker. On a dark ground (.dark, and the instrument theme's ink) the muted
+   * text is too close to the foreground for a hover to show (1.8:1), so both take --night-dim instead.
+   */
+  --link-muted: var(--muted-foreground);
+  --link-accent: var(--kicker);
   --night: #111113;
   --night-surface: #18191b;
   --night-line: #363a3f;
   --night-text: #edeef0;
   --night-muted: #b0b4ba;
+  /*
+   * Radix slate-10 of the light scale, as a value so .dark cannot re-map it: the one grey on night that
+   * keeps 4.5:1 on night and on night-surface and still sits 3:1 below night-text.
+   */
+  --night-dim: #80838d;
   --radius: 0.25rem;
   --border-width: 0.5px;
 }
@@ -219,6 +234,14 @@
   }
   section[id] {
     scroll-margin-top: 74px;
+  }
+  /*
+   * A keyboard focus that shows: the 50% ring above is about 1.5:1 on the ground, too faint to find.
+   * Components that draw their own ring (outline-none plus ring-*) keep it; utilities win over this layer.
+   */
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
 }
 
@@ -344,6 +367,8 @@
   --popover-foreground: var(--slate-12);
   --secondary-foreground: var(--slate-12);
   --sidebar-foreground: var(--slate-12);
+  --link-muted: var(--night-dim);
+  --link-accent: var(--night-dim);
 }
 .light {
   color-scheme: light;

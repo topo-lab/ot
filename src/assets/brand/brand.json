@@ -43,11 +43,14 @@
       "role": "Section kicker text: H0 deepened to read on the ground and cold surface"
     },
     "surface-cold": { "value": "#f9f9fb", "role": "Cold chapter surface, mixed with the ground" },
+    "link-muted": { "value": "#60646c", "role": "Header link at rest; night-dim on a dark ground" },
+    "link-accent": { "value": "#107d98", "role": "Footer link on hover; night-dim on a dark ground" },
     "night": { "value": "#111113", "role": "Night surface: hero and code" },
     "night-surface": { "value": "#18191b", "role": "Raised surface on night" },
     "night-line": { "value": "#363a3f", "role": "Hairline on night" },
     "night-text": { "value": "#edeef0", "role": "Text on night" },
-    "night-muted": { "value": "#b0b4ba", "role": "Muted text on night" }
+    "night-muted": { "value": "#b0b4ba", "role": "Muted text on night" },
+    "night-dim": { "value": "#80838d", "role": "Chrome link colour on night: 3:1 from night-text" }
   },
   "fonts": {
     "sans": "Space Grotesk Variable",
