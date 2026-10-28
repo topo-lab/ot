@@ -27,11 +27,16 @@ const base = process.env.BASE_PATH ?? "/ot/";
 
 const { default: remarkDocsLinks } = await import(/* @vite-ignore */ path.join(CONTENT, "_plugins/remark-docs-links.mjs"));
 
-/** nav.json orders the sidebar for both renderers; its "generated: api" group is TypeDoc's. */
+/**
+ * nav.json orders the sidebar for both renderers; its "generated: api" group is TypeDoc's. starlight-typedoc
+ * finds its placeholder group by label, so the placeholder goes in unchanged and nav.json's label is given
+ * to the plugin instead (relabelling the placeholder left the group empty).
+ */
 const nav = JSON.parse(readFileSync(path.join(CONTENT, "nav.json"), "utf8"));
+const apiLabel = nav.groups.find((/** @type {{ generated?: string }} */ g) => g.generated === "api")?.label ?? "API reference";
 const sidebar = nav.groups.map((/** @type {{ label: string, items?: string[], generated?: string }} */ g) =>
   g.generated === "api"
-    ? { ...typeDocSidebarGroup, label: g.label }
+    ? typeDocSidebarGroup
     : { label: g.label, items: (g.items ?? []).map((slug) => (slug === "" ? { slug: "index" } : { slug })) },
 );
 
@@ -77,7 +82,7 @@ export default defineConfig({
           entryPoints: [path.join(root, ".typedoc/ot-wasm.ts"), path.join(root, ".typedoc/experimental.ts")],
           tsconfig: path.join(root, ".typedoc/tsconfig.json"),
           output: "api",
-          sidebar: { label: "API reference", collapsed: true },
+          sidebar: { label: apiLabel, collapsed: true },
           typeDoc: {
             name: "@topolab/ot-wasm",
             readme: "none",
