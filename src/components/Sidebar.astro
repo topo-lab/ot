@@ -10,7 +10,9 @@ import Default from "@astrojs/starlight/components/Sidebar.astro";
 import CamelBreaks from "./CamelBreaks.astro";
 ---
 
-<CamelBreaks><Default /></CamelBreaks>
+<CamelBreaks>
+  <Default />
+</CamelBreaks>
 <script is:inline aria-hidden="true">
   (() => {
     const pane = document.getElementById("starlight__sidebar");

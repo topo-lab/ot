@@ -9,7 +9,8 @@ const html = await Astro.slots.render("default");
 const label = /(<a\b[^>]*>\s*<span\b[^>]*>)([^<]+)(<\/span>)/g;
 const withBreaks = html.replace(
   label,
-  (_, open: string, text: string, close: string) => open + text.replace(/([a-z0-9])(?=[A-Z])/g, "$1<wbr>") + close,
+  (_, open: string, text: string, close: string) =>
+    open + text.replace(/([a-z0-9])(?=[A-Z])/g, "$1<wbr>") + close,
 );
 ---
 
