@@ -52,6 +52,7 @@ export default defineConfig({
       favicon: "/favicon.svg",
       components: {
         Head: "./src/components/Head.astro",
+        Sidebar: "./src/components/Sidebar.astro",
         SiteTitle: "./src/components/SiteTitle.astro",
         ThemeProvider: "./src/components/ThemeProvider.astro",
         ThemeSelect: "./src/components/ThemeSelect.astro",

@@ -1,0 +1,30 @@
+---
+/**
+ * Starlight's sidebar, then one rule: the current page's link is in view. Starlight restores the scroll
+ * position of the page before, which after a search result or a deep link into the API reference leaves
+ * the current page's link far below the fold. Run inline after the restore, before the first paint, and
+ * again each time the mobile menu opens; a link already in view is left where it is.
+ */
+import Default from "@astrojs/starlight/components/Sidebar.astro";
+---
+
+<Default />
+<script is:inline aria-hidden="true">
+  (() => {
+    const pane = document.getElementById("starlight__sidebar");
+    const current = pane?.querySelector('[aria-current="page"]');
+    if (!pane || !current) return;
+    const reveal = () => {
+      const box = pane.getBoundingClientRect();
+      const link = current.getBoundingClientRect();
+      if (box.height === 0 || link.height === 0 || (link.top >= box.top && link.bottom <= box.bottom)) return;
+      pane.scrollTop += link.top - box.top - box.height / 3;
+    };
+    try {
+      if (matchMedia("(min-width: 50em)").matches) reveal();
+      pane.addEventListener("toggle", (event) => {
+        if (event.newState === "open") reveal();
+      });
+    } catch {}
+  })();
+</script>
