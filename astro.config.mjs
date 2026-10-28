@@ -50,6 +50,13 @@ export default defineConfig({
       description:
         "Documentation of @topolab/ot-wasm: optimal transport in the browser, Web Workers and Node.js, from a Rust core compiled to WebAssembly.",
       favicon: "/favicon.svg",
+      /**
+       * Search ranks a title match through the concept and symbol fields Head.astro writes, not through
+       * Pagefind's title field (which favours a camelCase API title over the guide of the same name).
+       * Measured on the built index (10 queries per site): concept queries list the guide first, exact
+       * symbol queries the API page; the other weights stay at Starlight's defaults.
+       */
+      pagefind: { ranking: { metaWeights: { title: 0, concept: 10, symbol: 5 } } },
       components: {
         Head: "./src/components/Head.astro",
         Sidebar: "./src/components/Sidebar.astro",

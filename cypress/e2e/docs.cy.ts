@@ -90,3 +90,23 @@ describe("chrome", () => {
     });
   });
 });
+
+/** Types a query into the open search dialog and checks the first result's link. */
+function firstResult(query: string, href: RegExp) {
+  cy.get("dialog[open] input").clear().type(query);
+  cy.get("dialog[open] .pagefind-ui__result-link", { timeout: 20000 }).should(($links) => {
+    expect($links.first().attr("href"), `first result for "${query}"`).to.match(href);
+  });
+}
+
+describe("search ranking", () => {
+  it("lists the guide first for a concept and the API page first for a symbol", () => {
+    cy.visit("/");
+    cy.get("button[data-open-modal]").filter(":visible").first().click();
+    firstResult("sinkhorn", /\/ot\/guides\/sinkhorn-cpu\/$/);
+    firstResult("gromov wasserstein", /\/ot\/guides\/gromov-wasserstein\/$/);
+    firstResult("barycenter", /\/ot\/guides\/barycenters\/$/);
+    firstResult("sinkhornDivergence", /\/ot\/api\/topolab\/ot-wasm\/functions\/sinkhorndivergence\/$/);
+    firstResult("emdVerify", /\/ot\/api\/topolab\/ot-wasm\/functions\/emdverify\/$/);
+  });
+});
