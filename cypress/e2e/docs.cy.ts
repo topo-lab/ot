@@ -147,4 +147,10 @@ describe("API reference", () => {
       });
     });
   }
+
+  it("writes a union in a table cell without a bar before its first member", () => {
+    cy.visit("/api/topolab/ot-wasm/interfaces/gpusinkhornproblem/");
+    cy.get("#property-a").closest("tr").find("td").eq(1).invoke("text").should("match", /^Float64Array/);
+    cy.get(".sl-markdown-content td").each(($td) => expect($td.text().trim()).not.to.match(/^\|/));
+  });
 });

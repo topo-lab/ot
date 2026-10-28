@@ -93,6 +93,7 @@ export default defineConfig({
           sidebar: { label: apiLabel, collapsed: true },
           typeDoc: {
             name: "@topolab/ot-wasm",
+            plugin: [path.join(root, "typedoc-union-cells.mjs")],
             readme: "none",
             entryFileName: "index",
             disableSources: true,
