@@ -91,6 +91,26 @@ describe("chrome", () => {
   });
 });
 
+/** Indices of the characters of `el`'s text that start a new line box. */
+function lineStarts(el: HTMLElement): number[] {
+  const starts: number[] = [];
+  const range = document.createRange();
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let index = 0;
+  let lastTop: number | null = null;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (let i = 0; i < (node as Text).length; i++, index++) {
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      const rect = range.getClientRects()[0];
+      if (!rect) continue;
+      if (lastTop !== null && rect.top > lastTop + 2) starts.push(index);
+      lastTop = rect.top;
+    }
+  }
+  return starts;
+}
+
 /** Types a query into the open search dialog and checks the first result's link. */
 function firstResult(query: string, href: RegExp) {
   cy.get("dialog[open] input").clear().type(query);
@@ -109,4 +129,22 @@ describe("search ranking", () => {
     firstResult("sinkhornDivergence", /\/ot\/api\/topolab\/ot-wasm\/functions\/sinkhorndivergence\/$/);
     firstResult("emdVerify", /\/ot\/api\/topolab\/ot-wasm\/functions\/emdverify\/$/);
   });
+});
+
+describe("API reference", () => {
+  for (const width of [1440, 320]) {
+    it(`breaks a long API name in the sidebar only between its words at ${width}px`, () => {
+      cy.viewport(width, 800);
+      cy.visit("/api/topolab/ot-wasm/interfaces/diagramwassersteinoptions/");
+      if (width < 800) cy.get("button.sl-menu-button").click();
+      cy.get('#starlight__sidebar a[href$="/diagramwassersteinoptions/"] > span').then(($span) => {
+        const span = $span[0]!;
+        expect(span.textContent).to.eq("DiagramWassersteinOptions");
+        expect(span.innerHTML).to.eq("Diagram<wbr>Wasserstein<wbr>Options");
+        const starts = lineStarts(span);
+        expect(starts.length, "the name wraps").to.be.greaterThan(0);
+        for (const i of starts) expect([7, 18], `a line starts at character ${i}`).to.include(i);
+      });
+    });
+  }
 });
