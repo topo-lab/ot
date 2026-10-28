@@ -121,3 +121,25 @@
     display: none;
   }
 }
+
+/*
+ * Page changes: keep the current page on screen until the next one is ready, then crossfade the
+ * content. The header and the desktop sidebar are named so they stay in place instead of fading.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  header.header {
+    view-transition-name: site-header;
+  }
+  @media (min-width: 50rem) {
+    nav.sidebar .sidebar-pane {
+      view-transition-name: site-sidebar;
+    }
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 150ms;
+  }
+}

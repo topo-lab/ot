@@ -46,6 +46,7 @@ export default defineConfig({
         "Documentation of @topolab/ot-wasm: optimal transport in the browser, Web Workers and Node.js, from a Rust core compiled to WebAssembly.",
       favicon: "/favicon.svg",
       components: {
+        Head: "./src/components/Head.astro",
         SiteTitle: "./src/components/SiteTitle.astro",
         ThemeProvider: "./src/components/ThemeProvider.astro",
         ThemeSelect: "./src/components/ThemeSelect.astro",
