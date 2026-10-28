@@ -61,3 +61,32 @@ for (const vp of VIEWPORTS) {
     });
   });
 }
+
+describe("chrome", () => {
+  it("draws no divider after the empty social-icons slot of the header", () => {
+    cy.visit("/");
+    cy.get("header .social-icons").then(($el) => {
+      expect(getComputedStyle($el[0]!, "::after").display).to.eq("none");
+    });
+  });
+
+  it("keeps the footer out of the search index", () => {
+    cy.visit("/");
+    cy.get(".topolab-footer").should("have.attr", "data-pagefind-ignore");
+    cy.get('button[data-open-modal]').filter(":visible").first().click();
+    cy.get("dialog[open] input").type("optimal transport");
+    cy.get("dialog[open] .pagefind-ui__result-link", { timeout: 20000 }).should("have.length.at.least", 1);
+    cy.get("dialog[open] .pagefind-ui__results").should("not.contain.text", "© 2026 topolab");
+  });
+
+  it("scrolls the sidebar to the current page on a deep link into the API reference", () => {
+    cy.viewport(1440, 600);
+    cy.visit("/api/topolab/ot-wasm/interfaces/unbalancedoptions/");
+    cy.get("#starlight__sidebar").then(($pane) => {
+      const box = $pane[0]!.getBoundingClientRect();
+      const link = $pane[0]!.querySelector('[aria-current="page"]')!.getBoundingClientRect();
+      expect(link.top, "link top").to.be.at.least(box.top);
+      expect(link.bottom, "link bottom").to.be.at.most(box.bottom);
+    });
+  });
+});
