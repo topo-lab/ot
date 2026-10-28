@@ -60,6 +60,11 @@
   --sl-color-red-high: var(--red-11);
 }
 
+/* No social links and no theme picker: drop the divider Starlight draws before them. */
+header .social-icons::after {
+  display: none;
+}
+
 @layer components {
   /* Headings: the display face at weight 600, tight tracking, sentence case (DESIGN.md, Type). */
   .sl-markdown-content :is(h2, h3, h4),
