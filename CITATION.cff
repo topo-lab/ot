@@ -9,7 +9,7 @@ authors:
     website: "https://topolab.ai"
 license: MIT
 repository-code: "https://github.com/topo-lab/ot-wasm"
-url: "https://github.com/topo-lab/ot-wasm"
+url: "https://topolab.ai/ot/docs/"
 version: 0.2.0
 keywords:
   - optimal transport
