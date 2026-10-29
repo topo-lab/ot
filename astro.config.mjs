@@ -14,13 +14,10 @@ import { sharedContent } from "./src/integrations/shared-content.mjs";
 const root = path.dirname(fileURLToPath(import.meta.url));
 
 /**
- * The shared docs content: ot-site's docs-content/ (one source, two renderers). Until ot-site's
- * docs/multipage branch is merged it lives in that branch's worktree; OT_DOCS_CONTENT points elsewhere.
+ * The docs content lives in content/ (moved here from ot-site's docs/multipage branch on 2026-10-29,
+ * when Starlight was chosen as the only docs renderer). OT_DOCS_CONTENT points elsewhere.
  */
-const CONTENT = path.resolve(
-  root,
-  process.env.OT_DOCS_CONTENT ?? "../../worktrees/ot-site-docs/docs-content",
-);
+const CONTENT = path.resolve(root, process.env.OT_DOCS_CONTENT ?? "content");
 
 /** /ot/ as ot-site; BASE_PATH=/ for a preview deployment at a domain root. */
 const base = process.env.BASE_PATH ?? "/ot/";
