@@ -8,7 +8,7 @@ const VIEWPORTS = [
 const PAGES: string[] = [];
 before(() => {
   cy.request("/sitemap-0.xml").then((r) => {
-    const locs = [...String(r.body).matchAll(/<loc>https:\/\/topolab\.ai\/ot(\/[^<]*)<\/loc>/g)];
+    const locs = [...String(r.body).matchAll(/<loc>https:\/\/topolab\.ai\/ot\/docs(\/[^<]*)<\/loc>/g)];
     PAGES.splice(0, PAGES.length, ...locs.map((m) => m[1]));
     expect(PAGES.length, "pages in the sitemap").to.be.greaterThan(20);
   });
@@ -57,7 +57,7 @@ for (const vp of VIEWPORTS) {
       cy.screenshot(`${vp.name}-search`, { capture: "viewport", overwrite: true });
       cy.get("dialog[open] .pagefind-ui__result-link").first().click();
       cy.get("h1").should("not.be.empty");
-      cy.location("pathname").should("match", /^\/ot\/.+/);
+      cy.location("pathname").should("match", /^\/ot\/docs\/.+/);
     });
   });
 }
@@ -81,7 +81,7 @@ describe("chrome", () => {
 
   it("scrolls the sidebar to the current page on a deep link into the API reference", () => {
     cy.viewport(1440, 600);
-    cy.visit("/api/topolab/ot-wasm/interfaces/unbalancedoptions/");
+    cy.visit("/api/js/topolab/ot-wasm/interfaces/unbalancedoptions/");
     cy.get("#starlight__sidebar").then(($pane) => {
       const box = $pane[0]!.getBoundingClientRect();
       const link = $pane[0]!.querySelector('[aria-current="page"]')!.getBoundingClientRect();
@@ -123,11 +123,11 @@ describe("search ranking", () => {
   it("lists the guide first for a concept and the API page first for a symbol", () => {
     cy.visit("/");
     cy.get("button[data-open-modal]").filter(":visible").first().click();
-    firstResult("sinkhorn", /\/ot\/guides\/sinkhorn-cpu\/$/);
-    firstResult("gromov wasserstein", /\/ot\/guides\/gromov-wasserstein\/$/);
-    firstResult("barycenter", /\/ot\/guides\/barycenters\/$/);
-    firstResult("sinkhornDivergence", /\/ot\/api\/topolab\/ot-wasm\/functions\/sinkhorndivergence\/$/);
-    firstResult("emdVerify", /\/ot\/api\/topolab\/ot-wasm\/functions\/emdverify\/$/);
+    firstResult("sinkhorn", /\/ot\/docs\/guides\/sinkhorn-cpu\/$/);
+    firstResult("gromov wasserstein", /\/ot\/docs\/guides\/gromov-wasserstein\/$/);
+    firstResult("barycenter", /\/ot\/docs\/guides\/barycenters\/$/);
+    firstResult("sinkhornDivergence", /\/ot\/docs\/api\/js\/topolab\/ot-wasm\/functions\/sinkhorndivergence\/$/);
+    firstResult("emdVerify", /\/ot\/docs\/api\/js\/topolab\/ot-wasm\/functions\/emdverify\/$/);
     // The ranking fields are not listed under the results.
     cy.get("dialog[open] .pagefind-ui__result-tag").should("not.be.visible");
   });
@@ -137,7 +137,7 @@ describe("API reference", () => {
   for (const width of [1440, 320]) {
     it(`breaks a long API name in the sidebar only between its words at ${width}px`, () => {
       cy.viewport(width, 800);
-      cy.visit("/api/topolab/ot-wasm/interfaces/diagramwassersteinoptions/");
+      cy.visit("/api/js/topolab/ot-wasm/interfaces/diagramwassersteinoptions/");
       if (width < 800) cy.get("button.sl-menu-button").click();
       cy.get('#starlight__sidebar a[href$="/diagramwassersteinoptions/"] > span').then(($span) => {
         const span = $span[0]!;
@@ -151,7 +151,7 @@ describe("API reference", () => {
   }
 
   it("writes a union in a table cell without a bar before its first member", () => {
-    cy.visit("/api/topolab/ot-wasm/interfaces/gpusinkhornproblem/");
+    cy.visit("/api/js/topolab/ot-wasm/interfaces/gpusinkhornproblem/");
     cy.get("#property-a").closest("tr").find("td").eq(1).invoke("text").should("match", /^Float64Array/);
     cy.get(".sl-markdown-content td").each(($td) => expect($td.text().trim()).not.to.match(/^\|/));
   });
