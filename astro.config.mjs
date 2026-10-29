@@ -19,8 +19,11 @@ const root = path.dirname(fileURLToPath(import.meta.url));
  */
 const CONTENT = path.resolve(root, process.env.OT_DOCS_CONTENT ?? "content");
 
-/** /ot/ as ot-site; BASE_PATH=/ for a preview deployment at a domain root. */
-const base = process.env.BASE_PATH ?? "/ot/";
+/**
+ * /ot/docs/ beside ot-site at /ot/ (topolab-site docs/URL_HIERARCHY.md); BASE_PATH=/ for a preview deployment at
+ * a domain root.
+ */
+const base = process.env.BASE_PATH ?? "/ot/docs/";
 
 const { default: remarkDocsLinks } = await import(/* @vite-ignore */ path.join(CONTENT, "_plugins/remark-docs-links.mjs"));
 
@@ -86,7 +89,8 @@ export default defineConfig({
         starlightTypeDoc({
           entryPoints: [path.join(root, ".typedoc/ot-wasm.ts"), path.join(root, ".typedoc/experimental.ts")],
           tsconfig: path.join(root, ".typedoc/tsconfig.json"),
-          output: "api",
+          // Per language: api/js/ now; api/python/ and api/rust/ beside it when those bindings ship.
+          output: "api/js",
           sidebar: { label: apiLabel, collapsed: true },
           typeDoc: {
             name: "@topolab/ot-wasm",

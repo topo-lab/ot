@@ -3,7 +3,7 @@
  * "/references/#licences"): the path below the docs root, with a trailing slash. Each renderer mounts the
  * docs somewhere else, so this plugin rewrites those links:
  *
- *   prefix         what to put in front of the path ("/ot/" for Starlight under /ot/, "/docs/" for ot-site)
+ *   prefix         what to put in front of the path ("/ot/docs/" for Starlight under /ot/docs/, "/" at a root)
  *   trailingSlash  keep the trailing slash (Starlight's URLs) or drop it (ot-site's router paths)
  *
  * External links ("https://…"), protocol-relative links ("//…"), in-page anchors ("#…"), relative links and
