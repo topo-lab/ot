@@ -1,10 +1,10 @@
 {
-  "name": "ot-docs-starlight",
+  "name": "ot-wasm-docs",
   "private": true,
   "version": "0.1.0",
   "license": "MIT",
   "type": "module",
-  "description": "The @topolab/ot-wasm docs on Astro Starlight, rendered from ot-site's shared docs-content/ (comparison variant).",
+  "description": "The @topolab/ot-wasm documentation on Astro Starlight, served at topolab.ai/ot/docs/. Pages in content/; it installs the packed library from vendor/, as any user would.",
   "scripts": {
     "dev": "astro dev --port 58960",
     "check": "astro check",

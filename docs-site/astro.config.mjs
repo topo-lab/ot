@@ -14,8 +14,8 @@ import { sharedContent } from "./src/integrations/shared-content.mjs";
 const root = path.dirname(fileURLToPath(import.meta.url));
 
 /**
- * The docs content lives in content/ (moved here from ot-site's docs/multipage branch on 2026-10-29,
- * when Starlight was chosen as the only docs renderer). OT_DOCS_CONTENT points elsewhere.
+ * The docs content lives in content/ (moved here from ot-site's docs/multipage branch on 2026-10-29, when Starlight
+ * was chosen as the only docs renderer; the site joined the ot-wasm repository on 2026-11-01). OT_DOCS_CONTENT points elsewhere.
  */
 const CONTENT = path.resolve(root, process.env.OT_DOCS_CONTENT ?? "content");
 
@@ -121,7 +121,7 @@ export default defineConfig({
     plugins: [tailwindcss()],
     resolve: {
       alias: {
-        // The one component the shared content imports; ot-site aliases it to its own React component.
+        // The one component the content imports.
         "@ot-docs/RunExample": path.join(root, "src/components/RunExample.astro"),
       },
     },

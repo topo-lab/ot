@@ -1,6 +1,5 @@
 /**
- * Reads the shared docs content (ot-site's docs-content/, the single source both docs variants render)
- * into this project at build and dev time:
+ * Reads the docs content (content/, or $OT_DOCS_CONTENT) into this project at build and dev time:
  *
  *   <shared>/**\/*.{md,mdx}  → src/content/docs/   (Starlight's docs collection; `_` files are not pages)
  *   <shared>/_typedoc/       → .typedoc/           (TypeDoc's entry points, resolved against this project's
