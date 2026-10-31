@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.astro/
+# copied from the shared docs content at build time (src/integrations/shared-content.ts), never edited here
+src/content/docs/
+cypress/screenshots/
+cypress/videos/
+cypress/downloads/
+.DS_Store
+.env
+.env.*
+
+.typedoc/

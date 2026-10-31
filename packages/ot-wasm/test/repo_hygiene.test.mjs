@@ -142,7 +142,14 @@ test("copied upstream test inputs are all from permissive projects", () => {
   }
 });
 
+// topolab's own marks are the one exception: the docs site's copies of web-ui's logo files and its favicon.
+const OWN_MARKS = /^docs-site\/(public\/favicon\.svg|src\/assets\/brand\/topolab-[a-z-]+\.svg)$/;
+
 test("no copyleft project's test inputs and no logo is tracked", () => {
-  const bad = tracked.filter((f) => /homcloud|cubicalripser|giotto|(^|[/_-])phat([/_.-]|$)/i.test(f) || /\.(svg|png|jpe?g|gif|ico)$/i.test(f));
+  const bad = tracked.filter(
+    (f) =>
+      /homcloud|cubicalripser|giotto|(^|[/_-])phat([/_.-]|$)/i.test(f) ||
+      (/\.(svg|png|jpe?g|gif|ico)$/i.test(f) && !OWN_MARKS.test(f)),
+  );
   assert.deepEqual(bad, []);
 });

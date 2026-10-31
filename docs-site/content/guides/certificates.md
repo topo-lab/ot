@@ -1,0 +1,55 @@
+---
+title: Certificates (emdVerify)
+description: What emdVerify checks about an exact transport plan, what it certifies, and how it reports a violation.
+---
+
+`emdVerify(a, b, M, result, { tol })` checks the LP-duality certificate of an exact transport result: that the plan is feasible, that it and the dual potentials satisfy complementary slackness, and that the potentials are dual feasible, with tolerances scaled by the costs the plan moves. It runs ot-core's `certificate` module, separate from the solver's code, and returns `{ ok, reason }`.
+
+```ts
+import { emd, emdVerify } from "@topolab/ot-wasm";
+
+const r = emd(a, b, M);
+const { ok, reason } = emdVerify(a, b, M, r); // tol defaults to 1e-9
+if (!ok) throw new Error(`certificate failed: ${reason}`);
+
+// any { plan, cost, u, v } can be checked, for example a result from another solver
+emdVerify(a, b, M, { plan, cost, u, v }, { tol: 1e-7 });
+```
+
+## What is checked
+
+With `b' = b · Σa/Σb`, the plan's row sums `r` and column sums `c`, the reduced costs `R_ij = M_ij − u_i − v_j` (evaluated with error-free sums), and
+
+- `S = Σ P_ij |M_ij|`, the cost the plan moves,
+- `G = Σ P_ij |R_ij|`, the complementary-slackness gap,
+- `V = Σ min(r_i, c_j) · max(0, −R_ij − tol·|M_ij|)`, the dual infeasibility a plan could exploit,
+
+the certificate holds when, in this order:
+
+1. the shapes match, and `plan`, `u`, `v` and `cost` are finite;
+2. `|r_i − a_i| < tol` and `|c_j − b'_j| < tol` for every i and j (so `tol = 0` never holds);
+3. `P ≥ 0`;
+4. `|⟨P, M⟩ − cost| ≤ tol·S`;
+5. `G + V ≤ tol·S`.
+
+`reason` names the first condition that fails, and is `""` when `ok` is true.
+
+## What it certifies
+
+When the certificate holds, every plan `Q` with the marginals of `P` satisfies
+
+`⟨P, M⟩ ≤ ⟨Q, M⟩ + tol·(S + ⟨Q, |M|⟩)`
+
+so `P` is optimal up to a tolerance relative to the costs involved. It does not say that `P` equals another optimal plan: an LP can have several.
+
+## Violations and errors
+
+- A defect of `result`'s values (a non-finite entry or one that is not a number, a wrong length, a negative plan entry, a cost that does not match the plan) is a violation: `ok` is false and `reason` names it. It never throws.
+- A `result` without array-like `plan`, `u` or `v` is a `TypeError`.
+- A problem out of range throws a `RangeError`, as in `emd`: weights that are not finite and non-negative with a positive finite total, masses that differ by more than a relative 1e-9, an `M` of the wrong length or with a non-finite entry, a `tol` that is not finite and non-negative. A certificate cannot normalise an infeasible unequal-mass problem into a different one.
+
+The certificate fails closed: a non-finite input or tolerance is a violation or an error, never a pass.
+
+## Method
+
+Complementary slackness for minimum-cost flow (Ahuja, Magnanti and Orlin 1993, Ch. 9); the reduced costs use TwoSum, the error-free sum (Knuth 1997, §4.2.2). The same check certifies `emd`'s output in the package's tests, including randomised property tests and exact optima from integer min-cost flow.

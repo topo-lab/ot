@@ -1,0 +1,134 @@
+---
+title: Getting started
+description: Install the package, load the WebAssembly module in a browser, a Web Worker or Node, and run a first exact and entropic solve.
+---
+
+import RunExample from "@ot-docs/RunExample";
+
+## Install
+
+```sh
+npm install @topolab/ot-wasm
+```
+
+The package has no runtime dependencies. It exports four entry points: `@topolab/ot-wasm` (the API), `@topolab/ot-wasm/experimental` (the GPU matrix product), `@topolab/ot-wasm/ot.wasm` (the WebAssembly binary, for serving it yourself) and `@topolab/ot-wasm/package.json`. No other file of the package is exported.
+
+## Loading the module
+
+Call `load()` once before any function that needs the module; afterwards every CPU function is a plain synchronous call. `pointCloud` works without the module, and `GpuSinkhorn` does not need `load()`.
+
+Without an argument, `load()` reads `ot.wasm` next to the package's code. `load(source)` also accepts a URL (or its string), a `Request`, a `Response` or a promise of one, the bytes, or a compiled `WebAssembly.Module`.
+
+- Calling `load()` again while a load is in progress or done returns the same promise and ignores its argument. A failed load is not kept, so a later call can retry with a corrected source.
+- `isLoaded()` tells whether a load has resolved and no `unload()` followed. `version()` returns the loaded module's version, equal to the package's.
+- `unload()` drops the module so that its memory, which WebAssembly never shrinks, can be reclaimed. Results already returned are copies and stay valid; functions that need the module throw until the next `load()`.
+
+### In a browser
+
+A bundler that understands `new URL(…, import.meta.url)` finds the binary, and `load()` fetches it:
+
+```ts
+import { load } from "@topolab/ot-wasm";
+
+await load();
+```
+
+To serve the binary from a URL of your own, pass the URL. With Vite:
+
+```ts
+import { load } from "@topolab/ot-wasm";
+import wasmUrl from "@topolab/ot-wasm/ot.wasm?url";
+
+await load(wasmUrl);
+```
+
+With Vite, exclude the package from dependency pre-bundling, as this site does, so that the development server serves the binary next to the package's code:
+
+```ts
+// vite.config.ts
+export default defineConfig({
+  optimizeDeps: { exclude: ["@topolab/ot-wasm"] },
+});
+```
+
+### In a Web Worker
+
+A long synchronous computation on the main thread freezes the page, so run large calls in a worker. Load once in the worker and post results back: every result is a plain object of typed arrays, numbers and booleans, so `postMessage` and `structuredClone` keep all of it. The worker has its own instance of the module, separate from the page's.
+
+```ts
+// solver.worker.ts
+import { load, pairwiseCost, emd } from "@topolab/ot-wasm";
+
+const ready = load();
+
+self.onmessage = async (event: MessageEvent) => {
+  await ready;
+  const { x, y, a, b } = event.data;
+  const result = emd(a, b, pairwiseCost(x, y));
+  self.postMessage(result, [result.plan.buffer]); // plan, u, v, mass and support share one buffer
+};
+```
+
+```ts
+// main.ts
+const worker = new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
+worker.onmessage = (event) => console.log(event.data.cost);
+worker.postMessage({ x, y, a, b });
+```
+
+### In Node
+
+Node 20 or later reads the binary from the package's files; no bundler is needed. A `file:` URL (or its string) passed to `load` is read from the file too.
+
+```js
+import * as ot from "@topolab/ot-wasm";
+
+await ot.load();
+console.log(ot.version()); // '0.2.0'
+```
+
+## First computation
+
+Three points against three points in the plane, with uniform weights. `emd` gives the exact optimum and `emdVerify` checks its LP-duality certificate; `sinkhorn` gives the entropic solution at ε = 0.1.
+
+```js
+import * as ot from "@topolab/ot-wasm";
+
+await ot.load();
+
+const x = ot.pointCloud([
+  [0, 0],
+  [1, 0],
+  [0, 1],
+]); // { coords: Float64Array, d: 2 }
+const y = ot.pointCloud([
+  [1, 1],
+  [2, 0],
+  [0, 2],
+]);
+const a = [1 / 3, 1 / 3, 1 / 3]; // weights of x
+const b = [1 / 3, 1 / 3, 1 / 3]; // weights of y
+
+const M = ot.pairwiseCost(x, y); // 3×3 squared Euclidean costs, row-major
+const exact = ot.emd(a, b, M); // exact optimal transport
+console.log(exact.cost.toFixed(6)); // '1.333333'
+console.log(ot.emdVerify(a, b, M, exact).ok); // true: the LP-duality certificate holds
+
+const soft = ot.sinkhorn(a, b, M, { reg: 0.1 }); // entropic transport
+console.log(soft.converged, soft.cost.toFixed(4)); // true '1.3334'
+console.log(soft.marginalError <= 1e-9); // true: converged means marginalError ≤ tol (default 1e-9)
+```
+
+The entropic `cost` is the transport cost `⟨P, M⟩` of the entropic plan, without the entropy term: 1.3334 here against the exact 1.333333. Use `ot.sinkhornPlan(a, b, M, soft.f, soft.g, 0.1)` for the dense plan.
+
+## Run it here
+
+The button below runs the code above in this page, with the package's WebAssembly module loaded in your browser.
+
+<RunExample />
+
+## Next
+
+- [Exact OT](/guides/exact-ot/) and [Certificates](/guides/certificates/) for exact plans.
+- [Entropic OT on the CPU](/guides/sinkhorn-cpu/) for the options of `sinkhorn`.
+- [Errors and input limits](/concepts/errors-and-limits/) for what a call throws.

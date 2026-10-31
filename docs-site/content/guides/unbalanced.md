@@ -1,0 +1,52 @@
+---
+title: Unbalanced OT
+description: sinkhornUnbalanced, entropic transport with KL penalties on the marginals instead of fixed marginals.
+---
+
+`sinkhornUnbalanced(a, b, M, { reg, regM, maxIter, tol, epsilonScaling })` solves entropic transport in which the plan's marginals are penalised instead of fixed, so `a` and `b` may carry different total mass:
+
+`min_P ⟨P, M⟩ + ε KL(P | a ⊗ b) + ρ KL(P1 | a) + ρ KL(Pᵀ1 | b)`
+
+with `ε = reg` and `ρ = regM` (POT's `reg_m`). `regM` sets how expensive it is to create or destroy mass rather than move it. The solver is the scaling algorithm of Chizat et al. (2018): the balanced log-domain update damped by ρ / (ρ + ε), on the same stabilised kernel as `sinkhorn`, over-relaxed.
+
+```ts
+import { sinkhornUnbalanced, sinkhornPlan } from "@topolab/ot-wasm";
+
+const r = sinkhornUnbalanced(a, b, M, { reg: 0.05, regM: 1.0 });
+// { f, g, cost, mass, iterations, converged }
+
+// the dense plan, from the same potentials
+const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
+```
+
+## Options
+
+| Option           | Meaning                                                                                                | Default |
+| ---------------- | ------------------------------------------------------------------------------------------------------ | ------- |
+| `reg`            | Entropic regularisation ε > 0, in cost units. Required.                                                | —       |
+| `regM`           | KL penalty ρ > 0 on each marginal; `Infinity` is balanced OT and needs equal masses. Required.         | —       |
+| `maxIter`        | Most sweeps at the final ε (an integer ≥ 0).                                                           | 10000   |
+| `tol`            | Stop when max\|Δf\|/ε and max\|Δg\|/ε over one sweep at the final ε are at most `tol`; finite and ≥ 0. | 1e-10   |
+| `epsilonScaling` | ε-scaling ratio in (0, 1), or 0 for none.                                                              | 0.5     |
+
+## The result
+
+| Field        | Meaning                                                                    |
+| ------------ | -------------------------------------------------------------------------- |
+| `f`, `g`     | Dual potentials on the sources and targets.                                |
+| `cost`       | Transport cost `⟨P, M⟩` of the plan, without the entropy or penalty terms. |
+| `mass`       | Total mass of the plan; it need not equal the total of `a` or `b`.         |
+| `iterations` | Sweeps over all ε levels.                                                  |
+| `converged`  | Whether a sweep at the final ε met `tol` within `maxIter`.                 |
+
+## Behaviour
+
+- As ρ → ∞ the problem becomes balanced Sinkhorn; as ρ → 0 the potentials go to zero and the plan to `P_ij = a_i b_j exp(−M_ij / ε)`.
+- `tol` bounds the change of the potentials, not a marginal error: the marginals are not prescribed. There is no `marginalError` field.
+- `regM: Infinity` is balanced Sinkhorn and needs equal masses. It does not restart a stalled cold start on the ε-scaling schedule as `sinkhorn` does; use [`sinkhorn`](/guides/sinkhorn-cpu/) for balanced problems.
+- `method` and `overrelaxation` are not options of `sinkhornUnbalanced`.
+- On WebGPU, [`GpuSinkhorn`](/guides/sinkhorn-webgpu/) with a finite `regM` solves the same problem for point clouds in f32.
+
+## Accuracy
+
+On the package's committed fixtures, results agree with POT `sinkhorn_unbalanced` to less than 1e-7 in absolute value. This is a finite-corpus comparison, not a uniform error bound.
