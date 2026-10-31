@@ -1,0 +1,26 @@
+---
+/**
+ * Starlight's head, plus preloads for the two faces every page uses, so a new page never paints in a
+ * fallback face first. The URLs resolve to the same hashed files the fontsource @font-face rules use.
+ *
+ * And the two search fields astro.config.mjs ranks by in place of Pagefind's title field (see the pagefind
+ * option there): a guide's title as "concept", an API page's symbol lowercased as "symbol". Pagefind splits
+ * a camelCase title such as alphaComplex into alpha + complex and counts the whole word as a third match,
+ * so with the title field an API page outranked the guide of the same name for "alpha complex". Lowercased,
+ * the symbol is one word: an exact query for it matches in full, a concept query only as a prefix.
+ */
+import Default from "@astrojs/starlight/components/Head.astro";
+import grotesk from "@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2?url";
+import plexMono from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2?url";
+
+const { id, entry } = Astro.locals.starlightRoute;
+const title = entry.data.title;
+const search = id.startsWith("api/")
+  ? { field: "symbol", value: title.toLowerCase() }
+  : { field: "concept", value: title.replace(/\s*\([^)]*\)$/, "") };
+---
+
+<link rel="preload" href={grotesk} as="font" type="font/woff2" crossorigin />
+<link rel="preload" href={plexMono} as="font" type="font/woff2" crossorigin />
+<meta data-pagefind-meta={`${search.field}[content]`} content={search.value} />
+<Default />

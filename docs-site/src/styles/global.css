@@ -1,0 +1,161 @@
+/*
+ * Starlight in the topolab brand. topolab.css is web-ui's theme sheet, copied byte for byte from
+ * products/web-ui/src/styles/topolab.css (tag v0.2.3) with the brand SVGs in src/assets/brand/; it needs
+ * Tailwind v4, which @astrojs/starlight-tailwind layers under Starlight's own styles. The mapping below
+ * points Starlight's variables at the topolab tokens; nothing here introduces a colour of its own.
+ */
+@layer base, starlight, theme, components, utilities;
+
+@import "@astrojs/starlight-tailwind";
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "./topolab.css";
+
+:root {
+  /* ot-site's product hue for mass in motion; DESIGN.md uses it for interactive state. */
+  --plan: var(--violet-9);
+  --sl-font: var(--font-sans);
+  --sl-font-mono: var(--font-mono);
+  --sl-text-h1: var(--text-display);
+  --sl-text-h2: var(--text-headline);
+  --sl-text-h3: var(--text-title);
+  --sl-text-h4: var(--text-body);
+  --sl-nav-height: 3.5rem;
+  --sl-content-width: 46rem;
+}
+
+:root[data-theme="light"],
+:root {
+  --sl-color-accent-low: var(--violet-3);
+  --sl-color-accent: var(--violet-9);
+  --sl-color-accent-high: var(--violet-11);
+  --sl-color-white: var(--night);
+  --sl-color-gray-1: var(--slate-12);
+  --sl-color-gray-2: var(--slate-12);
+  --sl-color-gray-3: var(--slate-11);
+  --sl-color-gray-4: var(--slate-10);
+  --sl-color-gray-5: var(--slate-6);
+  --sl-color-gray-6: var(--slate-3);
+  --sl-color-gray-7: var(--slate-2);
+  --sl-color-black: var(--slate-1);
+  --sl-color-bg: var(--background);
+  --sl-color-bg-nav: color-mix(in srgb, var(--background) 92%, transparent);
+  --sl-color-bg-sidebar: var(--background);
+  --sl-color-hairline: var(--border);
+  --sl-color-hairline-light: var(--border);
+  --sl-color-hairline-shade: var(--border);
+  --sl-color-text: var(--muted-foreground);
+  --sl-color-text-accent: var(--violet-11);
+  --sl-color-orange-low: var(--red-3);
+  --sl-color-orange: var(--red-9);
+  --sl-color-orange-high: var(--red-11);
+  --sl-color-blue-low: var(--violet-3);
+  --sl-color-blue: var(--violet-9);
+  --sl-color-blue-high: var(--violet-11);
+  --sl-color-green-low: var(--cyan-3);
+  --sl-color-green: var(--cyan-9);
+  --sl-color-green-high: var(--cyan-11);
+  --sl-color-red-low: var(--red-3);
+  --sl-color-red: var(--red-9);
+  --sl-color-red-high: var(--red-11);
+}
+
+/* No social links and no theme picker: drop the divider Starlight draws before them. */
+header .social-icons::after {
+  display: none;
+}
+
+@layer components {
+  /* Headings: the display face at weight 600, tight tracking, sentence case (DESIGN.md, Type). */
+  .sl-markdown-content :is(h2, h3, h4),
+  h1#_top {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: var(--foreground);
+  }
+  /* Sidebar group labels as ot-site's section kickers. */
+  .sidebar-content .large,
+  .sidebar-content summary .group-label > span {
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    font-weight: 500;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--kicker);
+  }
+  .sl-markdown-content a:not(:where(.not-content *)) {
+    color: var(--foreground);
+    text-decoration-color: var(--border);
+    text-underline-offset: 4px;
+  }
+  .sl-markdown-content a:not(:where(.not-content *)):hover {
+    color: var(--plan);
+    text-decoration-color: var(--plan);
+  }
+  .sl-markdown-content code:not(:where(.not-content *, pre *)) {
+    background: none;
+    padding: 0;
+    color: var(--foreground);
+    font-size: 0.92em;
+  }
+  .sl-markdown-content table {
+    font-size: var(--text-label);
+  }
+  .sl-markdown-content th {
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 500;
+    border-bottom: 0.5px solid var(--foreground);
+  }
+  /* Asides as a left rule, not a card (DESIGN.md: no gratuitous cards). */
+  .starlight-aside {
+    background: none;
+    border-inline-start-width: 2px;
+    padding-block: 0.25rem;
+  }
+  .starlight-aside__title {
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .starlight-aside__icon {
+    display: none;
+  }
+}
+
+/*
+ * Page changes: keep the current page on screen until the next one is ready, then crossfade the
+ * content. The header and the desktop sidebar are named so they stay in place instead of fading.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  header.header {
+    view-transition-name: site-header;
+  }
+  @media (min-width: 50rem) {
+    nav.sidebar .sidebar-pane {
+      view-transition-name: site-sidebar;
+    }
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 150ms;
+  }
+}
+
+/*
+ * The search fields Head.astro writes for ranking (concept, symbol) are not for reading: Pagefind UI would
+ * list them under each result as "Concept: Alpha complex". Their tags, and a tag list holding only them, go.
+ */
+.pagefind-ui__result-tag:is([data-pagefind-ui-meta="concept"], [data-pagefind-ui-meta="symbol"]),
+.pagefind-ui__result-tags:not(
+  :has(.pagefind-ui__result-tag:not([data-pagefind-ui-meta="concept"], [data-pagefind-ui-meta="symbol"]))
+) {
+  display: none;
+}

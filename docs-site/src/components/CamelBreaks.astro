@@ -1,0 +1,17 @@
+---
+/**
+ * Renders its slot with a <wbr> at each camelCase boundary of a sidebar link's label, so a long API name
+ * such as DiagramWassersteinOptions wraps as DiagramWasserstein|Options, never mid-word as
+ * DiagramWassersteinOption|s. <wbr> adds no text: the label reads, copies and matches as before.
+ * Only text that is the whole content of a link's <span> is touched; attributes are never rewritten.
+ */
+const html = await Astro.slots.render("default");
+const label = /(<a\b[^>]*>\s*<span\b[^>]*>)([^<]+)(<\/span>)/g;
+const withBreaks = html.replace(
+  label,
+  (_, open: string, text: string, close: string) =>
+    open + text.replace(/([a-z0-9])(?=[A-Z])/g, "$1<wbr>") + close,
+);
+---
+
+<Fragment set:html={withBreaks} />
