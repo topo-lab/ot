@@ -1,6 +1,6 @@
 # Contributing
 
-ot-wasm is maintained by a small team. Issues and pull requests are welcome;
+topolab OT is maintained by a small team. Issues and pull requests are welcome;
 they are reviewed as time allows. Contributions are accepted under the
 repository's MIT licence. Security problems: see `SECURITY.md`.
 
@@ -13,7 +13,7 @@ in CI) is needed for the size budget; its `wasm-dis` cross-checks the build's
 rewrite of the f64x2 lane reads. On an Apple-silicon Mac with Docker,
 `npm run test:rosetta --prefix packages/ot-wasm` runs the suite under Rosetta
 for Linux (on demand, not in CI). `scripts/f64_lane_reads.mjs` is a copy of
-@topolab/tda-wasm's: change it there and copy it with
+@topolab/tda's: change it there and copy it with
 `node scripts/sync-f64-lane-reads.mjs --from <tda-wasm checkout>`.
 
 ```bash
@@ -73,7 +73,7 @@ cases are kept alongside the 15 accepted small-support references;
 
 ## Public API
 
-Each entry point of `@topolab/ot-wasm` exports exactly what the README's API
+Each entry point of `@topolab/ot` exports exactly what the README's API
 section lists, and `packages/ot-wasm/test/exports.test.mjs` fails otherwise
 (its run-time exports, its declared types and the README's tables). Results
 are plain data (`test/plain_data.test.mjs`); a bad argument throws a

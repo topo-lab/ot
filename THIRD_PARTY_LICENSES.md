@@ -1,6 +1,6 @@
 # Third-Party Licenses
 
-ot-wasm is licensed MIT (see LICENSE). The compiled WebAssembly
+topolab OT is licensed MIT (see LICENSE). The compiled WebAssembly
 (`packages/ot-wasm/pkg/ot_wasm_bg.wasm`) is built from this repository's
 `crates/ot-core`, `crates/ot-wasm`, `crates/musl-math` and
 `crates/memory-phase` (`ot-core` depends on `memory-phase` and `musl-math`),
@@ -113,12 +113,12 @@ is preserved.
 ## Code derived from musl and Arm optimized-routines (MIT)
 
 `crates/musl-math` (since 2026-10-16) is a copy of `rust/musl-math` of
-@topolab/tda-wasm (`crates/musl-math/UPSTREAM.json` records the commit and
+@topolab/tda (`crates/musl-math/UPSTREAM.json` records the commit and
 each file's SHA-256; `scripts/sync-musl-math.mjs` checks and refreshes it):
 `exp`, `log`, `pow` and `hypot`, ported operation for operation from musl's
 `src/math` as Emscripten 4.0.15 ships it. `crates/ot-core/src/persistence.rs`
 calls its `pow`, so that `diagramWasserstein` gives the bits of
-@topolab/tda-wasm's on every target. `exp.c`, `pow.c`, `log.c` and the tables
+@topolab/tda's on every target. `exp.c`, `pow.c`, `log.c` and the tables
 of `exp_data.c`, `pow_data.c` and `log_data.c` (`src/data.rs`, generated from
 them) are Szabolcs Nagy's routines from Arm Limited's optimized-routines, in
 musl under "Copyright (c) 2018, Arm Limited. SPDX-License-Identifier: MIT"

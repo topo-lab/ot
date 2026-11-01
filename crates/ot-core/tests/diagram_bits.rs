@@ -1,4 +1,4 @@
-//! `persistence::wasserstein` gives the bits of @topolab/tda-wasm's
+//! `persistence::wasserstein` gives the bits of @topolab/tda's
 //! `diagramWasserstein` on a grid of orders (1 to 3) and ground metrics (L_1
 //! to L_∞): the distance bit for bit and the same matching. Every result
 //! calls `pow` (the final root at least). The fixture (`test/fixtures/diagram_wasserstein_bits.json`,

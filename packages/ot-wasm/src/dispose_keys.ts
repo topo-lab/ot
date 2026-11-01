@@ -1,6 +1,6 @@
 /**
  * The keys `using` looks a dispose method up under, and how to put a method
- * there (internal; the same rule as @topolab/tda-wasm's handles).
+ * there (internal; the same rule as @topolab/tda's handles).
  *
  * Engines with explicit resource management call `obj[Symbol.dispose]()`.
  * Released Safari and Safari on iOS have no Symbol.dispose (MDN

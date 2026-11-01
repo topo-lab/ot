@@ -14,7 +14,7 @@ when a fix is available.
 
 ## Supported versions
 
-ot-wasm is not yet published to npm. Fixes go to the `main` branch and into
+topolab OT is not yet published to npm. Fixes go to the `main` branch and into
 the next tagged build; earlier tags are not patched.
 
 ## Scope

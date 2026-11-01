@@ -21,13 +21,13 @@ ot-wasm/
 │   │   ├── tests/oracle.rs     # POT / SciPy / GUDHI / Hera fixture comparisons
 │   │   ├── tests/*validation.rs, transport_regressions.rs # error paths, audit fixes, stopping certificates, initial plans
 │   │   └── benches/solvers.rs  # criterion
-│   ├── musl-math/              # musl's exp, log, pow, hypot in Rust, bit for bit (copy of @topolab/tda-wasm's rust/musl-math; UPSTREAM.json, scripts/sync-musl-math.mjs)
+│   ├── musl-math/              # musl's exp, log, pow, hypot in Rust, bit for bit (copy of @topolab/tda's rust/musl-math; UPSTREAM.json, scripts/sync-musl-math.mjs)
 │   ├── musl-math-oracle/       # musl's recorded results (5.2M random cases + edges), checked natively (tests/oracle.rs) and on wasm32 (ot-wasm/tests/musl_math.rs); not linked into the .wasm
 │   └── ot-wasm/                # wasm-bindgen surface (flat Float64Array in/out), private to the npm package; errors carry the TypeScript parameter names (api::Names)
-├── packages/ot-wasm/           # npm package @topolab/ot-wasm: entry points `.`, `./experimental`, `./ot.wasm`, `./package.json`
+├── packages/ot-wasm/           # npm package @topolab/ot: entry points `.`, `./experimental`, `./ot.wasm`, `./package.json`
 │   ├── pkg/                    # wasm-bindgen output (built, gitignored; not exported except the binary, as ./ot.wasm)
 │   ├── src/index.ts            # the public API over pkg/: plain functions after load(), plain-data results
-│   ├── src/experimental.ts     # @topolab/ot-wasm/experimental: GpuMatmul, GpuMatrix (may change or go away)
+│   ├── src/experimental.ts     # @topolab/ot/experimental: GpuMatmul, GpuMatrix (may change or go away)
 │   ├── src/load.ts             # load / unload / isLoaded: one instance per module graph, shared with GpuMatmul
 │   ├── src/check.ts            # argument checks: TypeError for a wrong type, RangeError out of range, naming the parameter
 │   ├── src/dispose_keys.ts     # the keys `using` reads (Symbol.dispose, Symbol.for("Symbol.dispose"))
@@ -41,7 +41,7 @@ ot-wasm/
 ├── scripts/
 │   ├── build_wasm.sh           # cargo (local path prefixes remapped) → wasm-bindgen (result copies rewritten to the Float64Array copy constructor; `__ot_unload` added for unload()) → wasm-opt (metadata sections stripped) → every f64x2.extract_lane rewritten through i64x2 (f64_lane_reads.mjs; Rosetta for Linux) → path check, staged so pkg/ is replaced whole
 │   ├── check_wasm_paths.mjs    # fails if a built file names a local path (home, temp, cargo or rustup directories)
-│   ├── f64_lane_reads.mjs      # rewrites each f64x2.extract_lane into i64x2.extract_lane + f64.reinterpret_i64 (copy of @topolab/tda-wasm's; f64_lane_reads.UPSTREAM.json, sync-f64-lane-reads.mjs)
+│   ├── f64_lane_reads.mjs      # rewrites each f64x2.extract_lane into i64x2.extract_lane + f64.reinterpret_i64 (copy of @topolab/tda's; f64_lane_reads.UPSTREAM.json, sync-f64-lane-reads.mjs)
 │   ├── rosetta_check.sh        # on demand: the lane-read probe and the npm suite in a linux/amd64 Docker container (Rosetta for Linux on Apple silicon)
 │   ├── gen_fixtures.py         # POT / SciPy / GUDHI oracle fixtures → test/fixtures/*.json (or --out-dir)
 │   ├── gen_exact_fixtures.py   # exact optima (integer min-cost flow) → test/fixtures/emd_exact.json (or --out)
@@ -123,7 +123,7 @@ ot-wasm/
   the costs at an order other than 1 and 2, the ground metric and the
   diagonal factor at a finite `internalP` other than 1 and 2) with
   `musl_math::pow`, the `pow` of Emscripten 4.0.15's musl, as
-  @topolab/tda-wasm's copy of `persistence.rs` does, so both packages give
+  @topolab/tda's copy of `persistence.rs` does, so both packages give
   the same bits on every target (`test/fixtures/diagram_wasserstein_bits.json`). The other `exp`, `ln` and
   `powf` calls of `ot-core` (Sinkhorn, unbalanced, barycenters, Minkowski
   costs, 1-D and sliced `p`) use the platform's libm, so their last bits can
@@ -160,14 +160,14 @@ usable floor is `ε / max C ≳ 1e-4`; below that, or when a sparse plan is
 required, use `emd` on the CPU. WGSL has no `−inf`: `−1e30` stands in for
 log of a zero weight and all `exp` arguments are clamped.
 
-## Relationship to tda-wasm
+## Relationship to topolab TDA
 
-`@topolab/tda-wasm` and `@topolab/ot-wasm` are separate wasm modules with
+`@topolab/tda` and `@topolab/ot` are separate wasm modules with
 separate linear memories and the same module shape (`load`, `unload`,
 `isLoaded`, `version`, then plain functions). They exchange flat typed
 arrays by copy. Both packages export `diagramWasserstein(D, E, { order,
 internalP })` and `diagramBottleneck(D, E)` with the same names, options,
 defaults and results (decision u1), on one homology dimension's pairs as
-flat `[birth, death, …]` arrays; tda-wasm's Rust module is a copy of
+flat `[birth, death, …]` arrays; topolab TDA's Rust module is a copy of
 `ot-core::persistence`. Semi-discrete OT (M2) will take
 regular-triangulation output as arrays. Neither module links the other.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inputs and case list for the ot-wasm vs Python comparison.
+"""Inputs and case list for the topolab OT vs Python comparison.
 
 Writes data/<name>.bin (raw little-endian float64) and data/manifest.json
 (array shapes + every case with its parameters). Both runners read the same
@@ -28,7 +28,7 @@ def save(name, arr):
 
 
 def sq_cost(x, y):
-    # (x_i − y_j)² summed over coordinates, the same expression as ot-wasm's
+    # (x_i − y_j)² summed over coordinates, the same expression as topolab OT's
     # pairwiseCost; both sides read this matrix, so neither computes its own.
     return ((x[:, None, :] - y[None, :, :]) ** 2).sum(-1)
 
@@ -99,7 +99,7 @@ for n in (256, 1024):
     save(f"mm_a_{n}", rng.random((n, n)) - 0.5)
     save(f"mm_b_{n}", rng.random((n, n)) - 0.5)
 
-# Converged potentials (ot-wasm convention P = a·b·exp((f+g−C)/ε)) for the
+# Converged potentials (topolab OT convention P = a·b·exp((f+g−C)/ε)) for the
 # sinkhornPlan case, so both sides evaluate the same plan from the same input.
 for n in (1024, 2048):
     a = np.full(n, 1.0 / n)
@@ -108,7 +108,7 @@ for n in (1024, 2048):
     save(f"plan_g_{n}", 0.01 * (np.asarray(log["log_v"]) - np.log(a)))
 
 # ---------------------------------------------------------------- cases
-# Each case lists the ot-wasm variants it times (`ours`), the Python
+# Each case lists the topolab OT variants it times (`ours`), the Python
 # counterparts (`py`) and the table rows pairing them. Labels are the exact
 # strings both runners and the report use.
 SK = ["ot.sinkhorn(method=sinkhorn)", "ot.sinkhorn(method=sinkhorn_stabilized)", "ot.sinkhorn(method=sinkhorn_log)"]
@@ -184,7 +184,7 @@ case("initOt", "load", "cold start", ["initOt (fresh node process, import + init
 # Matched accuracy for the iterative solvers. Each side's stopping parameter is
 # the loosest value on its grid whose result meets `target` in `measure`,
 # computed in float64 by common.py from what the library returned
-# (calibrate.py). `reference_tol` is the ot-wasm tolerance of the reference
+# (calibrate.py). `reference_tol` is the topolab OT tolerance of the reference
 # solution that the *_ref measures compare to.
 def grid(hi, lo):
     """1–3 steps from hi down to lo: 1e-3, 3e-4, 1e-4, ..."""

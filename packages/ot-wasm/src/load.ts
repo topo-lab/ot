@@ -90,7 +90,7 @@ const resets: (() => void)[] = [];
 
 /**
  * Load the module. Without `source` it is read from `ot.wasm` next to the
- * package's code (`@topolab/ot-wasm/ot.wasm`): from the file in Node, by
+ * package's code (`@topolab/ot/ot.wasm`): from the file in Node, by
  * `fetch` in a browser, where bundlers that understand
  * `new URL(…, import.meta.url)` resolve it. In Node a `file:` URL (or its
  * string) is read from the file too.
@@ -110,7 +110,7 @@ export function load(source?: LoadSource): Promise<void> {
           if (mine !== generation) {
             // unload() ran while this load was in flight: it wins
             __ot_unload();
-            throw new Error("@topolab/ot-wasm: unload() was called while load() was in progress");
+            throw new Error("@topolab/ot: unload() was called while load() was in progress");
           }
           memory = w.memory;
           __oom_on_recover((next: WebAssembly.Memory) => {
@@ -166,5 +166,5 @@ export function onUnload(reset: () => void): void {
 }
 
 function notLoaded(): never {
-  throw new Error("@topolab/ot-wasm is not loaded: await load() first");
+  throw new Error("@topolab/ot is not loaded: await load() first");
 }

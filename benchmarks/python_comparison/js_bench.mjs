@@ -1,4 +1,4 @@
-// ot-wasm side of the comparison: the CPU exports of the public TypeScript API
+// topolab OT side of the comparison: the CPU exports of the public TypeScript API
 // (packages/ot-wasm/dist, built by scripts/build_wasm.sh + npm run build:ts),
 // on the inputs and parameters of data/manifest.json.
 //

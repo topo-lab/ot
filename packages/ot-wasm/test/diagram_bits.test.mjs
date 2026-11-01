@@ -1,4 +1,4 @@
-// diagramWasserstein of the compiled wasm gives the bits of @topolab/tda-wasm's
+// diagramWasserstein of the compiled wasm gives the bits of @topolab/tda's
 // diagramWasserstein on a grid of orders (1 to 3) and ground metrics (L1 to
 // L-infinity): the distance bit for bit and the same matching. Every result
 // calls pow (the final root at least). The fixture was recorded by scripts/record_diagram_bits.sh

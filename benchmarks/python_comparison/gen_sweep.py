@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inputs and case list for the size sweep of the ot-wasm vs Python comparison.
+"""Inputs and case list for the size sweep of the topolab OT vs Python comparison.
 
 The same functions, counterparts, labels and protocol as gen.py, each at six
 or more roughly log-spaced sizes, from 8 (where the fixed cost of a call

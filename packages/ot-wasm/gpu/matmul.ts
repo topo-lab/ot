@@ -151,7 +151,7 @@ export class GpuMatmul {
         requiredLimits: { maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize, maxBufferSize: adapter.limits.maxBufferSize },
       });
     }
-    const module = device.createShaderModule({ code: MATMUL_WGSL, label: "ot-wasm matmul" });
+    const module = device.createShaderModule({ code: MATMUL_WGSL, label: "topolab OT matmul" });
     const info = await module.getCompilationInfo();
     const errors = info.messages.filter((m) => m.type === "error");
     if (errors.length) throw new Error("WGSL compile error: " + errors.map((m) => `${m.lineNum}:${m.linePos} ${m.message}`).join("; "));

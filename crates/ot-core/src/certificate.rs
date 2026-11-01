@@ -1,6 +1,6 @@
 //! The LP-duality certificate of an exact OT result: a check of feasibility
 //! and optimality that does not trust the solver ([`verify`]). It is the one
-//! implementation behind `emdVerify` of `@topolab/ot-wasm` and the tests of
+//! implementation behind `emdVerify` of `@topolab/ot` and the tests of
 //! [`crate::emd`].
 //!
 //! **Rule.** Write `b'_j = b_j · Σa / Σb` (the targets the solver balanced

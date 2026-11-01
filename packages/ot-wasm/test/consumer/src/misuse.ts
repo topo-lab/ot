@@ -16,9 +16,9 @@ import {
   sinkhornUnbalanced,
   slicedWasserstein,
   wasserstein1d,
-} from "@topolab/ot-wasm";
-import type { CapacityError, PointCloud, SinkhornOptions, Vec } from "@topolab/ot-wasm";
-import { GpuMatmul } from "@topolab/ot-wasm/experimental";
+} from "@topolab/ot";
+import type { CapacityError, PointCloud, SinkhornOptions, Vec } from "@topolab/ot";
+import { GpuMatmul } from "@topolab/ot/experimental";
 
 export async function misuse(): Promise<void> {
   const a = [0.5, 0.5], b = [0.5, 0.5], M = [0, 1, 1, 0];
@@ -31,7 +31,7 @@ export async function misuse(): Promise<void> {
   emd(new Float32Array([0.5, 0.5]), b, M);
   // @ts-expect-error nor is any other typed array
   sinkhorn(a, b, new Int32Array([0, 1, 1, 0]), { reg: 0.1 });
-  // @ts-expect-error a Vec is a number[] or a Float64Array, as in @topolab/tda-wasm
+  // @ts-expect-error a Vec is a number[] or a Float64Array, as in @topolab/tda
   const f32: Vec = new Float32Array(2);
   // @ts-expect-error a point cloud's coords are a Float64Array, not number[]
   const bad: PointCloud = { coords: [0, 1], d: 2 };

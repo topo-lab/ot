@@ -1,14 +1,14 @@
 # Related software
 
-Optimal-transport and related libraries, and what each one is to ot-wasm: the
-source of code that ot-wasm contains, a test oracle, a design reference (a
+Optimal-transport and related libraries, and what each one is to topolab OT: the
+source of code that topolab OT contains, a test oracle, a design reference (a
 convention, formulation or pattern followed without its code), or none of
 these. Licences are as recorded from each project's LICENSE file or source
 headers in a survey on 2026-09-14 (LEMON's and POT's checked again on
-2026-10-10); they are a reading, not legal advice. The notices that ot-wasm
+2026-10-10); they are a reading, not legal advice. The notices that topolab OT
 must carry are in `THIRD_PARTY_LICENSES.md`.
 
-## Used by ot-wasm
+## Used by topolab OT
 
 | Software | Licence | Relation |
 |---|---|---|
@@ -27,7 +27,7 @@ must carry are in `THIRD_PARTY_LICENSES.md`.
 
 | Software | Licence | Language | Notes |
 |---|---|---|---|
-| [GeomLoss](https://github.com/jeanfeydy/geomloss) | MIT | Python (PyTorch, KeOps) | Sinkhorn divergences, ε-scaling, multiscale; ot-wasm implements the papers (Feydy et al. 2019; Schmitzer 2019). |
+| [GeomLoss](https://github.com/jeanfeydy/geomloss) | MIT | Python (PyTorch, KeOps) | Sinkhorn divergences, ε-scaling, multiscale; topolab OT implements the papers (Feydy et al. 2019; Schmitzer 2019). |
 | [OTT-JAX](https://github.com/ott-jax/ott) | Apache-2.0 | Python (JAX) | Sinkhorn variants, low-rank OT, Gromov–Wasserstein, barycenters, neural OT. |
 | [FastEMD](https://github.com/ofirpele/FastEMD) | BSD-3-Clause | C++ | EMD with thresholded ground distances (Pele & Werman 2009). |
 | [exploragram](https://github.com/BrunoLevy/exploragram) (with geogram) | BSD-3-Clause | C++ | Semi-discrete OT on meshes (Lévy 2015); a reference for the semi-discrete roadmap item. |

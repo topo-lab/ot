@@ -4,8 +4,8 @@
 // its file: URL and from a compiled WebAssembly.Module. Prints one JSON line
 // for the runner.
 import { readFile } from "node:fs/promises";
-import { emd, isLoaded, load, unload, version } from "@topolab/ot-wasm";
-import type { LoadSource } from "@topolab/ot-wasm";
+import { emd, isLoaded, load, unload, version } from "@topolab/ot";
+import type { LoadSource } from "@topolab/ot";
 import { check, runCpu } from "./shared.js";
 import { runGpu } from "./gpu.js";
 
@@ -13,7 +13,7 @@ import { runGpu } from "./gpu.js";
 // (@types/node does not declare it); this is what such a user writes.
 declare const WebAssembly: { compile(bytes: Uint8Array): Promise<object> };
 
-const manifest: unknown = JSON.parse(await readFile(new URL(import.meta.resolve("@topolab/ot-wasm/package.json")), "utf8"));
+const manifest: unknown = JSON.parse(await readFile(new URL(import.meta.resolve("@topolab/ot/package.json")), "utf8"));
 check(typeof manifest === "object" && manifest !== null && "version" in manifest && typeof manifest.version === "string", "package.json has a version");
 const expectedVersion = manifest.version;
 
@@ -34,7 +34,7 @@ const gpu = await runGpu();
 
 unload();
 check(!isLoaded(), "unload()");
-const wasmUrl = new URL(import.meta.resolve("@topolab/ot-wasm/ot.wasm"));
+const wasmUrl = new URL(import.meta.resolve("@topolab/ot/ot.wasm"));
 const bytes = await readFile(wasmUrl);
 const source: LoadSource = bytes;
 await load(source);

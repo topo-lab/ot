@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * crates/musl-math (musl's exp, log, pow and hypot, ported to Rust) and the
- * check of crates/musl-math-oracle are verbatim copies of @topolab/tda-wasm's
+ * check of crates/musl-math-oracle are verbatim copies of @topolab/tda's
  * rust/musl-math and rust/musl-math-oracle, which own them (tda-wasm records
  * the oracle from an Emscripten build of musl: its emscripten/record.sh and
  * examples/record.rs, not copied here). ot-core's persistence.rs calls

@@ -1,4 +1,4 @@
-// crates/musl-math and the oracle's check are copies of @topolab/tda-wasm's
+// crates/musl-math and the oracle's check are copies of @topolab/tda's
 // (scripts/sync-musl-math.mjs): fail when a copy differs from the SHA-256
 // recorded in crates/musl-math/UPSTREAM.json, as tda-wasm's npm test does for
 // its copy of ot-core's persistence code (sync-ot-diagram.mjs --check).

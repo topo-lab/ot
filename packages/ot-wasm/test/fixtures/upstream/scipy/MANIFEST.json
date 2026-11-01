@@ -949,7 +949,7 @@
       "original_path": "scipy/stats/tests/test_stats.py",
       "test_name": "TestWassersteinDistance.test_inf_values:L8725",
       "license": "BSD-3-Clause",
-      "reason": "Infinite coordinates are outside ot-wasm's finite support contract."
+      "reason": "Infinite coordinates are outside topolab OT's finite support contract."
     },
     {
       "status": "out of scope",
@@ -960,7 +960,7 @@
       "original_path": "scipy/stats/tests/test_stats.py",
       "test_name": "TestWassersteinDistance.test_inf_values:L8728",
       "license": "BSD-3-Clause",
-      "reason": "Infinite coordinates are outside ot-wasm's finite support contract."
+      "reason": "Infinite coordinates are outside topolab OT's finite support contract."
     },
     {
       "status": "out of scope",
@@ -971,7 +971,7 @@
       "original_path": "scipy/stats/tests/test_stats.py",
       "test_name": "TestWassersteinDistance.test_inf_values:L8731",
       "license": "BSD-3-Clause",
-      "reason": "Infinite coordinates are outside ot-wasm's finite support contract."
+      "reason": "Infinite coordinates are outside topolab OT's finite support contract."
     },
     {
       "status": "out of scope",
@@ -982,7 +982,7 @@
       "original_path": "scipy/stats/tests/test_stats.py",
       "test_name": "TestWassersteinDistance.test_inf_values:L8736",
       "license": "BSD-3-Clause",
-      "reason": "Infinite coordinates are outside ot-wasm's finite support contract."
+      "reason": "Infinite coordinates are outside topolab OT's finite support contract."
     },
     {
       "status": "out of scope",

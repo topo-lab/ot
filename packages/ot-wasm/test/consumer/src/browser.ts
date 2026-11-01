@@ -4,10 +4,10 @@
 // "./ot.wasm" export as an asset URL and checks that it is the same binary.
 // With WebGPU it passes an explicit device and uses `using` for GpuMatmul.
 // The page POSTs its report (or the error) to /result.
-import { GpuSinkhorn, isLoaded, load } from "@topolab/ot-wasm";
-import { GpuMatmul } from "@topolab/ot-wasm/experimental";
-import manifest from "@topolab/ot-wasm/package.json";
-import wasmUrl from "@topolab/ot-wasm/ot.wasm?url";
+import { GpuSinkhorn, isLoaded, load } from "@topolab/ot";
+import { GpuMatmul } from "@topolab/ot/experimental";
+import manifest from "@topolab/ot/package.json";
+import wasmUrl from "@topolab/ot/ot.wasm?url";
 import { check, runCpu } from "./shared.js";
 import { exercise, runGpu } from "./gpu.js";
 import type { GpuReport } from "./gpu.js";

@@ -3,10 +3,10 @@
 // type-checks for a Node user as well; browser.ts passes an explicit device.
 // Without a WebGPU adapter (Node, or a browser without one) `create` rejects,
 // as documented, and the report says the GPU paths were not run.
-import { GpuSinkhorn, pointCloud } from "@topolab/ot-wasm";
-import type { GpuSinkhornOptions, GpuSinkhornProblem, GpuSinkhornResult } from "@topolab/ot-wasm";
-import { GpuMatmul, GpuMatrix } from "@topolab/ot-wasm/experimental";
-import type { GpuMatmulOptions } from "@topolab/ot-wasm/experimental";
+import { GpuSinkhorn, pointCloud } from "@topolab/ot";
+import type { GpuSinkhornOptions, GpuSinkhornProblem, GpuSinkhornResult } from "@topolab/ot";
+import { GpuMatmul, GpuMatrix } from "@topolab/ot/experimental";
+import type { GpuMatmulOptions } from "@topolab/ot/experimental";
 import { at, check, near } from "./shared.js";
 
 export type GpuReport =

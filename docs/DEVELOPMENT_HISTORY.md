@@ -1,6 +1,6 @@
 # Development history
 
-The development record of `@topolab/ot-wasm` before its first public release.
+The development record of topolab OT before its first public release.
 It is kept as the evidence record that docs/DECISIONS.md, the benchmarks and
 the tests cite: what changed, why, and the measurements and oracles that
 checked it. The dates are development dates, not releases: no version below

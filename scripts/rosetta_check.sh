@@ -4,7 +4,7 @@
 # Apple-silicon Mac with Docker Desktop's "Use Rosetta for x86_64/amd64
 # emulation on Apple Silicon" on. Elsewhere linux/amd64 runs natively or under
 # QEMU, which execute these instructions correctly: the script says so and the
-# check proves less. Adapted from @topolab/tda-wasm's scripts/rosetta_check.sh.
+# check proves less. Adapted from @topolab/tda's scripts/rosetta_check.sh.
 #
 #   scripts/build_wasm.sh && npm run build:ts --prefix packages/ot-wasm
 #   scripts/rosetta_check.sh                       # Node 24

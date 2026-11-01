@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Write results/sweep.json and SWEEP.md from the size sweep (OTB_SET=sweep, out_sweep/).
 
-For every function, every pairing of an ot-wasm call with a Python
+For every function, every pairing of a topolab OT call with a Python
 counterpart (the rows of gen_sweep.py), and every size: the median and
 minimum per-call time on each side over all rounds, the ratio of the medians
-(Python ÷ ot-wasm: above 1, ot-wasm is faster), the matched-accuracy
+(Python ÷ topolab OT: above 1, topolab OT is faster), the matched-accuracy
 parameters, and where the ratio crosses 1.
 
     OTB_SET=sweep python report_sweep.py
@@ -191,10 +191,10 @@ def env_lines(env=None, loads=None, build=None):
     out = []
     js, py, mps, gpu = env.get("js"), env.get("py"), env.get("py-mps"), env.get("gpu-js")
     if js:
-        out.append(f"- ot-wasm {js['otWasm']} built from {build} (release wasm), Node {js['node']} (V8 {js['v8']}), single thread")
+        out.append(f"- topolab OT {js['otWasm']} built from {build} (release wasm), Node {js['node']} (V8 {js['v8']}), single thread")
     if gpu:
         out.append(f"- GPU: headless Chrome ({chrome(gpu)}), WebGPU adapter \"{gpu.get('gpu', '?')}\", WGSL f32"
-                   + ("" if js else f"; ot-wasm built from {build}"))
+                   + ("" if js else f"; topolab OT built from {build}"))
     if py:
         out.append(f"- Python {py['python']}: NumPy {py['numpy']}, SciPy {py['scipy']}, POT {py['pot']}, GUDHI {py['gudhi']}, "
                    f"persim {py['persim']}; numeric threads = {py['threads']}")
@@ -225,7 +225,7 @@ def markdown(data):
     over = [(s, pt) for s in data for pt in s["points"] if pt["python"].get("over_cap")]
     pairs = sum(1 for s in data for pt in s["points"] if pt["ratio_median"] is not None)
     lines = [
-        "# ot-wasm vs Python libraries: size sweep",
+        "# topolab OT vs Python libraries: size sweep",
         "",
         "> **Status.** An in-repo measurement, made before the pipeline benchmark's rule of comparing with the fastest",
         '> measured configuration of every other package, and not independently reviewed. It is history, not a current',
@@ -240,7 +240,7 @@ def markdown(data):
             f"run (build {BUILD}); every other row is that of the run of {KEEP['generated']} on {KEEP['build']}, "
             f"not re-measured." if KEEP else ""),
         "",
-        f"**ratio** = Python median ÷ ot-wasm median per call (above 1, ot-wasm is faster; bold below 1). "
+        f"**ratio** = Python median ÷ topolab OT median per call (above 1, topolab OT is faster; bold below 1). "
         f"ot-wasm is faster in {pairs - len(losses)} of the {pairs} timed (function, counterpart, size) points.",
         "",
         "## Machine and versions",
@@ -260,7 +260,7 @@ def markdown(data):
         "`emd` at n = 8 takes 9 µs cold and 1.2 µs warm); then 30 samples when a sample takes under 33 ms, "
         "down to 3 at 0.33 s, 2 above 1 s, 1 above 5 s. A call under 1 ms is timed in batches of k calls (k times the "
         "fastest of three single calls ≥ 1 ms) and a sample is the batch time ÷ k, on both sides alike; each GPU call "
-        "completes before the next (ot-wasm awaits it, torch synchronizes the MPS stream).",
+        "completes before the next (topolab OT awaits it, torch synchronizes the MPS stream).",
         f"- Matched accuracy at every size: each side's stopping parameter is calibrated per size on the grids of "
         f"`RESULTS.md` (`calibrate.py`; a Python grid stops at the first value that meets the target, the value the "
         f"rule picks). The chosen values are in `results/sweep.json` (`ours_param`, `python_param`).",
@@ -269,14 +269,14 @@ def markdown(data):
         "- Single thread on both sides (Python sets OMP/OpenBLAS/MKL/vecLib/NumExpr to one thread before NumPy loads; "
         "torch MPS for the GPU rows).",
         "",
-        "## Where ot-wasm is not faster",
+        "## Where topolab OT is not faster",
         "",
     ]
     if not losses:
         lines.append("Nowhere in this run.")
     for s, pt in sorted(losses, key=lambda x: (x[0]["function"], x[0]["python"], x[1]["n"] or 0)):
         lines.append(f"- `{s['ours']}` vs `{s['python']}`, {pt['size']}: ratio {pt['ratio_median']:.3g} "
-                     f"(ot-wasm {fmt(pt['ours']['median_ms'])} ms, Python {fmt(pt['python']['median_ms'])} ms)")
+                     f"(topolab OT {fmt(pt['ours']['median_ms'])} ms, Python {fmt(pt['python']['median_ms'])} ms)")
     if over:
         lines += ["", "Python counterparts over the cap (not timed): " +
                   "; ".join(f"`{s['python']}` at {pt['size']}" for s, pt in over)]
@@ -294,17 +294,17 @@ def markdown(data):
         else:
             what = f"{build} (the comparison in the run of {KEEP['generated']})"
         lines += ["", f"## Since {build}", "",
-                  f"The points where ot-wasm was not faster on {what}, then and now (ratio = Python median ÷ "
+                  f"The points where topolab OT was not faster on {what}, then and now (ratio = Python median ÷ "
                   f"ot-wasm median; both runs measure both sides):", "",
-                  "| function | counterpart | size | ot-wasm then | ot-wasm now | ratio then | ratio now |", "|---|---|---|---|---|---|---|"]
+                  "| function | counterpart | size | topolab OT then | topolab OT now | ratio then | ratio now |", "|---|---|---|---|---|---|---|"]
         for s, pt in sorted(was, key=lambda x: (x[0]["function"], x[0]["python"], x[1]["n"] or 0)):
             b = pt["before"]
             lines.append(f"| `{s['ours']}` | `{s['python']}` | {pt['size']} | {fmt(b['ours_median_ms'])} | "
                          f"{fmt(pt['ours']['median_ms'])} | {b['ratio_median']:.3g} | "
                          f"{ratio_cell(pt['ratio_median'], pt['python'].get('over_cap'))} |")
     lines += ["", "## Results by function", "",
-              "Medians per call in milliseconds; ratio = Python median ÷ ot-wasm median." +
-              (" \"then\" is the ot-wasm median of the build named in the column, measured with both sides "
+              "Medians per call in milliseconds; ratio = Python median ÷ topolab OT median." +
+              (" \"then\" is the topolab OT median of the build named in the column, measured with both sides "
                "in that earlier run." if befores else ""), ""]
     for (fn, series), group in by_fn.items():
         title = f"### {fn}" + (f" ({series})" if series else "")
@@ -358,7 +358,7 @@ def main():
     (RESULTS / "sweep.json").write_text(json.dumps(doc, indent=1, default=float, ensure_ascii=False))
     (cm.HERE / "SWEEP.md").write_text(markdown(data))
     n_loss = sum(len(s["losses"]) for s in data)
-    print(f"wrote results/sweep.json and SWEEP.md: {len(data)} pairings, {n_loss} (pairing, size) points where ot-wasm is not faster")
+    print(f"wrote results/sweep.json and SWEEP.md: {len(data)} pairings, {n_loss} (pairing, size) points where topolab OT is not faster")
 
 
 if __name__ == "__main__":

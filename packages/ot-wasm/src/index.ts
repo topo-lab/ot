@@ -1,5 +1,5 @@
 /**
- * `@topolab/ot-wasm`: optimal transport on the CPU (a Rust core compiled to
+ * `@topolab/ot`: optimal transport on the CPU (a Rust core compiled to
  * WebAssembly, f64) and on WebGPU (`GpuSinkhorn`, f32).
  *
  * Call {@link load} once; the functions are then plain calls. Matrices are

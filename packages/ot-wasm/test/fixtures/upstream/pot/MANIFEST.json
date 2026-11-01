@@ -17571,7 +17571,7 @@
       "original_path": "examples/unbalanced-partial/plot_UOT_1D.py",
       "test_name": "__main__",
       "license": "MIT",
-      "reason": "KL-reference entropy or custom reference measure is outside ot-wasm's entropy convention",
+      "reason": "KL-reference entropy or custom reference measure is outside topolab OT's entropy convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17583,7 +17583,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_convergence[numpy-sinkhorn-entropy]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17595,7 +17595,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_convergence[numpy-sinkhorn_stabilized-entropy]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17607,7 +17607,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_convergence[numpy-sinkhorn_reg_scaling-entropy]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17619,7 +17619,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_convergence[numpy-sinkhorn_translation_invariant-entropy]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17631,7 +17631,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_marginals[numpy-sinkhorn-entropy]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17643,7 +17643,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_marginals[numpy-sinkhorn_stabilized-entropy]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17655,7 +17655,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_marginals[numpy-sinkhorn_reg_scaling-entropy]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17667,7 +17667,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_marginals[numpy-sinkhorn_translation_invariant-entropy]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17679,7 +17679,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_reference_measure[numpy-sinkhorn-kl]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17691,7 +17691,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_reference_measure[numpy-sinkhorn-entropy]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17703,7 +17703,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_reference_measure[numpy-sinkhorn_stabilized-kl]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17715,7 +17715,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_reference_measure[numpy-sinkhorn_stabilized-entropy]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17727,7 +17727,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_reference_measure[numpy-sinkhorn_reg_scaling-kl]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17739,7 +17739,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_reference_measure[numpy-sinkhorn_reg_scaling-entropy]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17751,7 +17751,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_reference_measure[numpy-sinkhorn_translation_invariant-kl]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {
@@ -17763,7 +17763,7 @@
       "original_path": "test/unbalanced/test_sinkhorn.py",
       "test_name": "test_unbalanced_reference_measure[numpy-sinkhorn_translation_invariant-entropy]",
       "license": "MIT",
-      "reason": "Entropy-of-plan or custom reference measure is outside ot-wasm's KL(P | a tensor b) convention",
+      "reason": "Entropy-of-plan or custom reference measure is outside topolab OT's KL(P | a tensor b) convention",
       "call": "sinkhorn_unbalanced"
     },
     {

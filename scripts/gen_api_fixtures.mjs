@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Records `randomDirections` and `emdVerify` through the public API of a built
-// @topolab/ot-wasm package: writes test/fixtures/random_directions.json and
+// @topolab/ot package: writes test/fixtures/random_directions.json and
 // test/fixtures/emd_verify.json, and the host's Math.log and spelling of
 // numbers to test/fixtures/js_math.json. The committed files were recorded on
 // 2026-10-15 from the TypeScript implementations of both functions (main

@@ -1,4 +1,4 @@
-// The consumer test: what a user gets from `npm install @topolab/ot-wasm`.
+// The consumer test: what a user gets from `npm install @topolab/ot`.
 //
 //   npm run test:consumer               pack, install, type-check, run in Node, bundle
 //   npm run test:consumer -- --browser  also open the bundle in headless Chrome
@@ -77,7 +77,7 @@ function exportList(name) {
 /** Names of the package's exports that the user code uses, as values and as types (TypeScript's symbols, not text). */
 function usedExports(configs) {
   const values = new Set(), types = new Set();
-  const own = `${sep}node_modules${sep}@topolab${sep}ot-wasm${sep}`;
+  const own = `${sep}node_modules${sep}@topolab${sep}ot${sep}`;
   for (const config of configs) {
     const parsed = ts.getParsedCommandLineOfConfigFile(join(app, config), {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => fail(ts.flattenDiagnosticMessageText(d.messageText, "\n")) });
     const program = ts.createProgram(parsed.fileNames, parsed.options);
@@ -161,7 +161,7 @@ try {
     run("npm", ["install", tarball, "--offline", "--no-audit", "--no-fund"], app);
     const installed = readdirSync(join(app, "node_modules")).filter((d) => !d.startsWith("."));
     if (JSON.stringify(installed) !== JSON.stringify(["@topolab"])) fail(`the install brought more than the package: ${installed}`);
-    const pkg = JSON.parse(readFileSync(join(app, "node_modules/@topolab/ot-wasm/package.json"), "utf8"));
+    const pkg = JSON.parse(readFileSync(join(app, "node_modules/@topolab/ot/package.json"), "utf8"));
     if (pkg.version !== manifest.version || pkg.private !== undefined || pkg.dependencies !== undefined || pkg.scripts !== undefined)
       fail(`the installed manifest is not the publication one: ${JSON.stringify({ version: pkg.version, private: pkg.private, dependencies: pkg.dependencies })}`);
     // what a user adds for types: @types/node (with its dependency)
@@ -207,7 +207,7 @@ try {
     const assets = readdirSync(join(app, "dist/assets"));
     const wasm = assets.filter((f) => f.endsWith(".wasm"));
     const js = assets.filter((f) => f.endsWith(".js")).map((f) => readFileSync(join(app, "dist/assets", f), "utf8")).join("\n");
-    const bytes = readFileSync(join(app, "node_modules/@topolab/ot-wasm/pkg/ot_wasm_bg.wasm"));
+    const bytes = readFileSync(join(app, "node_modules/@topolab/ot/pkg/ot_wasm_bg.wasm"));
     if (wasm.length === 0) fail(`no .wasm asset in dist/assets: ${assets}`);
     for (const f of wasm) {
       if (!readFileSync(join(app, "dist/assets", f)).equals(bytes)) fail(`dist/assets/${f} differs from the package's binary`);
