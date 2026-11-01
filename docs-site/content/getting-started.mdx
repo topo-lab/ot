@@ -8,10 +8,10 @@ import RunExample from "@ot-docs/RunExample";
 ## Install
 
 ```sh
-npm install @topolab/ot-wasm
+npm install @topolab/ot
 ```
 
-The package has no runtime dependencies. It exports four entry points: `@topolab/ot-wasm` (the API), `@topolab/ot-wasm/experimental` (the GPU matrix product), `@topolab/ot-wasm/ot.wasm` (the WebAssembly binary, for serving it yourself) and `@topolab/ot-wasm/package.json`. No other file of the package is exported.
+The package has no runtime dependencies. It exports four entry points: `@topolab/ot` (the API), `@topolab/ot/experimental` (the GPU matrix product), `@topolab/ot/ot.wasm` (the WebAssembly binary, for serving it yourself) and `@topolab/ot/package.json`. No other file of the package is exported.
 
 ## Loading the module
 
@@ -28,7 +28,7 @@ Without an argument, `load()` reads `ot.wasm` next to the package's code. `load(
 A bundler that understands `new URL(…, import.meta.url)` finds the binary, and `load()` fetches it:
 
 ```ts
-import { load } from "@topolab/ot-wasm";
+import { load } from "@topolab/ot";
 
 await load();
 ```
@@ -36,8 +36,8 @@ await load();
 To serve the binary from a URL of your own, pass the URL. With Vite:
 
 ```ts
-import { load } from "@topolab/ot-wasm";
-import wasmUrl from "@topolab/ot-wasm/ot.wasm?url";
+import { load } from "@topolab/ot";
+import wasmUrl from "@topolab/ot/ot.wasm?url";
 
 await load(wasmUrl);
 ```
@@ -47,7 +47,7 @@ With Vite, exclude the package from dependency pre-bundling, as this site does, 
 ```ts
 // vite.config.ts
 export default defineConfig({
-  optimizeDeps: { exclude: ["@topolab/ot-wasm"] },
+  optimizeDeps: { exclude: ["@topolab/ot"] },
 });
 ```
 
@@ -57,7 +57,7 @@ A long synchronous computation on the main thread freezes the page, so run large
 
 ```ts
 // solver.worker.ts
-import { load, pairwiseCost, emd } from "@topolab/ot-wasm";
+import { load, pairwiseCost, emd } from "@topolab/ot";
 
 const ready = load();
 
@@ -81,7 +81,7 @@ worker.postMessage({ x, y, a, b });
 Node 20 or later reads the binary from the package's files; no bundler is needed. A `file:` URL (or its string) passed to `load` is read from the file too.
 
 ```js
-import * as ot from "@topolab/ot-wasm";
+import * as ot from "@topolab/ot";
 
 await ot.load();
 console.log(ot.version()); // '0.2.0'
@@ -92,7 +92,7 @@ console.log(ot.version()); // '0.2.0'
 Three points against three points in the plane, with uniform weights. `emd` gives the exact optimum and `emdVerify` checks its LP-duality certificate; `sinkhorn` gives the entropic solution at ε = 0.1.
 
 ```js
-import * as ot from "@topolab/ot-wasm";
+import * as ot from "@topolab/ot";
 
 await ot.load();
 

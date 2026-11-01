@@ -1,10 +1,10 @@
 {
-  "name": "ot-wasm-docs",
+  "name": "ot-docs",
   "private": true,
   "version": "0.1.0",
   "license": "MIT",
   "type": "module",
-  "description": "The @topolab/ot-wasm documentation on Astro Starlight, served at topolab.ai/ot/docs/. Pages in content/; it installs the packed library from vendor/, as any user would.",
+  "description": "The topolab OT documentation on Astro Starlight, served at topolab.ai/ot/docs/. Pages in content/; it installs the packed library from vendor/, as any user would.",
   "scripts": {
     "dev": "astro dev --port 58960",
     "check": "astro check",
@@ -21,7 +21,7 @@
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@radix-ui/colors": "^3.0.0",
     "@tailwindcss/vite": "^4.3.3",
-    "@topolab/ot-wasm": "file:vendor/topolab-ot-wasm-0.2.0.tgz",
+    "@topolab/ot": "file:vendor/topolab-ot-0.2.0.tgz",
     "@webgpu/types": "^0.1.74",
     "astro": "^7.4.2",
     "react": "^19.3.1",

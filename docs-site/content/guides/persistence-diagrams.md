@@ -6,7 +6,7 @@ description: Exact Wasserstein and bottleneck distances between two persistence 
 `diagramWasserstein(D, E, { order, internalP })` and `diagramBottleneck(D, E)` compute exact distances between two persistence diagrams of one homology dimension, with an optimal matching. A point may be matched to another diagram's point or to the diagonal.
 
 ```js
-import * as ot from "@topolab/ot-wasm";
+import * as ot from "@topolab/ot";
 
 await ot.load();
 
@@ -19,7 +19,7 @@ ot.diagramBottleneck(D, E).matching; // Int32Array [0, 0, 1, -1, -1, 1]
 
 ## Input
 
-Each diagram is a flat `[birth, death, …]` array of the pairs of one homology dimension. `death = Infinity` marks an essential point. The diagrams can come from `@topolab/tda-wasm` (for example `ripsPersistence`, `alphaPersistence` or `cechPersistence`, each returning `pairs` per dimension), which exports the same two functions from the same code.
+Each diagram is a flat `[birth, death, …]` array of the pairs of one homology dimension. `death = Infinity` marks an essential point. The diagrams can come from `@topolab/tda` (for example `ripsPersistence`, `alphaPersistence` or `cechPersistence`, each returning `pairs` per dimension), which exports the same two functions from the same code.
 
 ## `diagramWasserstein`
 
@@ -28,7 +28,7 @@ The exact Wasserstein distance of order q between diagrams (Mileyko et al. 2011)
 - `order` (q) is required, finite and at least 1, because libraries differ: GUDHI defaults to 1, Dionysus and giotto-tda to 2.
 - `internalP` (p) is the ground metric, at least 1 or `Infinity`; the default `Infinity` is GUDHI's.
 - The finite points are solved exactly as a diagonal-augmented transport problem by network simplex. Its dense cost matrix has `(n + 1)(m + 1)` entries; above 16,777,216 entries (128 MiB of f64 costs) the call throws a `RangeError` without a code, before the matrix is allocated. Diagrams with only essential points, or with points on one side only, do not build that matrix.
-- Powers are musl's `pow`, so `diagramWasserstein` gives the same bits and the same matching as `@topolab/tda-wasm`'s on every target.
+- Powers are musl's `pow`, so `diagramWasserstein` gives the same bits and the same matching as `@topolab/tda`'s on every target.
 
 ## `diagramBottleneck`
 

@@ -46,9 +46,9 @@ export default defineConfig({
   integrations: [
     sharedContent({ from: CONTENT }),
     starlight({
-      title: "ot-wasm",
+      title: "topolab OT",
       description:
-        "Documentation of @topolab/ot-wasm: optimal transport in the browser, Web Workers and Node.js, from a Rust core compiled to WebAssembly.",
+        "Documentation of topolab OT: optimal transport in the browser, Web Workers and Node.js, from a Rust core compiled to WebAssembly.",
       favicon: "/favicon.svg",
       /**
        * Search ranks a title match through the concept and symbol fields Head.astro writes, not through
@@ -87,13 +87,13 @@ export default defineConfig({
       sidebar,
       plugins: [
         starlightTypeDoc({
-          entryPoints: [path.join(root, ".typedoc/ot-wasm.ts"), path.join(root, ".typedoc/experimental.ts")],
+          entryPoints: [path.join(root, ".typedoc/ot.ts"), path.join(root, ".typedoc/experimental.ts")],
           tsconfig: path.join(root, ".typedoc/tsconfig.json"),
           // Per language: api/js/ now; api/python/ and api/rust/ beside it when those bindings ship.
           output: "api/js",
           sidebar: { label: apiLabel, collapsed: true },
           typeDoc: {
-            name: "@topolab/ot-wasm",
+            name: "@topolab/ot",
             plugin: [path.join(root, "typedoc-union-cells.mjs")],
             readme: "none",
             entryFileName: "index",
@@ -125,7 +125,7 @@ export default defineConfig({
         "@ot-docs/RunExample": path.join(root, "src/components/RunExample.astro"),
       },
     },
-    optimizeDeps: { exclude: ["@topolab/ot-wasm"] },
+    optimizeDeps: { exclude: ["@topolab/ot"] },
     server: { fs: { allow: [root, CONTENT] } },
   },
 });

@@ -6,7 +6,7 @@ description: What emdVerify checks about an exact transport plan, what it certif
 `emdVerify(a, b, M, result, { tol })` checks the LP-duality certificate of an exact transport result: that the plan is feasible, that it and the dual potentials satisfy complementary slackness, and that the potentials are dual feasible, with tolerances scaled by the costs the plan moves. It runs ot-core's `certificate` module, separate from the solver's code, and returns `{ ok, reason }`.
 
 ```ts
-import { emd, emdVerify } from "@topolab/ot-wasm";
+import { emd, emdVerify } from "@topolab/ot";
 
 const r = emd(a, b, M);
 const { ok, reason } = emdVerify(a, b, M, r); // tol defaults to 1e-9

@@ -1,14 +1,14 @@
 ---
 /**
- * The header lockup as on ot-site: the product mark "ot-wasm" typeset in the display face (the hyphen on
- * the plan hue, never an image), then "by" and the outlined topolab wordmark from web-ui's brand assets.
+ * The header lockup "OT by topolab": the product mark "OT" typeset in the display face (never an image),
+ * then "by" and the outlined topolab wordmark from web-ui's brand assets.
  */
 import wordmark from "../assets/brand/topolab-wordmark.svg?raw";
 const home = import.meta.env.BASE_URL;
 ---
 
-<a href={home} class="ot-title" aria-label="ot-wasm docs home">
-  <span class="product-mark">ot<span class="product-mark__separator">-</span>wasm</span>
+<a href={home} class="ot-title" aria-label="OT by topolab, docs home">
+  <span class="product-mark" translate="no">OT</span>
   <span class="by-topolab"><span class="by">by</span><span class="brand-mark" set:html={wordmark} /></span>
 </a>
 
@@ -25,9 +25,6 @@ const home = import.meta.env.BASE_URL;
     font-weight: 600;
     letter-spacing: -0.025em;
     font-size: var(--text-body);
-  }
-  .product-mark__separator {
-    color: var(--plan);
   }
   .by-topolab {
     display: inline-flex;

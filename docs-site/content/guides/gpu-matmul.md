@@ -1,16 +1,16 @@
 ---
 title: GPU matrix product (experimental)
-description: GpuMatmul and GpuMatrix from @topolab/ot-wasm/experimental, f32 matrix products on WebGPU with small products in wasm.
+description: GpuMatmul and GpuMatrix from @topolab/ot/experimental, f32 matrix products on WebGPU with small products in wasm.
 ---
 
 :::caution[Experimental]
-`GpuMatmul` and `GpuMatrix` are exported from `@topolab/ot-wasm/experimental`, not the root, and may change or go away in any release. No solver of the package uses them.
+`GpuMatmul` and `GpuMatrix` are exported from `@topolab/ot/experimental`, not the root, and may change or go away in any release. No solver of the package uses them.
 :::
 
 `GpuMatmul` computes f32 matrix products on WebGPU, the building block of a Gromov–Wasserstein gradient. Products of at most `cpuMaxFlops` floating-point operations (2·n·k·m) run in wasm instead, where the GPU round trip would dominate; matrices can stay on the GPU between products.
 
 ```ts
-import { GpuMatmul } from "@topolab/ot-wasm/experimental";
+import { GpuMatmul } from "@topolab/ot/experimental";
 
 // a new device, destroyed by dispose() at the end of the block; create() also loads
 // the wasm module for small products (call load(source) first for a custom source)

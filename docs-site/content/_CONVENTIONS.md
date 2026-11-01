@@ -1,6 +1,6 @@
 # Shared docs content
 
-One source for the @topolab/ot-wasm docs, rendered by ot-site (`src/docs/`, MDX via @mdx-js/rollup) and by the
+One source for the @topolab/ot docs, rendered by ot-site (`src/docs/`, MDX via @mdx-js/rollup) and by the
 Starlight variant (`products/ot-docs-starlight`, which reads this folder through `OT_DOCS_CONTENT`). Files whose
 name starts with `_` are not pages.
 
