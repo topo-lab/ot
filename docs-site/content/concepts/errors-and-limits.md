@@ -12,12 +12,12 @@ Every public function checks its arguments before it computes anything.
 | `TypeError`                           | A value of the wrong type                                                                                                                                               | `x must be a point cloud { coords: Float64Array, d: number }, got an object`                                          |
 | `RangeError`                          | A value out of range                                                                                                                                                    | `invalid parameter regM=0`, `M: expected length 4, got 3`, `maxIter must be an integer from 0 to 4294967295, got 1.5` |
 | `RangeError` with `code: "TOO_LARGE"` | An input too large for the module's memory                                                                                                                              | see below                                                                                                             |
-| `Error`                               | A failure inside the engine (the exact solver's pivot guard, a missing WebGPU adapter, a shader that does not compile), or a call that needs the module before `load()` | `@topolab/ot-wasm is not loaded: await load() first`                                                                  |
+| `Error`                               | A failure inside the engine (the exact solver's pivot guard, a missing WebGPU adapter, a shader that does not compile), or a call that needs the module before `load()` | `@topolab/ot is not loaded: await load() first`                                                                  |
 
 The message names the parameter as the API calls it. Numbers in a message are spelled as JavaScript spells them (`String(x)`: `Infinity`, `1e-7`). Test the type and the code, not the message.
 
 ```ts
-import { sinkhorn } from "@topolab/ot-wasm";
+import { sinkhorn } from "@topolab/ot";
 
 try {
   sinkhorn(a, b, M, { reg: -1 });
@@ -37,7 +37,7 @@ Typical causes: mismatched lengths of weights, points and cost matrix; a non-fin
 The module's memory is limited: 4 GiB in this build, and no single allocation above 2,147,483,647 bytes. A call whose buffers do not fit does not crash the page. It throws a `RangeError` with `error.code === "TOO_LARGE"` and an `error.details` object (the types are `CapacityError` and `CapacityDetails`).
 
 ```js
-import * as ot from "@topolab/ot-wasm";
+import * as ot from "@topolab/ot";
 
 await ot.load();
 

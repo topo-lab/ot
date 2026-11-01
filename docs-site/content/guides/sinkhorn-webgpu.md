@@ -6,7 +6,7 @@ description: GpuSinkhorn, log-domain Sinkhorn in f32 between point clouds of at 
 `GpuSinkhorn` solves entropic optimal transport between two point clouds on WebGPU, in f32, for the squared Euclidean cost. The cost is computed on the fly and never stored, so memory is O(n + m) instead of O(n·m). It is balanced by default and unbalanced with a finite `regM`.
 
 ```ts
-import { GpuSinkhorn, pointCloud } from "@topolab/ot-wasm";
+import { GpuSinkhorn, pointCloud } from "@topolab/ot";
 
 if (GpuSinkhorn.available) {
   // navigator.gpu exists; no adapter guarantee

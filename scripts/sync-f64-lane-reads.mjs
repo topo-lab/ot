@@ -3,7 +3,7 @@
  * scripts/f64_lane_reads.mjs (the build's rewrite of every f64x2 lane read,
  * for Rosetta for Linux) and its test probe
  * packages/ot-wasm/test/fixtures/rosetta_probe.mjs are verbatim copies of
- * @topolab/tda-wasm's scripts/f64_lane_reads.mjs and
+ * @topolab/tda's scripts/f64_lane_reads.mjs and
  * test/fixtures/rosetta_probe.mjs, which own them; copied rather than
  * depended on, like crates/musl-math (scripts/sync-musl-math.mjs).
  * scripts/f64_lane_reads.UPSTREAM.json records the tda-wasm commit and the

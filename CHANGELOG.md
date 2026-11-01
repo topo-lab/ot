@@ -1,15 +1,15 @@
 # Changelog
 
-Every user-visible change to `@topolab/ot-wasm` is listed here. The format
+Every user-visible change to `@topolab/ot` is listed here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 follow [Semantic Versioning](https://semver.org/), under which a 0.x version
 promises no compatibility.
 
 ## [Unreleased] — first public release
 
-- **Entry points.** `@topolab/ot-wasm` (the root), `@topolab/ot-wasm/experimental`
-  (`GpuMatmul`, `GpuMatrix`), the binary `@topolab/ot-wasm/ot.wasm` for
-  `load(source)`, and `@topolab/ot-wasm/package.json`.
+- **Entry points.** `@topolab/ot` (the root), `@topolab/ot/experimental`
+  (`GpuMatmul`, `GpuMatrix`), the binary `@topolab/ot/ot.wasm` for
+  `load(source)`, and `@topolab/ot/package.json`.
 - **Loading.** `load`, `unload`, `isLoaded` and `version`; the functions that
   need the module throw until `load()` resolves. Without an argument `load()`
   reads the packaged binary (from the file in Node, by `fetch` in a browser).
@@ -59,6 +59,10 @@ promises no compatibility.
   the final ε moves no potential by more than `tol · ε`; `EntropicOptions.tol`
   described it as an L¹ marginal error.
 - **Licence.** MIT (LICENSE); third-party notices in THIRD_PARTY_LICENSES.md.
+- **Name.** The library is topolab OT and its npm package is `@topolab/ot`,
+  renamed from `@topolab/ot-wasm` before the first release: the library is
+  named for what it computes, and this package is the WebAssembly build of its
+  Rust core. Import specifiers and error messages name `@topolab/ot`.
 
 The record of development before this release, with the measurements and
 oracles that the documents and tests cite, is `docs/DEVELOPMENT_HISTORY.md` in

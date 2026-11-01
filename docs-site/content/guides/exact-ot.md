@@ -6,7 +6,7 @@ description: The transportation LP by network simplex, with square equal-mass pr
 `emd(a, b, M, { maxPivots })` solves the transportation LP exactly: the minimum of `⟨P, M⟩` over the plans `P ≥ 0` whose row sums are `a` and column sums are `b`. It works at any cost scale and returns the plan, its cost and the dual potentials.
 
 ```ts
-import { load, pointCloud, pairwiseCost, emd, emdVerify } from "@topolab/ot-wasm";
+import { load, pointCloud, pairwiseCost, emd, emdVerify } from "@topolab/ot";
 
 await load();
 

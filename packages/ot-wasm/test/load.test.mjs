@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import * as api from "../dist/src/index.js";
 
 const wasm = await readFile(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url));
-const notLoaded = { name: "Error", message: "@topolab/ot-wasm is not loaded: await load() first" };
+const notLoaded = { name: "Error", message: "@topolab/ot is not loaded: await load() first" };
 const H = [0.5, 0.5], C = [0, 1, 1, 0];
 
 test("before load: functions that need the module throw an Error; pointCloud, which does not, works", () => {
@@ -60,7 +60,7 @@ test("unload while a load is in progress: that load rejects and drops its instan
   api.unload();
   const pending = api.load(wasm);
   api.unload();
-  await assert.rejects(pending, { name: "Error", message: "@topolab/ot-wasm: unload() was called while load() was in progress" });
+  await assert.rejects(pending, { name: "Error", message: "@topolab/ot: unload() was called while load() was in progress" });
   assert.equal(api.isLoaded(), false);
   assert.throws(() => api.version(), notLoaded);
   // a load started right after the unload waits for the overtaken one, then instantiates afresh

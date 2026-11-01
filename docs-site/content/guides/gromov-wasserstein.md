@@ -14,7 +14,7 @@ description: Entropic Gromov–Wasserstein between two metric-measure spaces wit
 over couplings `P` of `a` and `b` (Mémoli 2011), by the projected-gradient scheme of Peyré, Cuturi and Solomon (2016): each outer step solves an entropic OT problem whose cost is the gradient of the objective, computed with two matrix products instead of O(n²m²) work.
 
 ```ts
-import { gromovWasserstein, pairwiseCost, pointCloud } from "@topolab/ot-wasm";
+import { gromovWasserstein, pairwiseCost, pointCloud } from "@topolab/ot";
 
 const X = pointCloud([[0], [1], [3]]); // source, on the line
 const Y = pointCloud([

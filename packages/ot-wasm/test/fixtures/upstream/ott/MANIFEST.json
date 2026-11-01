@@ -33,7 +33,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -55,7 +55,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -77,7 +77,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -99,7 +99,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -121,7 +121,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -143,7 +143,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -165,7 +165,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -187,7 +187,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -209,7 +209,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -231,7 +231,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -253,7 +253,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -275,7 +275,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -297,7 +297,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -319,7 +319,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -341,7 +341,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -363,7 +363,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -385,7 +385,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -407,7 +407,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -429,7 +429,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -451,7 +451,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -473,7 +473,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -495,7 +495,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -517,7 +517,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -539,7 +539,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -561,7 +561,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -583,7 +583,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -605,7 +605,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -627,7 +627,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -649,7 +649,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -671,7 +671,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -693,7 +693,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {
@@ -715,7 +715,7 @@
       "tolerance": {
         "absolute": 1e-10,
         "relative": 0,
-        "reason": "Existing ot-wasm 1-D oracle gate; no iterative error."
+        "reason": "Existing topolab OT 1-D oracle gate; no iterative error."
       }
     },
     {

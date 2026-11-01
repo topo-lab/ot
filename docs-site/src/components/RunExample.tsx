@@ -13,7 +13,7 @@ export default function RunExample() {
     setStatus("running");
     setOutput("");
     try {
-      const ot = await import("@topolab/ot-wasm");
+      const ot = await import("@topolab/ot");
       await ot.load();
       const x = ot.pointCloud([
         [0, 0],

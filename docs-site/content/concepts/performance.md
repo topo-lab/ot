@@ -29,7 +29,7 @@ The pipeline is the squared Euclidean cost matrix, exact EMD, then Sinkhorn at �
 
 ### Chrome 155
 
-| Case            | ot-wasm  | Fastest other package | Result       |
+| Case            | topolab OT | Fastest other package | Result       |
 | --------------- | -------- | --------------------- | ------------ |
 | n = 1000, d = 2 | 38.4 ms  | POT, 68.01 ms         | 1.77× faster |
 | n = 1000, d = 3 | 41.3 ms  | POT, 70.91 ms         | 1.72× faster |
@@ -38,7 +38,7 @@ The pipeline is the squared Euclidean cost matrix, exact EMD, then Sinkhorn at �
 
 Stages of the same Chrome runs:
 
-| Stage              | Case            | ot-wasm  | Fastest other package  | Result       |
+| Stage              | Case            | topolab OT | Fastest other package  | Result       |
 | ------------------ | --------------- | -------- | ---------------------- | ------------ |
 | Cost matrix        | n = 1000, d = 2 | 1.3 ms   | OTT-JAX CPU, 0.6429 ms | 2.02× slower |
 | Cost matrix        | n = 1000, d = 3 | 1.4 ms   | OTT-JAX CPU, 0.6778 ms | 2.07× slower |
@@ -57,7 +57,7 @@ OTT-JAX CPU times a persistent jitted solve and has no EMD; SciPy has no Sinkhor
 
 ## Persistence-diagram distances
 
-Full matrices of bottleneck, Wasserstein-1 and Wasserstein-2 distances between H1 diagrams, L∞ ground norm, in Node 24. The distance code is shared with `@topolab/tda-wasm`, through which the benchmark ran it.
+Full matrices of bottleneck, Wasserstein-1 and Wasserstein-2 distances between H1 diagrams, L∞ ground norm, in Node 24. The distance code is shared with `@topolab/tda`, through which the benchmark ran it.
 
 | Size                   | Whole pipeline, versus GUDHI with CGAL bottleneck and POT Wasserstein | Bottleneck stage | Wasserstein-1 stage | Wasserstein-2 stage |
 | ---------------------- | --------------------------------------------------------------------- | ---------------- | ------------------- | ------------------- |

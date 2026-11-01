@@ -6,7 +6,7 @@ description: sinkhorn, sinkhornPlan and sinkhornDivergence in f64, with their op
 `sinkhorn(a, b, M, options)` solves entropic optimal transport between the weights `a` (length n) and `b` (length m) for the cost matrix `M` (n × m), in f64. `a` and `b` need equal total mass (relative 1e-9); they need not sum to 1.
 
 ```ts
-import { sinkhorn, sinkhornPlan } from "@topolab/ot-wasm";
+import { sinkhorn, sinkhornPlan } from "@topolab/ot";
 
 const r = sinkhorn(a, b, M, {
   reg: 0.05, // entropic regularisation ε > 0, in cost units; required
@@ -59,7 +59,7 @@ const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
 from the cost matrices between the supports of `a` and `b` (`MXY`, n × m), of `a` with itself (`MXX`, n × n) and of `b` with itself (`MYY`, m × m).
 
 ```ts
-import { pairwiseCost, sinkhornDivergence } from "@topolab/ot-wasm";
+import { pairwiseCost, sinkhornDivergence } from "@topolab/ot";
 
 const { divergence, costXY, costXX, costYY, converged, marginalError, iterations } = sinkhornDivergence(
   a,

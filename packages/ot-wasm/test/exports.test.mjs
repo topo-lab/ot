@@ -35,30 +35,30 @@ function declared(file) {
 }
 
 test("package.json exports exactly ., ./experimental, the binary and ./package.json", () => {
-  assert.equal(manifest.name, "@topolab/ot-wasm");
+  assert.equal(manifest.name, "@topolab/ot");
   assert.equal(manifest.private, true);
   assert.deepEqual(Object.keys(manifest.exports).sort(), [".", "./experimental", "./ot.wasm", "./package.json"]);
   assert.equal(manifest.exports["./ot.wasm"], "./pkg/ot_wasm_bg.wasm");
 });
 
 test("the root exports the documented values, and its declarations the documented types", async () => {
-  const root = await import("@topolab/ot-wasm");
+  const root = await import("@topolab/ot");
   assert.deepEqual(Object.keys(root).sort(), ROOT_VALUES);
   assert.deepEqual(declared(`${PKG}dist/src/index.d.ts`), [...ROOT_VALUES, ...ROOT_TYPES].sort());
 });
 
 test("./experimental exports GpuMatmul, GpuMatrix and GpuMatmulOptions, nothing else", async () => {
-  const experimental = await import("@topolab/ot-wasm/experimental");
+  const experimental = await import("@topolab/ot/experimental");
   assert.deepEqual(Object.keys(experimental).sort(), EXPERIMENTAL_VALUES);
   assert.equal(typeof experimental.GpuMatmul.create, "function");
   assert.deepEqual(declared(`${PKG}dist/src/experimental.d.ts`), [...EXPERIMENTAL_VALUES, ...EXPERIMENTAL_TYPES].sort());
 });
 
-test("the binary resolves at @topolab/ot-wasm/ot.wasm; built files are private", () => {
-  assert.equal(fileURLToPath(import.meta.resolve("@topolab/ot-wasm/ot.wasm")), `${PKG}pkg/ot_wasm_bg.wasm`);
-  assert.equal(fileURLToPath(import.meta.resolve("@topolab/ot-wasm/package.json")), `${PKG}package.json`);
+test("the binary resolves at @topolab/ot/ot.wasm; built files are private", () => {
+  assert.equal(fileURLToPath(import.meta.resolve("@topolab/ot/ot.wasm")), `${PKG}pkg/ot_wasm_bg.wasm`);
+  assert.equal(fileURLToPath(import.meta.resolve("@topolab/ot/package.json")), `${PKG}package.json`);
   for (const path of ["pkg/ot_wasm.js", "pkg/ot_wasm_bg.wasm", "gpu", "dist/src/index.js", "dist/gpu/sinkhorn.js"])
-    assert.throws(() => import.meta.resolve(`@topolab/ot-wasm/${path}`), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" }, path);
+    assert.throws(() => import.meta.resolve(`@topolab/ot/${path}`), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" }, path);
 });
 
 test("the README's API section lists every export of each entry point, and nothing else", () => {
@@ -71,12 +71,12 @@ test("the README's API section lists every export of each entry point, and nothi
     // the names in the first column of the section's table
     return [...body.matchAll(/^\| `([A-Za-z0-9]+)`/gm)].map((m) => m[1]).sort();
   };
-  assert.deepEqual(section("`@topolab/ot-wasm`"), [...ROOT_VALUES, ...ROOT_TYPES].sort());
-  assert.deepEqual(section("`@topolab/ot-wasm/experimental`"), [...EXPERIMENTAL_VALUES, ...EXPERIMENTAL_TYPES].sort());
+  assert.deepEqual(section("`@topolab/ot`"), [...ROOT_VALUES, ...ROOT_TYPES].sort());
+  assert.deepEqual(section("`@topolab/ot/experimental`"), [...EXPERIMENTAL_VALUES, ...EXPERIMENTAL_TYPES].sort());
 });
 
 test("version() is the package's version", async () => {
-  const { load, version } = await import("@topolab/ot-wasm");
+  const { load, version } = await import("@topolab/ot");
   await load(readFileSync(`${PKG}pkg/ot_wasm_bg.wasm`));
   assert.equal(version(), manifest.version);
 });

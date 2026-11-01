@@ -1,5 +1,5 @@
 // scripts/f64_lane_reads.mjs and test/fixtures/rosetta_probe.mjs are copies of
-// @topolab/tda-wasm's (scripts/sync-f64-lane-reads.mjs): fail when a copy
+// @topolab/tda's (scripts/sync-f64-lane-reads.mjs): fail when a copy
 // differs from the SHA-256 recorded in scripts/f64_lane_reads.UPSTREAM.json,
 // as musl_math_copy.test.mjs does for crates/musl-math.
 import { test } from "node:test";

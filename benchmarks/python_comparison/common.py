@@ -2,7 +2,7 @@
 
 Every accuracy number in RESULTS.md is computed by the functions below, in
 NumPy float64, from what each library returned: POT plans in py_bench.py,
-ot-wasm potentials/plans in calibrate.py and report.py. Nothing here runs
+topolab OT potentials/plans in calibrate.py and report.py. Nothing here runs
 inside a timer.
 """
 import json
@@ -50,7 +50,7 @@ def decode(meta, d):
 
 
 def read_js(case_id, label, kind="js"):
-    """Result an ot-wasm runner saved in out/<kind>/<case>.json (kind: js or gpu)."""
+    """Result a topolab OT runner saved in out/<kind>/<case>.json (kind: js or gpu)."""
     d = OUT / kind
     p = d / f"{case_id}.json"
     if not p.exists():
@@ -60,7 +60,7 @@ def read_js(case_id, label, kind="js"):
 
 
 def read_cal(kind, case_id):
-    """Calibration output of an ot-wasm runner (kind: js or gpu), arrays decoded."""
+    """Calibration output of a topolab OT runner (kind: js or gpu), arrays decoded."""
     d = OUT / "cal" / kind
     p = d / f"{case_id}.json"
     if not p.exists():
@@ -75,7 +75,7 @@ def read_cal(kind, case_id):
 
 # ------------------------------------------------------------------ plans
 def plan_from_potentials(a, b, C, f, g, reg):
-    """ot-wasm's plan convention: P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)."""
+    """topolab OT's plan convention: P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)."""
     return a[:, None] * b[None, :] * np.exp((np.asarray(f, float)[:, None] + np.asarray(g, float)[None, :] - C) / reg)
 
 

@@ -145,7 +145,7 @@ export class GpuSinkhorn {
       if (!adapter) throw new Error("WebGPU adapter not available");
       device = await adapter.requestDevice();
     }
-    const module = device.createShaderModule({ code: SINKHORN_WGSL, label: "ot-wasm sinkhorn" });
+    const module = device.createShaderModule({ code: SINKHORN_WGSL, label: "topolab OT sinkhorn" });
     const info = await module.getCompilationInfo();
     const errors = info.messages.filter((m) => m.type === "error");
     if (errors.length) throw new Error("WGSL compile error: " + errors.map((m) => `${m.lineNum}:${m.linePos} ${m.message}`).join("; "));

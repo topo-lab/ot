@@ -55,7 +55,7 @@ def e(v):
     return "n/a" if v is None else f"{v:.1e}"
 
 
-# ------------------------------------------------------------------ ot-wasm results, measured once
+# ------------------------------------------------------------------ topolab OT results, measured once
 _ours = {}
 
 
@@ -70,7 +70,7 @@ _stats = {}
 
 
 def ours_stats(case):
-    """float64 measures of the ot-wasm result the table pairs with Python (round-1 save)."""
+    """float64 measures of the topolab OT result the table pairs with Python (round-1 save)."""
     if case["id"] in _stats:
         return _stats[case["id"]]
     fn, n = case["fn"], case.get("n")
@@ -125,43 +125,43 @@ def agreement(case, our_label, py_label):
         return f"max abs diff / max = {e(pc['max_abs_diff_vs_ours'] / pc['max_abs'])}"
     if fn == "sinkhorn":
         s = ours_stats(case)
-        return f"cost rel. diff {e(cm.rel(s['cost'], pc['cost']))}; L1 marginal error: ot-wasm {e(s['marg_l1'])}, POT {e(pc['marg_l1'])}"
+        return f"cost rel. diff {e(cm.rel(s['cost'], pc['cost']))}; L1 marginal error: topolab OT {e(s['marg_l1'])}, POT {e(pc['marg_l1'])}"
     if fn == "sinkhornPlan":
         return f"max abs diff / max = {e(pc['max_abs_diff_vs_ours'] / pc['max_abs'])}"
     if fn == "sinkhornDivergence":
         o = ours(case, our_label)["divergence"]
-        return (f"rel. diff {e(cm.rel(o, pc['divergence']))}; vs reference: ot-wasm {e(ours_stats(case)[our_label])}, "
+        return (f"rel. diff {e(cm.rel(o, pc['divergence']))}; vs reference: topolab OT {e(ours_stats(case)[our_label])}, "
                 f"POT {e(pc['div_rel'])}")
     if fn == "emd":
         return f"cost rel. diff {e(cm.rel(ours(case, our_label)['cost'], pc['cost']))}"
     if fn in ("wasserstein1d", "slicedWasserstein"):
         return f"rel. diff {e(cm.rel(ours(case, our_label)['value'], pc['value']))}"
     if fn == "randomDirections":
-        return (f"different generators (values not comparable); max abs(norm − 1): ot-wasm {e(ours(case, our_label)['maxNormErr'])}, "
+        return (f"different generators (values not comparable); max abs(norm − 1): topolab OT {e(ours(case, our_label)['maxNormErr'])}, "
                 f"POT {e(pc['max_norm_err'])}")
     if fn == "sinkhornUnbalanced":
         s = ours_stats(case)
         return (f"cost rel. diff {e(cm.rel(s['cost'], pc['cost']))}, mass {e(cm.rel(s['mass'], pc['mass']))}; "
-                f"plan L1 vs reference: ot-wasm {e(s['plan_l1_ref'])}, POT {e(pc['plan_l1_ref'])}")
+                f"plan L1 vs reference: topolab OT {e(s['plan_l1_ref'])}, POT {e(pc['plan_l1_ref'])}")
     if fn == "barycenter":
         s = ours_stats(case)
-        return f"L1 diff {e(cm.l1(s['p'], pc['p']))}; L1 vs reference: ot-wasm {e(s['bary_l1_ref'])}, POT {e(pc['bary_l1_ref'])}"
+        return f"L1 diff {e(cm.l1(s['p'], pc['p']))}; L1 vs reference: topolab OT {e(s['bary_l1_ref'])}, POT {e(pc['bary_l1_ref'])}"
     if fn == "gromovWasserstein":
         s = ours_stats(case)
-        return (f"GW loss rel. diff {e(cm.rel(s['gw_loss'], pc['gw_loss']))}; plan L1 vs reference: ot-wasm {e(s['plan_l1_ref'])}, "
+        return (f"GW loss rel. diff {e(cm.rel(s['gw_loss'], pc['gw_loss']))}; plan L1 vs reference: topolab OT {e(s['plan_l1_ref'])}, "
                 f"POT {e(pc['plan_l1_ref'])}")
     if fn in ("diagramWasserstein", "diagramBottleneck"):
         o, p = ours(case, our_label)["value"], pc["value"]
         if py_label == "persim.wasserstein":
-            return (f"different quantity: {p:.6g} vs ot-wasm {o:.6g} (persim charges the diagonal at the Euclidean distance "
-                    f"(d−b)/√2, ot-wasm and GUDHI at the L∞ distance (d−b)/2)")
+            return (f"different quantity: {p:.6g} vs topolab OT {o:.6g} (persim charges the diagonal at the Euclidean distance "
+                    f"(d−b)/√2, topolab OT and GUDHI at the L∞ distance (d−b)/2)")
         return f"rel. diff {e(cm.rel(o, p))}"
     if fn == "GpuSinkhorn.solve":
         s = ours_stats(case)
-        return (f"L1 marginal error: ot-wasm {e(s['marg_l1'])}, POT {e(pc['marg_l1'])}; cost vs float64 reference: "
-                f"ot-wasm {e(s['cost_rel_ref'])}, POT {e(pc['cost_rel_ref'])}")
+        return (f"L1 marginal error: topolab OT {e(s['marg_l1'])}, POT {e(pc['marg_l1'])}; cost vs float64 reference: "
+                f"topolab OT {e(s['cost_rel_ref'])}, POT {e(pc['cost_rel_ref'])}")
     if fn == "GpuMatmul.multiply":
-        return f"max error / max vs float64 product: ot-wasm {e(ours_stats(case)['rel_err'])}, {py_label.split(' ')[0]} {e(pc['rel_err'])}"
+        return f"max error / max vs float64 product: topolab OT {e(ours_stats(case)['rel_err'])}, {py_label.split(' ')[0]} {e(pc['rel_err'])}"
     return "?"
 
 
@@ -182,7 +182,7 @@ def row(case, our_label, py_label):
         ag += " (Python side stopped at its iteration cap)"
     saved = ours(case, case["ours"][0]) if case["fn"] != "initOt" else None
     if saved is not None and saved.get("converged") is False:
-        ag += " (ot-wasm stopped at its iteration cap)"
+        ag += " (topolab OT stopped at its iteration cap)"
     return [our_label, py_label, case["size"], o, p, rs, ag], ratio
 
 
@@ -213,7 +213,7 @@ def accuracy_table():
     lines = ["| case | side | stopping rule | chosen value | final error | target |", "|---|---|---|---|---|---|"]
     for t in cal:
         case = CASES[t["case"]]
-        side = "ot-wasm" if t["side"] == "ot-wasm" else t["label"]
+        side = "topolab OT" if t["side"] == "ot-wasm" else t["label"]
         rule = RULES[case["fn"]][0 if t["side"] == "ot-wasm" else 1]
         met = "" if t["met"] else " (not met)"
         cells = [f"{case['fn']} {case['size']}", side, rule, f"{t['choice']:.0e}", f"{e(t['error_at_choice'])}{met}",
@@ -223,7 +223,7 @@ def accuracy_table():
 
 
 def crosscheck(cal):
-    """How close POT gets to the ot-wasm references at its tightest grid value (largest over cases and methods)."""
+    """How close POT gets to the topolab OT references at its tightest grid value (largest over cases and methods)."""
     names = {"sinkhornDivergence": "divergence, relative", "sinkhornUnbalanced": "unbalanced plan, L1",
              "barycenter": "barycenter, L1", "gromovWasserstein": "GW plan, L1"}
     worst = {}
@@ -247,10 +247,10 @@ SLOWER_NOTES = {
                            "1.2 against 0.35 ms on device-resident buffers at 1024³, and the upload and readback "
                            "through Chrome's GPU process cost about 1.8 ms there against torch's 0.55 ms."),
     "sinkhornPlan": "both sides are dominated by one exp per entry.",
-    "pairwiseCost": "SciPy's compiled `cdist` loop against ot-wasm's vectorised rows.",
+    "pairwiseCost": "SciPy's compiled `cdist` loop against topolab OT's vectorised rows.",
     "sinkhornUnbalanced": ("the counterpart in these rows is POT's unstabilised `method='sinkhorn'`; the "
                            "`sinkhorn_stabilized` rows above compare with POT's stabilised variant."),
-    "gromovWasserstein": ("each outer step multiplies n×n matrices twice; wasm SIMD has no f64 FMA, so ot-wasm's "
+    "gromovWasserstein": ("each outer step multiplies n×n matrices twice; wasm SIMD has no f64 FMA, so topolab OT's "
                           "products run at 24.6 GFLOP/s in f64 and 44 in f32 (the early steps, ADR-011) against about "
                           "45 for NumPy's single-threaded OpenBLAS."),
 }
@@ -271,7 +271,7 @@ def slower(ratios):
 
 
 def before_after():
-    """ot-wasm before and after, from `baseline.json` (the previous run's minima and medians)."""
+    """topolab OT before and after, from `baseline.json` (the previous run's minima and medians)."""
     path = cm.HERE / "baseline.json"
     if not path.exists():
         return ""
@@ -301,7 +301,7 @@ def env_lines():
     out = []
     js, gp, py, mps = first("js"), first("gpu-js"), first("py"), first("py-mps")
     if js:
-        out.append(f"- ot-wasm {js['env']['otWasm']} (this branch, release wasm), Node {js['env']['node']} (V8 {js['env']['v8']}), single thread")
+        out.append(f"- topolab OT {js['env']['otWasm']} (this branch, release wasm), Node {js['env']['node']} (V8 {js['env']['v8']}), single thread")
     if gp:
         out.append(f"- GPU: headless Chrome ({gp['env']['userAgent'].split('HeadlessChrome/')[1].split(' ')[0]}), WebGPU adapter "
                    f"\"{gp['env']['gpu']}\", WGSL f32")
@@ -332,7 +332,7 @@ def main():
     dist = [(c, TIMES.get(("py-mps", c["id"], "ot.dist(sqeuclidean) torch MPS f32"))) for c in MAN["cases"] if c["fn"] == "GpuSinkhorn.solve"]
     dist_txt = "; ".join(f"n={c['n']}: {ms(min(t))} / {ms(float(np.median(t)))} ms" for c, t in dist if t)
     faster = sum(1 for r in ratios if r[0] > 1)
-    md = f"""# ot-wasm vs Python libraries
+    md = f"""# topolab OT vs Python libraries
 
 > **Status.** An in-repo measurement, made before the pipeline benchmark's rule of comparing with the fastest
 > measured configuration of every other package, and not independently reviewed. It is history, not a current
@@ -341,12 +341,12 @@ def main():
 
 Every exported function of `packages/ot-wasm` against its Python counterparts, on the same inputs
 with the same parameters. Generated by `report.py` on {datetime.date.today().isoformat()} from
-{len(rounds)} alternating rounds (ot-wasm CPU, ot-wasm GPU, Python CPU, Python MPS in each round).
+{len(rounds)} alternating rounds (topolab OT CPU, topolab OT GPU, Python CPU, Python MPS in each round).
 
-**ratio** = Python minimum ÷ ot-wasm minimum: above 1, ot-wasm is faster. Times are milliseconds,
+**ratio** = Python minimum ÷ topolab OT minimum: above 1, topolab OT is faster. Times are milliseconds,
 minimum and median over the timed calls of all rounds pooled; the ratio uses minima because other
-jobs loaded the machine (see below). ot-wasm is faster in {faster} of the {len(ratios)} timed pairings;
-the others are listed under "Where ot-wasm is slower".
+jobs loaded the machine (see below). topolab OT is faster in {faster} of the {len(ratios)} timed pairings;
+the others are listed under "Where topolab OT is slower".
 
 ## Machine and versions
 
@@ -361,34 +361,34 @@ the others are listed under "Where ot-wasm is slower".
 
 - **Inputs.** `gen.py` writes every input once (float64, seed 20261005); both runners read the same files
   and the same parameters from `data/manifest.json`. Uniform weights unless stated.
-- **What is timed.** Only the library call that returns its native result: ot-wasm through the public
+- **What is timed.** Only the library call that returns its native result: topolab OT through the public
   TypeScript API (`dist/src/index.js`, wasm built by `scripts/build_wasm.sh`); Python through the listed function.
   Plans, costs, divergences and every other summary are computed after the timer, in float64, by
   `common.py`. POT's `ot.sinkhorn` returns the plan; `sinkhorn` returns potentials and the transport
-  cost, so its row pairs ot-wasm's solve (and `sinkhorn + sinkhornPlan`, which also builds the plan) with
+  cost, so its row pairs topolab OT's solve (and `sinkhorn + sinkhornPlan`, which also builds the plan) with
   the same POT call.
 - **Calls.** One untimed call first (its result is the one checked), then untimed calls until 50 ms have
   passed (V8 compiles wasm and JS in tiers; a short call is fully optimised only after thousands of calls),
   then timed samples: 30 when a sample
   takes under 33 ms, down to 3 at 0.33 s, 2 above 1 s, 1 above 5 s, in each round. A call under 1 ms is timed
   in batches of k calls (k times the fastest of three single calls ≥ 1 ms) and a sample is the batch time ÷ k,
-  on both sides alike; each GPU call completes before the next (ot-wasm awaits it, torch synchronizes).
+  on both sides alike; each GPU call completes before the next (topolab OT awaits it, torch synchronizes).
 - **Threads.** Python sets OMP/OpenBLAS/MKL/vecLib/NumExpr to one thread before NumPy loads and
-  `torch.set_num_threads(1)`; ot-wasm runs on Node's main thread (the wasm has no threads).
-- **Rounds.** `run.sh` alternates ot-wasm CPU, ot-wasm GPU, Python CPU and Python MPS `ROUNDS` times
+  `torch.set_num_threads(1)`; topolab OT runs on Node's main thread (the wasm has no threads).
+- **Rounds.** `run.sh` alternates topolab OT CPU, topolab OT GPU, Python CPU and Python MPS `ROUNDS` times
   (this file: {len(rounds)} rounds).
 - **Matched accuracy** (iterative solvers). Each side's stopping parameter is the loosest value on a
   1–3 grid whose returned solution meets the same target, measured in float64 from what the library
   returned (`calibrate.py`); the table below gives the rule, the chosen value and the final error on each
-  side. References for the `*_ref` measures are ot-wasm float64 solutions at tolerance
+  side. References for the `*_ref` measures are topolab OT float64 solutions at tolerance
   {', '.join(f'{k} {v:.0e}' for k, v in MAN['protocol']['reference_tol'].items())}. {crosscheck(cal)}
-- **GPU precision.** Both GPU sides are float32: ot-wasm's WGSL kernels (f32 storage and arithmetic,
+- **GPU precision.** Both GPU sides are float32: topolab OT's WGSL kernels (f32 storage and arithmetic,
   WebGPU on Metal through Chrome) and POT's torch backend on MPS (float32 tensors; MPS has no float64).
   The target is an L1 marginal error of 1e-4 for both, measured in float64: POT's returned plan is widened
-  to float64; ot-wasm's float32 potentials define the plan a·b·exp((f+g−C)/ε), evaluated in float64 on the
+  to float64; topolab OT's float32 potentials define the plan a·b·exp((f+g−C)/ε), evaluated in float64 on the
   float32-rounded points the GPU used. The agreement column also compares each transport cost with a
-  float64 CPU solve (ot-wasm, tol 1e-10). POT's Sinkhorn is timed on a prebuilt float32 cost matrix on the GPU; building it with
-  `ot.dist` on MPS takes {dist_txt or 'n/a'} (min / median) and is not in the POT column. ot-wasm's
+  float64 CPU solve (topolab OT, tol 1e-10). POT's Sinkhorn is timed on a prebuilt float32 cost matrix on the GPU; building it with
+  `ot.dist` on MPS takes {dist_txt or 'n/a'} (min / median) and is not in the POT column. topolab OT's
   `GpuSinkhorn.solve` takes the points, computes the cost on the fly, and its time includes the upload
   of the inputs and the readback of f, g and the cost. `GpuMatmul.multiply` takes float32 host arrays
   (converted outside the timer, as for the torch rows) and returns one; the two torch rows show the GPU
@@ -398,17 +398,17 @@ the others are listed under "Where ot-wasm is slower".
 
 {acc}
 
-## Where ot-wasm is slower
+## Where topolab OT is slower
 
 {slower(ratios)}
 
-## ot-wasm before and after this pass
+## topolab OT before and after this pass
 
 {before_after()}
 
 ## Disagreements and gaps
 
-- **persim.wasserstein** computes a different quantity from GUDHI and ot-wasm: it matches off-diagonal
+- **persim.wasserstein** computes a different quantity from GUDHI and topolab OT: it matches off-diagonal
   points at L∞ distance but charges a point's distance to the diagonal as (d−b)/√2 (Euclidean), not
   (d−b)/2 (L∞). The time comparison stands; the values differ by design (checked on single-point diagrams:
   persim 0.7071 vs GUDHI 0.5 for (0, 1) against the empty diagram).

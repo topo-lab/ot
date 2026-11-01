@@ -151,6 +151,12 @@ Rules out. Aliases or deprecated names for 0.1 calls; results with methods; erro
 
 Reopen if. An app needs several engines in one thread (then `Ot.load()` returning an instance, g1's other option), or a caller needs `emd` at n ≤ 8 in a loop where 0.3 µs matters (then a call that returns only the cost, as POT's `emd2`).
 
+## ADR-016 Name: topolab OT, npm package `@topolab/ot` (2026-11-01)
+
+Decision. The library is topolab OT and its npm package `@topolab/ot`; the package shape of ADR-015 is unchanged. The repository, the crates (`ot-core`, `ot-wasm`) and the binary `ot.wasm` keep their names.
+
+Reasoning. topolab records decision 0014: a library is named for what it computes, not for one binding. The core is Rust, this package is its WebAssembly build, and a Python binding will call the same Rust. Nothing was published, so no alias is kept.
+
 ## Recommended stack (versions as of 2026-09-14)
 
 | Component | Choice |

@@ -1,5 +1,5 @@
 //! wasm-bindgen surface for `ot-core`: the private layer under the
-//! `@topolab/ot-wasm` TypeScript API (the package exports none of it).
+//! `@topolab/ot` TypeScript API (the package exports none of it).
 //!
 //! Conventions: flat `Float64Array` in, flat `Float64Array` out, row-major
 //! matrices. Every function validates its input and throws rather than

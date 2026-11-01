@@ -69,7 +69,7 @@ test("shipped documents and sources cite no private report, decision record or u
 });
 
 test("the README shows an npm install line and what the package needs", () => {
-  assert.match(readme, /^npm install @topolab\/ot-wasm$/m);
+  assert.match(readme, /^npm install @topolab\/ot$/m);
   assert.match(readme, /^## Requirements$/m);
   assert.match(readme, /^## Quick start$/m);
   assert.match(flat(readme), /Node\.js 20 or later/);
@@ -97,7 +97,7 @@ test("the speed section gives size, machine, date and baseline, and only reviewe
   for (const ratio of ["1.9×", "1.87×", "2.12×", "5.35×", "5.29×", "2.33×", "1.71×", "1.29×", "1.27×", "2.48×", "2.49×", "1.52×", "1.54×", "21.8×", "21.4×"]) {
     assert.ok(speed.includes(ratio), `the speed section has ${ratio}`);
   }
-  // Where ot-wasm is slower, the text says so.
+  // Where topolab OT is slower, the text says so.
   assert.match(speed, /slower/);
   assert.match(speed, /1\.23×/);
   assert.match(speed, /1\.63×/);
@@ -116,9 +116,9 @@ test("the README states the accuracy figure as absolute and the platforms tested
   }
 });
 
-test("the README sends Čech users to cechPersistence in @topolab/tda-wasm", () => {
+test("the README sends Čech users to cechPersistence in @topolab/tda", () => {
   assert.match(flat(readme), /cechPersistence/);
-  assert.match(flat(readme), /@topolab\/tda-wasm/);
+  assert.match(flat(readme), /@topolab\/tda/);
 });
 
 test("the numerical contracts say absolute where a tolerance is absolute, name the platforms, and state the diagram limit once", () => {
@@ -132,7 +132,7 @@ test("the numerical contracts say absolute where a tolerance is absolute, name t
   assert.doesNotMatch(nc, /2\.00 GiB maximum/);
 });
 
-test("memory documents describe ot-wasm's own exports only", () => {
+test("memory documents describe topolab OT's own exports only", () => {
   for (const f of ["README.md", "WASM_HONESTY.md", "docs/NUMERICAL_CONTRACTS.md", "docs/FIT_ESTIMATES.md"]) {
     const text = read(f);
     for (const tdaOnly of [/commutative ladder|\/ladder/, /Prepared complexes/, /coboundary columns/, /Delaunay triangulation/, /\bcubical/i, /declaredMaxBytes/, /edge list/]) {

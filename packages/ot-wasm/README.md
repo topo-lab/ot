@@ -1,15 +1,16 @@
-# @topolab/ot-wasm
+# @topolab/ot
 
-Optimal transport for the browser, Web Workers and Node.js: exact earth mover's
-distance with an optimality certificate, entropic Sinkhorn on the CPU (f64) and
-on WebGPU (f32), unbalanced, sliced and one-dimensional transport, barycenters,
-Gromov–Wasserstein, and exact distances between persistence diagrams. A Rust
-core compiled to WebAssembly behind a typed TypeScript API.
+topolab OT: optimal transport for the browser, Web Workers and Node.js. Exact
+earth mover's distance with an optimality certificate, entropic Sinkhorn on the
+CPU (f64) and on WebGPU (f32), unbalanced, sliced and one-dimensional
+transport, barycenters, Gromov–Wasserstein, and exact distances between
+persistence diagrams. A Rust core compiled to WebAssembly behind a typed
+TypeScript API.
 
 ## Install
 
 ```
-npm install @topolab/ot-wasm
+npm install @topolab/ot
 ```
 
 ## Requirements
@@ -31,7 +32,7 @@ Call `load()` once, then use the functions. Without an argument it reads
 browser.
 
 ```js
-import * as ot from "@topolab/ot-wasm";
+import * as ot from "@topolab/ot";
 
 await ot.load();
 
@@ -55,7 +56,7 @@ bytes or a compiled `WebAssembly.Module` also work, for a binary served from
 elsewhere:
 
 ```ts
-import wasmUrl from "@topolab/ot-wasm/ot.wasm?url";  // Vite: the binary's URL in the bundle
+import wasmUrl from "@topolab/ot/ot.wasm?url";  // Vite: the binary's URL in the bundle
 await ot.load(wasmUrl);
 ```
 
@@ -78,13 +79,13 @@ synchronous computation does not freeze the page.
 
 `diagramWasserstein` and `diagramBottleneck` take the flat `[birth, death, …]`
 pairs of one homology dimension; `Infinity` marks an essential point. The
-diagrams come from [`@topolab/tda-wasm`](https://www.npmjs.com/package/@topolab/tda-wasm),
+diagrams come from [`@topolab/tda`](https://www.npmjs.com/package/@topolab/tda),
 which gives the same distances from the same code: for example `ripsPersistence`,
 `alphaPersistence`, or `cechPersistence` for Čech complexes, each returning
 `pairs` per dimension.
 
 ```js
-import * as ot from "@topolab/ot-wasm";
+import * as ot from "@topolab/ot";
 
 await ot.load();
 
@@ -109,13 +110,13 @@ console.log(ot.diagramBottleneck(D, E).distance.toFixed(6));                  //
 | LP-duality certificate of an exact result (`emdVerify`): feasibility, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves | `ot-core::certificate` | stable | the recorded verdicts and messages of an earlier TypeScript implementation; that code as a differential oracle |
 | Reproducible unit directions on the sphere (`randomDirections`): xoshiro128**, Marsaglia's disc-to-sphere map (d = 3), polar-method normals (d ≥ 4), fdlibm's logarithm, the same bits on every host | `ot-core::directions` | stable | the recorded output of an earlier TypeScript implementation, bit for bit; the reference xoshiro128** stream |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver (parity scenarios in headless Chrome) |
-| **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU; imported from `@topolab/ot-wasm/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
+| **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU; imported from `@topolab/ot/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
 
 Stable means part of the API that this package intends to keep: a change to it
 is listed in [CHANGELOG.md](CHANGELOG.md). Experimental means it may change or go away in
 any release. The label, not the entry point, tells which is which:
 `gromovWasserstein` and `barycenter`'s `debiased: true` are experimental and are
-exported from the root, while the `@topolab/ot-wasm/experimental` entry holds
+exported from the root, while the `@topolab/ot/experimental` entry holds
 the GPU matrix product only. Diagnostic fields of `CapacityDetails` are marked
 `@internal` in the type declarations and are not part of the stable API.
 
@@ -150,7 +151,7 @@ timed with the raised limit.
 
 Persistence-diagram distances (full matrices of bottleneck, Wasserstein-1 and
 Wasserstein-2 distances between H1 diagrams, L∞ ground norm; the distance code
-is shared with `@topolab/tda-wasm`, through which the benchmark ran it):
+is shared with `@topolab/tda`, through which the benchmark ran it):
 
 | Size | Whole pipeline, versus GUDHI with CGAL bottleneck and POT Wasserstein | bottleneck stage | Wasserstein-1 stage | Wasserstein-2 stage |
 |---|---|---|---|---|
@@ -203,7 +204,7 @@ row-major flat arrays (`M[i·m + j]`); weights, matrices and values are a
 d }` (`d` coordinates per point). A variant is an option, not another function.
 Option names follow POT (`reg`, `regM`, `tol`, `maxIter`).
 
-### `@topolab/ot-wasm`
+### `@topolab/ot`
 
 | Export | Kind | What it is |
 |---|---|---|
@@ -258,7 +259,7 @@ Option names follow POT (`reg`, `regM`, `tol`, `maxIter`).
 | `GpuSinkhornOptions` | type | Options of `GpuSinkhorn.solve`. |
 | `GpuSinkhornResult` | type | `{ f, g, cost, mass, marginalError, iterations, converged, timeMs }`. |
 
-### `@topolab/ot-wasm/experimental`
+### `@topolab/ot/experimental`
 
 APIs that may change or go away in any release.
 
@@ -268,7 +269,7 @@ APIs that may change or go away in any release.
 | `GpuMatrix` | class | A matrix in GPU memory made by `upload` or `product`: `rows`, `cols`, `dispose()`; works with `using`. |
 | `GpuMatmulOptions` | type | Options of `GpuMatmul.create`. |
 
-### `@topolab/ot-wasm/ot.wasm`
+### `@topolab/ot/ot.wasm`
 
 The WebAssembly binary, for `load(url)` when an app serves it itself. No
 other file of the package is exported.
@@ -294,7 +295,7 @@ This is the expected way to learn that an input is too big; test the code, not
 the message.
 
 ```js
-import * as ot from "@topolab/ot-wasm";
+import * as ot from "@topolab/ot";
 
 await ot.load();
 
@@ -394,7 +395,7 @@ cannot represent (see Precision).
   silicon) mis-executes two x86-64 patterns that V8 emits for f64x2 lane
   reads. The build reads every lane through an integer lane instead
   (`scripts/f64_lane_reads.mjs`, the same bits everywhere); no wrong value
-  had been observed from this module there, while @topolab/tda-wasm's gave
+  had been observed from this module there, while @topolab/tda's gave
   wrong ones. `npm run test:rosetta` runs the suite in such a container.
   x86-64 Node on macOS (macOS's own Rosetta) is not affected.
 - Integer controls (`d`, `n`, `count`, `maxIter`, `innerMaxIter`,

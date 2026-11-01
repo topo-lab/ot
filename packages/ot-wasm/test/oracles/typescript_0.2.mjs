@@ -1,5 +1,5 @@
 // The TypeScript implementations of randomDirections and emdVerify of
-// @topolab/ot-wasm 0.2.0 (src/index.ts at a7df03e, 2026-10-15), kept as a
+// @topolab/ot 0.2.0 (src/index.ts at a7df03e, 2026-10-15), kept as a
 // differential oracle for the Rust code that replaced them. Type annotations
 // are removed; nothing else changed except that randomDirections takes the
 // logarithm as a parameter (default Math.log, the original), so the oracle

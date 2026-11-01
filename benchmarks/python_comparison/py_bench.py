@@ -85,7 +85,7 @@ def bench(call, mps):
     have passed, then samples as in js_bench.mjs: a call under 1 ms is timed in
     batches of k calls (k·t ≥ 1 ms, t the fastest of three single calls),
     per-call time = batch time / k. On MPS every call is synchronized before
-    the next starts, as the GPU side of ot-wasm awaits each call. Over the
+    the next starts, as the GPU side of topolab OT awaits each call. Over the
     cap: the first call is the only sample."""
     s = sync if mps else (lambda: None)
     with warnings.catch_warnings(record=True) as w:
@@ -139,7 +139,7 @@ def js_result(case_id, label):
 
 
 def ref(case_id):
-    """ot-wasm reference solution at the protocol's reference tolerance (js_bench.mjs --calibrate)."""
+    """topolab OT reference solution at the protocol's reference tolerance (js_bench.mjs --calibrate)."""
     cal = cm.read_cal("js", case_id)
     return cal.get("ref") if cal else None
 

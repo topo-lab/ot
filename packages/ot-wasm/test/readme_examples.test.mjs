@@ -2,7 +2,7 @@
  * Every ```js block of README.md runs here as written, and what each
  * `console.log` prints is compared with the comment after it.
  *
- * A block is a complete ES module. It imports from '@topolab/ot-wasm' and loads
+ * A block is a complete ES module. It imports from '@topolab/ot' and loads
  * the module itself. The block is written to a file inside this package, so
  * that Node resolves the package name through the package's own `exports`, as
  * it does for a user. A `console.log` line without a value comment, a block

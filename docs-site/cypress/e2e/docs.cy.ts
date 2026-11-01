@@ -81,7 +81,7 @@ describe("chrome", () => {
 
   it("scrolls the sidebar to the current page on a deep link into the API reference", () => {
     cy.viewport(1440, 600);
-    cy.visit("/api/js/topolab/ot-wasm/interfaces/unbalancedoptions/");
+    cy.visit("/api/js/topolab/ot/interfaces/unbalancedoptions/");
     cy.get("#starlight__sidebar").then(($pane) => {
       const box = $pane[0]!.getBoundingClientRect();
       const link = $pane[0]!.querySelector('[aria-current="page"]')!.getBoundingClientRect();
@@ -126,8 +126,8 @@ describe("search ranking", () => {
     firstResult("sinkhorn", /\/ot\/docs\/guides\/sinkhorn-cpu\/$/);
     firstResult("gromov wasserstein", /\/ot\/docs\/guides\/gromov-wasserstein\/$/);
     firstResult("barycenter", /\/ot\/docs\/guides\/barycenters\/$/);
-    firstResult("sinkhornDivergence", /\/ot\/docs\/api\/js\/topolab\/ot-wasm\/functions\/sinkhorndivergence\/$/);
-    firstResult("emdVerify", /\/ot\/docs\/api\/js\/topolab\/ot-wasm\/functions\/emdverify\/$/);
+    firstResult("sinkhornDivergence", /\/ot\/docs\/api\/js\/topolab\/ot\/functions\/sinkhorndivergence\/$/);
+    firstResult("emdVerify", /\/ot\/docs\/api\/js\/topolab\/ot\/functions\/emdverify\/$/);
     // The ranking fields are not listed under the results.
     cy.get("dialog[open] .pagefind-ui__result-tag").should("not.be.visible");
   });
@@ -137,7 +137,7 @@ describe("API reference", () => {
   for (const width of [1440, 320]) {
     it(`breaks a long API name in the sidebar only between its words at ${width}px`, () => {
       cy.viewport(width, 800);
-      cy.visit("/api/js/topolab/ot-wasm/interfaces/diagramwassersteinoptions/");
+      cy.visit("/api/js/topolab/ot/interfaces/diagramwassersteinoptions/");
       if (width < 800) cy.get("button.sl-menu-button").click();
       cy.get('#starlight__sidebar a[href$="/diagramwassersteinoptions/"] > span').then(($span) => {
         const span = $span[0]!;
@@ -151,7 +151,7 @@ describe("API reference", () => {
   }
 
   it("writes a union in a table cell without a bar before its first member", () => {
-    cy.visit("/api/js/topolab/ot-wasm/interfaces/gpusinkhornproblem/");
+    cy.visit("/api/js/topolab/ot/interfaces/gpusinkhornproblem/");
     cy.get("#property-a").closest("tr").find("td").eq(1).invoke("text").should("match", /^Float64Array/);
     cy.get(".sl-markdown-content td").each(($td) => expect($td.text().trim()).not.to.match(/^\|/));
   });

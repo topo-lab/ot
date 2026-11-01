@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Records test/fixtures/diagram_wasserstein_bits.json: the bits of the exact
 # Wasserstein distance between persistence diagrams (and its matching) as
-# @topolab/tda-wasm computes it, on a grid of orders and ground metrics, so
-# that ot-wasm's diagramWasserstein can be held to them bit for bit
-# (ot-wasm links the same musl pow, crates/musl-math).
+# @topolab/tda computes it, on a grid of orders and ground metrics, so
+# that topolab OT's diagramWasserstein can be held to them bit for bit
+# (it links the same musl pow, crates/musl-math).
 #
 #   scripts/record_diagram_bits.sh <tda-wasm checkout> [ref] [--out file]
 #
@@ -199,7 +199,7 @@ for (const [fp, name, q, value] of emscriptenPow) {
   r.emscripten_pow = fp;
 }
 const fixture = {
-  oracle: `diagramWasserstein of @topolab/tda-wasm: rust/ot-diagram of tda-wasm ${commit} (ot-core's persistence.rs with musl_math::pow, the port of Emscripten 4.0.15's musl pow), built natively (${rustc}, ${host}) by scripts/record_diagram_bits.sh on ${new Date().toISOString().slice(0, 10)}. bits: the distance's IEEE-754 bit pattern; matching: [i, j] per matched pair as the API returns it (-1 = the diagonal). emscripten_pow: the seven calls where compiler_builtins' pow (the wasm-bindgen build's f64::powf) gave other bits than tda-wasm's Emscripten build; each recorded value equals the Emscripten module's value printed there.`,
+  oracle: `diagramWasserstein of @topolab/tda: rust/ot-diagram of tda-wasm ${commit} (ot-core's persistence.rs with musl_math::pow, the port of Emscripten 4.0.15's musl pow), built natively (${rustc}, ${host}) by scripts/record_diagram_bits.sh on ${new Date().toISOString().slice(0, 10)}. bits: the distance's IEEE-754 bit pattern; matching: [i, j] per matched pair as the API returns it (-1 = the diagonal). emscripten_pow: the seven calls where compiler_builtins' pow (the wasm-bindgen build's f64::powf) gave other bits than tda-wasm's Emscripten build; each recorded value equals the Emscripten module's value printed there.`,
   cases,
 };
 fs.writeFileSync(out, JSON.stringify(fixture) + '\n');

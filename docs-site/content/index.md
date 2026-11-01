@@ -1,9 +1,9 @@
 ---
 title: Overview
-description: What @topolab/ot-wasm computes, which parts are stable and which experimental, where it runs and its licence.
+description: What topolab OT computes, which parts are stable and which experimental, where it runs and its licence.
 ---
 
-`@topolab/ot-wasm` is a TypeScript library for discrete optimal transport that runs in the browser, in Web Workers and in Node.js. A Rust core compiled to WebAssembly does the CPU work in f64; a WebGPU kernel solves entropic problems between point clouds in f32. The TypeScript layer checks arguments and moves typed arrays; it computes nothing itself.
+topolab OT is a library for discrete optimal transport that runs in the browser, in Web Workers and in Node.js; its npm package is `@topolab/ot`. A Rust core compiled to WebAssembly does the CPU work in f64; a WebGPU kernel solves entropic problems between point clouds in f32. The TypeScript layer checks arguments and moves typed arrays; it computes nothing itself.
 
 ## What it computes
 
@@ -18,7 +18,7 @@ description: What @topolab/ot-wasm computes, which parts are stable and which ex
 
 ## Status
 
-Stable means part of the API that the package intends to keep: a change to it is listed in the changelog. Experimental means it may change or go away in any release. The label, not the entry point, tells which is which: `gromovWasserstein` and `barycenter`'s `debiased: true` are experimental and are exported from the root, while the `@topolab/ot-wasm/experimental` entry holds the GPU matrix product only.
+Stable means part of the API that the package intends to keep: a change to it is listed in the changelog. Experimental means it may change or go away in any release. The label, not the entry point, tells which is which: `gromovWasserstein` and `barycenter`'s `debiased: true` are experimental and are exported from the root, while the `@topolab/ot/experimental` entry holds the GPU matrix product only.
 
 | Function                                                   | Status                 | Checked against                                                                                                          |
 | ---------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -34,7 +34,7 @@ Stable means part of the API that the package intends to keep: a change to it is
 | `gromovWasserstein`                                        | **experimental**       | POT `entropic_gromov_wasserstein` with the same initial plan                                                             |
 | `diagramWasserstein`, `diagramBottleneck`                  | stable                 | GUDHI `wasserstein_distance` and `bottleneck_distance(e=0)`, Hera bottleneck (δ = 0), brute force over partial matchings |
 | `GpuSinkhorn`                                              | stable (d ≤ 4, f32)    | the f64 CPU solver, on parity scenarios in headless Chrome                                                               |
-| `GpuMatmul`, `GpuMatrix` (`@topolab/ot-wasm/experimental`) | **experimental** (f32) | an f64 product, within 1e-6 relative to the largest entry                                                                |
+| `GpuMatmul`, `GpuMatrix` (`@topolab/ot/experimental`) | **experimental** (f32) | an f64 product, within 1e-6 relative to the largest entry                                                                |
 
 Diagnostic fields of `CapacityDetails` are marked `@internal` in the type declarations and are not part of the stable API.
 

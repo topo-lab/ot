@@ -1,5 +1,5 @@
 /**
- * `@topolab/ot-wasm/experimental`: APIs that may change or go away in any
+ * `@topolab/ot/experimental`: APIs that may change or go away in any
  * release.
  *
  * `GpuMatmul` multiplies f32 matrices on WebGPU, in wasm when a product is

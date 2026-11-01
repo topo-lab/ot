@@ -62,7 +62,7 @@ def main():
         ref = js.get("ref") if js else None
         runs = (cm.read_cal("gpu", case["id"]) or {}).get("runs", []) if case["fn"] == "GpuSinkhorn.solve" else (js or {}).get("runs", [])
         if not runs:
-            print(f"missing ot-wasm calibration for {case['id']}")
+            print(f"missing topolab OT calibration for {case['id']}")
             continue
         grid = [r["param"] for r in runs]
         errs = [ours_error(case, measure, r["result"], ref) for r in runs]

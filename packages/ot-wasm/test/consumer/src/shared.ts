@@ -1,4 +1,4 @@
-// Every CPU export of @topolab/ot-wasm, called as a user would once load() has
+// Every CPU export of @topolab/ot, called as a user would once load() has
 // resolved, with the package's own types in the annotations. Shared by the Node
 // entry (node.ts) and the browser entry (browser.ts), so it uses no Node or DOM
 // API. The expected values are the ones the README and the package's tests
@@ -21,7 +21,7 @@ import {
   slicedWasserstein,
   version,
   wasserstein1d,
-} from "@topolab/ot-wasm";
+} from "@topolab/ot";
 import type {
   BarycenterOptions,
   BarycenterResult,
@@ -49,7 +49,7 @@ import type {
   UnbalancedResult,
   Vec,
   Wasserstein1dOptions,
-} from "@topolab/ot-wasm";
+} from "@topolab/ot";
 
 /** Throw unless `cond` holds. */
 export function check(cond: boolean, what: string): asserts cond {

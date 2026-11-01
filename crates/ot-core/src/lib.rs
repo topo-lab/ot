@@ -6,9 +6,9 @@
 //! logarithm of [`directions`] is fdlibm's (Sun Microsystems, notice in
 //! `THIRD_PARTY_LICENSES.md`), and [`persistence`] takes its powers from
 //! `musl_math::pow` (this workspace's port of musl's `pow`, MIT), so that its
-//! distances have the bits of @topolab/tda-wasm's on every target. Everything here
+//! distances have the bits of @topolab/tda's on every target. Everything here
 //! compiles to `wasm32-unknown-unknown` with no platform dependencies and is
-//! the CPU reference for the WebGPU kernels in the `@topolab/ot-wasm` npm package.
+//! the CPU reference for the WebGPU kernels in the `@topolab/ot` npm package.
 //!
 //! All matrices are dense, row-major `f64` slices. A cost matrix between `n`
 //! source points and `m` target points has length `n * m` with `C[i*m + j]`.

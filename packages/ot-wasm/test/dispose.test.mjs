@@ -2,7 +2,7 @@
 // calls it in every engine: under Symbol.for("Symbol.dispose") (where esbuild
 // and Babel output looks when the engine has no Symbol.dispose, as released
 // Safari) and under Symbol.dispose when the engine or a polyfill defines one
-// (decision o8; the same rule as @topolab/tda-wasm's handles). No GPU is
+// (decision o8; the same rule as @topolab/tda's handles). No GPU is
 // needed: the objects are built on a stand-in device that counts destroy().
 import { test } from "node:test";
 import assert from "node:assert/strict";

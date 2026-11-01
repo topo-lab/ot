@@ -86,8 +86,8 @@ if (!fin || !/^let wasmModule, wasmInstance, wasm;$/m.test(src) || caches.length
   console.error("build_wasm.sh: the wasm-bindgen glue no longer keeps its instance as expected; __ot_unload cannot be added"); process.exit(1);
 }
 const body = ["wasm = undefined;", "wasmInstance = undefined;", "wasmModule = undefined;", ...caches.map((c) => `${c} = null;`)];
-fs.writeFileSync(js, src + "\n/** Added by scripts/build_wasm.sh: forget the instance (`unload()` of @topolab/ot-wasm). */\nexport function __ot_unload() {\n" + body.map((l) => `    ${l}\n`).join("") + "}\n");
-fs.appendFileSync(dts, "\n/** Added by scripts/build_wasm.sh: forget the instance (`unload()` of @topolab/ot-wasm). */\nexport function __ot_unload(): void;\n");
+fs.writeFileSync(js, src + "\n/** Added by scripts/build_wasm.sh: forget the instance (`unload()` of @topolab/ot). */\nexport function __ot_unload() {\n" + body.map((l) => `    ${l}\n`).join("") + "}\n");
+fs.appendFileSync(dts, "\n/** Added by scripts/build_wasm.sh: forget the instance (`unload()` of @topolab/ot). */\nexport function __ot_unload(): void;\n");
 console.log(`__ot_unload added (clears ${caches.length} memory views)`);
 ' "$STAGE/ot_wasm.js" "$STAGE/ot_wasm.d.ts"
 node scripts/patch_memory_glue.mjs "$STAGE/ot_wasm.js" "$STAGE/ot_wasm_bg.wasm" "$MAX_MEMORY"
@@ -103,7 +103,7 @@ fi
 # silicon) gives a scalar floating-point instruction the register's previous
 # value when the register was last written by movhlps or by a VEX vector load,
 # which is how V8 compiles f64x2.extract_lane (lane 1; lane 0 of a loaded or
-# reloaded v128); @topolab/tda-wasm computed wrong values there without an
+# reloaded v128); @topolab/tda computed wrong values there without an
 # error. Each f64x2.extract_lane k becomes i64x2.extract_lane k;
 # f64.reinterpret_i64: the same bits on every engine, moved through a
 # general-purpose register (one byte more per read). After wasm-opt, so that
