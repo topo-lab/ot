@@ -159,7 +159,7 @@ def crossover(points):
     out = []
     for (s0, r0), (s1, r1) in zip(xs, xs[1:]):
         if (r0 < 1) != (r1 < 1):
-            out.append(f"{'ot-wasm faster' if r1 >= 1 else 'Python faster'} from between {s0} and {s1}")
+            out.append(f"{'topolab OT faster' if r1 >= 1 else 'Python faster'} from between {s0} and {s1}")
     return out
 
 
@@ -241,7 +241,7 @@ def markdown(data):
             f"not re-measured." if KEEP else ""),
         "",
         f"**ratio** = Python median ÷ topolab OT median per call (above 1, topolab OT is faster; bold below 1). "
-        f"ot-wasm is faster in {pairs - len(losses)} of the {pairs} timed (function, counterpart, size) points.",
+        f"topolab OT is faster in {pairs - len(losses)} of the {pairs} timed (function, counterpart, size) points.",
         "",
         "## Machine and versions",
         "",
@@ -295,7 +295,7 @@ def markdown(data):
             what = f"{build} (the comparison in the run of {KEEP['generated']})"
         lines += ["", f"## Since {build}", "",
                   f"The points where topolab OT was not faster on {what}, then and now (ratio = Python median ÷ "
-                  f"ot-wasm median; both runs measure both sides):", "",
+                  f"topolab OT median; both runs measure both sides):", "",
                   "| function | counterpart | size | topolab OT then | topolab OT now | ratio then | ratio now |", "|---|---|---|---|---|---|---|"]
         for s, pt in sorted(was, key=lambda x: (x[0]["function"], x[0]["python"], x[1]["n"] or 0)):
             b = pt["before"]

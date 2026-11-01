@@ -75,7 +75,7 @@ def read_cal(kind, case_id):
 
 # ------------------------------------------------------------------ plans
 def plan_from_potentials(a, b, C, f, g, reg):
-    """ot-wasm's plan convention: P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)."""
+    """topolab OT's plan convention: P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)."""
     return a[:, None] * b[None, :] * np.exp((np.asarray(f, float)[:, None] + np.asarray(g, float)[None, :] - C) / reg)
 
 

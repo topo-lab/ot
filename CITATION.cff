@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use topolab OT, please cite it as below, and cite the papers in docs/REFERENCES.md for the algorithms you rely on."
 type: software
-title: "ot-wasm"
+title: "topolab OT"
 abstract: "Optimal transport in the browser: a Rust core (Sinkhorn, exact network simplex with a duality certificate, 1-D and sliced, unbalanced, barycenters, Gromov-Wasserstein) compiled to WebAssembly with a TypeScript API and a WebGPU Sinkhorn kernel."
 authors:
   - name: "topolab"

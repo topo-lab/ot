@@ -139,7 +139,7 @@ def js_result(case_id, label):
 
 
 def ref(case_id):
-    """ot-wasm reference solution at the protocol's reference tolerance (js_bench.mjs --calibrate)."""
+    """topolab OT reference solution at the protocol's reference tolerance (js_bench.mjs --calibrate)."""
     cal = cm.read_cal("js", case_id)
     return cal.get("ref") if cal else None
 

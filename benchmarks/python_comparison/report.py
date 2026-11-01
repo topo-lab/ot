@@ -159,7 +159,7 @@ def agreement(case, our_label, py_label):
     if fn == "GpuSinkhorn.solve":
         s = ours_stats(case)
         return (f"L1 marginal error: topolab OT {e(s['marg_l1'])}, POT {e(pc['marg_l1'])}; cost vs float64 reference: "
-                f"ot-wasm {e(s['cost_rel_ref'])}, POT {e(pc['cost_rel_ref'])}")
+                f"topolab OT {e(s['cost_rel_ref'])}, POT {e(pc['cost_rel_ref'])}")
     if fn == "GpuMatmul.multiply":
         return f"max error / max vs float64 product: topolab OT {e(ours_stats(case)['rel_err'])}, {py_label.split(' ')[0]} {e(pc['rel_err'])}"
     return "?"
@@ -213,7 +213,7 @@ def accuracy_table():
     lines = ["| case | side | stopping rule | chosen value | final error | target |", "|---|---|---|---|---|---|"]
     for t in cal:
         case = CASES[t["case"]]
-        side = "ot-wasm" if t["side"] == "ot-wasm" else t["label"]
+        side = "topolab OT" if t["side"] == "ot-wasm" else t["label"]
         rule = RULES[case["fn"]][0 if t["side"] == "ot-wasm" else 1]
         met = "" if t["met"] else " (not met)"
         cells = [f"{case['fn']} {case['size']}", side, rule, f"{t['choice']:.0e}", f"{e(t['error_at_choice'])}{met}",
@@ -271,7 +271,7 @@ def slower(ratios):
 
 
 def before_after():
-    """ot-wasm before and after, from `baseline.json` (the previous run's minima and medians)."""
+    """topolab OT before and after, from `baseline.json` (the previous run's minima and medians)."""
     path = cm.HERE / "baseline.json"
     if not path.exists():
         return ""
