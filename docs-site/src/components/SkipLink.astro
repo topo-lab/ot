@@ -1,0 +1,10 @@
+---
+/**
+ * Starlight's skip link, pointed at `<main id="main-content">` and drawn with
+ * the existing `.skip-link` treatment (off-screen until focused).
+ * `sl-skip-link` is the hook Starlight's menu uses to mark this link inert.
+ */
+const label = Astro.locals.t("skipLink.label");
+---
+
+<a class="sl-skip-link skip-link" href="#main-content">{label}</a>

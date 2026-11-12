@@ -20,7 +20,14 @@ const search = id.startsWith("api/")
   : { field: "concept", value: title.replace(/\s*\([^)]*\)$/, "") };
 ---
 
+<meta name="color-scheme" content="light" />
+<meta name="theme-color" content="#fcfcfd" />
+<meta name="text-scale" content="scale" />
 <link rel="preload" href={grotesk} as="font" type="font/woff2" crossorigin />
 <link rel="preload" href={plexMono} as="font" type="font/woff2" crossorigin />
 <meta data-pagefind-meta={`${search.field}[content]`} content={search.value} />
 <Default />
+<script>
+  import "../scripts/popover-menu.js";
+  import "../scripts/scrollable-tables.js";
+</script>
