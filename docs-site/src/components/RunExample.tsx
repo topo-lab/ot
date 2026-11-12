@@ -75,7 +75,13 @@ export default function RunExample() {
         {message}
       </p>
       {output ? (
-        <pre data-testid="run-example-output" className="run-example__output" role={status === "error" ? "alert" : undefined}>
+        <pre
+          data-testid="run-example-output"
+          className="run-example__output"
+          tabIndex={0}
+          role={status === "error" ? "alert" : "region"}
+          aria-label="Example output"
+        >
           <code>{output}</code>
         </pre>
       ) : null}

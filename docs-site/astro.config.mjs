@@ -9,6 +9,8 @@ import starlight from "@astrojs/starlight";
 import tailwindcss from "@tailwindcss/vite";
 import starlightLinksValidator from "starlight-links-validator";
 import starlightTypeDoc, { typeDocSidebarGroup } from "starlight-typedoc";
+import { mainSkipTarget } from "./src/integrations/main-skip-target.mjs";
+import { codeBlockNames } from "./src/plugins/code-block-names.mjs";
 import { sharedContent } from "./src/integrations/shared-content.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -45,6 +47,7 @@ export default defineConfig({
   base,
   integrations: [
     sharedContent({ from: CONTENT }),
+    mainSkipTarget(),
     starlight({
       title: "topolab OT",
       description:
@@ -64,9 +67,11 @@ export default defineConfig({
         ThemeProvider: "./src/components/ThemeProvider.astro",
         ThemeSelect: "./src/components/ThemeSelect.astro",
         Footer: "./src/components/Footer.astro",
+        SkipLink: "./src/components/SkipLink.astro",
       },
       customCss: ["./src/styles/global.css"],
       expressiveCode: {
+        plugins: [codeBlockNames()],
         themes: ["github-dark-default"],
         styleOverrides: {
           borderRadius: "0",
