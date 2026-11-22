@@ -63,7 +63,3 @@ promises no compatibility.
   renamed from `@topolab/ot-wasm` before the first release: the library is
   named for what it computes, and this package is the WebAssembly build of its
   Rust core. Import specifiers and error messages name `@topolab/ot`.
-
-The record of development before this release, with the measurements and
-oracles that the documents and tests cite, is `docs/DEVELOPMENT_HISTORY.md` in
-the source repository.

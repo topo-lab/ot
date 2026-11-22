@@ -239,7 +239,7 @@ def crosscheck(cal):
 
 
 SLOWER_NOTES = {
-    "barycenter": ("plain IBP runs on stabilised kernels with over-relaxed steps (ADR-010); POT's "
+    "barycenter": ("plain IBP runs on stabilised kernels with over-relaxed steps; POT's "
                    "`method='sinkhorn'` multiplies by the kernel through OpenBLAS."),
     "randomDirections": ("xoshiro128** in TypeScript; d = 3 uses Marsaglia's disc-to-sphere map, d ≥ 4 polar-method "
                          "normals, against NumPy's C generator in one vectorised call."),
@@ -251,7 +251,7 @@ SLOWER_NOTES = {
     "sinkhornUnbalanced": ("the counterpart in these rows is POT's unstabilised `method='sinkhorn'`; the "
                            "`sinkhorn_stabilized` rows above compare with POT's stabilised variant."),
     "gromovWasserstein": ("each outer step multiplies n×n matrices twice; wasm SIMD has no f64 FMA, so topolab OT's "
-                          "products run at 24.6 GFLOP/s in f64 and 44 in f32 (the early steps, ADR-011) against about "
+                          "products run at 24.6 GFLOP/s in f64 and 44 in f32 (the early steps) against about "
                           "45 for NumPy's single-threaded OpenBLAS."),
 }
 

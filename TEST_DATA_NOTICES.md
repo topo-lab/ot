@@ -2,12 +2,8 @@
 
 These files are in the source repository only; none ships in the npm package.
 `packages/ot-wasm/test/fixtures/upstream/<project>/MANIFEST.json` records, for
-every case, the upstream file, the pinned commit and the licence. Only numerical
-inputs, expected outputs and properties were taken, never upstream code or
-comments. The licence texts of the upstream projects follow. The notice for
+every case, the upstream file, the pinned commit and the licence. The licence texts of the upstream projects follow. The notice for
 LEMON (Boost Software License 1.0) is in `THIRD_PARTY_LICENSES.md`.
-
-This repository holds no test input from a project under a copyleft licence.
 
 ## POT (Python Optimal Transport) 0.9.6.post1, `test/fixtures/upstream/pot/`: MIT
 

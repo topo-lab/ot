@@ -81,8 +81,7 @@ are plain data (`test/plain_data.test.mjs`); a bad argument throws a
 the old and the new call in CHANGELOG.md.
 
 Add an entry under `[Unreleased]` in CHANGELOG.md for every user-visible
-change. `docs/DEVELOPMENT_HISTORY.md` is the record from before the first
-public release; it is cited as evidence and gets no new entries.
+change.
 
 ## Oracles and parity
 
@@ -101,8 +100,7 @@ public release; it is cited as evidence and gets no new entries.
   (`npm run test:gpu`); a change to `packages/ot-wasm/gpu/` reports that run.
 - New code cites the paper it implements in its module header. Code that
   follows another project's source names the project, file and functions in
-  its header and adds the notice to `THIRD_PARTY_LICENSES.md` (ADR-003 in
-  `docs/DECISIONS.md`). Code under copyleft licences (GPL, LGPL) is not
+  its header and adds the notice to `THIRD_PARTY_LICENSES.md`. Code under copyleft licences (GPL, LGPL) is not
   accepted.
 
 ## Questions a review asks
@@ -111,6 +109,6 @@ public release; it is cited as evidence and gets no new entries.
   would fail if a sign were wrong?
 - What is the oracle for this behaviour, and why is the tolerance what it is?
 - What is the largest argument to `exp` here, and in which precision?
-- Does this change the public API, the wasm size or an ADR, and where is that
+- Does this change the public API or the wasm size, and where is that
   recorded?
 - Where did this code come from, and does the header say so?

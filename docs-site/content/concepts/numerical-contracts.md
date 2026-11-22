@@ -48,4 +48,4 @@ Each solver is compared with an independent reference on recorded cases. The com
 - Debiased barycenters (experimental): 15 accepted small-support POT references, not under the 1e-7 claim; see [Barycenters](/guides/barycenters/#debiased-experimental).
 - WebGPU Sinkhorn: the f64 CPU solver on parity scenarios in headless Chrome; see [Performance](/concepts/performance/#webgpu-parity).
 
-The oracles are POT, SciPy, GUDHI, Hera and networkx, pinned in the source repository's test requirements. They are test-time tools and are not shipped.
+The oracles are POT, SciPy, GUDHI, Hera and networkx, pinned in the source repository's test requirements.
