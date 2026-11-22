@@ -83,7 +83,7 @@ persistence-diagram distances.
 ## General reference
 - Peyré, G., Cuturi, M. (2019). Computational optimal transport. *Foundations and Trends in Machine Learning* 11(5–6). arXiv:1803.00567.
 
-## Test oracles (not shipped)
+## Test oracles
 - Flamary, R. et al. (2021). POT: Python Optimal Transport. *J. Mach. Learn. Res.* 22(78). MIT licence. https://pythonot.github.io/
 - Virtanen, P. et al. (2020). SciPy 1.0. *Nature Methods* 17. BSD-3-Clause. (`linear_sum_assignment`, HiGHS via `linprog`)
 - Maria, C., Boissonnat, J.-D., Glisse, M., Yvinec, M. (2014). The Gudhi library: simplicial complexes and persistent homology. *ICMS*, LNCS 8592. MIT licence. (`gudhi.wasserstein.wasserstein_distance`, `gudhi.bottleneck_distance` as oracles)

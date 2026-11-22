@@ -81,7 +81,7 @@ function __oomEstimate(details) {
         unit='matrix rows';law='f32 matrix multiply memory 4*(n*m+k*(n+m)), fixed inner dimension k and output aspect ratio.';
     }
     if(!working || !(n>0) || !Number.isFinite(r) || !(r>0)) {
-        details.estimateMethod='Omitted: data-dependent output size or reduction fill, or missing input dimensions, prevent an honest whole-input estimate. Input-copy and result-copy ceilings alone do not predict pipeline capacity.';
+        details.estimateMethod='Omitted: data-dependent output size or reduction fill, or missing input dimensions, prevent a whole-input estimate. Input-copy and result-copy ceilings alone do not predict pipeline capacity.';
         return;
     }
     // Invert both the full working-set model and the failed structure's

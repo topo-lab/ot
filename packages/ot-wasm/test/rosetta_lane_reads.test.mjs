@@ -5,8 +5,7 @@
 // register last written by movhlps/vmovhlps or by a VEX vector load (vmovdqu)
 // gets the value the register held before. V8 emits those for
 // f64x2.extract_lane (lane 1, and a lane-0 read of a loaded or reloaded v128).
-// @topolab/tda computed wrong 4D Čech radii there without an error
-// (tda-wasm's docs/DEVELOPMENT_HISTORY.md, 2026-10-17). ot-wasm's module had 191 such reads (96 lane
+// @topolab/tda computed wrong 4D Čech radii there without an error. ot-wasm's module had 191 such reads (96 lane
 // 0, 95 lane 1) in Sinkhorn, unbalanced, barycenter, EMD, Gromov-Wasserstein
 // and the cost code; no wrong value was observed from it under Rosetta for
 // Linux (1,662 API cases compared bit for bit with arm64, Node 22 and 24,

@@ -49,8 +49,7 @@
     "README.md",
     "CHANGELOG.md",
     "docs/NUMERICAL_CONTRACTS.md",
-    "docs/FIT_ESTIMATES.md",
-    "WASM_HONESTY.md"
+    "docs/FIT_ESTIMATES.md"
   ],
   "scripts": {
     "build": "npm run build:wasm && npm run build:ts",

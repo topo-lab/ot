@@ -1649,7 +1649,7 @@ mod tests {
         )
         .unwrap();
         assert!(!sym1.converged && sym1.iterations == 2);
-        // budget exhausted right after a vanishing-row sweep: honest flag
+        // budget exhausted right after a vanishing-row sweep: flag
         let short = sinkhorn(
             &a,
             &a,
@@ -1844,7 +1844,7 @@ mod tests {
     #[test]
     fn plans_are_invariant_under_a_constant_cost_shift() {
         // P(C + c) = P(C) in real arithmetic. Exported f64 potentials lose
-        // precision at large offsets, so test plan agreement and honest status.
+        // precision at large offsets, so test plan agreement and status.
         let a = [0.05, 0.2, 0.3, 0.1, 0.15, 0.2];
         let b = [0.3, 0.1, 0.2, 0.25, 0.15];
         let c: Vec<f64> = (0..30).map(|e| ((e * 13) % 7) as f64 * 0.21).collect();
@@ -1927,7 +1927,7 @@ mod tests {
             sym.marginal_error
         );
         assert_eq!(sym.f, sym.g);
-        // Perturb b slightly: no longer symmetric, alternating scheme, honest flag.
+        // Perturb b slightly: no longer symmetric, alternating scheme, flag.
         let b = [a[0] + 1e-4, a[1] - 1e-4];
         let asym = sinkhorn(&a, &b, &c, &opts).unwrap();
         assert!(

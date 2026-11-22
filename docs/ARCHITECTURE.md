@@ -12,7 +12,7 @@ ot-wasm/
 │   │   ├── src/fastmath.rs     # vectorisable exp, fixed-lane reductions (no algebraic_*, MSRV 1.86)
 │   │   ├── src/linalg.rs       # register-tiled matrix products, f64 and f32 (bit-identical to the naive loops); public matmul_f32 for GpuMatmul
 │   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots certified by exact cycle sums (the pivot's tree update derived from LEMON, see THIRD_PARTY_LICENSES.md); plans as non-zero entries (`emd_sparse`); `EmdSolver` keeps buffers between solves
-│   │   ├── src/emd/assignment.rs # square equal-mass problems (n ≤ 512) first: Jonker–Volgenant shortest augmenting paths (wasm SIMD kernels with scalar twins), kept only with an exact LP certificate (per-arc screen, exact signs, ADR-014)
+│   │   ├── src/emd/assignment.rs # square equal-mass problems (n ≤ 512) first: Jonker–Volgenant shortest augmenting paths (wasm SIMD kernels with scalar twins), kept only with an exact LP certificate (per-arc screen, exact signs)
 │   │   ├── src/persistence.rs  # persistence diagrams: exact W_q (diagonal-augmented simplex; powers from musl_math::pow) and bottleneck (k-d tree matching)
 │   │   ├── src/one_d.rs        # 1-D closed form (quantile merge), sliced Wasserstein
 │   │   ├── src/unbalanced.rs   # KL-unbalanced Sinkhorn on the stabilised kernel
@@ -33,10 +33,10 @@ ot-wasm/
 │   ├── src/dispose_keys.ts     # the keys `using` reads (Symbol.dispose, Symbol.for("Symbol.dispose"))
 │   ├── gpu/sinkhorn.wgsl       # WebGPU kernel: 64 threads per row, online log-sum-exp, workgroup reduction, on-the-fly cost
 │   ├── gpu/sinkhorn.ts         # GPU driver (buffers, ε schedule, readbacks)
-│   ├── gpu/matmul.wgsl         # f32 GEMM: 32×64 tile per 64 threads, 4×8 per thread, vec4 (ADR-013)
+│   ├── gpu/matmul.wgsl         # f32 GEMM: 32×64 tile per 64 threads, 4×8 per thread, vec4
 │   ├── gpu/matmul.ts           # GpuMatmul: wasm below the GPU round trip, staged uploads, resident GpuMatrix
 │   ├── scripts/link_pkg.mjs    # dist/pkg/ re-exports ../../pkg/ot_wasm.js, so the package ships the wasm once (in pkg/)
-│   ├── scripts/check_package_docs.mjs # LICENSE, THIRD_PARTY_LICENSES.md, README.md, CHANGELOG.md, WASM_HONESTY.md, docs/NUMERICAL_CONTRACTS.md, docs/FIT_ESTIMATES.md: byte-identical copies of the repo-root files (npm test fails on drift; npm run sync:docs)
+│   ├── scripts/check_package_docs.mjs # LICENSE, THIRD_PARTY_LICENSES.md, README.md, CHANGELOG.md, docs/NUMERICAL_CONTRACTS.md, docs/FIT_ESTIMATES.md: byte-identical copies of the repo-root files (npm test fails on drift; npm run sync:docs)
 │   └── test/                   # node smoke/fixture/validation tests + headless-Chrome GPU parity (with the safety result) and bench pages
 ├── scripts/
 │   ├── build_wasm.sh           # cargo (local path prefixes remapped) → wasm-bindgen (result copies rewritten to the Float64Array copy constructor; `__ot_unload` added for unload()) → wasm-opt (metadata sections stripped) → every f64x2.extract_lane rewritten through i64x2 (f64_lane_reads.mjs; Rosetta for Linux) → path check, staged so pkg/ is replaced whole
@@ -50,7 +50,7 @@ ot-wasm/
 │   └── requirements-oracles.txt # pinned oracle versions
 ├── test/fixtures/              # oracle JSON (committed)
 ├── benchmarks/                 # recorded numbers; python_comparison/ (vs Python libraries), gpu_matmul/ (GEMM kernels)
-└── docs/                       # research memos, ADRs, numerical contracts, related software, roadmap
+└── docs/                       # numerical contracts, fit estimates, references
 ```
 
 ## Data flow
@@ -75,7 +75,7 @@ ot-wasm/
    formatting (about 25 KB). `emd` instead works in a scratch region of
    wasm memory that the module keeps (`emd_reserve`): the wrapper writes
    `a`, `b` and `M` there through a cached `Float64Array` view (rebuilt
-   when memory growth detaches it, ADR-004), `emd_run` writes `[cost,
+   when memory growth detaches it), `emd_run` writes `[cost,
    pivots, k, support, mass, u, v]` after them (the plan's non-zero entries
    only) and returns `k`, `-1` (argument) or `-2` (engine), and the wrapper
    copies the result into one buffer, `[mass | u | v | plan]` then
@@ -138,8 +138,7 @@ ot-wasm/
   from a feasible basis (no big-M), keeps integer flows, and takes a pivot
   only when the cycle's reduced cost, summed from the cycle's own costs with
   error-free sums, is certainly negative; termination follows from strongly
-  feasible trees (Cunningham), not from a pivot cap (`emd.rs` module notes,
-  ADR-012).
+  feasible trees (Cunningham), not from a pivot cap (`emd.rs` module notes).
 - The exact solver's output is certified in tests by LP duality
   (`emd::tests::certify`, which calls `certificate::verify`): primal feasible, and
   complementary slackness plus the dual infeasibility a plan could exploit
