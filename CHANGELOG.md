@@ -5,7 +5,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 follow [Semantic Versioning](https://semver.org/), under which a 0.x version
 promises no compatibility.
 
-## [Unreleased] — first public release
+## [0.2.0] — first public release
 
 - **Entry points.** `@topolab/ot` (the root), `@topolab/ot/experimental`
   (`GpuMatmul`, `GpuMatrix`), the binary `@topolab/ot/ot.wasm` for
