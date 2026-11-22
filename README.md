@@ -462,17 +462,7 @@ committed pages without allocating, and takes the same recovery path
 the whole working set, and it does not promise survival of host heap exhaustion
 or an operating-system kill.
 
-## Provenance and licence
+## Licence
 
-The solvers are written from the papers cited in their module documentation,
-except the pivot of the network simplex in `ot-core::emd` (block search, leaving
-arc, flow, tree and potential updates), which is derived from LEMON 1.3.1's
-`NetworkSimplex` under the Boost Software License 1.0, and the logarithm that
-`randomDirections` uses, a translation of fdlibm's `e_log.c` under Sun
-Microsystems' notice. The notices and licence texts of these and of every
-crate compiled into the wasm are in
+MIT ([LICENSE](LICENSE)); third-party notices in
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
-
-MIT ([LICENSE](LICENSE)). The parts of `emd.rs` derived from LEMON also carry
-LEMON's copyright notice and the Boost Software License 1.0;
-`fdlibm.rs` carries Sun Microsystems' fdlibm notice.

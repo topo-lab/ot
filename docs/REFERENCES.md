@@ -1,13 +1,11 @@
-# References and provenance
+# References
 
 The solvers in `crates/ot-core` are Rust written from the papers below, with
 one exception: the network simplex pivot in `emd.rs` is derived from LEMON
 1.3.1's `NetworkSimplex` (Boost Software License 1.0; the functions, the
 notice and the licence text are in `THIRD_PARTY_LICENSES.md`). Besides that,
 the shipped WebAssembly contains the Rust standard library and the
-wasm-bindgen glue (MIT OR Apache-2.0). POT and SciPy appear only as test
-oracles (`scripts/gen_fixtures.py`), and so do GUDHI and Hera for the
-persistence-diagram distances.
+wasm-bindgen glue (MIT OR Apache-2.0).
 
 ## Algorithms, by module
 
