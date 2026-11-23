@@ -17,8 +17,13 @@ Every public function checks its arguments before it computes anything.
 The message names the parameter as the API calls it. Numbers in a message are spelled as JavaScript spells them (`String(x)`: `Infinity`, `1e-7`). Test the type and the code, not the message.
 
 ```ts
-import { sinkhorn } from "@topolab/ot";
+import { load, sinkhorn } from "@topolab/ot";
 
+await load();
+
+const a = [1];
+const b = [1];
+const M = [0]; // 1 × 1
 try {
   sinkhorn(a, b, M, { reg: -1 });
 } catch (error) {

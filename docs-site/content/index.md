@@ -49,7 +49,7 @@ Diagnostic fields of `CapacityDetails` are marked `@internal` in the type declar
 ## Platforms
 
 - Node.js 20 or later.
-- A browser with WebAssembly SIMD, bulk memory and non-trapping float-to-integer conversion (first available in Chrome 91, Firefox 89 and Safari 16.4).
+- A browser with WebAssembly SIMD, bulk memory, reference types, multi-value and non-trapping float-to-integer conversion (first available in Chrome 96, Firefox 89 and Safari 16.4).
 - WebGPU only for `GpuSinkhorn` and the experimental `GpuMatmul`; everything else runs on the CPU.
 - ES modules only, no runtime dependencies.
 

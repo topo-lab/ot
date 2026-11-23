@@ -15,9 +15,9 @@ npm install @topolab/ot
 
 ## Requirements
 
-- Node.js 20 or later, or a browser with WebAssembly SIMD, bulk memory and
-  non-trapping float-to-integer conversion (first available in Chrome 91,
-  Firefox 89 and Safari 16.4; the versions actually tested are listed under
+- Node.js 20 or later, or a browser with WebAssembly SIMD, bulk memory,
+  reference types, multi-value and non-trapping float-to-integer conversion
+  (first available together in Chrome 96, Firefox 89 and Safari 16.4; the versions actually tested are listed under
   Platforms tested, and are not minimums).
 - WebGPU, only for `GpuSinkhorn` and the experimental `GpuMatmul`. Everything
   else runs on the CPU.
@@ -216,7 +216,7 @@ Option names follow POT (`reg`, `regM`, `tol`, `maxIter`).
 | `pairwiseCost` | function | `pairwiseCost(x, y, { metric, p })`: the n×m cost matrix between two point clouds; `metric` `"sqeuclidean"` (default), `"euclidean"` or `"minkowski"`, the Minkowski distance `\|x − y\|_p` of SciPy's `cdist` and POT's `ot.dist` (raise it to `p` for the `W_p` ground cost). |
 | `sinkhorn` | function | `sinkhorn(a, b, M, { reg, maxIter, tol, epsilonScaling, method, overrelaxation })`: entropic OT. |
 | `sinkhornPlan` | function | `sinkhornPlan(a, b, M, f, g, reg)`: the dense entropic plan from the potentials of `sinkhorn` or `sinkhornUnbalanced`. |
-| `sinkhornDivergence` | function | `sinkhornDivergence(a, b, MXY, MXX, MYY, { reg, maxIter, tol, epsilonScaling })`: `S_ε` from the three cost matrices. |
+| `sinkhornDivergence` | function | `sinkhornDivergence(a, b, MXY, MXX, MYY, { reg, maxIter, tol, epsilonScaling })`: `S_ε` from the three cost matrices, where each `OT_ε` is the transport cost `⟨P, C⟩` of the entropic plan (not the entropic dual), matching POT's `sinkhorn2`. |
 | `sinkhornUnbalanced` | function | `sinkhornUnbalanced(a, b, M, { reg, regM, maxIter, tol, epsilonScaling })`: KL-unbalanced entropic OT; `regM` is the marginal penalty (POT's `reg_m`). |
 | `emd` | function | `emd(a, b, M, { maxPivots })`: exact OT by network simplex (assignments first for equal masses, n ≤ 512). |
 | `emdVerify` | function | `emdVerify(a, b, M, result, { tol })`: the LP-duality certificate of an `emd` result, `{ ok, reason }`. |
@@ -225,7 +225,7 @@ Option names follow POT (`reg`, `regM`, `tol`, `maxIter`).
 | `randomDirections` | function | `randomDirections(count, d, { seed })`: unit directions, uniform on the sphere and reproducible, `count × d`. |
 | `barycenter` | function | `barycenter(hists, n, M, weights, { reg, maxIter, tol, debiased })`: fixed-support entropic barycenter (`debiased` is experimental). |
 | `gromovWasserstein` | function | `gromovWasserstein(C1, C2, a, b, { reg, maxIter, tol, innerMaxIter, initialPlan })`: entropic Gromov–Wasserstein (experimental), in POT's argument order. |
-| `diagramWasserstein` | function | `diagramWasserstein(D, E, { order, internalP })`: exact Wasserstein distance between two persistence diagrams of one homology dimension; `order` is required, `internalP` defaults to `Infinity`. |
+| `diagramWasserstein` | function | `diagramWasserstein(D, E, { order, internalP })`: exact Wasserstein distance between two persistence diagrams of one homology dimension; `order` is required, `internalP` defaults to `Infinity`. Throws `RangeError` when a distance to the power `order` overflows, or underflows while the diagrams differ. |
 | `diagramBottleneck` | function | `diagramBottleneck(D, E)`: exact bottleneck distance between two persistence diagrams of one homology dimension. |
 | `GpuSinkhorn` | class | WebGPU entropic OT between point clouds, f32: `GpuSinkhorn.available`, `await GpuSinkhorn.create(device?)`, `await solver.solve({ x, y, a, b }, { reg, maxIter, tol, epsilonScaling, checkEvery, levelSweeps, regM, omega })`. It keeps no buffer between solves, so it has no `dispose`. |
 | `LoadSource` | type | What `load` accepts. |
@@ -271,8 +271,7 @@ APIs that may change or go away in any release.
 
 ### `@topolab/ot/ot.wasm`
 
-The WebAssembly binary, for `load(url)` when an app serves it itself. No
-other file of the package is exported.
+The WebAssembly binary, for `load(url)` when an app serves it itself.
 
 ## Errors
 
@@ -394,9 +393,7 @@ cannot represent (see Precision).
 - Rosetta for Linux (Docker Desktop's linux/amd64 containers on Apple
   silicon) mis-executes two x86-64 patterns that V8 emits for f64x2 lane
   reads. The build reads every lane through an integer lane instead
-  (`scripts/f64_lane_reads.mjs`, the same bits everywhere); no wrong value
-  had been observed from this module there, while @topolab/tda's gave
-  wrong ones. `npm run test:rosetta` runs the suite in such a container.
+  (the same bits everywhere).
   x86-64 Node on macOS (macOS's own Rosetta) is not affected.
 - Integer controls (`d`, `n`, `count`, `maxIter`, `innerMaxIter`,
   `maxPivots`, `checkEvery`, `levelSweeps`) must be integers from their
@@ -461,6 +458,10 @@ committed pages without allocating, and takes the same recovery path
 (`details.capacityOverflow: true`). The checked ceiling describes one buffer, not
 the whole working set, and it does not promise survival of host heap exhaustion
 or an operating-system kill.
+
+## Security
+
+Please report vulnerabilities privately, by email to security@topolab.ai.
 
 ## Licence
 

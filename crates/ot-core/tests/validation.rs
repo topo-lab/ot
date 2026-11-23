@@ -694,6 +694,54 @@ fn persistence_validation() {
         wasserstein(&[0.0, inf], &[1e104, inf], 3.0, inf).unwrap_err(),
         OtError::InvalidCost
     );
+    // each power finite, their sum not: refused
+    assert_eq!(
+        wasserstein(&[0.0, 2.4e154, 0.0, 2.4e154], &[], 2.0, inf).unwrap_err(),
+        OtError::InvalidCost
+    );
+    // powers that underflow while the diagrams differ: refused, not 0
+    // (the distances are 0.005 and 5e-201)
+    assert_eq!(
+        wasserstein(&[0.0, 0.01], &[], 200.0, inf).unwrap_err(),
+        OtError::InvalidParameter("order", 200.0)
+    );
+    assert_eq!(
+        wasserstein(&[0.0, 1e-200], &[], 2.0, inf).unwrap_err(),
+        OtError::InvalidParameter("order", 2.0)
+    );
+    assert_eq!(
+        wasserstein(&[0.0, 1.0], &[1e-170, 1.0], 2.0, inf).unwrap_err(),
+        OtError::InvalidParameter("order", 2.0)
+    );
+    // order 1 has no power: the same inputs give their distances
+    assert_eq!(
+        wasserstein(&[0.0, 1e-200], &[], 1.0, inf).unwrap().distance,
+        5e-201
+    );
+    assert_eq!(
+        wasserstein(&[0.0, 1.0], &[1e-170, 1.0], 1.0, inf)
+            .unwrap()
+            .distance,
+        1e-170
+    );
+    // a sum of zero from equal diagrams, or from points on the diagonal, is 0 at every order
+    assert_eq!(
+        wasserstein(&[0.0, 1e-200], &[0.0, 1e-200], 2.0, inf)
+            .unwrap()
+            .distance,
+        0.0
+    );
+    assert_eq!(
+        wasserstein(&[1.0, 1.0], &[], 200.0, inf).unwrap().distance,
+        0.0
+    );
+    // a sum just above the floor is returned
+    let above = wasserstein(&[0.0, 1e-141], &[], 2.0, inf).unwrap().distance;
+    assert!((above / 5e-142 - 1.0).abs() < 1e-15);
+    assert!(ot_core::persistence::POWER_SUM_FLOOR == 2f64.powi(-940));
+    // bottleneck: a point whose death − birth overflows is at half that distance from the diagonal
+    assert_eq!(bottleneck(&[-1e308, 1e308], &[]).unwrap().distance, 1e308);
+    assert_eq!(bottleneck(&[0.0, 2.0], &[]).unwrap().distance, 1.0);
     // empty diagrams, and essential parts that cannot be matched
     assert_eq!(wasserstein(&[], &[], 2.0, inf).unwrap().distance, 0.0);
     assert_eq!(bottleneck(&[], &[]).unwrap().distance, 0.0);

@@ -156,7 +156,7 @@ Emscripten build of musl; the code is tda-wasm's own (MIT).
 ## Rust crates compiled into the .wasm (generated)
 
 Taken from `cargo metadata --filter-platform wasm32-unknown-unknown`: the crates below `ot-wasm` through normal dependencies,
-without procedural macros. Each is offered under MIT (and Apache-2.0); the MIT terms are the ones used here.
+without procedural macros. Each is offered under MIT, alone or beside another licence as the table says; the MIT terms are the ones used here.
 
 | Crate | Version | Licence of the crate | Notice |
 |---|---|---|---|

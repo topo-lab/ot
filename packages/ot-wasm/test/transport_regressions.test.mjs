@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { load, wasserstein1d, slicedWasserstein, emd, emdVerify, pointCloud, pairwiseCost, sinkhorn } from "../dist/src/index.js";
+import { load, wasserstein1d, slicedWasserstein, emd, emdVerify, pointCloud, pairwiseCost, sinkhorn, diagramWasserstein, diagramBottleneck } from "../dist/src/index.js";
 
 await load(readFileSync(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url)));
 
@@ -59,4 +59,20 @@ test("sinkhorn converges on the docs quick-start problem with both methods", () 
       assert.ok(Math.abs(r.cost - reference) / reference <= 1e-6, `ε ${reg} ${method}: cost ${r.cost}`);
     }
   }
+});
+
+test("real wasm diagram distances return a value only when its powers are representable", () => {
+  // One point against the diagonal: the distance is half its persistence at every order.
+  assert.equal(diagramWasserstein([0, 0.01], [], { order: 1 }).distance, 0.005);
+  assert.equal(diagramWasserstein([0, 0.01], [], { order: 2 }).distance, 0.005);
+  // 0.005^200 and (5e-201)^2 underflow: refused, not 0.
+  assert.throws(() => diagramWasserstein([0, 0.01], [], { order: 200 }), { name: "RangeError", message: "invalid parameter order=200" });
+  assert.throws(() => diagramWasserstein([0, 1e-200], [], { order: 2 }), { name: "RangeError", message: "invalid parameter order=2" });
+  assert.equal(diagramWasserstein([0, 1e-200], [], { order: 1 }).distance, 5e-201);
+  // Two points whose squares are finite and whose sum is not: refused, not Infinity.
+  assert.throws(() => diagramWasserstein([0, 2.4e154, 0, 2.4e154], [], { order: 2 }), { name: "RangeError", message: "cost matrix must be finite" });
+  // Equal diagrams are at distance 0 whatever their scale.
+  assert.equal(diagramWasserstein([0, 1e-200], [0, 1e-200], { order: 2 }).distance, 0);
+  // The bottleneck distance of a point whose death − birth overflows.
+  assert.equal(diagramBottleneck([-1e308, 1e308], []).distance, 1e308);
 });

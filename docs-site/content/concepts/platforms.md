@@ -6,7 +6,7 @@ description: The runtimes, browsers and GPUs the package was tested on, and the 
 ## Requirements
 
 - Node.js 20 or later.
-- A browser with WebAssembly SIMD, bulk memory and non-trapping float-to-integer conversion. These were first available in Chrome 91, Firefox 89 and Safari 16.4; those are the feature minimums, not tested versions.
+- A browser with WebAssembly SIMD, bulk memory, reference types, multi-value and non-trapping float-to-integer conversion. These were first available in Chrome 96, Firefox 89 and Safari 16.4; those are the feature minimums, not tested versions.
 - WebGPU, only for `GpuSinkhorn` and the experimental `GpuMatmul`.
 
 ## Tested
