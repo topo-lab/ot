@@ -15,7 +15,8 @@
 //
 // Points are stored as vec4<f32> (d ≤ 4, zero-padded) so the squared
 // distance is a single dot(). Coordinates should be centred and scaled to
-// O(1) by the caller; f32 limits ε/max|C| to ≳ 1e-4 (see Precision in the README).
+// O(1) by the caller; f32 limits ε/max|C| to ≳ 1e-4 (see
+// https://topolab.ai/ot/docs/guides/sinkhorn-webgpu/#precision-and-input-limits).
 //
 // WGSL finite-math caveat: −1e30 is used as "minus infinity"; never −inf.
 

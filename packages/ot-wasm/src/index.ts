@@ -105,8 +105,8 @@ export interface EntropicOptions {
   /**
    * ε-scaling ratio in (0, 1), or 0 for none. Default 0.5. Over-relaxed solves
    * skip the schedule when the cost spread is below 1500 ε; {@link sinkhorn}
-   * returns to it if the cold start stalls (see the README, Behaviour worth
-   * knowing).
+   * returns to it if the cold start stalls (see
+   * https://topolab.ai/ot/docs/guides/sinkhorn-cpu/#the-algorithm).
    */
   epsilonScaling?: number;
 }

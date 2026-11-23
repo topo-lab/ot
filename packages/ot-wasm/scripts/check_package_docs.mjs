@@ -2,7 +2,9 @@
 // CHANGELOG.md and the docs the README links to, and
 // `npm pack --ignore-scripts` only sees files that physically sit in this
 // directory. The repo-root files are the source of truth; the copies here must
-// be byte-identical.
+// be byte-identical. README.npm.md, the short README that the published
+// archive carries as its README.md (scripts/prepare-publication.mjs, which also
+// leaves docs/*.md out of the archive), exists only in this directory.
 //   node scripts/check_package_docs.mjs          fail if a copy is missing or differs
 //   node scripts/check_package_docs.mjs --write  refresh the copies from the repo root
 import { readFileSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
