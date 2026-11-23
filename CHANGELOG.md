@@ -59,7 +59,4 @@ promises no compatibility.
   the final ε moves no potential by more than `tol · ε`; `EntropicOptions.tol`
   described it as an L¹ marginal error.
 - **Licence.** MIT (LICENSE); third-party notices in THIRD_PARTY_LICENSES.md.
-- **Name.** The library is topolab OT and its npm package is `@topolab/ot`,
-  renamed from `@topolab/ot-wasm` before the first release: the library is
-  named for what it computes, and this package is the WebAssembly build of its
-  Rust core. Import specifiers and error messages name `@topolab/ot`.
+- **Name.** The library is topolab OT and its npm package is `@topolab/ot`.

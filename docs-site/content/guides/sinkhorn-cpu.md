@@ -56,7 +56,7 @@ const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
 
 `S_ε(α, β) = OT_ε(α, β) − ½ OT_ε(α, α) − ½ OT_ε(β, β)`
 
-from the cost matrices between the supports of `a` and `b` (`MXY`, n × m), of `a` with itself (`MXX`, n × n) and of `b` with itself (`MYY`, m × m).
+from the cost matrices between the supports of `a` and `b` (`MXY`, n × m), of `a` with itself (`MXX`, n × n) and of `b` with itself (`MYY`, m × m). Each `OT_ε` is the transport cost `⟨P, C⟩` of the entropic plan (not the entropic dual), matching POT's `sinkhorn2`.
 
 ```ts
 import { pairwiseCost, sinkhornDivergence } from "@topolab/ot";

@@ -10,7 +10,9 @@ description: Fixed-support entropic barycenters by iterative Bregman projection,
 where `hists` holds the histograms `b_1 … b_k` as a k × n row-major array, all of one mass, `M` is the n × n cost matrix between the support points and `weights` holds `λ_1 … λ_k`.
 
 ```ts
-import { barycenter, pairwiseCost, pointCloud } from "@topolab/ot";
+import { barycenter, load, pairwiseCost, pointCloud } from "@topolab/ot";
+
+await load();
 
 const support = pointCloud([[0], [1], [2], [3]]); // n = 4 points on the line
 const M = pairwiseCost(support, support); // 4 × 4

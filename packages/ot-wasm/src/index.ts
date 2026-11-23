@@ -210,9 +210,11 @@ export interface SinkhornDivergenceResult {
 }
 
 /**
- * The Sinkhorn divergence `S_ε(α, β)` from the cost matrices between the
- * supports of `a` and `b` (`MXY`, n × m), of `a` with itself (`MXX`, n × n)
- * and of `b` with itself (`MYY`, m × m). Check `converged` (all three
+ * The Sinkhorn divergence `S_ε(α, β) = OT_ε(α, β) − ½ OT_ε(α, α) − ½ OT_ε(β, β)`
+ * from the cost matrices between the supports of `a` and `b` (`MXY`, n × m),
+ * of `a` with itself (`MXX`, n × n) and of `b` with itself (`MYY`, m × m).
+ * Each `OT_ε` is the transport cost `⟨P, C⟩` of the entropic plan (not the
+ * entropic dual), matching POT's `sinkhorn2`. Check `converged` (all three
  * solves) before using the value.
  */
 export function sinkhornDivergence(a: Vec, b: Vec, MXY: Vec, MXX: Vec, MYY: Vec, opts: EntropicOptions): SinkhornDivergenceResult {
@@ -684,7 +686,8 @@ const unpackMatching = (out: Float64Array): DiagramMatching => ({ distance: out[
  * diagrams of one homology dimension, each a flat `[birth, death, …]`
  * array. Essential points (`death = Infinity`) are matched among their own
  * kind by their finite coordinate; differing counts give `Infinity` (as
- * GUDHI and Hera).
+ * GUDHI and Hera). Throws `RangeError` when a distance to the power `order`
+ * overflows, or underflows while the diagrams differ.
  */
 export function diagramWasserstein(D: Vec, E: Vec, opts: DiagramWassersteinOptions): DiagramMatching {
   need();

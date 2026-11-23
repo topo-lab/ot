@@ -218,9 +218,13 @@ fn pow_q(x: f64, q: f64) -> f64 {
 /// Exact `W_q` between two diagrams with ground metric `L_p`.
 ///
 /// `order` (`q`) must be finite and `≥ 1`; `internal_p` must be `≥ 1` or
-/// `+∞`. Returns the distance and an optimal matching, or
+/// `+∞`. Returns the distance and an optimal matching. The distance is
+/// returned only when the powers it is summed from are representable:
 /// [`OtError::InvalidCost`] when a point's distance to the diagonal (or a gap
-/// between matched essential points) to the power `q` overflows.
+/// between matched essential points) to the power `q`, or the sum of the
+/// matched powers, overflows; [`OtError::InvalidParameter`] for `order` when
+/// the sum is below [`POWER_SUM_FLOOR`] although the diagrams differ, where
+/// powers that underflowed could have changed the distance.
 pub fn wasserstein(
     dgm1: &[f64],
     dgm2: &[f64],
@@ -290,11 +294,28 @@ pub fn wasserstein(
             }
         }
     }
+    if !total.is_finite() {
+        return Err(OtError::InvalidCost);
+    }
+    // Order 1 sums the distances themselves, so it has no power to underflow
+    // and tells whether the diagrams differ at all.
+    if order > 1.0
+        && total < POWER_SUM_FLOOR
+        && wasserstein(dgm1, dgm2, 1.0, internal_p)?.distance != 0.0
+    {
+        return Err(OtError::InvalidParameter("order", order));
+    }
     Ok(DiagramMatching {
         distance: musl_math::pow(total, 1.0 / order),
         matching,
     })
 }
+
+/// A sum of `q`-th powers below this (2⁻⁹⁴⁰) is not trusted. A power below
+/// 2⁻¹⁰²² is rounded to a subnormal or to zero, an absolute error of at most
+/// 2⁻¹⁰²² per term; over the 2²⁵ terms a dense problem can hold that is 2⁻⁹⁹⁷,
+/// which is below one unit in the last place of any sum of at least 2⁻⁹⁴⁰.
+pub const POWER_SUM_FLOOR: f64 = f64::from_bits((1023 - 940) << 52);
 
 /// Exact bottleneck distance between two diagrams (`L_∞` ground metric).
 pub fn bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<DiagramMatching, OtError> {
@@ -327,10 +348,16 @@ fn linf(u: [f64; 2], v: [f64; 2]) -> f64 {
     (u[0] - v[0]).abs().max((u[1] - v[1]).abs())
 }
 
-/// `L_∞` distance to the diagonal.
+/// `L_∞` distance to the diagonal. When `death − birth` overflows, each
+/// coordinate is halved first; the two forms agree whenever the first is finite.
 #[inline]
 fn half_life(u: [f64; 2]) -> f64 {
-    (u[1] - u[0]) * 0.5
+    let h = (u[1] - u[0]) * 0.5;
+    if h.is_finite() {
+        h
+    } else {
+        u[1] * 0.5 - u[0] * 0.5
+    }
 }
 
 /// 2-d tree over a fixed point set, for `L_∞` range queries that delete what

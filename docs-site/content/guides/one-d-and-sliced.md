@@ -6,7 +6,9 @@ description: The closed form of optimal transport on the line, and its average o
 On the line, optimal transport has a closed form: the monotone coupling, computed by a sorted quantile merge (Villani 2003, Thm 2.18), with no iteration and no ε. Sliced Wasserstein extends it to R^d by averaging over one-dimensional projections (Rabin et al. 2011; Bonneel et al. 2015).
 
 ```ts
-import { wasserstein1d, slicedWasserstein, randomDirections, pointCloud } from "@topolab/ot";
+import { load, wasserstein1d, slicedWasserstein, randomDirections, pointCloud } from "@topolab/ot";
+
+await load();
 
 // 1-D samples, weights optional (uniform by default)
 wasserstein1d([0, 1, 2], [0.5, 1.5]); // 0.5: W_1^1, p = 1 by default
