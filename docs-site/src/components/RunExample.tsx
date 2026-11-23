@@ -89,10 +89,10 @@ export default function RunExample() {
         .run-example { margin-top: 1.5rem; padding: 1.25rem; border: 0.5px solid var(--border); border-radius: var(--radius); }
         .run-example__row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
         .run-example__button { min-height: 2.75rem; padding: 0 1rem; border: 0; border-radius: var(--radius);
-          background: var(--foreground); color: var(--background); font: inherit; cursor: pointer; transition: background-color .15s; }
-        .run-example__button:hover { background: var(--plan); }
+          background: var(--primary); color: var(--primary-foreground); font: inherit; cursor: pointer; transition: background-color .15s; }
+        .run-example__button:hover { background: color-mix(in oklab, var(--primary) 86%, var(--foreground)); }
         .run-example__button:disabled { cursor: wait; opacity: .6; }
-        .run-example__button:focus-visible { outline: 2px solid var(--foreground); outline-offset: 3px; }
+        .run-example__button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
         .run-example__link { color: var(--foreground); text-underline-offset: 4px; }
         .run-example__status { margin: .75rem 0 0; color: var(--muted-foreground); }
         .run-example__output { margin: .75rem 0 0; padding: 1rem; overflow-x: auto; background: var(--muted);
