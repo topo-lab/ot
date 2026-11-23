@@ -5,6 +5,8 @@ description: Measured speed against other packages and measured accuracy, with t
 
 Every number on this page was measured on one machine under the conditions stated with it. Other sizes, machines, operating systems and browsers were not measured.
 
+The speed tables were measured in October 2026 on ot-wasm commit 96a78bc; they will be updated from a run on the published 0.2.0 build.
+
 ## How speed was measured
 
 - **Machine**: one Apple M2 Ultra (macOS, arm64), one numerical thread on every side.
