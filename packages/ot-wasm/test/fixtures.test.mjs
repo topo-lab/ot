@@ -161,6 +161,38 @@ test("emd is exact at any cost scale and cluster placement (exact integer min-co
   }
 });
 
+test("emdVerify accepts emd's own result at the default tol for total masses from 1e-6 to 1e12", () => {
+  // the marginal conditions are relative to Σa, so emd's rounding of the
+  // masses (within 2⁻⁵² Σa) passes at every scale
+  let seed = 1;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  for (let e = -6; e <= 12; e++) {
+    for (const norm of ["each", "shared"]) {
+      for (let k = 0; k < 40; k++) {
+        const n = 2 + (k % 9), m = 2 + ((k >> 2) % 9);
+        let A = Array.from({ length: n }, rnd), B = Array.from({ length: m }, rnd);
+        const sA = A.reduce((x, y) => x + y), sB = B.reduce((x, y) => x + y);
+        if (norm === "each") { A = A.map((x) => (x / sA) * 10 ** e); B = B.map((x) => (x / sB) * 10 ** e); }
+        else { A = A.map((x) => x * 10 ** e); B = B.map((x) => ((x * sA) / sB) * 10 ** e); }
+        const C = Array.from({ length: n * m }, rnd);
+        const r = api.emd(A, B, C);
+        assert.deepEqual(api.emdVerify(A, B, C, r), { ok: true, reason: "" }, `total 1e${e} (${norm}), ${n} × ${m}`);
+      }
+    }
+  }
+  // 1e12 and 1e12 + 0.4 are not whole multiples of one mass: the plan's marginals are rounded
+  const a = [1e12, 1e12 + 0.4], b = [1e12 + 0.1, 1e12 + 0.3], M = [0, 1, 1, 0];
+  assert.deepEqual(api.emdVerify(a, b, M, api.emd(a, b, M)), { ok: true, reason: "" });
+});
+
+test("emdVerify: a cost that is not a number is a violation, not an exception", () => {
+  const r = api.emd([1], [1], [4]);
+  assert.deepEqual(api.emdVerify([1], [1], [4], { ...r, cost: undefined }), { ok: false, reason: "reported cost is not a number, got undefined" });
+  assert.deepEqual(api.emdVerify([1], [1], [4], { ...r, cost: "4" }), { ok: false, reason: "reported cost is not a number, got string 4" });
+  // a wrong length is found first, as for a non-finite cost
+  assert.equal(api.emdVerify([1], [1], [4], { ...r, u: [0, 0], cost: "4" }).reason, "u: expected length 1, got 2");
+});
+
 test("emdVerify: each condition, as in the Rust verify tests", () => {
   const a = [0.4, 0.6], b = [0.5, 0.5], c = [1, 3, 2, 1];
   const r = api.emd(a, b, c);

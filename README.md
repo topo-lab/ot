@@ -107,7 +107,7 @@ console.log(ot.diagramBottleneck(D, E).distance.toFixed(6));                  //
 | Fixed-support entropic barycenters (IBP on stabilised kernels, over-relaxed); debiased variant (Janati et al. 2020, log domain) | `ot-core::barycenter` | stable (plain IBP) / **experimental** (`debiased=true`) | POT `bregman.barycenter` for plain IBP; log-domain IBP; symmetry tests; debiased: 15 accepted small-support POT references, unresolved cases kept, not under the 1e-7 POT claim |
 | Entropic Gromov–Wasserstein (f32 gradient products for the early outer steps, f64 to the tolerance) | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init); 12 full plans with three shared initial plans; all-f64 run |
 | Persistence-diagram distances: exact `W_q` (`L_p` ground metric, `q ≥ 1`) and exact bottleneck, essential points matched by kind | `ot-core::persistence` | stable | GUDHI `wasserstein_distance` (POT exact) and `bottleneck_distance(e=0)`, Hera bottleneck (δ=0), brute force over partial matchings; metric axioms (proptest) |
-| LP-duality certificate of an exact result (`emdVerify`): feasibility, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves | `ot-core::certificate` | stable | the recorded verdicts and messages of an earlier TypeScript implementation; that code as a differential oracle |
+| LP-duality certificate of an exact result (`emdVerify`): feasibility relative to the total mass, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves | `ot-core::certificate` | stable | recorded verdicts and messages; a second implementation in JavaScript on 20,000 random results |
 | Reproducible unit directions on the sphere (`randomDirections`): xoshiro128**, Marsaglia's disc-to-sphere map (d = 3), polar-method normals (d ≥ 4), fdlibm's logarithm, the same bits on every host | `ot-core::directions` | stable | the recorded output of an earlier TypeScript implementation, bit for bit; the reference xoshiro128** stream |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver (parity scenarios in headless Chrome) |
 | **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU; imported from `@topolab/ot/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
@@ -366,9 +366,12 @@ cannot represent (see Precision).
   start whose error falls only slowly, as for a plan close to a permutation at
   small ε, still converges. With `epsilonScaling: 0` there is no schedule to
   return to, and such a run reports `converged: false`.
-- `emdVerify` returns `ok: true` only when the certificate holds at `tol`.
-  A defect of the result's values (a non-finite entry, a wrong length, a
-  negative plan entry, a cost that does not match the plan) is a violation
+- `emdVerify` returns `ok: true` only when the certificate holds at `tol`;
+  its marginal conditions are relative to the total mass Σa, so `emd`'s own
+  plan passes at the default `tol` at every scale of the masses. A defect of
+  the result's values (an entry that is not finite or not a number, a cost
+  that is not a number, a wrong length, a negative plan entry, a cost that
+  does not match the plan) is a violation
   named in `reason`; a problem out of range (weights that are not finite
   and non-negative, masses that differ by more than a relative 1e-9, a
   non-finite `M`, a `tol` that is not finite and non-negative) throws, as

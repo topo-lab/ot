@@ -66041,8 +66041,8 @@
     ]
    },
    "expected": {
-    "throws": "TypeError",
-    "message": "result.cost must be a number, got string 0.3315498413343432"
+    "ok": false,
+    "reason": "reported cost is not a number, got string 0.3315498413343432"
    }
   },
   {
@@ -66133,8 +66133,8 @@
     ]
    },
    "expected": {
-    "throws": "TypeError",
-    "message": "result.cost must be a number, got undefined"
+    "ok": false,
+    "reason": "reported cost is not a number, got undefined"
    }
   },
   {
@@ -66329,8 +66329,8 @@
     ]
    },
    "expected": {
-    "throws": "TypeError",
-    "message": "result.cost must be a number, got string 0"
+    "throws": "RangeError",
+    "message": "a: weights must be finite and non-negative with a positive finite total"
    }
   },
   {

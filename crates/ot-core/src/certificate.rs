@@ -14,8 +14,8 @@
 //!
 //! 1. the shapes match and every `P_ij`, `u_i`, `v_j` and the reported cost
 //!    are finite;
-//! 2. `|r_i − a_i| < tol` for every `i` and `|c_j − b'_j| < tol` for every
-//!    `j` (masses, absolute; so `tol = 0` never holds);
+//! 2. `|r_i − a_i| < tol · Σa` for every `i` and `|c_j − b'_j| < tol · Σa`
+//!    for every `j` (relative to the total mass; so `tol = 0` never holds);
 //! 3. `P_ij ≥ 0` for every `(i, j)`;
 //! 4. `|⟨P, M⟩ − cost| ≤ tol · S`;
 //! 5. `G + V ≤ tol · S`.
@@ -38,19 +38,14 @@
 //! `RangeError` in JavaScript). A defect of the result's values (a
 //! non-finite entry, a wrong length, a negative plan entry) is a
 //! [`Violation`], never an error. The conditions are checked in the order
-//! above and the first that fails is reported.
+//! above and the first that fails is reported, in the words that
+//! `test/fixtures/emd_verify.json` records.
 //!
-//! **History.** Until 2026-10-05 conditions 4 and 5 were
-//! `|⟨P, C⟩ − cost| < tol · max(1, max |C|)`, `u_i + v_j ≤ C_ij + tol ·
-//! max(1, max |C|)` and `|Σ a_i u_i + Σ b'_j v_j − ⟨P, C⟩| < tol · max(1,
-//! max |C|)`: one far pair (`|C| = 10¹⁸`, a cost no plan uses) let plans up
-//! to 1.9 % above the optimum, with `u = v = 0`, be certified. Until
-//! 2026-10-15 the rule existed twice, as `ot_core::emd::verify` (tests) and
-//! in TypeScript (`emdVerify`); they agreed on every valid problem but
-//! `emd::verify` reported a bad problem as a violation after checking the
-//! result's values, in different words. This module follows the
-//! TypeScript's order and words, which `test/fixtures/emd_verify.json`
-//! records.
+//! **What it certifies.** The certificate is a statement about the plan it
+//! is given. [`crate::emd::emd`] returns a plan whose marginals are `a` and
+//! `b'` up to the rounding it documents (within `2⁻⁵² Σa`), which condition 2
+//! accepts at the default `tol`; the returned cost is optimal for the plan's
+//! own marginals, up to the bound above.
 
 use crate::spell;
 use crate::util::MASS_TOL;
@@ -125,7 +120,7 @@ pub enum Violation {
     NotFinite(&'static str),
     /// The reported cost is not finite.
     CostNotFinite(f64),
-    /// `|r_i − a_i| ≥ tol` (or `NaN`).
+    /// `|r_i − a_i| ≥ tol · Σa` (or `NaN`).
     RowMarginal {
         /// The row.
         i: usize,
@@ -134,7 +129,7 @@ pub enum Violation {
         /// `a_i`.
         target: f64,
     },
-    /// `|c_j − b'_j| ≥ tol` (or `NaN`).
+    /// `|c_j − b'_j| ≥ tol · Σa` (or `NaN`).
     ColumnMarginal {
         /// The column.
         j: usize,
@@ -331,8 +326,8 @@ fn weight_total(w: &[f64]) -> Option<f64> {
 }
 
 /// Check the problem: `tol`, the weights, their balance, `M`'s length and
-/// finiteness. Returns `Σa / Σb`.
-fn check_problem(a: &[f64], b: &[f64], cost: &[f64], tol: f64) -> Result<f64, ProblemError> {
+/// finiteness. Returns `Σa` and `Σa / Σb`.
+fn check_problem(a: &[f64], b: &[f64], cost: &[f64], tol: f64) -> Result<(f64, f64), ProblemError> {
     if !(tol >= 0.0) || !tol.is_finite() {
         return Err(ProblemError::Tolerance(tol));
     }
@@ -354,7 +349,7 @@ fn check_problem(a: &[f64], b: &[f64], cost: &[f64], tol: f64) -> Result<f64, Pr
     if !cost.iter().all(|x| x.is_finite()) {
         return Err(ProblemError::CostNotFinite);
     }
-    Ok(sa / sb)
+    Ok((sa, sa / sb))
 }
 
 /// Check the LP-duality certificate of `claim` for the problem `a`, `b`,
@@ -368,8 +363,9 @@ pub fn verify<'a>(
     claim: impl Into<Claim<'a>>,
     tol: f64,
 ) -> Result<(), Rejection> {
-    let scale = check_problem(a, b, cost, tol).map_err(Rejection::Problem)?;
-    violation(a, b, cost, claim.into(), tol, scale).map_or(Ok(()), |v| Err(Rejection::Violation(v)))
+    let (mass, scale) = check_problem(a, b, cost, tol).map_err(Rejection::Problem)?;
+    violation(a, b, cost, claim.into(), tol, mass, scale)
+        .map_or(Ok(()), |v| Err(Rejection::Violation(v)))
 }
 
 /// The first violated condition, `None` when the certificate holds.
@@ -379,6 +375,7 @@ fn violation(
     cost: &[f64],
     r: Claim<'_>,
     tol: f64,
+    mass: f64,
     scale: f64,
 ) -> Option<Violation> {
     let (n, m) = (a.len(), b.len());
@@ -412,8 +409,9 @@ fn violation(
             cols[j] += r.plan[i * m + j];
         }
     }
+    let marginal_tol = tol * mass;
     for i in 0..n {
-        if !((rows[i] - a[i]).abs() < tol) {
+        if !((rows[i] - a[i]).abs() < marginal_tol) {
             return Some(Violation::RowMarginal {
                 i,
                 sum: rows[i],
@@ -423,7 +421,7 @@ fn violation(
     }
     for j in 0..m {
         let target = b[j] * scale;
-        if !((cols[j] - target).abs() < tol) {
+        if !((cols[j] - target).abs() < marginal_tol) {
             return Some(Violation::ColumnMarginal {
                 j,
                 sum: cols[j],
@@ -443,8 +441,8 @@ fn violation(
             primal += p * c;
             s += p * c.abs();
             g += p * rc.abs();
-            // rows[i] and cols[j] are finite here (within tol of a finite
-            // target), so f64::min and Math.min agree up to the sign of a
+            // rows[i] and cols[j] are finite here (within tol · Σa of a
+            // finite target), so f64::min and Math.min agree up to the sign of a
             // zero, which only `w > 0` reads
             let w = rows[i].min(cols[j]) * (-rc - tol * c.abs());
             if w > 0.0 {
@@ -688,6 +686,57 @@ mod tests {
             assert_eq!(Rejection::Problem(p).to_string(), text);
         }
         let _: &dyn std::error::Error = &Rejection::Problem(ProblemError::CostNotFinite);
+    }
+
+    #[test]
+    fn emd_results_hold_at_the_default_tol_at_every_mass_scale() {
+        // the marginal conditions are relative to Σa: emd's rounding of the
+        // masses (within 2⁻⁵² Σa) passes at tol = 1e-9 whatever the scale
+        let mut seed = 1u32;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            f64::from(seed) / 4294967296.0
+        };
+        for k in -6..=12 {
+            let total = 10f64.powi(k);
+            for t in 0..60 {
+                let (n, m) = (2 + t % 9, 2 + (t / 4) % 9);
+                let mut a: Vec<f64> = (0..n).map(|_| rnd()).collect();
+                let mut b: Vec<f64> = (0..m).map(|_| rnd()).collect();
+                let (sa, sb) = (a.iter().sum::<f64>(), b.iter().sum::<f64>());
+                a.iter_mut().for_each(|x| *x = *x / sa * total);
+                b.iter_mut().for_each(|x| *x = *x / sb * total);
+                let c: Vec<f64> = (0..n * m).map(|_| rnd()).collect();
+                let r = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+                assert_eq!(
+                    check(&a, &b, &c, Claim::from(&r), 1e-9),
+                    "",
+                    "total {total:e}, {n} × {m}"
+                );
+            }
+        }
+        // a marginal off by more than tol · Σa is still a violation
+        let (a, b, c) = ([1e12, 1e12], [1e12, 1e12], [0.0, 1.0, 1.0, 0.0]);
+        let r = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+        let mut plan = r.plan.clone();
+        plan[0] += 2e3 * 1.0000001;
+        let claim = Claim {
+            plan: &plan,
+            cost: r.cost,
+            u: &r.u,
+            v: &r.v,
+        };
+        assert!(check(&a, &b, &c, claim, 1e-9).starts_with("row marginal 0: "));
+        // the same row total, column 0 off by 3e3 > tol · Σa = 2e3
+        plan[0] = r.plan[0] + 3e3;
+        plan[1] = r.plan[1] - 3e3;
+        let claim = Claim {
+            plan: &plan,
+            cost: r.cost,
+            u: &r.u,
+            v: &r.v,
+        };
+        assert!(check(&a, &b, &c, claim, 1e-9).starts_with("column marginal 0: "));
     }
 
     #[test]

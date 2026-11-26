@@ -4,8 +4,9 @@
 // are removed; nothing else changed except that randomDirections takes the
 // logarithm as a parameter (default Math.log, the original), so the oracle
 // can also run with fdlibm's log as written (./fdlibm_log.mjs) on hosts
-// whose Math.log differs from it (arm64 V8). Test code only: not in src/,
-// not in the npm package.
+// whose Math.log differs from it (arm64 V8), and that emdVerify's marginal
+// conditions are relative to the total mass Σa, as in ot-core's
+// certificate. Test code only: not in src/, not in the npm package.
 import { kind, num, options, sized, u32, vec } from "../../dist/src/check.js";
 
 /** Whether every entry is finite. */
@@ -36,7 +37,7 @@ const arrayLike = (v) => Array.isArray(v) || (ArrayBuffer.isView(v) && !(v insta
  * `S = Σ P_ij |M_ij|`, `G = Σ P_ij |R_ij|` and
  * `V = Σ min(r_i, c_j) · max(0, −R_ij − tol·|M_ij|)`, the certificate holds
  * when the shapes match, `M`, `plan`, `u`, `v` and `cost` are finite,
- * `|r_i − a_i| < tol`, `|c_j − b'_j| < tol`, `P ≥ 0`,
+ * `|r_i − a_i| < tol·Σa`, `|c_j − b'_j| < tol·Σa`, `P ≥ 0`,
  * `|⟨P, M⟩ − cost| ≤ tol·S` and `G + V ≤ tol·S`. Then every plan `Q` with
  * the marginals of `P` has `⟨P, M⟩ ≤ ⟨Q, M⟩ + tol·(S + ⟨Q, |M|⟩)`.
  *
@@ -65,12 +66,12 @@ export function emdVerify(a, b, M, result, opts) {
   const n = a.length, m = b.length;
   sized(M.length, n * m, "M", "length a.length · b.length");
   if (!allFinite(M)) throw new RangeError("M: cost matrix must be finite");
-  const reason = violation(a, b, M, result, tol, sa / sb);
+  const reason = violation(a, b, M, result, tol, sa, sa / sb);
   return { ok: reason === "", reason };
 }
 
 /** The first violated condition of the certificate (`""` when it holds); a pure TypeScript re-statement of `ot_core::emd::verify`. */
-function violation(a, b, M, r, tol, scale) {
+function violation(a, b, M, r, tol, mass, scale) {
   const n = a.length, m = b.length;
   if (r.plan.length !== n * m) return `plan: expected length ${n * m}, got ${r.plan.length}`;
   if (r.u.length !== n) return `u: expected length ${n}, got ${r.u.length}`;
@@ -81,10 +82,10 @@ function violation(a, b, M, r, tol, scale) {
   if (!Number.isFinite(r.cost)) return `reported cost ${r.cost} is not finite`;
   const rows = new Float64Array(n), cols = new Float64Array(m);
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { rows[i] += r.plan[i * m + j]; cols[j] += r.plan[i * m + j]; }
-  for (let i = 0; i < n; i++) if (!(Math.abs(rows[i] - a[i]) < tol)) return `row marginal ${i}: ${rows[i]} vs ${a[i]}`;
+  for (let i = 0; i < n; i++) if (!(Math.abs(rows[i] - a[i]) < tol * mass)) return `row marginal ${i}: ${rows[i]} vs ${a[i]}`;
   for (let j = 0; j < m; j++) {
     const target = b[j] * scale;
-    if (!(Math.abs(cols[j] - target) < tol)) return `column marginal ${j}: ${cols[j]} vs ${target}`;
+    if (!(Math.abs(cols[j] - target) < tol * mass)) return `column marginal ${j}: ${cols[j]} vs ${target}`;
   }
   let primal = 0, s = 0, g = 0, viol = 0, worst = 0, wi = 0, wj = 0, wrc = 0;
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {

@@ -414,27 +414,33 @@ function numbers(v: ArrayLike<unknown>): Float64Array {
 }
 
 /**
- * Check the LP-duality certificate of an {@link emd} result, without
- * running the solver's code (ot-core's `certificate::verify`, separate from
- * the solver).
+ * Check the LP-duality certificate of an {@link emd} result without
+ * running the solver's code.
  *
  * With `b' = b · Σa/Σb`, the plan's marginals `r`, `c`, reduced costs
  * `R_ij = M_ij − u_i − v_j` (evaluated with error-free sums),
  * `S = Σ P_ij |M_ij|`, `G = Σ P_ij |R_ij|` and
  * `V = Σ min(r_i, c_j) · max(0, −R_ij − tol·|M_ij|)`, the certificate holds
  * when the shapes match, `plan`, `u`, `v` and `cost` are finite,
- * `|r_i − a_i| < tol`, `|c_j − b'_j| < tol` (so `tol = 0` never holds),
- * `P ≥ 0`, `|⟨P, M⟩ − cost| ≤ tol·S` and `G + V ≤ tol·S`, checked in that
- * order; `reason` names the first that fails. Then every plan `Q` with the
- * marginals of `P` has `⟨P, M⟩ ≤ ⟨Q, M⟩ + tol·(S + ⟨Q, |M|⟩)`.
+ * `|r_i − a_i| < tol·Σa`, `|c_j − b'_j| < tol·Σa` (so `tol = 0` never
+ * holds), `P ≥ 0`, `|⟨P, M⟩ − cost| ≤ tol·S` and `G + V ≤ tol·S`, checked in
+ * that order; `reason` names the first that fails. Then every plan `Q` with
+ * the marginals of `P` has `⟨P, M⟩ ≤ ⟨Q, M⟩ + tol·(S + ⟨Q, |M|⟩)`.
+ *
+ * The certificate is about the plan it is given. {@link emd} returns a plan
+ * whose marginals are within its documented rounding of `a` and `b`
+ * (2⁻⁵² Σa), which the default `tol` accepts at every scale of the masses,
+ * and a cost that is optimal for that plan's marginals.
  *
  * The problem is checked as by {@link emd}: weights that are not finite and
  * non-negative with a positive finite total, masses that differ by more
  * than a relative 1e-9, an `M` of the wrong length or with a non-finite
  * entry, and a `tol` that is not finite and non-negative throw a
- * `RangeError`. A defect of `result`'s values (a non-finite entry or one
- * that is not a number, a wrong length, a negative plan entry) is a
- * violation, never an exception.
+ * `RangeError`. A defect of `result`'s values (an entry that is not finite
+ * or not a number, a `cost` that is not a number, a wrong length, a
+ * negative plan entry) is a violation, never an exception; only a `result`
+ * that is not an object, or a `plan`, `u` or `v` that is not an array or a
+ * typed array, is a `TypeError`.
  */
 export function emdVerify(a: Vec, b: Vec, M: Vec, result: EmdPlan, opts?: EmdVerifyOptions): EmdVerification {
   need();
@@ -448,8 +454,10 @@ export function emdVerify(a: Vec, b: Vec, M: Vec, result: EmdPlan, opts?: EmdVer
   if (result === null || typeof result !== "object") throw new TypeError(`result must be an emd result, got ${kind(result)}`);
   for (const f of ["plan", "u", "v"] as const)
     if (!arrayLike(result[f])) throw new TypeError(`result.${f} must be an array of numbers, got ${kind(result[f])}`);
-  const cost = num(result.cost, "result.cost");
-  const reason = raw.emd_verify(numbers(a), numbers(b), numbers(M), numbers(result.plan), cost, numbers(result.u), numbers(result.v), tol);
+  // a cost that is not a number fails where a non-finite one does, and is named as what it is
+  const isNumber = typeof result.cost === "number";
+  const reason = raw.emd_verify(numbers(a), numbers(b), numbers(M), numbers(result.plan), isNumber ? result.cost : NaN, numbers(result.u), numbers(result.v), tol);
+  if (!isNumber && reason === "reported cost NaN is not finite") return { ok: false, reason: `reported cost is not a number, got ${kind(result.cost)}` };
   return { ok: reason === "", reason };
 }
 

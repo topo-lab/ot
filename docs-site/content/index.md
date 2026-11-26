@@ -7,7 +7,7 @@ topolab OT is a library for discrete optimal transport that runs in the browser,
 
 ## What it computes
 
-- **Exact optimal transport**: the transportation LP by network simplex, with square equal-mass problems up to n = 512 solved first as assignments, and an LP-duality certificate for every result (`emd`, `emdVerify`).
+- **Exact optimal transport**: the transportation LP by network simplex, with square equal-mass problems up to n = 512 solved first as assignments (`emd`), and a check of the LP-duality certificate of a plan (`emdVerify`). `emd`'s plan passes it at the default tolerance: its marginals are within 2⁻⁵² Σa of `a` and `b`, and its cost is optimal for those marginals.
 - **Entropic optimal transport**: Sinkhorn on the CPU (`sinkhorn`, `sinkhornPlan`, `sinkhornDivergence`) and on WebGPU (`GpuSinkhorn`).
 - **Unbalanced transport**: KL-penalised marginals (`sinkhornUnbalanced`, and `GpuSinkhorn` with a finite `regM`).
 - **Barycenters**: fixed-support entropic barycenters by iterative Bregman projection, plain or debiased (`barycenter`).
