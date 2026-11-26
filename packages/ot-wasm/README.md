@@ -366,7 +366,8 @@ cannot represent (see Precision).
 ### Behaviour worth knowing
 
 - Balanced CPU `sinkhorn` reports `converged: true` exactly when its finite
-  reported L1 `marginalError` is at most `tol`. Failed full residual checks
+  reported L1 `marginalError` is at most `tol` and `cost` and `dualValue` are
+  finite (a cost that overflows is not a result). Failed full residual checks
   continue within the iteration budget. `tol: 0` requires an evaluated
   floating-point zero, not proof of exact real feasibility. Certification uses
   the plan reconstructed from exported potentials, with sequential marginal
@@ -396,8 +397,15 @@ cannot represent (see Precision).
   describes local stopping and feasibility; different `initialPlan`s can
   reach different stationary points.
 - `sinkhornDivergence` reports `converged`, `marginalError` and
-  `iterations` for its three solves together. Inspect them before using
-  the value.
+  `iterations` for its three solves together; `converged` also needs a
+  finite `divergence`. Inspect them before using the value.
+- `sinkhornUnbalanced` stops when a sweep at the final ε moves no potential
+  by more than `tol · ε`; `converged` also needs a finite `cost`, `mass`,
+  `f` and `g`, and potentials that resolve ε (`max |f_i| + max |g_j| <
+  2⁵² · reg` over the points of positive weight), which fails for
+  `reg / max(M)` below about 1e-16 and for a very large `regM` with unequal
+  masses. Such a run returns its last iterate with `converged: false`, as
+  `sinkhorn` does.
 - `sinkhornUnbalanced` with `regM: Infinity` is balanced Sinkhorn and
   needs equal masses. It does not restart a stalled cold start on the
   ε-scaling schedule as `sinkhorn` does; use `sinkhorn` for balanced problems.

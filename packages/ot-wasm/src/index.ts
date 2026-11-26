@@ -179,7 +179,7 @@ export function sinkhorn(a: Vec, b: Vec, M: Vec, opts: SinkhornOptions): Sinkhor
 /**
  * The dense entropic plan `P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg)` from the potentials of {@link sinkhorn} or
  * {@link sinkhornUnbalanced}. The potentials and `M` must be finite (a `RangeError` names the first entry that is not),
- * and `a` and `b` finite and non-negative. A plan entry that overflows (finite potentials too large for this `M` and
+ * `a` and `b` finite and non-negative, and `reg` positive and finite, as for the solvers. A plan entry that overflows (finite potentials too large for this `M` and
  * `reg`, such as `f = [1e300, 0]`) is a `RangeError` too, not `Infinity`.
  */
 export function sinkhornPlan(a: Vec, b: Vec, M: Vec, f: Vec, g: Vec, reg: number): Float64Array {
@@ -267,8 +267,8 @@ export interface UnbalancedResult {
   iterations: number;
   /**
    * Whether a sweep at the final ε moved no potential by more than `tol · ε` within `maxIter` sweeps there, with a
-   * finite `cost` and `mass` and potentials that resolve ε: `max |f_i| + max |g_j| < 2⁵² · reg` over the points of
-   * positive weight. Beyond that the rounding of the potentials alone is of the order of `reg`, so the plan is not
+   * finite `cost`, `mass`, `f` and `g`, and potentials that resolve ε: `max |f_i| + max |g_j| < 2⁵² · reg` over the
+   * points of positive weight. Beyond that the rounding of the potentials alone is of the order of `reg`, so the plan is not
    * determined and a sweep can stop moving them far from the solution; this happens for `reg / max(M)` below about
    * 1e-16, and for a very large `regM` with unequal masses. Such a run returns its last iterate with `converged: false`,
    * as {@link sinkhorn} does.

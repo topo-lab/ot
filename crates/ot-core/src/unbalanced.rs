@@ -105,9 +105,9 @@ pub struct UnbalancedResult {
     pub iterations: usize,
     /// Whether a sweep at the final ε moved no potential by more than
     /// `tol · ε` within `max_iter` sweeps there, with a finite
-    /// `transport_cost` and `mass` and potentials that resolve ε
-    /// (`max |f_i| + max |g_j| < 2⁵² ε` over the points of positive weight;
-    /// see `resolves`).
+    /// `transport_cost`, `mass` and potentials (all of them), and potentials
+    /// that resolve ε (`max |f_i| + max |g_j| < 2⁵² ε` over the points of
+    /// positive weight; see `resolves`).
     pub converged: bool,
 }
 
@@ -161,12 +161,7 @@ pub fn sinkhorn_unbalanced(
     let (transport_cost, _, mass) = plan_stats(&s.k, cost, a, &s.u, b, &s.v, &mut s.bv, &mut s.t);
     kernel::absorb(&mut f, &mut s.u, opts.reg);
     kernel::absorb(&mut g, &mut s.v, opts.reg);
-    // A sweep that moves no potential is a solution only if the potentials
-    // resolve ε and the result is a number.
-    let converged = stopped
-        && transport_cost.is_finite()
-        && mass.is_finite()
-        && resolves(a, &f, b, &g, opts.reg);
+    let converged = certified(stopped, transport_cost, mass, a, &f, b, &g, opts.reg);
     Ok(UnbalancedResult {
         f,
         g,
@@ -364,8 +359,29 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
 /// Potentials at least this many times ε (2⁵²) no longer resolve ε.
 const RESOLUTION: f64 = 4_503_599_627_370_496.0;
 
+/// A sweep that moved no potential (`stopped`) is a solution only if the
+/// result is a number (the cost, the mass and every potential, those of
+/// zero-weight points included) and the potentials resolve ε.
+#[allow(clippy::too_many_arguments)]
+fn certified(
+    stopped: bool,
+    cost: f64,
+    mass: f64,
+    a: &[f64],
+    f: &[f64],
+    b: &[f64],
+    g: &[f64],
+    eps: f64,
+) -> bool {
+    stopped
+        && cost.is_finite()
+        && mass.is_finite()
+        && f.iter().chain(g).all(|x| x.is_finite())
+        && resolves(a, f, b, g, eps)
+}
+
 /// Whether the potentials still resolve ε: `max |f_i| + max |g_j| <
-/// 2⁵² ε` over the points of positive weight. Beyond it the rounding of
+/// 2⁵² ε` over the points of positive weight (`false` for a NaN). Beyond it the rounding of
 /// `f_i + g_j` alone is of the order of ε, so the plan's exponent
 /// `(f_i + g_j − C_ij)/ε` is not known to within one and a sweep can stop
 /// moving the potentials (a rounding fixed point) far from the solution.
@@ -376,7 +392,7 @@ fn resolves(a: &[f64], f: &[f64], b: &[f64], g: &[f64], eps: f64) -> bool {
         w.iter()
             .zip(p)
             .filter(|&(&w, _)| w > 0.0)
-            .fold(0.0_f64, |t, (_, &x)| t.max(x.abs()))
+            .fold(0.0_f64, |t, (_, &x)| max_or_nan(t, x.abs()))
     };
     top(a, f) + top(b, g) < RESOLUTION * eps
 }
@@ -544,6 +560,60 @@ mod tests {
             assert!(dp < 1e-11, "ρ {reg_m}: plan diff {dp}");
             assert!((r0.mass - r1.mass).abs() < 1e-11);
         }
+    }
+
+    #[test]
+    fn convergence_needs_every_potential_finite_and_resolving_eps() {
+        let inf = f64::INFINITY;
+        let ok = |f: &[f64], g: &[f64]| certified(true, 1.0, 1.0, &[1.0, 0.0], f, &[1.0], g, 1.0);
+        assert!(ok(&[0.5, -3.0], &[0.25]));
+        // a zero-weight potential that is not finite (the plan and the
+        // statistics skip that point, so nothing else would notice)
+        assert!(!ok(&[0.5, inf], &[0.25]));
+        assert!(!ok(&[0.5, f64::NAN], &[0.25]));
+        assert!(!ok(&[0.5, 0.0], &[-inf]));
+        // a NaN at a positive weight fails the resolution test itself
+        assert!(!resolves(&[1.0], &[f64::NAN], &[1.0], &[0.0], 1.0));
+        assert!(!resolves(
+            &[1.0, 1.0],
+            &[f64::NAN, 1.0],
+            &[1.0],
+            &[0.0],
+            1.0
+        ));
+        assert!(resolves(&[1.0], &[1e15], &[1.0], &[-1e15], 1.0));
+        assert!(!resolves(&[1.0], &[3e15], &[1.0], &[-3e15], 1.0));
+        // and the result itself
+        assert!(!certified(
+            false,
+            1.0,
+            1.0,
+            &[1.0],
+            &[0.0],
+            &[1.0],
+            &[0.0],
+            1.0
+        ));
+        assert!(!certified(
+            true,
+            inf,
+            1.0,
+            &[1.0],
+            &[0.0],
+            &[1.0],
+            &[0.0],
+            1.0
+        ));
+        assert!(!certified(
+            true,
+            1.0,
+            f64::NAN,
+            &[1.0],
+            &[0.0],
+            &[1.0],
+            &[0.0],
+            1.0
+        ));
     }
 
     #[test]
