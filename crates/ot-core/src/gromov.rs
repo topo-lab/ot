@@ -54,7 +54,7 @@
 //! to 3e-10) the run takes one outer step more than the all-f64 run (the
 //! closing f64 step), its plan is within 1.2e-7 in L1 of that run's (each is
 //! within the tolerance of the fixed point, not of the other) and the
-//! objective within 2e-10; at n = 512 it is 1.8× faster natively.
+//! objective within 2e-10.
 
 use crate::linalg::{matmul, matmul_f32_into, transpose};
 use crate::sinkhorn::{scaling_plan_warm, Method, SinkhornOptions};
@@ -81,7 +81,7 @@ pub struct GromovOptions {
     /// Compute the gradient products in f32 until the plan moves by less
     /// than 1e-7 per outer step, then update an f64 product with f32
     /// products of the plan's change, and finish with f64 products (see the
-    /// module notes). Same fixed point; about 1.8× faster at n = 512.
+    /// module notes). Same fixed point.
     /// Default `true`.
     pub mixed_precision: bool,
 }

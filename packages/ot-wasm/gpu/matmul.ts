@@ -293,8 +293,8 @@ export class GpuMatmul {
   /**
    * Free the pooled device buffers, and destroy the device if `create` made
    * it (every matrix on it goes with it). Matrices on a device you passed in
-   * are yours to dispose. Every later call throws. Calling it again does
-   * nothing.
+   * are yours to dispose. Every later call throws or rejects, `sync()` and
+   * calls still waiting for the GPU included. Calling it again does nothing.
    */
   dispose(): void {
     if (this.disposed) return;

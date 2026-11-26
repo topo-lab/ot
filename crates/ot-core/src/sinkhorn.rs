@@ -35,11 +35,13 @@
 //!
 //! **ε-scaling** (Schmitzer 2019 §3; Kosowsky & Yuille 1994): start at
 //! `ε₀ = max C` and geometrically decrease to the target, warm-starting the
-//! potentials. This cuts iteration counts by orders of magnitude at small ε.
+//! potentials, which reduces the iteration count at small ε.
 //!
 //! **Sinkhorn divergence** (Genevay, Peyré, Cuturi 2018; Feydy et al. 2019):
-//! `S_ε(α,β) = OT_ε(α,β) − ½ OT_ε(α,α) − ½ OT_ε(β,β)`, positive definite and
-//! metrising weak convergence. Symmetric terms use the symmetric fixed-point
+//! `S_ε(α,β) = OT_ε(α,β) − ½ OT_ε(α,α) − ½ OT_ε(β,β)`, here with `OT_ε` the
+//! transport cost `⟨P, C⟩` of the entropic plan (POT's `sinkhorn2`), not the
+//! entropic dual of Feydy et al., whose positivity and metrisation results
+//! are not claimed for it. Symmetric terms use the symmetric fixed-point
 //! iteration `f ← ½(f + T(f))`, which on the kernel is `u ← √(u / K̂(a∘u))`.
 
 use crate::fastmath::{self, ExpK};

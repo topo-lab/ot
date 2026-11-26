@@ -1,6 +1,6 @@
 //! # ot-core
 //!
-//! Optimal transport (OT) solvers with no external dependencies, written from
+//! Optimal transport (OT) solvers with no crates.io dependencies, written from
 //! the primary papers; the network simplex pivot in [`emd`] is derived from
 //! LEMON (see its module documentation and `THIRD_PARTY_LICENSES.md`), the
 //! logarithm of [`directions`] is fdlibm's (Sun Microsystems, notice in

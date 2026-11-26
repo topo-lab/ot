@@ -1,6 +1,6 @@
 [package]
 name = "ot-core"
-description = "Optimal transport solvers with no external dependencies (Sinkhorn, exact EMD via network simplex, 1-D/sliced, unbalanced, barycenters, Gromov–Wasserstein), written from the primary papers; the network simplex pivot is derived from LEMON (BSL-1.0), the logarithm of randomDirections from fdlibm (SunPro), and the persistence distances take musl's pow from the musl-math crate (MIT)."
+description = "Optimal transport solvers with no crates.io dependencies (Sinkhorn, exact EMD via network simplex, 1-D/sliced, unbalanced, barycenters, Gromov–Wasserstein), written from the primary papers; the network simplex pivot is derived from LEMON (BSL-1.0), the logarithm of randomDirections from fdlibm (SunPro), and the persistence distances take musl's pow from the musl-math crate (MIT)."
 version.workspace = true
 edition.workspace = true
 # emd.rs holds code derived from LEMON (Boost Software License 1.0), fdlibm.rs

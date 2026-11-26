@@ -456,7 +456,7 @@ export function emdVerify(a: Vec, b: Vec, M: Vec, result: EmdPlan, opts?: EmdVer
   vec(M, "M");
   const o = options<EmdVerifyOptions>(opts, "opts", "emdVerify", ["tol"]);
   const tol = o.tol === undefined ? 1e-9 : num(o.tol, "tol");
-  // checked before the result's types, as ot-core checks it before the weights
+  // checked before the result's types, as the Rust check does before the weights
   if (!(tol >= 0) || !Number.isFinite(tol)) throw new RangeError(`tol must be finite and non-negative, got ${tol}`);
   if (result === null || typeof result !== "object") throw new TypeError(`result must be an emd result, got ${kind(result)}`);
   for (const f of ["plan", "u", "v"] as const)
@@ -552,8 +552,8 @@ export interface RandomDirectionsOptions {
  * normals from the polar method (Marsaglia & Bray 1964); d = 1 gives ±1.
  * Disc points are drawn by rejection from pairs of 32-bit outputs of
  * xoshiro128** (Blackman & Vigna 2021, ACM TOMS 47(4):36) scaled to
- * [−1, 1), seeded by splitmix32. The logarithm is fdlibm's, so the output is
- * the same bits on every host (ot-core's `directions` module).
+ * [−1, 1), seeded by splitmix32. The logarithm is fdlibm's, not the host's,
+ * so a seed gives the same bits wherever it runs.
  * `count · d` must be at most 2³¹ − 1.
  */
 export function randomDirections(count: number, d: number, opts?: RandomDirectionsOptions): Float64Array {
@@ -613,9 +613,11 @@ export interface BarycenterResult {
 /**
  * Fixed-support entropic barycenter of `k` histograms on `n` points: `hists`
  * is `k × n` row-major, all of one mass; `M` is the `n × n` cost matrix and
- * `weights` (length k) weigh the histograms. Plain IBP is stable;
- * `debiased: true` is experimental (it is not under the 1e-7 POT claim).
- * Check `converged`: an exhausted `maxIter` returns the last iterate.
+ * `weights` (length k, non-negative with a positive total) weight the
+ * histograms, normalised to sum 1 (only their ratios matter). Plain IBP is
+ * stable; `debiased: true` is experimental (outside the 1e-7 agreement with
+ * POT of plain IBP). Check `converged`: an exhausted `maxIter` returns the
+ * last iterate.
  */
 export function barycenter(hists: Vec, n: number, M: Vec, weights: Vec, opts: BarycenterOptions): BarycenterResult {
   need();
