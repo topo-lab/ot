@@ -183,6 +183,11 @@ try {
       const off = await gpu.solve({ x: cloud([0, 1], 1), y: cloud([0, 1], 1), a: [0.5, 0.5], b: [0.5, 0.5] }, { reg: 0.1, maxIter: 0, epsilonScaling: 0 });
       cases.maxIterZero = { feasible: [zero.converged, zero.marginalError, zero.iterations], cpu: [cpu.converged, cpu.marginalError], other: [off.converged, off.marginalError] };
       checks.maxIterZeroChecksTheStart = zero.converged === true && zero.iterations === 0 && zero.marginalError <= 1e-6 && cpu.converged === true && off.converged === false && Number.isFinite(off.marginalError);
+      // unbalanced: no sweep and not converged, as on the CPU
+      const ub = await gpu.solve({ x: cloud([0], 1), y: cloud([0], 1), a: [1], b: [1] }, { reg: 1, regM: 1, maxIter: 0 });
+      const ubCpu = sinkhornUnbalanced([1], [1], [0], { reg: 1, regM: 1, maxIter: 0 });
+      cases.maxIterZero.unbalanced = [ub.converged, ub.marginalError, ub.iterations, ubCpu.converged];
+      checks.maxIterZeroUnbalancedAsOnTheCpu = ub.converged === false && ub.iterations === 0 && ub.marginalError === Infinity && ubCpu.converged === false;
     }
     // a cost over reg that overflows f32 is refused before the GPU runs
     checks.costOverRegRejected = await gpu.solve({ x: cloud([0], 1), y: cloud([1e15], 1), a: [1], b: [1] }, { reg: 1e-20 }).then(() => false, (e) => e instanceof RangeError && /too small/.test(e.message));

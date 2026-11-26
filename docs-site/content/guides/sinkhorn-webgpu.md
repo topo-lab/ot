@@ -49,7 +49,7 @@ With a finite `regM` each update is damped by ρ / (ρ + ε), the unbalanced sca
 | `mass`          | Total mass of the plan.                                                                       |
 | `marginalError` | The residual of the last check; `Infinity` if no check ran. Balanced: ‖P1 − a‖₁ of the plan of the returned `g` and of `f` before its last row update (that plan's columns are `b`); the returned `f` is that update, so the plan of the returned potentials has rows `a` and columns within `marginalError` of `b`. Unbalanced: max\|Δf\|/ε of that last update. |
 | `iterations`    | Sweeps over all ε levels.                                                                     |
-| `converged`     | Whether the residual met `tol` within `maxIter` and, for balanced OT, `mass` is within `tol` of the total of `a`. With `maxIter: 0` the starting plan is checked once, as on the CPU. |
+| `converged`     | Whether the residual met `tol` within `maxIter` and, for balanced OT, `mass` is within `tol` of the total of `a`. With `maxIter: 0`, balanced OT checks the starting plan once, as `sinkhorn` does; unbalanced OT runs no sweep and reports `false`, as `sinkhornUnbalanced` does. |
 | `timeMs`        | Wall time in milliseconds, readbacks included.                                                |
 
 ## Precision and input limits

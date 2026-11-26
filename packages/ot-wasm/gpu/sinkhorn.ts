@@ -91,8 +91,9 @@ export interface GpuSinkhornResult {
   /** Total sweeps over all ε levels (as on the CPU). */
   iterations: number;
   /**
-   * Whether the residual met `tol` within `maxIter` (with `maxIter: 0`, the residual of the starting plan) and,
-   * for balanced OT, the plan's `mass` is within `tol` of the total of `a`.
+   * Whether the residual met `tol` within `maxIter` and, for balanced OT, the plan's `mass` is within `tol` of
+   * the total of `a`. With `maxIter: 0`, balanced OT checks the starting plan, as `sinkhorn` does; unbalanced OT
+   * runs no sweep and reports `false`, as `sinkhornUnbalanced` does.
    */
   converged: boolean;
   /** Wall time in ms (includes readbacks). */
@@ -453,9 +454,11 @@ export class GpuSinkhorn {
       writeU(bufU, n, m, eps);
       writeU(bufU2, m, n, eps);
       const budget = last ? maxIter : Math.min(maxIter, levelSweeps);
-      if (!last && budget === 0) continue;
+      // With maxIter 0, balanced OT checks the starting plan once (as sinkhorn
+      // does); unbalanced OT, whose residual is a sweep's own movement, runs
+      // no sweep and does not converge (as sinkhornUnbalanced does).
+      if (budget === 0 && (!last || Number.isFinite(regM))) continue;
       let it = 0;
-      // the target level is checked at least once: with maxIter 0, the starting plan
       do {
         const chunk = last ? Math.min(checkEvery, budget - it) : budget - it;
         const enc = dev.createCommandEncoder();
