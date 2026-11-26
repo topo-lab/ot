@@ -104,7 +104,10 @@ pub struct UnbalancedResult {
     /// Sweeps performed.
     pub iterations: usize,
     /// Whether a sweep at the final ε moved no potential by more than
-    /// `tol · ε` within `max_iter` sweeps there.
+    /// `tol · ε` within `max_iter` sweeps there, with a finite
+    /// `transport_cost` and `mass` and potentials that resolve ε
+    /// (`max |f_i| + max |g_j| < 2⁵² ε` over the points of positive weight;
+    /// see `resolves`).
     pub converged: bool,
 }
 
@@ -156,10 +159,16 @@ pub fn sinkhorn_unbalanced(
     let mut f = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
     let mut g = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
     let mut s = Unbalanced::new(&state, opts.reg_m);
-    let (iterations, converged) = s.run(&mut f, &mut g, &schedule, opts);
+    let (iterations, stopped) = s.run(&mut f, &mut g, &schedule, opts);
     let (transport_cost, _, mass) = plan_stats(&s.k, cost, a, &s.u, b, &s.v, &mut s.bv, &mut s.t);
     kernel::absorb(&mut f, &mut s.u, opts.reg);
     kernel::absorb(&mut g, &mut s.v, opts.reg);
+    // A sweep that moves no potential is a solution only if the potentials
+    // resolve ε and the result is a number.
+    let converged = stopped
+        && transport_cost.is_finite()
+        && mass.is_finite()
+        && resolves(a, &f, b, &g, opts.reg);
     Ok(UnbalancedResult {
         f,
         g,
@@ -352,6 +361,26 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
         }
         (iters, converged)
     }
+}
+
+/// Potentials at least this many times ε (2⁵²) no longer resolve ε.
+const RESOLUTION: f64 = 4_503_599_627_370_496.0;
+
+/// Whether the potentials still resolve ε: `max |f_i| + max |g_j| <
+/// 2⁵² ε` over the points of positive weight. Beyond it the rounding of
+/// `f_i + g_j` alone is of the order of ε, so the plan's exponent
+/// `(f_i + g_j − C_ij)/ε` is not known to within one and a sweep can stop
+/// moving the potentials (a rounding fixed point) far from the solution.
+/// This happens for `ε / max C` below about 2⁻⁵², and when a very large
+/// `ρ` with unequal masses drives the potentials far from the costs.
+fn resolves(a: &[f64], f: &[f64], b: &[f64], g: &[f64], eps: f64) -> bool {
+    let top = |w: &[f64], p: &[f64]| {
+        w.iter()
+            .zip(p)
+            .filter(|&(&w, _)| w > 0.0)
+            .fold(0.0_f64, |t, (_, &x)| t.max(x.abs()))
+    };
+    top(a, f) + top(b, g) < RESOLUTION * eps
 }
 
 /// `a.max(b)`, but NaN if `b` is (`f64::max` drops a NaN operand, which

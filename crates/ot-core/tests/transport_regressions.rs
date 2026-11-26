@@ -282,3 +282,140 @@ fn a_histogram_of_weight_zero_changes_nothing() {
         }
     }
 }
+
+/// Unbalanced results that are not numbers, or whose potentials no longer
+/// resolve ε, are never `converged`: the sweep stops moving the potentials
+/// once their rounding exceeds ε (a rounding fixed point), which the
+/// fixed-point test alone took for convergence. Cases from a fuzz run;
+/// before the fix each returned `converged: true`.
+#[test]
+fn unbalanced_results_that_cannot_be_represented_do_not_converge() {
+    use ot_core::sinkhorn::{sinkhorn, SinkhornOptions};
+    let a = [
+        1.604761271737516,
+        0.0035926827951334415,
+        79.79908278211951,
+        0.0006054338861722499,
+        5.023856242187321,
+        0.015599958295933903,
+    ];
+    let b = [0.0007585093434900045, 0.8160474228207022];
+    let c = [
+        6.2544029159471395e-28,
+        1.702335923910141e-28,
+        6.474245158024132e-28,
+        9.094808669760823e-28,
+        3.2958354195579888e-28,
+        4.911425951868296e-28,
+        1.9843452284112573e-28,
+        8.036000197753311e-28,
+        9.20436780434102e-28,
+        3.0342972651124e-28,
+        3.237813566811383e-28,
+        8.85337726213038e-18,
+    ];
+    let opts = |reg: f64| UnbalancedOptions {
+        reg,
+        reg_m: 1e9,
+        max_iter: 69,
+        ..Default::default()
+    };
+    // reg / max C = 1e-35 / 8.9e-18: the cost and the mass overflow
+    let r = sinkhorn_unbalanced(&a, &b, &c, &opts(1e-35)).unwrap();
+    assert!(!r.transport_cost.is_finite() && !r.mass.is_finite());
+    assert!(!r.converged);
+    // at 1e-33 both are finite, but the mass is 5e165 where the optimum's
+    // is about √(Σa Σb) ≈ 8: the potentials (4e-15) do not resolve ε
+    let r = sinkhorn_unbalanced(&a, &b, &c, &opts(1e-33)).unwrap();
+    assert!(r.mass.is_finite() && r.mass > 1e100);
+    assert!(!r.converged);
+    // ρ = 1e100 with unequal masses drives the potentials to 6e26 at ε = 1e7
+    let r = sinkhorn_unbalanced(
+        &[
+            0.0023466154793277383,
+            0.007980931352358311,
+            0.002132578901946545,
+            0.08913594691548497,
+            1.4662830298766494,
+            0.0,
+        ],
+        &[0.0, 0.0007878235059324652, 0.0, 0.0],
+        &[
+            23062050342559.812,
+            76502866717055.44,
+            46474297065287.83,
+            25663235923275.35,
+            75832472182810.31,
+            45534808048978.445,
+            66728850360959.766,
+            7.796493130736053e+23,
+            17610396817326.547,
+            20915532158687.71,
+            20834675524383.785,
+            2.5661601638421417e+23,
+            7964038662612.438,
+            20259212935343.383,
+            34610597323626.28,
+            17095570219680.666,
+            75144473463296.89,
+            87333588721230.62,
+            22577833104878.664,
+            10063506057485.938,
+            13937200792133.809,
+            28974024811759.59,
+            26436555292457.344,
+            74355486361309.89,
+        ],
+        &UnbalancedOptions {
+            reg: 1e7,
+            reg_m: 1e100,
+            max_iter: 134,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(!r.transport_cost.is_finite() && r.mass.is_finite());
+    assert!(!r.converged);
+    // a cost that overflows although the potentials are fine (⟨P, C⟩ ≈ 4e310)
+    let big = [1e300; 4];
+    let r = sinkhorn_unbalanced(
+        &[1e10, 1e10],
+        &[1e10, 1e10],
+        &big,
+        &UnbalancedOptions {
+            reg: 1e299,
+            reg_m: 1e300,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(r.mass.is_finite() && r.transport_cost == f64::INFINITY);
+    assert!(!r.converged);
+    // the balanced solver: a feasible plan whose cost overflows (2e310)
+    let r = sinkhorn(
+        &[1e10, 1e10],
+        &[1e10, 1e10],
+        &big,
+        &SinkhornOptions {
+            reg: 1e299,
+            tol: 1e-3,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(r.marginal_error <= 1e-3 && r.transport_cost == f64::INFINITY);
+    assert!(!r.converged);
+    // the same problem at an ordinary scale converges
+    let r = sinkhorn_unbalanced(
+        &a,
+        &b,
+        &c.map(|x| x * 1e17),
+        &UnbalancedOptions {
+            reg: 0.1,
+            reg_m: 1.0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(r.converged && r.mass.is_finite());
+}

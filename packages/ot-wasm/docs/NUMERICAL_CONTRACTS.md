@@ -8,7 +8,9 @@ status before using a budget-exhausted result as a solution.
 ## Returned quantities and stopping rules
 
 For balanced `sinkhorn`, `converged` is true exactly when the reported finite
-L1 `marginalError` is at most the requested `tol`. Cheap iteration residuals
+L1 `marginalError` is at most the requested `tol` and `cost` and `dualValue`
+are finite (`sinkhornDivergence` and `sinkhornUnbalanced` never report a
+result that is not finite as converged either). Cheap iteration residuals
 only trigger a full two-marginal check; a failed check resumes iteration within
 the existing budget. The same certification applies to symmetric solves and
 the log fallback of the dense method. A feasible initial plan can therefore
@@ -33,7 +35,7 @@ materialized plan it returns, and continues if that plan fails certification.
 | `sinkhornDivergence` | `divergence = costXY − ½ costXX − ½ costYY`, the transport costs of the three solves | This is the transport-cost form, not the dual-objective form; `converged` requires all three solves to pass, `marginalError` is their maximum (`NaN` if any is `NaN`), and `iterations` their sum |
 | `wasserstein1d` | `W_p^p`, with `p = 1` by default (POT's `wasserstein_1d`) | Take the p-th root when a distance is needed |
 | `slicedWasserstein` | `W_p`: the p-th root of the mean of `W_p^p` over the supplied projections, with `p = 2` by default (POT's `sliced_wasserstein_distance`) | Supplied directions determine the approximation; `randomDirections` has a deterministic seed and gives the same bits for it wherever it runs (fdlibm's logarithm, not the host's `Math.log`) |
-| `sinkhornUnbalanced` | Transport cost `cost` and resulting `mass` under KL marginal penalties `regM` | Check status; relaxed marginal equality is part of the problem. `regM = Infinity` is balanced OT and needs equal masses |
+| `sinkhornUnbalanced` | Transport cost `cost` and resulting `mass` under KL marginal penalties `regM` | Check status; relaxed marginal equality is part of the problem. `regM = Infinity` is balanced OT and needs equal masses. `converged` also requires a finite `cost` and `mass` and potentials that resolve ε (`max \|f_i\| + max \|g_j\| < 2⁵² · reg` over the points of positive weight), which fails for `reg / max(M)` below about 1e-16 and for a very large `regM` with unequal masses |
 | `barycenter` | Last fixed-support histogram | `converged` requires the L1 histogram `change` and the largest L1 coupling `residual` (rows against each histogram, columns against the barycenter, and for debiasing the self-coupling) to meet `tol`; `maxIter` must be at least 1 |
 | `gromovWasserstein` | Square-loss quadratic objective `cost` and local plan | `change` is the Frobenius plan change; `marginalError` is the maximum L1 marginal error. Success also requires the last inner Sinkhorn solve to converge, to a tenth of the previous outer step but not below `tol` (at least 1e-12, at most 1e-4), and the returned plan to be within that tolerance, so a converged plan is feasible to `tol` (to 1e-12 for a smaller `tol`). The value is not a square-root distance or proof of a global minimum |
 | `diagramWasserstein`, `diagramBottleneck` | Exact Wasserstein distance of order `order` (no default) and bottleneck distance between two persistence diagrams of one homology dimension, with a matching | Exact (no tolerance); `Infinity` when the essential parts cannot be matched. Distances between points and to the diagonal are computed without overflow or underflow wherever they are representable; a distance to the power `order` that overflows, or a sum of powers below 2⁻⁹⁴⁰ while the diagrams differ, is a `RangeError` that says so (scale the diagrams, or lower `order`). Powers are musl's `pow` (crate `musl-math`), so `diagramWasserstein` gives the bits and matching of `@topolab/tda`'s (`test/fixtures/diagram_wasserstein_bits.json`, checked natively and in the wasm) |

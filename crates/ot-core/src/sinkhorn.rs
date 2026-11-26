@@ -124,7 +124,9 @@ pub struct SinkhornResult {
     pub marginal_error: f64,
     /// Total sweeps performed (all ε levels).
     pub iterations: usize,
-    /// Whether `marginal_error ≤ tol` at the final ε.
+    /// Whether `marginal_error ≤ tol` at the final ε, with a finite
+    /// `transport_cost` and `dual_value` (a cost that overflows is not a
+    /// result).
     pub converged: bool,
 }
 
@@ -267,7 +269,7 @@ pub fn sinkhorn(
         dual_value: dual,
         marginal_error,
         iterations,
-        converged: marginal_error <= opts.tol,
+        converged: marginal_error <= opts.tol && transport_cost.is_finite() && dual.is_finite(),
     })
 }
 
@@ -339,7 +341,7 @@ pub fn symmetric_sinkhorn(
         dual_value: dual,
         marginal_error,
         iterations: result.iterations,
-        converged: marginal_error <= opts.tol,
+        converged: marginal_error <= opts.tol && transport_cost.is_finite() && dual.is_finite(),
     })
 }
 

@@ -27,7 +27,9 @@ promises no compatibility.
   `sinkhornDivergence`, KL-unbalanced `sinkhornUnbalanced`, fixed-support
   `barycenter` (`debiased: true` experimental) and entropic
   `gromovWasserstein` (experimental). Zero weights are allowed; their plan
-  entries are exactly 0.
+  entries are exactly 0. `sinkhorn`, `sinkhornDivergence` and
+  `sinkhornUnbalanced` never report a result that is not finite as
+  converged.
 - **WebGPU.** `GpuSinkhorn`: log-domain Sinkhorn in f32 between point clouds of
   at most four coordinates, with the cost computed on the fly (no n×m matrix),
   balanced or unbalanced. `GpuMatmul` (experimental): f32 matrix products.

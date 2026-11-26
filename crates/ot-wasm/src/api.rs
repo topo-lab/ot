@@ -244,7 +244,8 @@ pub fn sinkhorn_plan(
 
 /// Sinkhorn divergence (transport-cost form) with the status of its three
 /// solves: `[S, cost_xy, cost_xx, cost_yy, converged, marginal_error,
-/// iterations]`, where `converged` is 1 only if all three converged,
+/// iterations]`, where `converged` is 1 only if all three converged and `S`
+/// is finite,
 /// `marginal_error` is their largest (NaN if any is NaN) and `iterations`
 /// their sum. The same solves as `ot_core::sinkhorn::sinkhorn_divergence`;
 /// each names its own cost matrix in an error.
@@ -271,12 +272,15 @@ pub fn sinkhorn_divergence_detailed(
     } else {
         errors.into_iter().fold(0.0, f64::max)
     };
+    let divergence = xy.transport_cost - 0.5 * (xx.transport_cost + yy.transport_cost);
+    // a divergence that overflows is not a result, as a cost is not
+    let converged = xy.converged && xx.converged && yy.converged && divergence.is_finite();
     Ok(vec![
-        xy.transport_cost - 0.5 * (xx.transport_cost + yy.transport_cost),
+        divergence,
         xy.transport_cost,
         xx.transport_cost,
         yy.transport_cost,
-        f64::from(u8::from(xy.converged && xx.converged && yy.converged)),
+        f64::from(u8::from(converged)),
         marginal_error,
         (xy.iterations + xx.iterations + yy.iterations) as f64,
     ])

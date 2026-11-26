@@ -139,7 +139,8 @@ export interface SinkhornResult {
   marginalError: number;
   /** Sweeps over all ε levels. */
   iterations: number;
-  /** True exactly when the finite reported `marginalError` is at most `tol`.
+  /** True exactly when the finite reported `marginalError` is at most `tol` and `cost` and `dualValue` are finite
+   * (a cost that overflows is not a result).
    * The residual uses `sinkhornPlan` arithmetic and sequential marginal sums.
    * `tol: 0` requires an evaluated floating-point zero, not exact real feasibility. */
   converged: boolean;
@@ -213,7 +214,7 @@ export interface SinkhornDivergenceResult {
   costXX: number;
   /** Transport cost of the solve of `b` with itself. */
   costYY: number;
-  /** True only if all three solves converged. */
+  /** True only if all three solves converged and `divergence` is finite. */
   converged: boolean;
   /** The largest L¹ marginal error of the three solves (`NaN` if any is `NaN`). */
   marginalError: number;
@@ -261,7 +262,14 @@ export interface UnbalancedResult {
   mass: number;
   /** Sweeps over all ε levels. */
   iterations: number;
-  /** Whether a sweep at the final ε moved no potential by more than `tol · ε` within `maxIter` sweeps there. */
+  /**
+   * Whether a sweep at the final ε moved no potential by more than `tol · ε` within `maxIter` sweeps there, with a
+   * finite `cost` and `mass` and potentials that resolve ε: `max |f_i| + max |g_j| < 2⁵² · reg` over the points of
+   * positive weight. Beyond that the rounding of the potentials alone is of the order of `reg`, so the plan is not
+   * determined and a sweep can stop moving them far from the solution; this happens for `reg / max(M)` below about
+   * 1e-16, and for a very large `regM` with unequal masses. Such a run returns its last iterate with `converged: false`,
+   * as {@link sinkhorn} does.
+   */
   converged: boolean;
 }
 

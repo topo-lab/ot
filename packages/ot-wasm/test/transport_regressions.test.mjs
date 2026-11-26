@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { load, wasserstein1d, slicedWasserstein, emd, emdVerify, pointCloud, pairwiseCost, sinkhorn, sinkhornUnbalanced, barycenter, diagramWasserstein, diagramBottleneck } from "../dist/src/index.js";
+import { load, wasserstein1d, slicedWasserstein, emd, emdVerify, pointCloud, pairwiseCost, sinkhorn, sinkhornDivergence, sinkhornUnbalanced, barycenter, diagramWasserstein, diagramBottleneck } from "../dist/src/index.js";
 
 await load(readFileSync(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url)));
 
@@ -146,4 +146,33 @@ test("barycenter: a histogram of weight zero changes nothing, bit for bit", () =
     assert.equal(a.iterations, b.iterations, `${c0} ${reg} ${debiased}`);
     assert.ok(a.barycenter.every((x, i) => Object.is(x, b.barycenter[i])));
   }
+});
+
+test("a result that is not finite, or whose potentials do not resolve reg, is never converged", () => {
+  // from a fuzz run (20000 cases): before, each was converged with an infinite or meaningless cost
+  const a = [1.604761271737516, 0.0035926827951334415, 79.79908278211951, 0.0006054338861722499, 5.023856242187321, 0.015599958295933903];
+  const b = [0.0007585093434900045, 0.8160474228207022];
+  const M = [6.2544029159471395e-28, 1.702335923910141e-28, 6.474245158024132e-28, 9.094808669760823e-28, 3.2958354195579888e-28,
+    4.911425951868296e-28, 1.9843452284112573e-28, 8.036000197753311e-28, 9.20436780434102e-28, 3.0342972651124e-28, 3.237813566811383e-28,
+    8.85337726213038e-18];
+  let r = sinkhornUnbalanced(a, b, M, { reg: 1e-35, regM: 1e9, maxIter: 69 });
+  assert.equal(r.cost, Infinity);
+  assert.equal(r.mass, Infinity);
+  assert.equal(r.converged, false);
+  // finite, but the mass is 5e165 where the optimum's is about 8
+  r = sinkhornUnbalanced(a, b, M, { reg: 1e-33, regM: 1e9, maxIter: 69 });
+  assert.ok(Number.isFinite(r.mass) && r.mass > 1e100);
+  assert.equal(r.converged, false);
+  // the same problem at an ordinary scale converges
+  r = sinkhornUnbalanced(a, b, M.map((x) => x * 1e17), { reg: 0.1, regM: 1 });
+  assert.ok(r.converged && Number.isFinite(r.mass));
+  // a cost that overflows with a feasible plan: balanced, divergence, unbalanced
+  const big = [1e300, 1e300, 1e300, 1e300], w = [1e10, 1e10];
+  const s = sinkhorn(w, w, big, { reg: 1e299, tol: 1e-3 });
+  assert.ok(s.marginalError <= 1e-3 && s.cost === Infinity);
+  assert.equal(s.converged, false);
+  assert.equal(sinkhornDivergence(w, w, big, big, big, { reg: 1e299, tol: 1 }).converged, false);
+  r = sinkhornUnbalanced(w, w, big, { reg: 1e299, regM: 1e300 });
+  assert.ok(Number.isFinite(r.mass) && r.cost === Infinity);
+  assert.equal(r.converged, false);
 });
