@@ -113,3 +113,53 @@ test('GPU classes refuse a device that is not a GPUDevice', async () => {
   const { GpuMatmul } = await import('../dist/src/experimental.js');
   await assert.rejects(GpuMatmul.create({}), { name: 'TypeError', message: 'GpuMatmul.create: device must be a GPUDevice, got an object' });
 });
+
+// A device that records nothing but lets GpuMatmul run its host-side code.
+function fakeDevice(hooks = {}) {
+  const buffer = (size) => ({
+    size, destroyed: false,
+    destroy() { this.destroyed = true; },
+    mapAsync() { return hooks.mapAsync ? hooks.mapAsync(this) : Promise.resolve(); },
+    getMappedRange(_o, bytes) { if (this.destroyed) throw new Error('OperationError: buffer destroyed'); return new ArrayBuffer(bytes ?? size); },
+    unmap() {},
+  });
+  return {
+    limits: { maxStorageBufferBindingSize: 1 << 27, maxBufferSize: 1 << 28, maxComputeWorkgroupsPerDimension: 65535 },
+    createShaderModule: () => ({ getCompilationInfo: async () => ({ messages: [] }) }),
+    createComputePipelineAsync: async () => ({ getBindGroupLayout: () => ({}) }),
+    createBuffer: ({ size }) => buffer(size),
+    createCommandEncoder: () => ({ copyBufferToBuffer() {}, beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }), finish: () => ({}) }),
+    createBindGroup: () => ({}),
+    queue: { submit() {}, writeBuffer() {}, onSubmittedWorkDone: () => new Promise((r) => setTimeout(r, 5)) },
+    destroy() {},
+  };
+}
+globalThis.GPUBufferUsage ??= { STORAGE: 128, COPY_DST: 8 };
+Object.assign(globalThis.GPUBufferUsage, { COPY_SRC: 4, MAP_READ: 1, MAP_WRITE: 2, UNIFORM: 64 });
+globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
+
+test('GpuMatmul: dimensions that are not numbers are TypeErrors in chain and upload, as in multiply', async () => {
+  const { GpuMatmul } = await import('../dist/src/experimental.js');
+  const mm = await GpuMatmul.create(fakeDevice(), { cpuMaxFlops: 0 });
+  await assert.rejects(mm.multiply([1], [1], '1', 1, 1), { name: 'TypeError', message: 'n must be a number, got string 1' });
+  await assert.rejects(mm.chain([[1], [1]], [['1', 1], [1, 1]]), { name: 'TypeError', message: 'shapes[0][0] must be a number, got string 1' });
+  await assert.rejects(mm.chain([[1], [1]], [[1, 1], [1, null]]), { name: 'TypeError', message: 'shapes[1][1] must be a number, got null' });
+  assert.throws(() => mm.upload([1], '1', 1), { name: 'TypeError', message: 'rows must be a number, got string 1' });
+  assert.throws(() => mm.upload([1], 1, undefined), { name: 'TypeError', message: 'cols must be a number, got undefined' });
+  mm.dispose();
+});
+
+test('GpuMatmul: on a device passed in, dispose() makes a pending sync() and a settled readback reject', async () => {
+  const { GpuMatmul } = await import('../dist/src/experimental.js');
+  const gone = { name: 'Error', message: 'GpuMatmul has been disposed' };
+  // dispose() leaves a device passed in alive, so its queue still resolves
+  const a = await GpuMatmul.create(fakeDevice(), { cpuMaxFlops: 0 });
+  const pending = a.sync();
+  a.dispose();
+  await assert.rejects(pending, gone);
+  // dispose() between a mapping that settled and the copy out of it
+  let mm;
+  mm = await GpuMatmul.create(fakeDevice({ mapAsync: () => Promise.resolve().then(() => mm.dispose()) }), { cpuMaxFlops: 0 });
+  const mat = mm.upload([1, 2, 3, 4], 2, 2);
+  await assert.rejects(mm.read(mat), gone);
+});

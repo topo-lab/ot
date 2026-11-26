@@ -213,6 +213,8 @@ export class GpuMatmul {
       for (let i = 0; i < mats.length; i++) {
         if (!Array.isArray(shapes[i]) || shapes[i].length !== 2) throw new TypeError(`shapes[${i}] must be [rows, cols], got ${kind(shapes[i])}`);
         const [r, c] = shapes[i];
+        num(r, `shapes[${i}][0]`);
+        num(c, `shapes[${i}][1]`);
         M.push(entries(mats[i], `mats[${i}]`));
         if (!(isDim(r) && isDim(c)) || M[i].length !== r * c) throw new RangeError(`mats[${i}] is not ${r}×${c} (shapes[${i}]), length ${M[i].length}`);
         if (i > 0 && shapes[i - 1][1] !== r) throw new RangeError(`shapes[${i}] has ${r} rows, shapes[${i - 1}] ${shapes[i - 1][1]} columns`);
@@ -231,6 +233,8 @@ export class GpuMatmul {
   /** Copy a row-major `rows × cols` matrix to the GPU. */
   upload(data: ArrayLike<number>, rows: number, cols: number): GpuMatrix {
     this.live();
+    num(rows, "rows");
+    num(cols, "cols");
     let src = asF32(entries(data, "data"));
     if (!(isDim(rows) && isDim(cols)) || src.length !== rows * cols) throw new RangeError(`data is not ${rows}×${cols} (length ${src.length})`);
     const mat = this.matrix(rows, cols);
@@ -286,7 +290,8 @@ export class GpuMatmul {
   sync(): Promise<void> {
     return settle(() => {
       this.live();
-      return this.device.queue.onSubmittedWorkDone();
+      // on a device passed in, dispose() leaves the device alive: check again when the GPU is done
+      return this.device.queue.onSubmittedWorkDone().then(() => this.live());
     });
   }
 
@@ -469,6 +474,8 @@ export class GpuMatmul {
       this.live();
       throw e;
     }
+    // dispose() may also have run after the mapping settled
+    this.live();
     const dev = new Float32Array(read.getMappedRange(0, bytes));
     if (ld === cols) {
       out.set(dev);
