@@ -1,6 +1,6 @@
 // Numbered citations and the split between References and Licences.
 // Keeps the bibliography on docs-site/content/references.md, every [@slug] citation
-// on the site, and every numbered [n](https://topolab.ai/ot/docs/references/#slug)
+// on the site, and every ([reference](https://topolab.ai/ot/docs/references/#slug))
 // citation in README.md and package doc comments consistent with one another.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -112,7 +112,9 @@ test("every [@slug] citation in docs-site/content resolves to References and no 
   assert.ok(totalCitations >= 30, `expected at least 30 citations across guides, got ${totalCitations}`);
 });
 
-test("numbered [n](https://topolab.ai/ot/docs/references/#slug) citations in README and package sources match the bibliography", () => {
+test("README and package sources cite without numbers, by links to existing References entries", () => {
+  // The site numbers citations per page; text read outside it (GitHub, npm, editors) carries no number,
+  // only ([reference](https://topolab.ai/ot/docs/references/#slug)).
   const entries = parseBibliography();
   const files = [
     join(REPO, "README.md"),
@@ -121,29 +123,20 @@ test("numbered [n](https://topolab.ai/ot/docs/references/#slug) citations in REA
     ...walk(join(PKG, "src"), (n) => /\.ts$/.test(n)),
     ...walk(join(PKG, "gpu"), (n) => /\.ts$/.test(n)),
   ].filter((f) => existsSync(f));
-
-  const LINK = new RegExp(`\\[\\[(\\d+)\\]\\(${REFS_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^)]+)\\)\\]`, "g");
+  const LINK = new RegExp(`\\[([^\\][()]+)\\]\\(${REFS_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^)]+)\\)`, "g");
   const bad = [];
   let seen = 0;
-
   for (const file of files) {
     const rel = file.slice(REPO.length + 1);
     const text = readFileSync(file, "utf8");
     for (const m of text.matchAll(LINK)) {
-      const n = Number(m[1]);
-      const slug = m[2];
       seen++;
-      const entry = entries.get(slug);
-      if (!entry) {
-        bad.push(`${rel}: unknown slug #${slug} in [[${n}](...)]`);
-      } else if (entry.n !== n) {
-        bad.push(`${rel}: #${slug} is [${entry.n}] in references.md, written as [${n}]`);
-      }
+      if (!entries.has(m[2])) bad.push(`${rel}: unknown slug #${m[2]}`);
+      if (m[1] !== "reference") bad.push(`${rel}: a reference link reads "reference", not "${m[1]}"`);
     }
   }
-
   assert.deepEqual(bad, []);
-  assert.ok(seen >= 10, `expected numbered citation links in README and doc comments, got ${seen}`);
+  assert.ok(seen >= 10, `expected reference links in README and doc comments, got ${seen}`);
 });
 
 test("running prose in guides, README and package sources has no author-year or arXiv citations", () => {
@@ -180,7 +173,7 @@ test("running prose in guides, README and package sources has no author-year or 
   assert.deepEqual(hits, []);
 });
 
-test("remark-citations plugin matches bibliography numbers and rejects unknown slugs", async (t) => {
+test("remark-citations plugin reads the same entries and rejects unknown slugs", async (t) => {
   if (!existsSync(join(SITE, "node_modules", "unist-util-visit"))) {
     t.skip("docs-site/node_modules not installed in this job");
     return;
@@ -189,9 +182,7 @@ test("remark-citations plugin matches bibliography numbers and rejects unknown s
   const pluginEntries = mod.loadBibliography(join(CONTENT, "references.md"));
   const parsed = parseBibliography();
   assert.equal(pluginEntries.size, parsed.size);
-  for (const [slug, e] of parsed) {
-    assert.equal(pluginEntries.get(slug)?.n, e.n, `slug ${slug} number matches`);
-  }
+  for (const slug of parsed.keys()) assert.ok(pluginEntries.has(slug), `slug ${slug} is an entry of the plugin's bibliography`);
 
   const transform = mod.remarkCitations({ bibliography: join(CONTENT, "references.md") })();
   const badTree = {

@@ -5,7 +5,7 @@ tableOfContents:
   maxHeadingLevel: 2
 ---
 
-The solvers are Rust written from the papers below, with the exceptions listed under [Licences](/licences/). The documentation cites these sources by number: [n] in a page links to the entry here, and each entry lists the pages that cite it.
+The solvers are Rust written from the papers below, with the exceptions listed under [Licences](/licences/). Each page numbers the sources it cites and lists them at its end; here each entry names the pages that cite it.
 
 ## Entropic transport (Sinkhorn)
 

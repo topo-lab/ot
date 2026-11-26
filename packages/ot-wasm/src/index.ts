@@ -331,7 +331,7 @@ const KEEP = 1 << 16;
 /**
  * Exact OT (the transportation LP) by network simplex, at any cost scale;
  * square problems up to n = 512 with equal masses are first solved as
- * assignments (shortest augmenting paths [[8](https://topolab.ai/ot/docs/references/#jonker-and-volgenant-1987)])
+ * assignments (shortest augmenting paths ([reference](https://topolab.ai/ot/docs/references/#jonker-and-volgenant-1987)))
  * and come with an exact certificate of optimality (`pivots` is then 0). `a`
  * and `b` need equal total mass (relative 1e-9). The plan's marginals are `a`
  * and `b` when every mass is a whole multiple of the smallest positive one
@@ -570,12 +570,12 @@ export interface RandomDirectionsOptions {
  * reproducible from `seed`, as a `count × d` row-major array (the
  * `projections` of {@link slicedWasserstein}). d = 2 normalises a uniform
  * point of the unit disc; d = 3 maps it to the sphere by the disc-to-sphere
- * map [[21](https://topolab.ai/ot/docs/references/#marsaglia-1972)]; d ≥ 4
- * normalises standard normals from the polar method [[22](https://topolab.ai/ot/docs/references/#marsaglia-and-bray-1964)];
+ * map ([reference](https://topolab.ai/ot/docs/references/#marsaglia-1972)); d ≥ 4
+ * normalises standard normals from the polar method ([reference](https://topolab.ai/ot/docs/references/#marsaglia-and-bray-1964));
  * d = 1 gives ±1. Disc points are drawn by rejection from pairs of 32-bit
- * outputs of xoshiro128** [[19](https://topolab.ai/ot/docs/references/#blackman-and-vigna-2021)]
- * scaled to [−1, 1), seeded by splitmix32 [[20](https://topolab.ai/ot/docs/references/#steele-lea-and-flood-2014)].
- * The logarithm is fdlibm's [[23](https://topolab.ai/ot/docs/references/#sun-microsystems-1993)],
+ * outputs of xoshiro128** ([reference](https://topolab.ai/ot/docs/references/#blackman-and-vigna-2021))
+ * scaled to [−1, 1), seeded by splitmix32 ([reference](https://topolab.ai/ot/docs/references/#steele-lea-and-flood-2014)).
+ * The logarithm is fdlibm's ([reference](https://topolab.ai/ot/docs/references/#sun-microsystems-1993)),
  * not the host's, so a seed gives the same bits wherever it runs.
  * `count · d` must be at most 2³¹ − 1.
  */
@@ -615,7 +615,7 @@ export interface BarycenterOptions {
   maxIter?: number;
   /** Tolerance on both the histogram change and the coupling residual, finite and ≥ 0. Default 1e-10. */
   tol?: number;
-  /** **Experimental**: debiased barycenter [[28](https://topolab.ai/ot/docs/references/#janati-cuturi-and-gramfort-2020)]. Default `false` (plain IBP). */
+  /** **Experimental**: debiased barycenter ([reference](https://topolab.ai/ot/docs/references/#janati-cuturi-and-gramfort-2020)). Default `false` (plain IBP). */
   debiased?: boolean;
 }
 
