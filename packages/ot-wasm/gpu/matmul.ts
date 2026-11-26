@@ -2,15 +2,15 @@
 // (The classes declare [Symbol.dispose], which needs the lib's Symbol.dispose in
 // the user's program; the reference above brings it with the declarations.)
 /**
- * Experimental: f32 matrix product on WebGPU (gpu/matmul.wgsl), the building
+ * Experimental: f32 matrix product on WebGPU (matmul.wgsl), the building
  * block for Gromov–Wasserstein's gradient `C1 · P · C2ᵀ`. Products too small
- * to repay a GPU round trip run in wasm instead (`ot_core::linalg::matmul_f32`,
- * register-tiled f32 SIMD).
+ * to repay a GPU round trip run in wasm instead (a register-tiled f32 SIMD
+ * product).
  *
  * f32 only: the relative error is about √k · 2⁻²⁴ of the largest |C| entry,
  * so it is not a drop-in for the f64 CPU solver (whose outer tolerance 1e-9
- * sits below that noise floor). Parity with the f64 product is tested in
- * test/gpu_parity.html for both paths.
+ * sits below that noise floor). Both paths are tested against the f64
+ * product.
  *
  * Two ways to call it: `multiply` / `chain` take host arrays and return a host
  * array (upload, product, readback per call); `upload` / `product` / `read`
@@ -20,7 +20,7 @@
 import { MATMUL_WGSL } from "./matmul_wgsl.js";
 import { load, need } from "../src/load.js";
 import { ensureDisposeKeys } from "../src/dispose_keys.js";
-import { num, options as checkOptions } from "../src/check.js";
+import { f32 as floats, kind, num, options as checkOptions, typedName } from "../src/check.js";
 import { matmul_f32 } from "../pkg/ot_wasm.js";
 
 // The declarations name GPUDevice and GPUBuffer. A program without
@@ -37,10 +37,9 @@ const TILE_ROWS = 32;
 const TILE_COLS = 64;
 /**
  * Products of at most this many floating-point operations (2·n·k·m, summed
- * over a chain) run in wasm. Measured on an Apple M2 Ultra in Chrome 154, the
- * two paths take the same time at n ≈ 190 for square matrices (0.36 ms): wasm
- * runs at 40–45 GFLOP/s, and a GPU call with its transfers costs at least
- * ~0.3 ms. The default sits a little below, at n = 180.
+ * over a chain) run in wasm: the default crossover, at square matrices of
+ * n = 180, a little below where the two paths took the same time on the
+ * machine they were measured on (an Apple M2 Ultra in Chrome).
  */
 const CPU_MAX_FLOPS = 2 * 180 ** 3;
 
@@ -50,8 +49,24 @@ const storage = (): number => GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC |
 const PRETOUCH = 1 << 16;
 /** Row stride on the device in floats: rows are padded with zeros to whole vec4. */
 const stride = (cols: number): number => Math.ceil(cols / 4) * 4;
-const f32 = (x: ArrayLike<number>): Float32Array => (x instanceof Float32Array ? x : Float32Array.from(x));
 const isDim = (x: number): boolean => Number.isInteger(x) && x >= 1;
+/** A typed array of numbers (not BigInt). */
+type Numbers = Float32Array | Float64Array | Int8Array | Uint8Array | Uint8ClampedArray | Int16Array | Uint16Array | Int32Array | Uint32Array;
+/** Matrix entries: a typed array of numbers as it is (from any realm), an array-like of numbers as a `Float32Array`. */
+const entries = (v: unknown, name: string): Numbers => {
+  const t = typedName(v);
+  return t !== undefined && !t.startsWith("Big") ? (v as Numbers) : floats(v, name);
+};
+/** The entries as a `Float32Array`, for the wasm product. */
+const asF32 = (v: Numbers): Float32Array => (typedName(v) === "Float32Array" ? (v as Float32Array) : Float32Array.from(v));
+/** A rejected promise of the error `f` throws, else what it returns. */
+const settle = <T>(f: () => Promise<T>): Promise<T> => {
+  try {
+    return f();
+  } catch (e) {
+    return Promise.reject(e);
+  }
+};
 
 /**
  * A row-major f32 matrix in GPU memory, made by {@link GpuMatmul.upload} or
@@ -140,6 +155,8 @@ export class GpuMatmul {
    * first if it needs a custom source).
    */
   static async create(device?: GPUDevice, options?: GpuMatmulOptions): Promise<GpuMatmul> {
+    if (device !== undefined && typeof (device as { createShaderModule?: unknown } | null)?.createShaderModule !== "function")
+      throw new TypeError(`GpuMatmul.create: device must be a GPUDevice, got ${kind(device)}`);
     const o = checkOptions<GpuMatmulOptions>(options, "options", "GpuMatmul.create", ["cpuMaxFlops"]);
     if (o.cpuMaxFlops !== undefined && !(num(o.cpuMaxFlops, "cpuMaxFlops") >= 0)) throw new RangeError(`cpuMaxFlops must be ≥ 0 (or Infinity), got ${o.cpuMaxFlops}`);
     await load();
@@ -159,56 +176,65 @@ export class GpuMatmul {
     return new GpuMatmul(device, pipeline, o, owns);
   }
 
-  /** `C = A · B` (A n×k, B k×m, row-major). Float32Array inputs skip a conversion. */
+  /**
+   * `C = A · B` (A n×k, B k×m, row-major). Float32Array inputs skip a
+   * conversion. Every argument error is a rejection, never a synchronous
+   * throw.
+   */
   multiply(a: ArrayLike<number>, b: ArrayLike<number>, n: number, k: number, m: number): Promise<Float32Array> {
-    // small products straight to wasm (the general path costs ~0.1 µs more, a sixth of n = 8)
-    if (!this.disposed && 2 * n * k * m <= this.cpuMaxFlops && isDim(n) && isDim(k) && isDim(m) && a.length === n * k && b.length === k * m) {
-      try {
+    return settle(() => {
+      this.live();
+      for (const [v, name] of [[n, "n"], [k, "k"], [m, "m"]] as const)
+        if (!isDim(num(v, name))) throw new RangeError(`${name} must be a positive integer, got ${v}`);
+      const A = entries(a, "a"), B = entries(b, "b");
+      if (A.length !== n * k) throw new RangeError(`a must have n · k = ${n * k} entries (${n}×${k}), got length ${A.length}`);
+      if (B.length !== k * m) throw new RangeError(`b must have k · m = ${k * m} entries (${k}×${m}), got length ${B.length}`);
+      // small products straight to wasm
+      if (2 * n * k * m <= this.cpuMaxFlops) {
         need();
-        return Promise.resolve(matmul_f32(f32(a), f32(b), n, k, m));
-      } catch (e) {
-        return Promise.reject(e);
+        return Promise.resolve(matmul_f32(asF32(A), asF32(B), n, k, m));
       }
-    }
-    return this.chain([a, b], [[n, k], [k, m]]);
+      return this.serial(() => this.run([A, B], [[n, k], [k, m]]));
+    });
   }
 
-  /** `A₁ · A₂ · … ` for row-major matrices with `shapes[i] = [rows, cols]`; on the GPU the intermediates stay on the device. */
+  /**
+   * `A₁ · A₂ · … ` for row-major matrices with `shapes[i] = [rows, cols]`; on
+   * the GPU the intermediates stay on the device. Every argument error is a
+   * rejection, never a synchronous throw.
+   */
   chain(mats: ArrayLike<number>[], shapes: [number, number][]): Promise<Float32Array> {
-    try {
+    return settle(() => {
       this.live();
-    } catch (e) {
-      return Promise.reject(e);
-    }
-    if (!Array.isArray(mats) || !Array.isArray(shapes)) return Promise.reject(new TypeError("mats and shapes must be arrays"));
-    if (mats.length < 2 || mats.length !== shapes.length) return Promise.reject(new RangeError(`mats and shapes must list the same number (≥ 2) of matrices, got ${mats.length} and ${shapes.length}`));
-    let flops = 0;
-    for (let i = 0; i < mats.length; i++) {
-      const [r, c] = shapes[i];
-      if (!(isDim(r) && isDim(c)) || mats[i].length !== r * c) return Promise.reject(new RangeError(`mats[${i}] is not ${r}×${c} (shapes[${i}]), length ${mats[i].length}`));
-      if (i > 0 && shapes[i - 1][1] !== r) return Promise.reject(new RangeError(`shapes[${i}] has ${r} rows, shapes[${i - 1}] ${shapes[i - 1][1]} columns`));
-      if (i > 0) flops += 2 * shapes[0][0] * r * c;
-    }
-    if (flops <= this.cpuMaxFlops) {
-      try {
-        need();
-        let left = f32(mats[0]);
-        for (let i = 1; i < mats.length; i++) left = matmul_f32(left, f32(mats[i]), shapes[0][0], shapes[i][0], shapes[i][1]);
-        return Promise.resolve(left);
-      } catch (e) {
-        return Promise.reject(e);
+      if (!Array.isArray(mats) || !Array.isArray(shapes)) throw new TypeError("mats and shapes must be arrays");
+      if (mats.length < 2 || mats.length !== shapes.length) throw new RangeError(`mats and shapes must list the same number (≥ 2) of matrices, got ${mats.length} and ${shapes.length}`);
+      const M: Numbers[] = [];
+      let flops = 0;
+      for (let i = 0; i < mats.length; i++) {
+        if (!Array.isArray(shapes[i]) || shapes[i].length !== 2) throw new TypeError(`shapes[${i}] must be [rows, cols], got ${kind(shapes[i])}`);
+        const [r, c] = shapes[i];
+        M.push(entries(mats[i], `mats[${i}]`));
+        if (!(isDim(r) && isDim(c)) || M[i].length !== r * c) throw new RangeError(`mats[${i}] is not ${r}×${c} (shapes[${i}]), length ${M[i].length}`);
+        if (i > 0 && shapes[i - 1][1] !== r) throw new RangeError(`shapes[${i}] has ${r} rows, shapes[${i - 1}] ${shapes[i - 1][1]} columns`);
+        if (i > 0) flops += 2 * shapes[0][0] * r * c;
       }
-    }
-    return this.serial(() => this.run(mats, shapes));
+      if (flops <= this.cpuMaxFlops) {
+        need();
+        let left = asF32(M[0]);
+        for (let i = 1; i < M.length; i++) left = matmul_f32(left, asF32(M[i]), shapes[0][0], shapes[i][0], shapes[i][1]);
+        return Promise.resolve(left);
+      }
+      return this.serial(() => this.run(M, shapes));
+    });
   }
 
   /** Copy a row-major `rows × cols` matrix to the GPU. */
   upload(data: ArrayLike<number>, rows: number, cols: number): GpuMatrix {
     this.live();
-    if (!(isDim(rows) && isDim(cols)) || data.length !== rows * cols) throw new RangeError(`data is not ${rows}×${cols} (length ${data.length})`);
+    let src = asF32(entries(data, "data"));
+    if (!(isDim(rows) && isDim(cols)) || src.length !== rows * cols) throw new RangeError(`data is not ${rows}×${cols} (length ${src.length})`);
     const mat = this.matrix(rows, cols);
     const ld = stride(cols);
-    let src = f32(data);
     if (ld !== cols) {
       const padded = new Float32Array(rows * ld);
       for (let r = 0; r < rows; r++) padded.set(src.subarray(r * cols, (r + 1) * cols), r * ld);
@@ -256,9 +282,12 @@ export class GpuMatmul {
     });
   }
 
-  /** Resolves when every product submitted so far has run on the GPU. */
+  /** Resolves when every product submitted so far has run on the GPU; rejects once disposed, as every other call does. */
   sync(): Promise<void> {
-    return this.device.queue.onSubmittedWorkDone();
+    return settle(() => {
+      this.live();
+      return this.device.queue.onSubmittedWorkDone();
+    });
   }
 
   /**
@@ -313,11 +342,17 @@ export class GpuMatmul {
     return buf;
   }
 
-  /** Encode `C = A · B` (n×k · k×m, padded rows) into `enc`; returns the dims uniform, to destroy after the submit. */
-  private encode(enc: GPUCommandEncoder, a: GPUBuffer, b: GPUBuffer, c: GPUBuffer, n: number, k: number, m: number): GPUBuffer {
+  /** The workgroup grid of an `n × m` product, a `RangeError` if the device cannot dispatch it. */
+  private groups(n: number, m: number): [number, number] {
     const gx = Math.ceil(m / TILE_COLS), gy = Math.ceil(n / TILE_ROWS);
     const max = this.device.limits.maxComputeWorkgroupsPerDimension;
     if (gx > max || gy > max) throw new RangeError(`a ${n}×${m} product needs more workgroups than the device dispatches`);
+    return [gx, gy];
+  }
+
+  /** Encode `C = A · B` (n×k · k×m, padded rows) into `enc`; returns the dims uniform, to destroy after the submit. */
+  private encode(enc: GPUCommandEncoder, a: GPUBuffer, b: GPUBuffer, c: GPUBuffer, n: number, k: number, m: number): GPUBuffer {
+    const [gx, gy] = this.groups(n, m);
     const dims = this.device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
     new Uint32Array(dims.getMappedRange()).set([n, k, m, stride(k), stride(m), stride(m)]);
     dims.unmap();
@@ -338,20 +373,25 @@ export class GpuMatmul {
     return dims;
   }
 
-  private async run(mats: ArrayLike<number>[], shapes: [number, number][]): Promise<Float32Array> {
+  private async run(mats: Numbers[], shapes: [number, number][]): Promise<Float32Array> {
+    this.live();
     const dev = this.device;
     const sizes = shapes.map(([r, c]) => r * stride(c) * 4);
     const total = sizes.reduce((p, q) => p + q, 0);
     for (const s of sizes) if (s > dev.limits.maxStorageBufferBindingSize) throw new RangeError("a matrix exceeds the device's storage binding limit");
-    // Inputs go through one staging buffer, written while mapped: half the
-    // time of queue.writeBuffer from 1 MB up (16 MB: 1.3 instead of 2.8 ms).
+    // every product's grid, checked before the staging buffer is touched
+    for (let i = 1; i < shapes.length; i++) this.groups(shapes[0][0], shapes[i][1]);
+    // Inputs go through one staging buffer, written while mapped (faster than
+    // queue.writeBuffer for large inputs).
     if (!this.staging || this.staging.size < total) {
       this.staging?.destroy();
       this.staging = dev.createBuffer({ size: Math.max(16, Math.ceil(total / 16) * 16), usage: GPUBufferUsage.MAP_WRITE | GPUBufferUsage.COPY_SRC, mappedAtCreation: true });
     } else {
       await this.stagingMapped;
+      // dispose() may have run meanwhile
+      this.live();
     }
-    const staging = this.staging;
+    const staging = this.staging!;
     const enc = dev.createCommandEncoder();
     const ins: GPUBuffer[] = [];
     try {
@@ -363,7 +403,7 @@ export class GpuMatmul {
         if (ld === cols) {
           host.set(mats[i], off / 4);
         } else {
-          const src = mats[i] instanceof Float32Array || mats[i] instanceof Float64Array ? (mats[i] as Float32Array | Float64Array) : Float32Array.from(mats[i]);
+          const src = mats[i];
           for (let r = 0; r < rows; r++) {
             host.set(src.subarray(r * cols, (r + 1) * cols), off / 4 + r * ld);
             host.fill(0, off / 4 + r * ld + cols, off / 4 + (r + 1) * ld);
@@ -384,12 +424,21 @@ export class GpuMatmul {
     let left = ins[0];
     let [n, k] = shapes[0];
     const uniforms: GPUBuffer[] = [];
-    for (let i = 1; i < mats.length; i++) {
-      const m = shapes[i][1];
-      const out = this.buffer(`out${i % 2}`, n * stride(m) * 4, storage());
-      uniforms.push(this.encode(enc, left, ins[i], out, n, k, m));
-      left = out;
-      k = m;
+    try {
+      for (let i = 1; i < mats.length; i++) {
+        const m = shapes[i][1];
+        const out = this.buffer(`out${i % 2}`, n * stride(m) * 4, storage());
+        uniforms.push(this.encode(enc, left, ins[i], out, n, k, m));
+        left = out;
+        k = m;
+      }
+    } catch (e) {
+      // the staging buffer is unmapped: the next call makes a new, mapped one
+      for (const u of uniforms) u.destroy();
+      staging.destroy();
+      this.staging = null;
+      this.stagingMapped = Promise.resolve();
+      throw e;
     }
     const result = this.readBack(enc, left, n, k, () => {
       for (const u of uniforms) u.destroy();
@@ -401,6 +450,7 @@ export class GpuMatmul {
 
   /** Copy `rows × cols` (padded rows) from `src` to the host, submitting `enc` (and calling `submitted` after the submit). */
   private async readBack(enc: GPUCommandEncoder, src: GPUBuffer, rows: number, cols: number, submitted?: () => void): Promise<Float32Array> {
+    this.live();
     const ld = stride(cols);
     const bytes = rows * ld * 4;
     const read = this.buffer("read", bytes, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ);
@@ -408,11 +458,17 @@ export class GpuMatmul {
     this.device.queue.submit([enc.finish()]);
     submitted?.();
     // The result array is allocated and written once while the GPU works:
-    // first writes to fresh memory fault its pages in, 1.5 of the 2.6 ms that
-    // copying 16 MB out of the mapping took after the wait.
+    // first writes to fresh memory fault its pages in, which would otherwise
+    // happen while copying out of the mapping after the wait.
     const out = new Float32Array(rows * cols);
     if (out.length >= PRETOUCH) out.fill(0);
-    await read.mapAsync(GPUMapMode.READ, 0, bytes);
+    try {
+      await read.mapAsync(GPUMapMode.READ, 0, bytes);
+    } catch (e) {
+      // dispose() destroyed the buffer meanwhile: say so
+      this.live();
+      throw e;
+    }
     const dev = new Float32Array(read.getMappedRange(0, bytes));
     if (ld === cols) {
       out.set(dev);

@@ -54,7 +54,11 @@ for (const r of results) {
     if (!r.ok) ok = false;
   }
 }
-// The safety result must be present: a page that never reached it is a failure, not a pass.
-if (!results.some((r) => r.kind === "safety")) { console.log("safety result missing"); ok = false; }
+for (const r of results.filter((r) => r.kind === "gpu-regressions")) {
+  for (const [name, pass] of Object.entries(r.checks ?? {})) if (!pass) console.log(`check failed: ${name} ${JSON.stringify(r.cases)}`);
+  if (!r.ok) ok = false;
+}
+// The safety and regression results must be present: a page that never reached them is a failure, not a pass.
+for (const kind of ["safety", "gpu-regressions"]) if (!results.some((r) => r.kind === kind)) { console.log(`${kind} result missing`); ok = false; }
 console.log(ok ? "GPU parity: PASS" : "GPU parity: FAIL");
 process.exit(ok ? 0 : 1);

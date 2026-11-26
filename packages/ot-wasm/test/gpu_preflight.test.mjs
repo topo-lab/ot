@@ -68,3 +68,48 @@ test('GPU preflight keeps supported boundary controls and unequal-mass unbalance
     assert.equal(count(), 1);
   }
 });
+
+test('GPU solve: unknown options, entries that are not numbers, cost over reg and device limits fail before allocation', async () => {
+  const two = { x: cloud(0, 1), y: cloud(0, 1), a: [0.5, 0.5], b: [0.5, 0.5] };
+  for (const [input, opts, error] of [
+    [problem, { reg: 0.1, maxiter: 5 }, { name: 'TypeError', message: 'GpuSinkhorn.solve: unknown option "maxiter" (did you mean "maxIter"?)' }],
+    [problem, { reg: 0.1, method: 'log' }, { name: 'TypeError', message: 'GpuSinkhorn.solve: unknown option "method"' }],
+    [{ ...two, a: ['0.5', 0.5] }, { reg: 0.1 }, { name: 'TypeError', message: 'a[0] must be a number, got string 0.5' }],
+    [{ ...two, b: [0.5, null] }, { reg: 0.1 }, { name: 'TypeError', message: 'b[1] must be a number, got null' }],
+    // |x − y|² up to 1e30 over reg = 1e-20 overflows f32 in the kernels
+    [{ x: cloud(0), y: cloud(1e15), a: [1], b: [1] }, { reg: 1e-20 }, { name: 'RangeError', message: /^reg=1e-20 is too small for points whose squared diameter is 9\.99999\d+e\+29: the cost over reg overflows f32/ }],
+  ]) {
+    const { sink, count } = countedDevice();
+    await assert.rejects(sink.solve(input, opts), error);
+    assert.equal(count(), 0);
+  }
+  // a device whose buffers cannot hold the points
+  let allocations = 0;
+  const small = new GpuSinkhorn({ limits: { maxStorageBufferBindingSize: 64, maxBufferSize: 1 << 30 }, createBuffer() { allocations++; throw new Error('device allocation reached'); } }, null, null, null);
+  const five = Float64Array.from([0, 1, 2, 3, 4]);
+  await assert.rejects(small.solve({ x: { coords: five, d: 1 }, y: { coords: five, d: 1 }, a: [0.2, 0.2, 0.2, 0.2, 0.2], b: [0.2, 0.2, 0.2, 0.2, 0.2] }, { reg: 0.1 }), {
+    name: 'RangeError', message: "x and y: 5 points need a 80-byte buffer, above this device's limit of 64 bytes",
+  });
+  assert.equal(allocations, 0);
+});
+
+test('GPU solve: Float32Array weights whose totals differ by their f32 rounding are balanced', async () => {
+  const pts = (k) => ({ coords: Float64Array.from({ length: k }, (_, i) => i / k), d: 1 });
+  // 1/30 and 1/50 in f32: the totals are 1.0000000521540642 and 0.9999999776482582
+  const a = new Float32Array(30).fill(1 / 30), b = new Float32Array(50).fill(1 / 50);
+  for (const [x, y] of [[a, b], [a, new Float64Array(50).fill(1 / 50)]]) {
+    const { sink, count } = countedDevice();
+    await assert.rejects(sink.solve({ x: pts(30), y: pts(50), a: x, b: y }, { reg: 0.1 }), /device allocation reached/);
+    assert.equal(count(), 1);
+  }
+  // a real difference is still refused
+  const { sink, count } = countedDevice();
+  await assert.rejects(sink.solve({ x: pts(30), y: pts(50), a, b: new Float32Array(50).fill(1.01 / 50) }, { reg: 0.1 }), { name: 'RangeError', message: /^balanced OT needs equal mass/ });
+  assert.equal(count(), 0);
+});
+
+test('GPU classes refuse a device that is not a GPUDevice', async () => {
+  await assert.rejects(GpuSinkhorn.create({}), { name: 'TypeError', message: 'GpuSinkhorn.create: device must be a GPUDevice, got an object' });
+  const { GpuMatmul } = await import('../dist/src/experimental.js');
+  await assert.rejects(GpuMatmul.create({}), { name: 'TypeError', message: 'GpuMatmul.create: device must be a GPUDevice, got an object' });
+});
