@@ -435,8 +435,9 @@ function numbers(v: ArrayLike<unknown>): Float64Array {
  * `S = Σ P_ij |M_ij|`, `G = Σ P_ij |R_ij|` and
  * `V = Σ min(r_i, c_j) · max(0, −R_ij − tol·|M_ij|)`, the certificate holds
  * when the shapes match, `plan`, `u`, `v` and `cost` are finite,
- * `|r_i − a_i| < tol·Σa`, `|c_j − b'_j| < tol·Σa` (so `tol = 0` never
- * holds), `P ≥ 0`, `|⟨P, M⟩ − cost| ≤ tol·S` and `G + V ≤ tol·S`, checked in
+ * `|r_i − a_i| < tol·Σa`, `|c_j − b'_j| < tol·Σa` (for `tol > 0` at least
+ * the smallest positive double, so an exact plan passes when `tol·Σa`
+ * underflows; `tol = 0` never holds), `P ≥ 0`, `|⟨P, M⟩ − cost| ≤ tol·S` and `G + V ≤ tol·S`, checked in
  * that order; `reason` names the first that fails. Then every plan `Q` with
  * the marginals of `P` has `⟨P, M⟩ ≤ ⟨Q, M⟩ + tol·(S + ⟨Q, |M|⟩)`.
  *

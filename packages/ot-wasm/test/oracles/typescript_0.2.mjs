@@ -82,10 +82,11 @@ function violation(a, b, M, r, tol, mass, scale) {
   if (!Number.isFinite(r.cost)) return `reported cost ${r.cost} is not finite`;
   const rows = new Float64Array(n), cols = new Float64Array(m);
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { rows[i] += r.plan[i * m + j]; cols[j] += r.plan[i * m + j]; }
-  for (let i = 0; i < n; i++) if (!(Math.abs(rows[i] - a[i]) < tol * mass)) return `row marginal ${i}: ${rows[i]} vs ${a[i]}`;
+  const mtol = tol > 0 ? Math.max(tol * mass, Number.MIN_VALUE) : 0;
+  for (let i = 0; i < n; i++) if (!(Math.abs(rows[i] - a[i]) < mtol)) return `row marginal ${i}: ${rows[i]} vs ${a[i]}`;
   for (let j = 0; j < m; j++) {
     const target = b[j] * scale;
-    if (!(Math.abs(cols[j] - target) < tol * mass)) return `column marginal ${j}: ${cols[j]} vs ${target}`;
+    if (!(Math.abs(cols[j] - target) < mtol)) return `column marginal ${j}: ${cols[j]} vs ${target}`;
   }
   let primal = 0, s = 0, g = 0, viol = 0, worst = 0, wi = 0, wj = 0, wrc = 0;
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {

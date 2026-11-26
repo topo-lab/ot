@@ -27,7 +27,7 @@ With `b' = b · Σa/Σb`, the plan's row sums `r` and column sums `c`, the reduc
 the certificate holds when, in this order:
 
 1. the shapes match, and `plan`, `u`, `v` and `cost` are finite;
-2. `|r_i − a_i| < tol·Σa` and `|c_j − b'_j| < tol·Σa` for every i and j, relative to the total mass (so `tol = 0` never holds);
+2. `|r_i − a_i| < tol·Σa` and `|c_j − b'_j| < tol·Σa` for every i and j, relative to the total mass (for `tol > 0` at least the smallest positive double, so an exact plan passes when `tol·Σa` underflows; `tol = 0` never holds);
 3. `P ≥ 0`;
 4. `|⟨P, M⟩ − cost| ≤ tol·S`;
 5. `G + V ≤ tol·S`.

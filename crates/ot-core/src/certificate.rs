@@ -15,7 +15,9 @@
 //! 1. the shapes match and every `P_ij`, `u_i`, `v_j` and the reported cost
 //!    are finite;
 //! 2. `|r_i − a_i| < tol · Σa` for every `i` and `|c_j − b'_j| < tol · Σa`
-//!    for every `j` (relative to the total mass; so `tol = 0` never holds);
+//!    for every `j` (relative to the total mass, and for `tol > 0` at least
+//!    the smallest positive double, so that an exact plan passes when
+//!    `tol · Σa` underflows; `tol = 0` never holds);
 //! 3. `P_ij ≥ 0` for every `(i, j)`;
 //! 4. `|⟨P, M⟩ − cost| ≤ tol · S`;
 //! 5. `G + V ≤ tol · S`.
@@ -409,7 +411,11 @@ fn violation(
             cols[j] += r.plan[i * m + j];
         }
     }
-    let marginal_tol = tol * mass;
+    let marginal_tol = if tol > 0.0 {
+        (tol * mass).max(f64::from_bits(1))
+    } else {
+        0.0
+    };
     for i in 0..n {
         if !((rows[i] - a[i]).abs() < marginal_tol) {
             return Some(Violation::RowMarginal {
@@ -737,6 +743,28 @@ mod tests {
             v: &r.v,
         };
         assert!(check(&a, &b, &c, claim, 1e-9).starts_with("column marginal 0: "));
+    }
+
+    #[test]
+    fn an_exact_plan_passes_when_tol_times_the_mass_underflows() {
+        // 1e-30 · 1e-300 underflows to 0, and |r_i − a_i| < 0 never holds
+        let (a, c) = ([1e-300, 1e-300], [0.0, 1.0, 1.0, 0.0]);
+        let r = emd(&a, &a, &c, &EmdOptions::default()).unwrap();
+        assert_eq!(check(&a, &a, &c, Claim::from(&r), 1e-30), "");
+        // a marginal that is off is still a violation
+        let mut plan = r.plan.clone();
+        plan[0] *= 2.0;
+        let claim = Claim {
+            plan: &plan,
+            cost: r.cost,
+            u: &r.u,
+            v: &r.v,
+        };
+        assert!(check(&a, &a, &c, claim, 1e-30).starts_with("row marginal 0: "));
+        assert_eq!(
+            check(&a, &a, &c, Claim::from(&r), 0.0),
+            "row marginal 0: 1e-300 vs 1e-300"
+        );
     }
 
     #[test]
