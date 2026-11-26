@@ -2,11 +2,10 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately, not in a public issue:
-
-- through GitHub's private vulnerability reporting ("Report a vulnerability"
-  under the repository's Security tab), or
-- by email to security@topolab.ai.
+Please report vulnerabilities privately, by email to security@topolab.ai, not
+in a public issue. If you have access to this repository, GitHub's private
+vulnerability reporting ("Report a vulnerability" under its Security tab) works
+too.
 
 Include the version or commit, a description of the problem and, if you can, a
 small input that reproduces it. We reply to acknowledge the report and again
@@ -14,8 +13,8 @@ when a fix is available.
 
 ## Supported versions
 
-topolab OT is not yet published to npm. Fixes go to the `main` branch and into
-the next tagged build; earlier tags are not patched.
+Fixes go to the `main` branch and into the next release; earlier releases are
+not patched.
 
 ## Scope
 

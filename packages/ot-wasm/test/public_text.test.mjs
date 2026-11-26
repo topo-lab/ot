@@ -96,10 +96,13 @@ test("the README documents TOO_LARGE: code, details fields and recovery", () => 
 
 test("the speed section gives size, machine, date and baseline, and only reviewed numbers", () => {
   const speed = section("Speed");
-  for (const needle of ["Apple M2 Ultra", "one numerical thread", "2026-10-20", "benchmark report", "fastest measured configuration", "n = 1000", "n = 4000", "50 diagrams", "200 diagrams"]) {
+  for (const needle of ["Apple M2 Ultra", "one numerical thread", "2026-10-20", "pre-release build (source commit 96a78bc)", "benchmark report", "best measured configuration", "n = 1000", "n = 4000", "50 diagrams", "200 diagrams"]) {
     assert.ok(speed.includes(needle), `the speed section says ${needle}`);
   }
-  // The reviewed ratios (pipeline reports, Stage S and Stage M, restated after the fairness fixes).
+  assert.match(flat(speed), /the 0\.2\.0 build was not measured/);
+  // no internal run names
+  assert.doesNotMatch(speed, /Stage [SM]|fairness/);
+  // The reviewed ratios of that build.
   for (const ratio of ["1.9×", "1.87×", "2.12×", "5.35×", "5.29×", "2.33×", "1.71×", "1.29×", "1.27×", "2.48×", "2.49×", "1.52×", "1.54×", "21.8×", "21.4×"]) {
     assert.ok(speed.includes(ratio), `the speed section has ${ratio}`);
   }

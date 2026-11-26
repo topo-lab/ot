@@ -24,6 +24,9 @@ npm install @topolab/ot
 - No runtime dependencies and no bundler for Node: `load()` reads the binary
   from the package's files. In a browser, a bundler that understands
   `new URL(…, import.meta.url)` finds the binary, or you pass its URL to `load`.
+- On a page with a Content Security Policy: `'wasm-unsafe-eval'` in
+  `script-src` (to compile the WebAssembly), and `worker-src` for a worker's
+  script, for example `script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`.
 
 ## Quick start
 
@@ -122,28 +125,28 @@ the GPU matrix product only. Diagnostic fields of `CapacityDetails` are marked
 
 ## Speed
 
-Measured on one Apple M2 Ultra (macOS, arm64), one numerical thread, with this
-package's wasm running in Node 24, on 2026-10-20. Every time is the median of
-five interleaved rounds. "Faster" and "slower" compare with the fastest measured
-configuration of each other package: its documented options, alternative
-algorithms and APIs, chosen by measuring at each size (the choices are not
-certified exhaustive). A whole-pipeline ratio is taken only against a package
-whose every stage gives the same checked output; each stage ratio has its own
-fastest baseline. Two sizes were measured per pipeline: the smallest planned
-size (Stage S) and the middle size (Stage M); larger sizes were not run. These
-rows say nothing about other machines, Linux, x86-64, Safari or Firefox, or
-WebGPU. All tables, configurations and checks are in the benchmark report
-(pipelines, Stages S and M, with the fairness corrections of 2026-10-21).
+Measured on one Apple M2 Ultra (macOS, arm64), one numerical thread, with the
+wasm of a pre-release build (source commit 96a78bc) running in Node 24, on
+2026-10-20, with baselines re-measured on 2026-10-21; the 0.2.0 build was not
+measured. Every time is the median of five interleaved rounds. "Faster" and
+"slower" compare with the best measured configuration of each other package:
+its documented options, alternative algorithms and APIs, chosen by measuring
+at each size (the choices are not certified exhaustive). A whole-pipeline
+ratio is taken only against a package whose every stage gives the same
+checked output; each stage ratio has its own best measured baseline. Two
+sizes were measured per pipeline; larger sizes were not run. These rows say
+nothing about other machines, Linux, x86-64, Safari or Firefox, or WebGPU.
+All tables, configurations and checks are in the benchmark report.
 
 Optimal transport (the pipeline is the squared Euclidean cost matrix, exact EMD
 and Sinkhorn with ε = 0.05 between two uniform point clouds; masses uniform):
 
 | Size | Whole pipeline, versus POT | `emd` stage | `sinkhorn` stage | `pairwiseCost` stage |
 |---|---|---|---|---|
-| n = 1000, d = 2 (Stage S) | 35.84 ms, 1.9× faster | 2.33× faster than POT | 1.29× faster than Julia | 1.23× slower than OTT-JAX |
-| n = 1000, d = 3 (Stage S) | 37.88 ms, 1.87× faster | 1.71× faster than SciPy | 1.27× faster than POT | 1.27× slower than OTT-JAX |
-| n = 4000, d = 2 (Stage M) | 691.6 ms, 2.12× faster | 2.48× faster than POT | 1.52× faster than POT | 1.55× slower than OTT-JAX |
-| n = 4000, d = 3 (Stage M) | 773.5 ms, 2.12× faster | 2.49× faster than POT | 1.54× faster than POT | 1.63× slower than OTT-JAX |
+| n = 1000, d = 2 | 35.84 ms, 1.9× faster | 2.33× faster than POT | 1.29× faster than Julia | 1.23× slower than OTT-JAX |
+| n = 1000, d = 3 | 37.88 ms, 1.87× faster | 1.71× faster than SciPy | 1.27× faster than POT | 1.27× slower than OTT-JAX |
+| n = 4000, d = 2 | 691.6 ms, 2.12× faster | 2.48× faster than POT | 1.52× faster than POT | 1.55× slower than OTT-JAX |
+| n = 4000, d = 3 | 773.5 ms, 2.12× faster | 2.49× faster than POT | 1.54× faster than POT | 1.63× slower than OTT-JAX |
 
 POT's `emd` at n = 4000, d = 3 reaches the optimum only with its documented
 iteration limit raised (the default limit stops before optimality), and it was
@@ -155,8 +158,8 @@ is shared with `@topolab/tda`, through which the benchmark ran it):
 
 | Size | Whole pipeline, versus GUDHI with CGAL bottleneck and POT Wasserstein | bottleneck stage | Wasserstein-1 stage | Wasserstein-2 stage |
 |---|---|---|---|---|
-| 50 diagrams (Stage S) | 393.4 ms, 5.35× faster | 21.8× faster | 2.67× faster | 2.77× faster |
-| 200 diagrams (Stage M) | 6521 ms, 5.29× faster | 21.4× faster | 2.53× faster | 2.74× faster |
+| 50 diagrams | 393.4 ms, 5.35× faster | 21.8× faster | 2.67× faster | 2.77× faster |
+| 200 diagrams | 6521 ms, 5.29× faster | 21.4× faster | 2.53× faster | 2.74× faster |
 
 The WebGPU Sinkhorn and the other solvers (unbalanced, barycenter, sliced,
 Gromov–Wasserstein) have no reviewed speed measurement, so this README gives no

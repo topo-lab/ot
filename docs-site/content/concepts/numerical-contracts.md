@@ -27,9 +27,9 @@ This is a numerical residual certificate, not proof of exact feasibility in real
 
 ## Precision
 
-- **CPU: f64.** `ot-core` forbids unsafe code, has no dependency outside its own workspace, and never panics on user input: every solver validates its arguments and returns an error, including non-finite controls, ε schedules over 1024 levels and costs or kernels that overflow.
+- **CPU: f64.** The Rust core forbids unsafe code, has no dependency outside its own workspace, and returns an error instead of panicking on invalid input: every solver validates its arguments, including lengths that are products of sizes (checked in 64 bits), non-finite controls, ε schedules over 1024 levels and costs or kernels that overflow.
 - **WebGPU: f32.** Scale coordinates to O(1) and keep `ε / max C ≳ 1e-4`. The parity gate allows 2e-3 relative transport-cost difference from the f64 solver on its named scenarios; the measured differences were within 1e-5. A tested gate, not a universal f32 bound.
-- **Bits.** Hot loops sum in a source-fixed order, so the vectorised `exp`, the reductions and the matrix product give the same bits natively and in wasm. `randomDirections` (fdlibm's logarithm) and `diagramWasserstein` (musl's `pow`) give the same bits on every host. The other `exp`, `ln` and `pow` calls use the platform's libm, so their last bits can differ between a native build and the wasm.
+- **Bits.** Hot loops sum in a source-fixed order, so the vectorised `exp`, the reductions and the matrix product give the same bits natively and in wasm. `randomDirections` (fdlibm's logarithm) and `diagramWasserstein` (musl's `pow`) use no host math library, so their bits do not depend on the host (checked on arm64 against an x86-64 recording). The other `exp`, `ln` and `pow` calls use the platform's libm, so their last bits can differ between a native build and the wasm.
 
 ## Costs
 

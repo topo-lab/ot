@@ -31,7 +31,7 @@ Each half-step is a log-sum-exp reduction over the other side's points, with 64 
 | ---------------- | ------------------------------------------------------------------------------------------------ | ---------- |
 | `reg`            | Entropic regularisation ε, in units of squared distance; a normal positive f32. Required.        | —          |
 | `maxIter`        | Most sweeps at the final ε (an integer ≥ 0).                                                     | 1000       |
-| `tol`            | Balanced: stop when ‖P1 − a‖₁ ≤ tol. Unbalanced: stop when max\|Δf\|/ε ≤ tol.                    | 1e-4       |
+| `tol`            | Balanced: stop when ‖P1 − a‖₁ ≤ tol (see `marginalError`). Unbalanced: stop when max\|Δf\|/ε ≤ tol. | 1e-4       |
 | `epsilonScaling` | ε-scaling ratio in (0, 1), or 0 for none.                                                        | 0.5        |
 | `checkEvery`     | Check convergence every k sweeps (an integer ≥ 1).                                               | 10         |
 | `levelSweeps`    | Sweeps per ε level above the target (an integer ≥ 1).                                            | 5          |
@@ -47,9 +47,9 @@ With a finite `regM` each update is damped by ρ / (ρ + ε), the unbalanced sca
 | `f`, `g`        | Dual potentials, `Float32Array`.                                                              |
 | `cost`          | Transport cost `⟨P, C⟩` of the plan for the squared Euclidean cost, without the entropy term. |
 | `mass`          | Total mass of the plan.                                                                       |
-| `marginalError` | Final residual: ‖P1 − a‖₁ (balanced) or max\|Δf\|/ε (unbalanced).                             |
+| `marginalError` | The residual of the last check; `Infinity` if no check ran. Balanced: ‖P1 − a‖₁ of the plan of the returned `g` and of `f` before its last row update (that plan's columns are `b`); the returned `f` is that update, so the plan of the returned potentials has rows `a` and columns within `marginalError` of `b`. Unbalanced: max\|Δf\|/ε of that last update. |
 | `iterations`    | Sweeps over all ε levels.                                                                     |
-| `converged`     | Whether the residual met `tol` within `maxIter`.                                              |
+| `converged`     | Whether the residual met `tol` within `maxIter` and, for balanced OT, `mass` is within `tol` of the total of `a`. With `maxIter: 0` the starting plan is checked once, as on the CPU. |
 | `timeMs`        | Wall time in milliseconds, readbacks included.                                                |
 
 ## Precision and input limits
@@ -61,17 +61,21 @@ WGSL has no −∞: the kernel uses −1e30 for the log of a zero weight and cla
 `solve` rejects with a `RangeError`, before it allocates any GPU buffer:
 
 - a coordinate that is not finite as f32 (NaN, ±∞, or \|v\| above 3.4e38, so `1e40` is an error);
-- a squared point-cloud diameter above 3.4e38;
+- a squared point-cloud diameter above 3.4e38, or one whose ratio to `reg` is (the kernels divide every cost by ε);
 - a `reg` that is not finite or is below the smallest normal f32 (1.2e-38);
 - integer controls (`maxIter`, `checkEvery`, `levelSweeps`) that are not u32 integers, a negative or non-finite `tol`, an `epsilonScaling` outside 0 or (0, 1), a `regM` that is not positive, an `omega` outside [1, 2);
-- for balanced OT (`regM: Infinity`), masses that differ by more than a relative 1e-9;
+- for balanced OT (`regM: Infinity`), masses that differ by more than a relative 1e-9 plus the f32 rounding of weights given as a `Float32Array` (2⁻²⁴ of that side's total), so uniform `Float32Array` weights of different lengths are balanced;
+- weights that are not a `Float32Array`, a `Float64Array` or an array of numbers, and an unknown option key (`TypeError`s);
+- points whose buffers exceed the device's storage limits;
 - points with more than four coordinates (`x.d` must be 1 to 4);
 - an ε-scaling schedule that would need more than 1024 levels.
 
-A buffer above the device's limit is a `RangeError` without a code. `GpuSinkhorn.create()` rejects when there is no WebGPU adapter.
+The weights are copied when `solve` is called, so changing the caller's arrays while the solve runs has no effect on it. `GpuSinkhorn.create()` rejects when there is no WebGPU adapter, and with a `TypeError` when `device` is not a `GPUDevice`.
+
+Outside the documented range (for example coordinates around 1e19 with `reg: 1`), the f32 kernels can lose the plan's mass; for balanced OT such a solve reports `converged: false`.
 
 ## Accuracy
 
-On the parity scenarios run in headless Chrome with WebGPU on Metal, the GPU kernel's transport costs were within 1e-5 relative of the f64 CPU solver (largest measured 8.2e-6); the parity gate allows 2e-3. This is a tested gate on named scenarios, not a universal f32 accuracy bound. The scenarios are listed under [Performance](/concepts/performance/#webgpu-parity).
+On the parity scenarios run in headless Chrome with WebGPU on Metal, the GPU kernel's transport costs were within 1e-5 relative of the f64 CPU solver (largest measured 7.8e-6, on the 0.2.0 build); the parity gate allows 2e-3. This is a tested gate on named scenarios, not a universal f32 accuracy bound. The scenarios are listed under [Performance](/concepts/performance/#webgpu-parity).
 
 The WebGPU solver has no reviewed speed measurement, so these docs give no speed for it.

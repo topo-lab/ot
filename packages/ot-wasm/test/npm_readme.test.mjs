@@ -133,3 +133,29 @@ test("nothing in the archive names the long README or a docs/*.md file", () => {
   }
   assert.deepEqual(hits, []);
 });
+
+test("the archive's text names no other package's functions, internal paths, run names or history", () => {
+  // the code and the prose of the archive (the licence file names this
+  // repository's crates, as its notices must)
+  const code = [...walk("dist"), ...walk("pkg").filter((f) => !f.endsWith(".wasm")), "gpu/sinkhorn.wgsl", "gpu/matmul.wgsl"];
+  const prose = ["README.npm.md", "CHANGELOG.md"];
+  const banned = [
+    [/ripsPersistence|cubicalPersistence|persistenceLandscape|persistenceImage|alphaPersistence|cechPersistence|zigzag|Delaunay|prepareComplex/, "another package's functions", [...code, ...prose]],
+    [/crates\/|ot-core|ot_core|tda-wasm|ot-wasm\b|test\//, "an internal path or repository name", [...code, ...prose]],
+    [/UPSTREAM\.json|sync-musl-math|musl-math-oracle|tda-wasm|since 2026-|copied verbatim|not taken from/, "development detail", ["THIRD_PARTY_LICENSES.md"]],
+    [/native build/, "a build that is not published", [...code, ...prose]],
+    // the keys of error.details.parameters (the glue's generated signatures keep the binding's names)
+    [/"inner_max_iter"|"internal_p"|"initial_plan"|"reported"|"len"/, "an internal parameter name", code],
+    [/Stage [SM]\b|fairness correction|Chrome 154|µs|#\d+\b|\bFixed:|previous kernel/, "run names, timing notes or history", [...code, ...prose]],
+    [/\bborn\b|\bdies?\b|\balive\b|\bfastest\b|honest|this package's own|not copied/i, "wording the editorial rules exclude", prose],
+  ];
+  const hits = [];
+  for (const [re, what, files] of banned) {
+    for (const f of new Set(files)) {
+      const text = read(f);
+      const m = text.match(re);
+      if (m) hits.push(`${f}: ${what} (${m[0]})`);
+    }
+  }
+  assert.deepEqual(hits, []);
+});

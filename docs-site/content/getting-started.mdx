@@ -17,7 +17,7 @@ The package has no runtime dependencies. It exports four entry points: `@topolab
 
 Call `load()` once before any function that needs the module; afterwards every CPU function is a plain synchronous call. `pointCloud` works without the module, and `GpuSinkhorn` does not need `load()`.
 
-Without an argument, `load()` reads `ot.wasm` next to the package's code. `load(source)` also accepts a URL (or its string), a `Request`, a `Response` or a promise of one, the bytes, or a compiled `WebAssembly.Module`.
+Without an argument, `load()` reads `ot.wasm` next to the package's code. `load(source)` also accepts a URL (or its string), a `Request`, a `Response` or a promise of one, the bytes (an `ArrayBuffer`, a typed array or a `DataView`), or a compiled `WebAssembly.Module`. In Node a file path is not a URL and is refused with a `TypeError`: pass `pathToFileURL(path)` or the bytes.
 
 - Calling `load()` again while a load is in progress or done returns the same promise and ignores its argument. A failed load is not kept, so a later call can retry with a corrected source.
 - `isLoaded()` tells whether a load has resolved and no `unload()` followed. `version()` returns the loaded module's version, equal to the package's.
@@ -51,6 +51,16 @@ export default defineConfig({
 });
 ```
 
+### Content Security Policy
+
+On a page with a Content Security Policy, compiling the WebAssembly needs `'wasm-unsafe-eval'` in `script-src`, and a worker needs `worker-src` to allow its script. With the binary and the worker served from the page's origin:
+
+```
+Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'
+```
+
+Without `'wasm-unsafe-eval'`, `load()` rejects with the browser's `CompileError`. A binary fetched from another origin also needs that origin in `connect-src`. This was checked in Chromium, Firefox and WebKit.
+
 ### In a Web Worker
 
 A long synchronous computation on the main thread freezes the page, so run large calls in a worker. Load once in the worker and post results back: every result is a plain object of typed arrays, numbers and booleans, so `postMessage` and `structuredClone` keep all of it. The worker has its own instance of the module, separate from the page's.
@@ -62,17 +72,21 @@ import { load, pairwiseCost, emd } from "@topolab/ot";
 const ready = load();
 
 self.onmessage = async (event: MessageEvent) => {
-  await ready;
-  const { x, y, a, b } = event.data;
-  const result = emd(a, b, pairwiseCost(x, y));
-  self.postMessage(result, [result.plan.buffer]); // plan, u, v, mass and support share one buffer
+  try {
+    await ready; // a failed load rejects here, and is reported like any other error
+    const { x, y, a, b } = event.data;
+    const result = emd(a, b, pairwiseCost(x, y));
+    self.postMessage(result, [result.plan.buffer]); // plan, u, v, mass and support share one buffer
+  } catch (error) {
+    self.postMessage({ error: String(error) });
+  }
 };
 ```
 
 ```ts
 // main.ts
 const worker = new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
-worker.onmessage = (event) => console.log(event.data.cost);
+worker.onmessage = (event) => console.log(event.data.error ?? event.data.cost);
 worker.postMessage({ x, y, a, b });
 ```
 

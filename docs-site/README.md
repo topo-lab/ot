@@ -1,8 +1,7 @@
 # docs-site: the topolab OT documentation
 
 The documentation of topolab OT (`@topolab/ot`) on Astro + Starlight, served at topolab.ai/ot/docs/. It lives in the library
-repository (records decision 0013), so a change to the API and its documentation land together; it was the separate
-repository topo-lab/ot-docs until 2026-11-01, and its history came along.
+repository, so a change to the API and its documentation land together.
 
 - `content/`: the pages (`nav.json` is the sidebar); `src/integrations/shared-content.mjs` copies them into
   `src/content/docs/` at build and dev time (git-ignored), so edit `content/`, never the copy.

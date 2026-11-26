@@ -7,7 +7,7 @@ description: Fixed-support entropic barycenters by iterative Bregman projection,
 
 `p = argmin_p Σ_k λ_k OT_ε(p, b_k)`
 
-where `hists` holds the histograms `b_1 … b_k` as a k × n row-major array, all of one mass, `M` is the n × n cost matrix between the support points and `weights` holds `λ_1 … λ_k`.
+where `hists` holds the histograms `b_1 … b_k` as a k × n row-major array, all of one mass, `M` is the n × n cost matrix between the support points and `weights` holds `λ_1 … λ_k`: non-negative with a positive total, and normalised to sum 1, so only their ratios matter (`[1, 1]` gives the same barycenter as `[0.5, 0.5]`).
 
 ```ts
 import { barycenter, load, pairwiseCost, pointCloud } from "@topolab/ot";
@@ -34,7 +34,7 @@ The default is iterative Bregman projection (Benamou et al. 2015; Cuturi and Dou
 `debiased: true` computes the debiased barycenter of Janati et al. (2020), which removes the entropic shrinkage, in the log domain.
 
 :::caution[Experimental]
-The debiased barycenter is not under the 1e-7 POT claim. On 16 smooth-histogram cases with 3- and 5-point 1-D supports at ε = 0.01 and 0.05, fifteen POT references pass the stopping, mass and doubled-budget drift checks and agree to 1e-7; one fails that acceptance rule and is kept unresolved. A separate ε = 0.5 reference changes by about 0.0099 between 10,000 and 20,000 iterations, so it supplies no accepted oracle. Small-support agreement does not establish general debiased stability: check `converged` on your data.
+The debiased barycenter is outside the 1e-7 agreement with POT stated for plain IBP. It agrees with POT's `barycenter_debiased` to 1e-7 on small smooth 1-D cases (3 and 5 support points, ε = 0.01 and 0.05) that converge, and differs by up to about 2e-4 on cases that do not converge within the budget. Check `converged` on your data.
 :::
 
 ## Options
@@ -56,4 +56,4 @@ The debiased barycenter is not under the 1e-7 POT claim. On 16 smooth-histogram 
 | `change`     | L¹ change of the histogram in the last iteration; `Infinity` after a single one.                             |
 | `residual`   | Largest L¹ marginal residual of the couplings (and, debiased, of the self-coupling) at the returned iterate. |
 
-When `maxIter` runs out, `barycenter` returns the last iterate with `converged: false`. The example above at the default `tol: 1e-10` is such a case: after 10,000 iterations its residual is about 1.2e-7. Histograms of different masses are an error; zero-weight histograms do not contribute to the geometric mean.
+When `maxIter` runs out, `barycenter` returns the last iterate with `converged: false`. The example above with the default `tol: 1e-10` instead of `1e-6` is such a case: after 10,000 iterations its residual is about 1.2e-7 (with `tol: 1e-6` it converges in 2,805 iterations). Histograms of different masses are an error; zero-weight histograms do not contribute to the geometric mean.

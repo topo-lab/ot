@@ -30,7 +30,7 @@ The exact Wasserstein distance of order q between diagrams (Mileyko et al. 2011)
 - The finite points are solved exactly as a diagonal-augmented transport problem by network simplex. Its dense cost matrix has `(n + 1)(m + 1)` entries; above 16,777,216 entries (128 MiB of f64 costs) the call throws a `RangeError` without a code, before the matrix is allocated. Diagrams with only essential points, or with points on one side only, do not build that matrix.
 - Distances between points and to the diagonal are computed without overflow or underflow wherever they are representable, so very large or very small coordinates keep their optimal matching.
 - The distance is returned only when the powers it is summed from are representable as doubles. A distance to the power `order` that overflows, or a sum of powers below 2⁻⁹⁴⁰ while the diagrams differ, throws a `RangeError` that says which. Because `W_q(kD, kE) = k · W_q(D, E)`, scaling the diagrams (down for an overflow, up for an underflow) or a lower `order` brings the powers into range.
-- Powers are musl's `pow`, so `diagramWasserstein` gives the same bits and the same matching as `@topolab/tda`'s on every target.
+- Both packages run the same code, with musl's `pow` for the powers, so `diagramWasserstein` gives the same bits and the same matching as `@topolab/tda`'s.
 
 ## `diagramBottleneck`
 
