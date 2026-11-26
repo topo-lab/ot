@@ -141,6 +141,11 @@ export function cloud(v: unknown, name: string): number {
   return coords.length / d;
 }
 
+/** A `RangeError` naming the first entry of `v` that is not finite (`name[i]`). */
+export function finite(v: ArrayLike<number>, name: string): void {
+  for (let i = 0; i < v.length; i++) if (!Number.isFinite(v[i])) throw new RangeError(`${name}[${i}] must be finite, got ${v[i]}`);
+}
+
 /** `length` must be `expected`. */
 export function sized(length: number, expected: number, name: string, what: string): void {
   if (length !== expected) throw new RangeError(`${name} must have ${what} (${expected}), got length ${length}`);

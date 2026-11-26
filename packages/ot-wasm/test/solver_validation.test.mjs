@@ -129,7 +129,7 @@ test("derived numerical overflow is rejected by experimental solvers", () => {
 });
 
 test("CPU wasm rejects unbounded scaling schedules, invalid ratios and nonfinite stopping tolerances", () => {
-  for (const a of [H, [0.4, 0.6]]) assert.throws(() => sinkhorn(a, H, C, { reg: 0.1, epsilonScaling: 1 - 1e-12 }), { name: "RangeError", message: /^invalid parameter epsilonScaling \(ε schedule over 1024 levels\)=/ });
+  for (const a of [H, [0.4, 0.6]]) assert.throws(() => sinkhorn(a, H, C, { reg: 0.1, epsilonScaling: 1 - 1e-12 }), { name: "RangeError", message: /^invalid parameter epsilonScaling \(from the cost spread down to reg the ε schedule exceeds 1024 levels; use a larger reg, a smaller epsilonScaling or 0\)=/ });
   assert.throws(() => sinkhornUnbalanced(H, H, C, { reg: 0.1, regM: 1, epsilonScaling: 1 - 1e-12 }), { name: "RangeError", message: /1024/ });
   // a ratio of 1 or more, or a negative or NaN one, was silently "no scaling" before 0.2.0
   for (const epsilonScaling of [-0.5, 1, 2, NaN, Infinity]) {

@@ -69,7 +69,7 @@ test("emd takes plain arrays; arguments out of range are RangeErrors, the pivot 
   assert.throws(() => api.emd([], [], []), { name: "RangeError", message: "a is empty" });
   const w4 = [0.1, 0.2, 0.3, 0.4], c44 = Array.from({ length: 16 }, (_, e) => (e * 7) % 11);
   assert.ok(api.emd(w4, w4, c44).pivots > 1);
-  assert.throws(() => api.emd(w4, w4, c44, { maxPivots: 1 }), (e) => e.constructor === Error && e.message === "iteration limit reached before optimality");
+  assert.throws(() => api.emd(w4, w4, c44, { maxPivots: 1 }), (e) => e.constructor === Error && e.message === "the pivot limit (maxPivots 1) was reached before optimality");
   assert.throws(() => api.emd("ab", [1], [1]), { name: "TypeError", message: "a must be a Float64Array or an array of numbers, got string ab" });
   assert.throws(() => api.emd([1], [1], [1], 5), { name: "TypeError", message: "opts must be an object, got number 5" });
   for (const bad of [-1, 0.5, NaN, Infinity, 2 ** 32]) assert.throws(() => api.emd([1], [1], [0], { maxPivots: bad }), { name: "RangeError", message: new RegExp(`^maxPivots must be an integer from 0 to 4294967295, got ${bad}`) });

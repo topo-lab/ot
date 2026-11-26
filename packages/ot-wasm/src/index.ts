@@ -13,7 +13,7 @@
  */
 import * as raw from "../pkg/ot_wasm.js";
 import { need, onUnload, wasmMemory } from "./load.js";
-import { bool, cloud, f64, kind, num, oneOf, options, sized, typedName, u32, vec } from "./check.js";
+import { bool, cloud, f64, finite, kind, num, oneOf, options, sized, typedName, u32, vec } from "./check.js";
 import type { PointCloud, Vec } from "./check.js";
 
 export { load, unload, isLoaded } from "./load.js";
@@ -86,6 +86,8 @@ export function pairwiseCost(x: PointCloud, y: PointCloud, opts?: PairwiseCostOp
   cloud(x, "x");
   cloud(y, "y");
   if (y.d !== x.d) throw new RangeError(`y.d must equal x.d (${x.d}), got ${y.d}`);
+  finite(x.coords, "x.coords");
+  finite(y.coords, "y.coords");
   const o = options<PairwiseCostOptions>(opts, "opts", "pairwiseCost", ["metric", "p"]);
   const metric = o.metric === undefined ? "sqeuclidean" : oneOf(o.metric, "metric", METRICS);
   const p = o.p === undefined ? 2 : num(o.p, "p");
@@ -340,7 +342,8 @@ export function emd(a: Vec, b: Vec, M: Vec, opts?: EmdOptions): EmdResult {
   heap.set(M, scratch + n + m);
   const k = raw.emd_run(n, m, l, maxPivots);
   if (k < 0) {
-    const message = raw.emd_error();
+    // the solver's own limit is the pivot guard of the options
+    const message = raw.emd_error().replace("iteration limit reached", `the pivot limit (maxPivots ${maxPivots || "default, 100 · (n + m) · max(n, m)"}) was reached`);
     if (scratchLen > KEEP) {
       raw.emd_reserve(0);
       scratchLen = 0;
@@ -352,7 +355,7 @@ export function emd(a: Vec, b: Vec, M: Vec, opts?: EmdOptions): EmdResult {
   // [cost, pivots, k, support (k), mass (k), u (n), v (m)]
   const s = scratch + n + m + l;
   // The arrays are views of one buffer, [mass | u | v | plan] then support:
-  // one allocation instead of four (at n = 8, 0.67 µs a call instead of 0.80).
+  // one allocation instead of four.
   const f = k + n + m + n * m;
   const buffer = new ArrayBuffer(8 * f + 4 * k);
   const values = new Float64Array(buffer, 0, f);
@@ -488,6 +491,10 @@ const uniform = (n: number): Float64Array => new Float64Array(n).fill(1);
 export function wasserstein1d(x: Vec, y: Vec, opts?: Wasserstein1dOptions): number {
   need();
   const X = f64(x, "x"), Y = f64(y, "y");
+  if (X.length === 0) throw new RangeError("x is empty");
+  if (Y.length === 0) throw new RangeError("y is empty");
+  finite(X, "x");
+  finite(Y, "y");
   const o = options<Wasserstein1dOptions>(opts, "opts", "wasserstein1d", ["a", "b", "p"]);
   const A = o.a === undefined ? uniform(X.length) : f64(o.a, "a");
   const B = o.b === undefined ? uniform(Y.length) : f64(o.b, "b");
@@ -520,6 +527,9 @@ export function slicedWasserstein(x: PointCloud, y: PointCloud, opts: SlicedWass
   const o = options<SlicedWassersteinOptions>(opts, "opts", "slicedWasserstein", ["projections", "a", "b", "p"]);
   const P = f64(o.projections, "projections");
   if (P.length === 0 || P.length % x.d !== 0) throw new RangeError(`projections must hold a positive whole number of directions of ${x.d} coordinates, got length ${P.length}`);
+  finite(x.coords, "x.coords");
+  finite(y.coords, "y.coords");
+  finite(P, "projections");
   const A = o.a === undefined ? uniform(n) : f64(o.a, "a");
   const B = o.b === undefined ? uniform(m) : f64(o.b, "b");
   sized(A.length, n, "a", "one weight per point of x");
@@ -615,8 +625,12 @@ export function barycenter(hists: Vec, n: number, M: Vec, weights: Vec, opts: Ba
   const maxIter = o.maxIter === undefined ? 10000 : u32(o.maxIter, "maxIter", 1);
   const tol = o.tol === undefined ? 1e-10 : num(o.tol, "tol");
   const debiased = o.debiased !== undefined && bool(o.debiased, "debiased");
+  const H = f64(hists, "hists"), W = f64(weights, "weights");
+  if (H.length === 0 || H.length % n !== 0)
+    throw new RangeError(`hists must hold whole histograms of n = ${n} bins (a positive multiple of ${n} entries), got length ${H.length}`);
+  sized(W.length, H.length / n, "weights", "one weight per histogram");
   // [iterations, converged, change, residual, barycenter (n)]
-  const out = raw.barycenter_detailed(f64(hists, "hists"), n, f64(M, "M"), f64(weights, "weights"), reg, maxIter, tol, debiased);
+  const out = raw.barycenter_detailed(H, n, f64(M, "M"), W, reg, maxIter, tol, debiased);
   return { iterations: out[0], converged: out[1] === 1, change: out[2], residual: out[3], barycenter: out.subarray(4) };
 }
 
@@ -690,6 +704,13 @@ export interface DiagramMatching {
 
 const unpackMatching = (out: Float64Array): DiagramMatching => ({ distance: out[0], matching: Int32Array.from(out.subarray(1)) });
 
+/** A diagram: `[birth, death, …]`, an even number of entries. */
+function diagram(v: Vec, name: string): Float64Array {
+  const d = f64(v, name);
+  if (d.length % 2 !== 0) throw new RangeError(`${name} must hold (birth, death) pairs, an even number of entries, got length ${d.length}`);
+  return d;
+}
+
 /**
  * The exact Wasserstein distance of order `order` between two persistence
  * diagrams of one homology dimension, each a flat `[birth, death, …]`
@@ -712,13 +733,13 @@ export function diagramWasserstein(D: Vec, E: Vec, opts: DiagramWassersteinOptio
   const o = options<DiagramWassersteinOptions>(opts, "opts", "diagramWasserstein", ["order", "internalP"]);
   const order = num(o.order, "order");
   const internalP = o.internalP === undefined ? Infinity : num(o.internalP, "internalP");
-  return unpackMatching(raw.persistence_wasserstein(f64(D, "D"), f64(E, "E"), order, internalP));
+  return unpackMatching(raw.persistence_wasserstein(diagram(D, "D"), diagram(E, "E"), order, internalP));
 }
 
 /** The exact bottleneck distance (L∞ ground metric) between two persistence diagrams of one homology dimension, with an optimal matching. */
 export function diagramBottleneck(D: Vec, E: Vec): DiagramMatching {
   need();
-  return unpackMatching(raw.persistence_bottleneck(f64(D, "D"), f64(E, "E")));
+  return unpackMatching(raw.persistence_bottleneck(diagram(D, "D"), diagram(E, "E")));
 }
 
 // ---------------------------------------------------------------- WebGPU

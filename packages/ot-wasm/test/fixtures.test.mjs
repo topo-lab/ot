@@ -320,14 +320,20 @@ test("errors name the parameter: RangeError from every export", () => {
   range(() => api.slicedWasserstein({ coords: Float64Array.of(0, 1), d: 2 }, { coords: Float64Array.of(0, 1), d: 2 }, { projections: [1] }), "projections must hold a positive whole number of directions of 2 coordinates, got length 1");
   range(() => api.slicedWasserstein({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(0), d: 1 }, { projections: [1], b: [1, 2] }), "b must have one weight per point of y (1), got length 2");
   range(() => api.sinkhornUnbalanced(H, H, C, { reg: 1, regM: 0 }), "invalid parameter regM=0");
-  range(() => api.barycenter([1], 2, C, [1], { reg: 1 }), "hists: expected length 2, got 1");
+  range(() => api.barycenter([1], 2, C, [1], { reg: 1 }), "hists must hold whole histograms of n = 2 bins (a positive multiple of 2 entries), got length 1");
+  range(() => api.barycenter([1, 0, 0, 1], 2, C, [1], { reg: 1 }), "weights must have one weight per histogram (2), got length 1");
   range(() => api.gromovWasserstein(C, C, H, H, { reg: 0 }), "invalid parameter reg=0");
   range(() => api.gromovWasserstein(C, [0], H, H, { reg: 1 }), "C2: expected length 4, got 1");
   range(() => api.diagramWasserstein([2, 1], [], { order: 1 }), /^D: diagram points/);
   range(() => api.diagramWasserstein([], [2, 1], { order: 1 }), /^E: diagram points/);
   range(() => api.diagramWasserstein([], [], { order: 0.5 }), "invalid parameter order=0.5");
   range(() => api.diagramWasserstein([], [], { order: 1, internalP: 0.5 }), "invalid parameter internalP=0.5");
-  range(() => api.diagramBottleneck([], [0]), "E: expected length 0, got 1");
+  range(() => api.diagramBottleneck([], [0]), "E must hold (birth, death) pairs, an even number of entries, got length 1");
+  range(() => api.wasserstein1d([], [1]), "x is empty");
+  range(() => api.wasserstein1d([0, NaN], [1]), "x[1] must be finite, got NaN");
+  range(() => api.pairwiseCost({ coords: Float64Array.of(0, 1, NaN, 2), d: 2 }, { coords: Float64Array.of(1, 1), d: 2 }), "x.coords[2] must be finite, got NaN");
+  range(() => api.slicedWasserstein({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(0), d: 1 }, { projections: [NaN] }), "projections[0] must be finite, got NaN");
+  range(() => api.sinkhorn([0.25, 0.25, 0.25, 0.25], [0.25, 0.25, 0.25, 0.25], new Float64Array(16).map((_, i) => ((i >> 2) - (i & 3)) ** 2 / 9), { reg: 5e-324 }), /^invalid parameter epsilonScaling \(from the cost spread down to reg the ε schedule exceeds 1024 levels; use a larger reg, a smaller epsilonScaling or 0\)=0\.5$/);
   assert.match(api.version(), /^\d+\.\d+\.\d+/);
   // number[] inputs are accepted everywhere (f64 conversion path)
   assert.ok(Math.abs(api.wasserstein1d([0], [3], { a: [1], b: [1], p: 2 }) - 9) < 1e-14);

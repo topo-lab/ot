@@ -31,7 +31,8 @@ pub const COMMON: Names = &[
     ("epsilon_scaling", "epsilonScaling"),
     (
         "epsilon_scaling_schedule_exceeds_1024",
-        "epsilonScaling (ε schedule over 1024 levels)",
+        "epsilonScaling (from the cost spread down to reg the ε schedule exceeds 1024 levels; \
+         use a larger reg, a smaller epsilonScaling or 0)",
     ),
     ("reg_numerical_range", "reg (M/reg overflows)"),
 ];
