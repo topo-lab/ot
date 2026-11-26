@@ -36,11 +36,13 @@ The exact Wasserstein distance of order q between diagrams (Mileyko et al. 2011)
 
 The exact bottleneck distance with the L∞ ground metric (Edelsbrunner and Harer 2010), by threshold matching with a geometric neighbour oracle (Efrat et al. 2001) and the diagonal reduction, k-d tree with deletions and exact search after bisection of Kerber et al. (2017).
 
+Distances between finite points and to the diagonal never overflow. A finite distance that a double cannot hold, between matched essential points about `1e308` apart, throws the same `RangeError` as `diagramWasserstein` (`a distance overflows: scale the diagrams down`), so `Infinity` always means unmatched essential parts.
+
 ## The result
 
 Both return `{ distance, matching }`:
 
-- `distance` is `Infinity` when the essential parts cannot be matched: essential points are matched only among their own kind, by their finite coordinate, and different counts give `Infinity`, as in GUDHI and Hera.
+- `distance` is `Infinity` only when the essential parts cannot be matched: essential points are matched only among their own kind, by their finite coordinate, and different counts give `Infinity`, as in GUDHI and Hera.
 - `matching` is `[i0, j0, i1, j1, …]`, indices of points of `D` and `E`, with `-1` for the diagonal. It is empty when `distance` is `Infinity`.
 
 ## Accuracy

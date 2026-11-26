@@ -698,6 +698,30 @@ fn persistence_validation() {
         wasserstein(&[-1e308, 1e308], &[], 1.0, 1.0).unwrap_err(),
         OtError::Unrepresentable("a distance overflows: scale the diagrams down")
     );
+    // matched essential points 2e308 apart: a finite bottleneck distance that
+    // overflows, refused like W_1's, not the +∞ of unmatched essential parts
+    for (d, e) in [
+        ([-1e308, inf], [1e308, inf]),
+        ([-inf, -1e308], [-inf, 1e308]),
+    ] {
+        assert_eq!(
+            bottleneck(&d, &e).unwrap_err(),
+            OtError::Unrepresentable("a distance overflows: scale the diagrams down")
+        );
+        assert_eq!(
+            wasserstein(&d, &e, 1.0, inf).unwrap_err(),
+            OtError::Unrepresentable("a distance overflows: scale the diagrams down")
+        );
+    }
+    let unmatched = bottleneck(&[0.0, inf], &[]).unwrap();
+    assert!(unmatched.distance == inf && unmatched.matching.is_empty());
+    // finite points never overflow: the diagonal distance is halved first
+    assert_eq!(
+        bottleneck(&[-1.7e308, 1.7e308], &[1.7e308, 1.7e308])
+            .unwrap()
+            .distance,
+        1.7e308
+    );
     // powers that underflow while the diagrams differ: refused, not 0
     // (the distances are 0.005 and 5e-201)
     let underflow = OtError::Unrepresentable(

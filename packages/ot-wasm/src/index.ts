@@ -713,7 +713,7 @@ export interface DiagramWassersteinOptions {
 
 /** Result of the diagram distances. */
 export interface DiagramMatching {
-  /** The distance; `Infinity` when the essential parts cannot be matched. */
+  /** The distance; `Infinity` only when the essential parts cannot be matched. */
   distance: number;
   /** Matched pairs as `[i0, j0, i1, j1, …]` (indices of points of `D` and `E`), `-1` for the diagonal. Empty when `distance` is `Infinity`. */
   matching: Int32Array;
@@ -753,7 +753,15 @@ export function diagramWasserstein(D: Vec, E: Vec, opts: DiagramWassersteinOptio
   return unpackMatching(raw.persistence_wasserstein(diagram(D, "D"), diagram(E, "E"), order, internalP));
 }
 
-/** The exact bottleneck distance (L∞ ground metric) between two persistence diagrams of one homology dimension, with an optimal matching. */
+/**
+ * The exact bottleneck distance (L∞ ground metric) between two persistence
+ * diagrams of one homology dimension, with an optimal matching. Essential
+ * points are matched as by {@link diagramWasserstein}, and differing counts
+ * give `Infinity`. Distances between finite points and to the diagonal
+ * never overflow; a finite distance that a double cannot hold (matched
+ * essential points about `1e308` apart) throws a `RangeError`, as
+ * {@link diagramWasserstein} does.
+ */
 export function diagramBottleneck(D: Vec, E: Vec): DiagramMatching {
   need();
   return unpackMatching(raw.persistence_bottleneck(diagram(D, "D"), diagram(E, "E")));

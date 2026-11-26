@@ -78,6 +78,14 @@ test("real wasm diagram distances return a value only when its powers are repres
   assert.equal(diagramWasserstein([0, 1e-200], [0, 1e-200], { order: 2 }).distance, 0);
   // The bottleneck distance of a point whose death − birth overflows.
   assert.equal(diagramBottleneck([-1e308, 1e308], []).distance, 1e308);
+  // Matched essential points 2e308 apart: refused as in W_1, not the Infinity of unmatched essential parts.
+  const far = { name: "RangeError", message: "a distance overflows: scale the diagrams down" };
+  assert.throws(() => diagramBottleneck([-1e308, Infinity], [1e308, Infinity]), far);
+  assert.throws(() => diagramBottleneck([-Infinity, -1e308], [-Infinity, 1e308]), far);
+  assert.throws(() => diagramWasserstein([-1e308, Infinity], [1e308, Infinity], { order: 1 }), far);
+  const unmatched = diagramBottleneck([0, Infinity], []);
+  assert.equal(unmatched.distance, Infinity);
+  assert.equal(unmatched.matching.length, 0);
   // The same point in W_1: its distance to the diagonal is scaled, not refused.
   assert.equal(diagramWasserstein([-1e308, 1e308], [], { order: 1 }).distance, 1e308);
 });

@@ -384,6 +384,12 @@ fn power_overflow(order: f64) -> OtError {
 pub const POWER_SUM_FLOOR: f64 = f64::from_bits((1023 - 940) << 52);
 
 /// Exact bottleneck distance between two diagrams (`L_∞` ground metric).
+///
+/// `+∞` means only that the essential parts cannot be matched (different
+/// numbers of essential points of a kind). A finite distance that a double
+/// cannot hold (essential points about `1e308` apart) is
+/// [`OtError::Unrepresentable`], as in [`wasserstein`]; distances between
+/// finite points and to the diagonal never overflow.
 pub fn bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<DiagramMatching, OtError> {
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(11);
@@ -396,6 +402,11 @@ pub fn bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<DiagramMatching, OtError
         });
     };
     let ess = gaps.iter().fold(0.0_f64, |a, &g| a.max(g));
+    // a gap between matched essential points that overflows is a finite
+    // distance, not the +∞ of unmatched essential parts
+    if !ess.is_finite() {
+        return Err(power_overflow(1.0));
+    }
     let (fin, pairs) = Bottleneck::new(&x.pts, &y.pts).solve();
     for (i, j) in pairs {
         matching.push((i.map(|i| x.idx[i]), j.map(|j| y.idx[j])));
