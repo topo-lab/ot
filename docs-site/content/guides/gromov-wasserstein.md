@@ -11,7 +11,7 @@ description: Entropic Gromov–Wasserstein between two spaces given by symmetric
 
 `Σ_ijkl (C1_ik − C2_jl)² P_ij P_kl`
 
-over couplings `P` of `a` and `b` (Mémoli 2011), by the projected-gradient scheme of Peyré, Cuturi and Solomon (2016): each outer step solves an entropic OT problem whose cost is the gradient of the objective, computed with two matrix products instead of O(n²m²) work.
+over couplings `P` of `a` and `b` [@mémoli-2011], by a projected-gradient scheme [@peyré-cuturi-and-solomon-2016]: each outer step solves an entropic OT problem whose cost is the gradient of the objective, computed with two matrix products instead of O(n²m²) work.
 
 ```ts
 import { gromovWasserstein, load, pairwiseCost, pointCloud } from "@topolab/ot";

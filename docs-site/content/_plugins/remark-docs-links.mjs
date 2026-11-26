@@ -1,6 +1,6 @@
 /**
  * Shared by both renderers. Pages link to each other with root-relative docs paths ("/guides/exact-ot/",
- * "/references/#licences"): the path below the docs root, with a trailing slash. Each renderer mounts the
+ * "/licences/"): the path below the docs root, with a trailing slash. Each renderer mounts the
  * docs somewhere else, so this plugin rewrites those links:
  *
  *   prefix         what to put in front of the path ("/ot/docs/" for Starlight under /ot/docs/, "/" at a root)

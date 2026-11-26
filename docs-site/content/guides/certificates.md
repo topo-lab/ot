@@ -54,4 +54,4 @@ The certificate fails closed: a non-finite input or tolerance is a violation or 
 
 ## Method
 
-Complementary slackness for minimum-cost flow (Ahuja, Magnanti and Orlin 1993, Ch. 9); the reduced costs use TwoSum, the error-free sum (Knuth 1997, §4.2.2). The same check certifies `emd`'s output in the package's tests, including randomised property tests and exact optima from integer min-cost flow.
+Complementary slackness for minimum-cost flow [@ahuja-magnanti-and-orlin-1993, Ch. 9]; the reduced costs use TwoSum, the error-free sum [@knuth-1997, §4.2.2]. The same check certifies `emd`'s output in the package's tests, including randomised property tests and exact optima from integer min-cost flow.

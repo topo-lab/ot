@@ -23,7 +23,7 @@ Each diagram is a flat `[birth, death, …]` array of the pairs of one homology 
 
 ## `diagramWasserstein`
 
-The exact Wasserstein distance of order q between diagrams (Mileyko et al. 2011), with an `L_p` ground metric between points.
+The exact Wasserstein distance of order q between diagrams [@mileyko-mukherjee-and-harer-2011], with an `L_p` ground metric between points.
 
 - `order` (q) is required, finite and at least 1, because libraries differ: GUDHI defaults to 1, Dionysus and giotto-tda to 2.
 - `internalP` (p) is the ground metric, at least 1 or `Infinity`; the default `Infinity` is GUDHI's.
@@ -34,7 +34,7 @@ The exact Wasserstein distance of order q between diagrams (Mileyko et al. 2011)
 
 ## `diagramBottleneck`
 
-The exact bottleneck distance with the L∞ ground metric (Edelsbrunner and Harer 2010), by threshold matching with a geometric neighbour oracle (Efrat et al. 2001) and the diagonal reduction, k-d tree with deletions and exact search after bisection of Kerber et al. (2017).
+The exact bottleneck distance with the L∞ ground metric [@edelsbrunner-and-harer-2010], by threshold matching with a geometric neighbour oracle [@efrat-itai-and-katz-2001] and diagonal reduction, a k-d tree with deletions and exact search after bisection [@kerber-morozov-and-nigmetov-2017].
 
 Distances between finite points and to the diagonal never overflow. A finite distance that a double cannot hold, between matched essential points about `1e308` apart, throws the same `RangeError` as `diagramWasserstein` (`a distance overflows: scale the diagrams down`), so `Infinity` always means unmatched essential parts.
 

@@ -122,6 +122,14 @@ header .social-icons::after {
     color: var(--plan);
     text-decoration-color: var(--plan);
   }
+  /* Numbered citations (src/plugins/remark-citations.mjs): [12], the number links to the References entry. */
+  .sl-markdown-content a.cite {
+    text-decoration: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .sl-markdown-content a.cite:hover {
+    text-decoration: underline;
+  }
   .sl-markdown-content code:not(:where(.not-content *, pre *)) {
     background: none;
     padding: 0;

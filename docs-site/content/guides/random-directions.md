@@ -31,10 +31,10 @@ randomDirections(2, 3, { seed: 42 }).length; // 6
 
 ## Method
 
-- The generator is xoshiro128** (Blackman and Vigna 2021), seeded by SplitMix with the 32-bit MurmurHash3 finaliser (Steele et al. 2014).
+- The generator is xoshiro128** [@blackman-and-vigna-2021], seeded by SplitMix with the 32-bit MurmurHash3 finaliser [@steele-lea-and-flood-2014].
 - Disc points are drawn by rejection from pairs of 32-bit outputs scaled to [−1, 1).
-- d = 1 gives ±1; d = 2 normalises a uniform point of the unit disc; d = 3 maps it to the sphere by Marsaglia's method (Marsaglia 1972); d ≥ 4 normalises standard normals from the polar method (Marsaglia and Bray 1964).
-- The logarithm of the polar method is fdlibm's (`e_log.c`, translated to Rust), not the host's `Math.log`, which V8 computes differently on arm64 than on x86-64. So the output does not depend on the host's logarithm: a seed gives the same bits wherever it runs.
+- d = 1 gives ±1; d = 2 normalises a uniform point of the unit disc; d = 3 maps it to the sphere by the disc-to-sphere map [@marsaglia-1972]; d ≥ 4 normalises standard normals from the polar method [@marsaglia-and-bray-1964].
+- The logarithm of the polar method is fdlibm's (`e_log.c` [@sun-microsystems-1993], translated to Rust), not the host's `Math.log`, which V8 computes differently on arm64 than on x86-64. So the output does not depend on the host's logarithm: a seed gives the same bits wherever it runs.
 
 ## What was checked
 

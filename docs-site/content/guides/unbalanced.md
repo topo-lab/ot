@@ -7,7 +7,7 @@ description: sinkhornUnbalanced, entropic transport with KL penalties on the mar
 
 `min_P ⟨P, M⟩ + ε KL(P | a ⊗ b) + ρ KL(P1 | a) + ρ KL(Pᵀ1 | b)`
 
-with `ε = reg` and `ρ = regM` (POT's `reg_m`). `regM` sets how expensive it is to create or destroy mass rather than move it. The solver is the scaling algorithm of Chizat et al. (2018): the balanced log-domain update damped by ρ / (ρ + ε), on the same stabilised kernel as `sinkhorn`, over-relaxed.
+with `ε = reg` and `ρ = regM` (POT's `reg_m`). `regM` sets how expensive it is to create or destroy mass rather than move it. The solver is the unbalanced scaling algorithm [@chizat-et-al-2018]: the balanced log-domain update damped by ρ / (ρ + ε), on the same stabilised kernel as `sinkhorn`, over-relaxed.
 
 ```ts
 import { sinkhornUnbalanced, sinkhornPlan } from "@topolab/ot";

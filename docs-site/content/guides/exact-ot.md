@@ -36,8 +36,8 @@ if (!ok) throw new Error(`emd result failed certification: ${reason}`);
 
 ## Two algorithms, one result
 
-- **Assignments.** When n = m ≤ 512 and the masses are equal, `emd` first solves the problem as an assignment by Jonker–Volgenant shortest augmenting paths (Jonker and Volgenant 1987). The assignment is kept only with an exact LP certificate; `pivots` is then 0.
-- **Network simplex.** Otherwise `emd` runs a primal network simplex (Orlin 1997) from a greedy feasible forest, with integer masses, block-search pivoting (Grigoriadis 1986) and spanning-tree indices (Kennington and Helgason 1980). A pivot is taken only when the cycle's reduced cost, summed from the cycle's own costs with error-free sums, is certainly negative. The pivot's tree update is derived from LEMON 1.3.1's `NetworkSimplex` (see [References and licences](/references/#licences)).
+- **Assignments.** When n = m ≤ 512 and the masses are equal, `emd` first solves the problem as an assignment by shortest augmenting paths [@jonker-and-volgenant-1987]. The assignment is kept only with an exact LP certificate; `pivots` is then 0.
+- **Network simplex.** Otherwise `emd` runs a primal network simplex [@orlin-1997] from a greedy feasible forest, with integer masses, block-search pivoting [@grigoriadis-1986] and spanning-tree indices [@kennington-and-helgason-1980]. A pivot is taken only when the cycle's reduced cost, summed from the cycle's own costs with error-free sums, is certainly negative. The pivot's tree update is derived from LEMON 1.3.1's `NetworkSimplex` (see [Licences](/licences/)).
 
 ## The result
 
