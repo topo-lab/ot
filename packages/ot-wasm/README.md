@@ -111,7 +111,7 @@ console.log(ot.diagramBottleneck(D, E).distance.toFixed(6));                  //
 | Entropic Gromov–Wasserstein (f32 gradient products for the early outer steps, f64 to the tolerance) | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init); 12 full plans with three shared initial plans; all-f64 run |
 | Persistence-diagram distances: exact `W_q` (`L_p` ground metric, `q ≥ 1`) and exact bottleneck, essential points matched by kind | `ot-core::persistence` | stable | GUDHI `wasserstein_distance` (POT exact) and `bottleneck_distance(e=0)`, Hera bottleneck (δ=0), brute force over partial matchings; metric axioms (proptest) |
 | LP-duality certificate of an exact result (`emdVerify`): feasibility relative to the total mass, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves | `ot-core::certificate` | stable | recorded verdicts and messages; a second implementation in JavaScript on 20,000 random results |
-| Reproducible unit directions on the sphere (`randomDirections`): xoshiro128**, Marsaglia's disc-to-sphere map (d = 3), polar-method normals (d ≥ 4), fdlibm's logarithm, the same bits on every host | `ot-core::directions` | stable | the recorded output of an earlier TypeScript implementation, bit for bit; the reference xoshiro128** stream |
+| Reproducible unit directions on the sphere (`randomDirections`): xoshiro128**, Marsaglia's disc-to-sphere map (d = 3), polar-method normals (d ≥ 4), fdlibm's logarithm, reproducible bit for bit from a seed | `ot-core::directions` | stable | a recorded output, bit for bit; the reference xoshiro128** stream |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver (parity scenarios in headless Chrome) |
 | **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU; imported from `@topolab/ot/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
 
@@ -285,7 +285,10 @@ be an integer from 0 to 4294967295, got 1.5`). A failure inside the engine
 throws an `Error` with the engine's message (the exact solver's pivot guard, a
 WebGPU adapter that is missing, a shader that does not compile), and so does a
 call that needs the module before `load`. Numbers in a message are spelled as
-JavaScript spells them (`String(x)`: `Infinity`, `1e-7`).
+JavaScript spells them (`String(x)`: `Infinity`, `1e-7`). An unknown option
+key is a `TypeError` naming the function and the key (`sinkhorn: unknown option
+"maxiter" (did you mean "maxIter"?)`), and so is an entry of a number array
+that is not a number (`a[1] must be a number, got null`).
 
 ### `TOO_LARGE`: input too large for WebAssembly memory
 
@@ -392,7 +395,7 @@ cannot represent (see Precision).
 - `sinkhornUnbalanced` with `regM: Infinity` is balanced Sinkhorn and
   needs equal masses. It does not restart a stalled cold start on the
   ε-scaling schedule as `sinkhorn` does; use `sinkhorn` for balanced problems.
-- `randomDirections` gives the same bits on every host for a seed (seeds
+- `randomDirections` gives the same bits for a seed wherever it runs (seeds
   that differ by a multiple of 2³² give the same stream): for d ≥ 4 it takes
   fdlibm's logarithm, not `Math.log`, which V8 computes differently on arm64
   than on x86-64.

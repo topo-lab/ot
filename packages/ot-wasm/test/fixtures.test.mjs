@@ -330,6 +330,8 @@ test("errors name the parameter: RangeError from every export", () => {
   range(() => api.diagramWasserstein([], [], { order: 1, internalP: 0.5 }), "invalid parameter internalP=0.5");
   range(() => api.diagramBottleneck([], [0]), "E must hold (birth, death) pairs, an even number of entries, got length 1");
   range(() => api.wasserstein1d([], [1]), "x is empty");
+  range(() => api.sinkhornPlan(H, H, C, [0, NaN], [0, 0], 1), "f[1] must be finite, got NaN");
+  range(() => api.sinkhornPlan(H, H, [0, 1, Infinity, 0], [0, 0], [0, 0], 1), "M[2] must be finite, got Infinity");
   range(() => api.wasserstein1d([0, NaN], [1]), "x[1] must be finite, got NaN");
   range(() => api.pairwiseCost({ coords: Float64Array.of(0, 1, NaN, 2), d: 2 }, { coords: Float64Array.of(1, 1), d: 2 }), "x.coords[2] must be finite, got NaN");
   range(() => api.slicedWasserstein({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(0), d: 1 }, { projections: [NaN] }), "projections[0] must be finite, got NaN");

@@ -174,10 +174,16 @@ export function sinkhorn(a: Vec, b: Vec, M: Vec, opts: SinkhornOptions): Sinkhor
   return { f: r.subarray(5, 5 + n), g: r.subarray(5 + n), cost: r[0], dualValue: r[1], marginalError: r[2], iterations: r[3], converged: r[4] === 1 };
 }
 
-/** The dense entropic plan `P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg)` from the potentials of {@link sinkhorn} or {@link sinkhornUnbalanced}. */
+/**
+ * The dense entropic plan `P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg)` from the potentials of {@link sinkhorn} or
+ * {@link sinkhornUnbalanced}. The potentials and `M` must be finite (a `RangeError` names the first entry that is not).
+ */
 export function sinkhornPlan(a: Vec, b: Vec, M: Vec, f: Vec, g: Vec, reg: number): Float64Array {
   need();
   const aa = f64(a, "a"), bb = f64(b, "b"), cost = f64(M, "M"), ff = f64(f, "f"), gg = f64(g, "g");
+  finite(ff, "f");
+  finite(gg, "g");
+  finite(cost, "M");
   const epsilon = num(reg, "reg"), n = aa.length, m = bb.length;
   if (n > 0 && m > 0 && n * m <= 256 && cost.length === n * m && ff.length === n && gg.length === m) {
     const len = 2 * (n + m) + cost.length;
