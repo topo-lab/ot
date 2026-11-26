@@ -181,9 +181,9 @@ pub fn entropic_gromov_wasserstein(
     let mut plan: Vec<f64> = match &opts.initial_plan {
         None => memory_phase::capacity_collect!((0..n * m).map(|e| (p[e / m] / sp) * q[e % m])),
         Some(initial) => {
-            if initial.len() != n * m {
+            if initial.len() as u64 != crate::util::matrix_len(n, m) {
                 return Err(OtError::Shape {
-                    expected: n * m,
+                    expected: crate::util::matrix_len(n, m),
                     got: initial.len(),
                     what: "initial_plan",
                 });

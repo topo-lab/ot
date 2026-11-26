@@ -7,8 +7,9 @@ use core::fmt;
 pub enum OtError {
     /// A slice had the wrong length.
     Shape {
-        /// Expected length.
-        expected: usize,
+        /// Expected length (a product of sizes, computed in `u64`, so it is
+        /// the true length even where `usize` has 32 bits).
+        expected: u64,
         /// Actual length.
         got: usize,
         /// Which argument.
@@ -31,8 +32,8 @@ pub enum OtError {
     InvalidParameter(&'static str, f64),
     /// The exact solver hit its pivot limit before optimality.
     IterationLimit,
-    /// The problem is infeasible. Not returned since 2026-10-05: the exact
-    /// solver starts from a feasible basis.
+    /// The problem is infeasible. Not returned: the exact solver starts from
+    /// a feasible basis.
     Infeasible,
     /// A persistence diagram has an odd length or a point that is not
     /// `birth ≤ death` (NaN, `death < birth`, `birth = +∞` or `death = −∞`).
@@ -51,7 +52,11 @@ impl OtError {
                 expected,
                 got,
                 what,
-            } => format!("{what}: expected length {expected}, got {got}"),
+            } => format!(
+                "{what}: expected length {}, got {got}",
+                // through `num`: no u64 formatting is linked into the wasm
+                num(*expected as f64)
+            ),
             OtError::Empty(what) => format!("{what} is empty"),
             OtError::InvalidWeights(what) => {
                 format!("{what}: weights must be finite and non-negative")
@@ -122,6 +127,14 @@ mod tests {
             (
                 OtError::InvalidDiagram("dgm1"),
                 "dgm1: diagram points need birth <= death, no NaN, birth < +inf and death > -inf",
+            ),
+            (
+                OtError::Shape {
+                    expected: 1 << 32,
+                    got: 0,
+                    what: "cost",
+                },
+                "cost: expected length 4294967296, got 0",
             ),
         ];
         for (e, msg) in cases {

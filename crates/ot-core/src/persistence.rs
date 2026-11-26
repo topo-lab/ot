@@ -122,7 +122,7 @@ struct Split {
 fn split(d: &[f64], what: &'static str) -> Result<Split, OtError> {
     if d.len() % 2 != 0 {
         return Err(OtError::Shape {
-            expected: d.len() - 1,
+            expected: (d.len() - 1) as u64,
             got: d.len(),
             what,
         });

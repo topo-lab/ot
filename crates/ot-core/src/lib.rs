@@ -56,3 +56,4 @@ pub mod unbalanced;
 pub(crate) mod util;
 
 pub use error::OtError;
+pub use util::matrix_len;

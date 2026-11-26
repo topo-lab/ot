@@ -142,7 +142,7 @@ pub fn barycenter(
     }
     if hists.len() % n != 0 || hists.is_empty() {
         return Err(OtError::Shape {
-            expected: n,
+            expected: n as u64,
             got: hists.len(),
             what: "hists",
         });
@@ -150,7 +150,7 @@ pub fn barycenter(
     let k = hists.len() / n;
     if weights.len() != k {
         return Err(OtError::Shape {
-            expected: k,
+            expected: k as u64,
             got: weights.len(),
             what: "weights",
         });

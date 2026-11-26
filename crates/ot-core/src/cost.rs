@@ -35,14 +35,14 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
     }
     if x.len() % d != 0 {
         return Err(OtError::Shape {
-            expected: (x.len() / d) * d,
+            expected: ((x.len() / d) * d) as u64,
             got: x.len(),
             what: "x",
         });
     }
     if y.len() % d != 0 {
         return Err(OtError::Shape {
-            expected: (y.len() / d) * d,
+            expected: ((y.len() / d) * d) as u64,
             got: y.len(),
             what: "y",
         });
