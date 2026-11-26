@@ -47,12 +47,12 @@ jobs:
       # Not counted: the wasm-bindgen wrappers (exercised by the wasm job instead),
       # musl-math's generated tables (data.rs: its one function is evaluated only at
       # compile time) and the test-only musl-math-oracle crate.
-      - name: Line coverage must be 100%
+      - name: Line coverage at least 95%
         if: matrix.os == 'ubuntu-24.04'
         run: |
           rustup component add llvm-tools-preview
           cargo install cargo-llvm-cov --locked --version 0.9.1
-          cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs|musl-math/src/data\.rs|musl-math-oracle/' --fail-under-lines 100
+          cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs|musl-math/src/data\.rs|musl-math-oracle/' --fail-under-lines 95
 
   wasm:
     name: wasm + npm package

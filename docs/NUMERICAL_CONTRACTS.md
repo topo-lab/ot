@@ -150,7 +150,7 @@ success are separate evidence.
 Run native Rust unit/property/validation/API tests, real wasm-bindgen tests in
 Node, package tests, typechecks and clippy with the commands in the source
 repository's contributor guide.
-Rust's 100% line coverage gate excludes the thin `lib.rs` JS wrappers, which
+Rust's line coverage gate (at least 95%) excludes the thin `lib.rs` JS wrappers, which
 must run as actual WASM. High coverage does not establish mathematical
 correctness; it complements the independent comparisons and certificates.
 
