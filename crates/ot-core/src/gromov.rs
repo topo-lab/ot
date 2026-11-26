@@ -33,8 +33,8 @@
 //! ([`GromovOptions::inner_max_iter`]). [`GromovResult::change`] and
 //! [`GromovResult::marginal_error`] report the last step and the returned
 //! plan's feasibility. The structures must be symmetric (the gradient formula
-//! above assumes it). The 2026-10-04 study compares 12 full plans against
-//! POT with shared initial plans (`test/fixtures/experimental.json`).
+//! above assumes it). Twelve full plans are compared against POT's with
+//! shared initial plans.
 //!
 //! **Mixed precision** ([`GromovOptions::mixed_precision`], default). The
 //! outer iteration is a contraction near its fixed point, so the gradient of

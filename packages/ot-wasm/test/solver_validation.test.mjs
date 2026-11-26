@@ -43,7 +43,7 @@ test("Sinkhorn and divergence certify the reported residual, including zero tole
   assert.equal(d.converged, false);
 });
 
-test("a zero-weight point whose kernel entry overflows gives finite results (issue #11)", () => {
+test("a zero-weight point whose kernel entry overflows gives finite results", () => {
   // Point 1 has no mass and lies far from the others, so at reg 0.001 its
   // kernel diagonal exp(2 f_1 / reg) overflows; it only multiplies zero mass.
   const z = [0.5, 0, 0.5], Mzz = [0, 1, 0.01, 1, 0, 0.81, 0.01, 0.81, 0];

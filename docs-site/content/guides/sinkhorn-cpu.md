@@ -78,7 +78,7 @@ const { divergence, costXY, costXX, costYY, converged, marginalError, iterations
 
 ## Memory
 
-`sinkhorn` works against the dense n × m cost matrix, 8·n·m bytes. In the package's own measurements (reg 0.1, tol 1e-6, uniform weights) it completed at n = m = 8192 in Node, Chrome and WebKit and threw `TOO_LARGE` at 16,384. The [WebGPU solver](/guides/sinkhorn-webgpu/) computes the cost on the fly and needs O(n + m) memory.
+`sinkhorn` works against the dense n × m cost matrix, 8·n·m bytes. In the measurements under [Errors and input limits](/concepts/errors-and-limits/) (reg 0.1, tol 1e-6, uniform weights) it completed at n = m = 8192 in Node, Chrome and WebKit and threw `TOO_LARGE` at 16,384. The [WebGPU solver](/guides/sinkhorn-webgpu/) computes the cost on the fly and needs O(n + m) memory.
 
 ## Accuracy
 

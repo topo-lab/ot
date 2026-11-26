@@ -3,7 +3,7 @@ title: Overview
 description: What topolab OT computes, which parts are stable and which experimental, where it runs and its licence.
 ---
 
-topolab OT is a library for discrete optimal transport that runs in the browser, in Web Workers and in Node.js; its npm package is `@topolab/ot`. A Rust core compiled to WebAssembly does the CPU work in f64; a WebGPU kernel solves entropic problems between point clouds in f32. The TypeScript layer checks arguments and moves typed arrays; it computes nothing itself.
+topolab OT is a library for discrete optimal transport that runs in the browser, in Web Workers and in Node.js; its npm package is `@topolab/ot`. A Rust core compiled to WebAssembly does the CPU work in f64; a WebGPU kernel solves entropic problems between point clouds in f32. The TypeScript layer checks the arguments and passes typed arrays to the engine.
 
 ## What it computes
 

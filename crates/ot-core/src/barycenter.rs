@@ -62,14 +62,12 @@
 //!
 //! **Debiased status (experimental).** On 1-D fixtures with ε ≳ 0.05·diam²
 //! the debiased fixed-point iteration drifts for > 10⁵ iterations, both here
-//! and in POT's `barycenter_debiased` (checked 2026-09-15 with `stopThr=0`:
-//! POT's output still moves by 2e-2 between 20k and 60k iterations). So there
-//! is no general accuracy claim for `debiased = true`. The 2026-10-04 study
-//! adds 15 accepted, independently converged POT comparisons on smooth small
-//! 1-D supports at ε = 0.01 and 0.05; two unresolved reference cases remain
-//! recorded (`scripts/generate_experimental_oracles.py`,
-//! `test/fixtures/experimental.json`). Consult `converged` and the
-//! diagnostics; broader stability remains experimental.
+//! and in POT's `barycenter_debiased` (with `stopThr=0`, POT's output still
+//! moves by 2e-2 between 20k and 60k iterations). So there is no general
+//! accuracy claim for `debiased = true`. On smooth small 1-D supports at
+//! ε = 0.01 and 0.05, the independently converged POT references agree; two
+//! reference cases do not converge. Consult `converged` and the diagnostics;
+//! broader stability remains experimental.
 
 use crate::fastmath::{self, ExpK};
 use crate::kernel::{self, Kernel, TAU};

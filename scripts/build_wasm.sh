@@ -86,8 +86,8 @@ if (!fin || !/^let wasmModule, wasmInstance, wasm;$/m.test(src) || caches.length
   console.error("build_wasm.sh: the wasm-bindgen glue no longer keeps its instance as expected; __ot_unload cannot be added"); process.exit(1);
 }
 const body = ["wasm = undefined;", "wasmInstance = undefined;", "wasmModule = undefined;", ...caches.map((c) => `${c} = null;`)];
-fs.writeFileSync(js, src + "\n/** Added by scripts/build_wasm.sh: forget the instance (`unload()` of @topolab/ot). */\nexport function __ot_unload() {\n" + body.map((l) => `    ${l}\n`).join("") + "}\n");
-fs.appendFileSync(dts, "\n/** Added by scripts/build_wasm.sh: forget the instance (`unload()` of @topolab/ot). */\nexport function __ot_unload(): void;\n");
+fs.writeFileSync(js, src + "\n/** Forgets the instance, for `unload()` of @topolab/ot. */\nexport function __ot_unload() {\n" + body.map((l) => `    ${l}\n`).join("") + "}\n");
+fs.appendFileSync(dts, "\n/** Forgets the instance, for `unload()` of @topolab/ot. */\nexport function __ot_unload(): void;\n");
 console.log(`__ot_unload added (clears ${caches.length} memory views)`);
 ' "$STAGE/ot_wasm.js" "$STAGE/ot_wasm.d.ts"
 node scripts/patch_memory_glue.mjs "$STAGE/ot_wasm.js" "$STAGE/ot_wasm_bg.wasm" "$MAX_MEMORY"

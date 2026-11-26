@@ -55,7 +55,7 @@ impl Kernel {
     /// of overflowing. Between zero-weight points (a point and itself
     /// included) far from the mass, the exponent can exceed ~709 at small
     /// ε; such an entry only ever multiplies a zero weight, and `0 · ∞`
-    /// would make the row sums and the plan statistics NaN (issue #11). An
+    /// would make the row sums and the plan statistics NaN. An
     /// entry that meets a positive weight still overflows the sum or pushes
     /// a scaling out of `[1/τ, τ]`, as an infinite one did.
     pub(crate) fn build(&mut self, cost: &[f64], f: &[f64], g: &[f64], eps: f64, gi: &mut [f64]) {
