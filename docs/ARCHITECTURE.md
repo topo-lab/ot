@@ -23,6 +23,7 @@ ot-wasm/
 │   │   └── benches/solvers.rs  # criterion
 │   ├── musl-math/              # musl's exp, log, pow, hypot in Rust, bit for bit (copy of @topolab/tda's rust/musl-math; UPSTREAM.json, scripts/sync-musl-math.mjs)
 │   ├── musl-math-oracle/       # musl's recorded results (5.2M random cases + edges), checked natively (tests/oracle.rs) and on wasm32 (ot-wasm/tests/musl_math.rs); not linked into the .wasm
+│   ├── memory-phase/           # the wasm module's phase record, checked capacity macros and capacity-overflow panic hook (copy of @topolab/tda's rust/memory-phase; UPSTREAM.json, scripts/sync-memory-phase.mjs)
 │   └── ot-wasm/                # wasm-bindgen surface (flat Float64Array in/out), private to the npm package; errors carry the TypeScript parameter names (api::Names)
 ├── packages/ot-wasm/           # npm package @topolab/ot: entry points `.`, `./experimental`, `./ot.wasm`, `./package.json`
 │   ├── pkg/                    # wasm-bindgen output (built, gitignored; not exported except the binary, as ./ot.wasm)
