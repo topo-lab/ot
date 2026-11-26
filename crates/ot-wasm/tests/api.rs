@@ -165,6 +165,23 @@ fn sinkhorn_paths() {
         msg(sinkhorn_plan(&H, &H, &C2, f, g, 0.0).unwrap_err()),
         "reg must be positive, got 0"
     );
+    // finite potentials whose plan overflows are refused, not returned as ∞
+    for (f, reg) in [([1e300, 0.0], 0.1), ([800.0, 0.0], 1.0)] {
+        assert_eq!(
+            msg(sinkhorn_plan(&H, &H, &C2, &f, &[0.0, 0.0], reg).unwrap_err()),
+            "a plan entry a_i b_j exp((f_i + g_j − M_ij) / reg) overflows: f and g are too large \
+             for this M and reg (pass the potentials of a solve of this problem)"
+        );
+    }
+    assert_eq!(
+        msg(sinkhorn_plan(&[f64::NAN, 0.5], &H, &C2, f, g, 0.5).unwrap_err()),
+        "a: weights must be finite and non-negative"
+    );
+    // an overflowing exponent against a zero weight is an exact 0
+    assert_eq!(
+        sinkhorn_plan(&[0.0, 1.0], &H, &C2, &[800.0, 0.0], &[0.0, 0.0], 1.0).unwrap()[..2],
+        [0.0, 0.0]
+    );
 }
 
 #[test]

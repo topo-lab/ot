@@ -177,7 +177,9 @@ export function sinkhorn(a: Vec, b: Vec, M: Vec, opts: SinkhornOptions): Sinkhor
 
 /**
  * The dense entropic plan `P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg)` from the potentials of {@link sinkhorn} or
- * {@link sinkhornUnbalanced}. The potentials and `M` must be finite (a `RangeError` names the first entry that is not).
+ * {@link sinkhornUnbalanced}. The potentials and `M` must be finite (a `RangeError` names the first entry that is not),
+ * and `a` and `b` finite and non-negative. A plan entry that overflows (finite potentials too large for this `M` and
+ * `reg`, such as `f = [1e300, 0]`) is a `RangeError` too, not `Infinity`.
  */
 export function sinkhornPlan(a: Vec, b: Vec, M: Vec, f: Vec, g: Vec, reg: number): Float64Array {
   need();

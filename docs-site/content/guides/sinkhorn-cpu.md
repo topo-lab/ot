@@ -42,6 +42,8 @@ const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
 | `iterations`    | Sweeps over all ε levels.                                                                                     |
 | `converged`     | True exactly when the finite reported `marginalError` is at most `tol` and `cost` and `dualValue` are finite. |
 
+`sinkhornPlan(a, b, M, f, g, reg)` needs finite potentials and `M` (a `RangeError` names the first entry that is not) and finite, non-negative weights. A plan entry that overflows, from finite potentials too large for this `M` and `reg` (such as `f = [1e300, 0]`), is a `RangeError` too, not `Infinity`.
+
 ## When `converged` is true
 
 `converged` certifies a stopping rule on this problem and tolerance, not accuracy in general. A cheap in-loop residual only triggers a full two-marginal check; a failed check continues within the iteration budget. The check uses the plan that `sinkhornPlan` reconstructs from the exported potentials, with row and column sums accumulated sequentially in index order. A feasible initial plan can therefore converge with `maxIter: 0`. With `tol: 0` only an evaluated residual of exactly zero qualifies: a floating-point certificate, not proof of exact feasibility in real arithmetic. See [Numerical contracts](/concepts/numerical-contracts/).

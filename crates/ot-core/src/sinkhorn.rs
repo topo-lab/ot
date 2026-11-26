@@ -140,7 +140,8 @@ impl SinkhornResult {
 /// The dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)` defined by
 /// potentials `f` (n), `g` (m) in the convention of every solver here, with
 /// the vectorised `exp` (the private module `fastmath`). Shapes: `a`, `f` have length
-/// n, `b`, `g` length m, `cost` n×m (the caller checks them).
+/// n, `b`, `g` length m, `cost` n×m (the caller checks them). An entry is
+/// `+∞` where it overflows, for potentials too large for this cost and `reg`.
 pub fn plan_from_potentials(
     a: &[f64],
     b: &[f64],

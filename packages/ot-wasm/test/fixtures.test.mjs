@@ -332,6 +332,18 @@ test("errors name the parameter: RangeError from every export", () => {
   range(() => api.wasserstein1d([], [1]), "x is empty");
   range(() => api.sinkhornPlan(H, H, C, [0, NaN], [0, 0], 1), "f[1] must be finite, got NaN");
   range(() => api.sinkhornPlan(H, H, [0, 1, Infinity, 0], [0, 0], [0, 0], 1), "M[2] must be finite, got Infinity");
+  // finite potentials whose plan entries overflow are refused like non-finite ones, on both calling paths
+  const overflow = "a plan entry a_i b_j exp((f_i + g_j − M_ij) / reg) overflows: f and g are too large for this M and reg (pass the potentials of a solve of this problem)";
+  range(() => api.sinkhornPlan(H, H, C, [1e300, 0], [0, 0], 0.1), overflow);
+  range(() => api.sinkhornPlan(H, H, C, [800, 0], [0, 0], 1), overflow);
+  const big = new Float64Array(400).fill(1 / 20), M400 = new Float64Array(400 * 400), f400 = new Float64Array(400);
+  f400[7] = 1e300;
+  range(() => api.sinkhornPlan(big, big, M400, f400, new Float64Array(400), 1), overflow);
+  range(() => api.sinkhornPlan([NaN, 0.5], H, C, [0, 0], [0, 0], 1), "a: weights must be finite and non-negative");
+  range(() => api.sinkhornPlan(H, [0.5, -1], C, [0, 0], [0, 0], 1), "b: weights must be finite and non-negative");
+  // a large exponent against a zero weight is an exact 0, and a very negative one underflows to 0
+  assert.deepEqual(Array.from(api.sinkhornPlan([0, 1], H, C, [800, 0], [0, 0], 1)), [0, 0, Math.exp(-1) * 0.5, 0.5]);
+  assert.deepEqual(Array.from(api.sinkhornPlan(H, H, C, [-1e300, 0], [0, 0], 0.1)), [0, 0, 0.25 * Math.exp(-10), 0.25]);
   range(() => api.wasserstein1d([0, NaN], [1]), "x[1] must be finite, got NaN");
   range(() => api.pairwiseCost({ coords: Float64Array.of(0, 1, NaN, 2), d: 2 }, { coords: Float64Array.of(1, 1), d: 2 }), "x.coords[2] must be finite, got NaN");
   range(() => api.slicedWasserstein({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(0), d: 1 }, { projections: [NaN] }), "projections[0] must be finite, got NaN");

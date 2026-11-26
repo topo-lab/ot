@@ -215,7 +215,10 @@ pub fn sinkhorn_solve(
     Ok(out)
 }
 
-/// Dense plan from potentials, with shape validation.
+/// Dense plan from potentials, with shape validation. The weights must be
+/// finite and non-negative; a plan entry that overflows is refused (finite
+/// potentials too large for this cost and `reg`, such as `f = [1e300, 0]`),
+/// as non-finite potentials are by the TypeScript API.
 pub fn sinkhorn_plan(
     a: &[f64],
     b: &[f64],
@@ -255,7 +258,20 @@ pub fn sinkhorn_plan(
             valid: "positive",
         }));
     }
-    Ok(plan_from_potentials(a, b, cost, f, g, reg))
+    for (w, what) in [(a, "a"), (b, "b")] {
+        if w.iter().any(|&x| !(x >= 0.0 && x.is_finite())) {
+            return Err(fail(OtError::InvalidWeights(what)));
+        }
+    }
+    let plan = plan_from_potentials(a, b, cost, f, g, reg);
+    // With finite inputs an entry is not finite only where it overflows.
+    if plan.iter().any(|p| !p.is_finite()) {
+        return Err(fail(OtError::Unrepresentable(
+            "a plan entry a_i b_j exp((f_i + g_j − M_ij) / reg) overflows: \
+             f and g are too large for this M and reg (pass the potentials of a solve of this problem)",
+        )));
+    }
+    Ok(plan)
 }
 
 /// Sinkhorn divergence (transport-cost form) with the status of its three
