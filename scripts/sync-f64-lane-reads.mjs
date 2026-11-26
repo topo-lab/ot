@@ -94,7 +94,7 @@ if (process.argv[1] && isMain()) {
       writeFileSync(local(f), files[f]);
     }
     const record = {
-      repository: 'https://github.com/topo-lab/tda-wasm',
+      repository: 'https://github.com/topo-lab/tda',
       commit,
       note: 'Verbatim copies; their comments name tda-wasm paths (scripts/build_wasm.sh, test/rosetta_lane_reads.test.mjs, scripts/rosetta_check.sh). Here the build step is in scripts/build_wasm.sh, the test is packages/ot-wasm/test/rosetta_lane_reads.test.mjs and the Docker check scripts/rosetta_check.sh.',
       files: Object.fromEntries(Object.keys(FILES).map((f) => [f, { copy: FILES[f], sha256: sha256(files[f]) }])),

@@ -1,5 +1,5 @@
 {
-  "repository": "https://github.com/topo-lab/tda-wasm",
+  "repository": "https://github.com/topo-lab/tda",
   "commit": "f3043435563dfe3c0aff93fd953c915af9f00a9d",
   "path": "rust",
   "note": "Paths in the copied doc comments (rust/musl-math-oracle, emscripten/record.sh, run_wasm.mjs, examples/record.rs) are tda-wasm's. Here the wasm32 check is crates/ot-wasm/tests/musl_math.rs; the fixtures are re-recorded in tda-wasm and copied with --from. Since the release preparation musl-math/src/lib.rs and musl-math-oracle/examples/bench.rs differ from that commit by one comment each (a reference to a private research folder removed); the recorded hashes are those of the edited copies. Re-copy with --from once tda-wasm carries the same edits.",

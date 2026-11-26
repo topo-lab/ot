@@ -103,7 +103,7 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
       writeFileSync(local(f), files[f]);
     }
     const record = {
-      repository: 'https://github.com/topo-lab/tda-wasm',
+      repository: 'https://github.com/topo-lab/tda',
       commit,
       path: 'rust',
       note: 'Paths in the copied doc comments (rust/musl-math-oracle, emscripten/record.sh, run_wasm.mjs, examples/record.rs) are tda-wasm\'s. Here the wasm32 check is crates/ot-wasm/tests/musl_math.rs; the fixtures are re-recorded in tda-wasm and copied with --from.',

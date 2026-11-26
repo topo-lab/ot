@@ -12,7 +12,7 @@ for name,s in lock['sources'].items():
  run(['git','-C',dest,'checkout',s['commit']])
 for k,c in lock['topolab'].items():
  dest=E/(k+'-build')
- if not dest.exists():run(['git','clone','https://github.com/topo-lab/'+k+'-wasm.git',dest])
+ if not dest.exists():run(['git','clone','https://github.com/topo-lab/'+k+'.git',dest])
  run(['git','-C',dest,'checkout',c])
 fetch('https://micro.mamba.pm/api/micromamba/osx-arm64/latest',E/'micromamba.tar.bz2')
 with tarfile.open(E/'micromamba.tar.bz2') as t:t.extractall(E,filter='data')

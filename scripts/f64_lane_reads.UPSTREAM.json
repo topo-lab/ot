@@ -1,5 +1,5 @@
 {
-  "repository": "https://github.com/topo-lab/tda-wasm",
+  "repository": "https://github.com/topo-lab/tda",
   "commit": "1fbe0663d59cb4cf9858f9b46e79b02a4e3d361e",
   "note": "Verbatim copies; their comments name tda-wasm paths (scripts/build_wasm.sh, test/rosetta_lane_reads.test.mjs, scripts/rosetta_check.sh). Here the build step is in scripts/build_wasm.sh, the test is packages/ot-wasm/test/rosetta_lane_reads.test.mjs and the Docker check scripts/rosetta_check.sh.",
   "files": {
