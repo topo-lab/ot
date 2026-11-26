@@ -206,3 +206,48 @@ fn an_unbalanced_scaling_that_overflows_takes_the_log_domain_step() {
     assert!(r.converged && r.mass > 0.0 && r.mass < 1e-160, "{r:?}");
     assert!(r.f[0].is_finite() && r.g[0].is_finite());
 }
+
+#[test]
+fn a_histogram_of_weight_zero_changes_nothing() {
+    // It used to change the over-relaxation decisions and enter the residual:
+    // the barycenter took more iterations and differed in its last bits.
+    let n = 12;
+    let x: Vec<f64> = (0..n).map(|i| i as f64 / (n - 1) as f64).collect();
+    let c: Vec<f64> = (0..n * n).map(|e| (x[e / n] - x[e % n]).powi(2)).collect();
+    let bump = |c0: f64, w: f64| {
+        let h: Vec<f64> = x
+            .iter()
+            .map(|&t| (-(t - c0).powi(2) / w).exp() + 1e-3)
+            .collect();
+        let s: f64 = h.iter().sum();
+        h.into_iter().map(|v| v / s).collect::<Vec<f64>>()
+    };
+    let (h0, h1, h2) = (bump(0.05, 0.001), bump(0.4, 0.01), bump(0.6, 0.01));
+    let three = [h0, h1.clone(), h2.clone()].concat();
+    let two = [h1, h2].concat();
+    for debiased in [false, true] {
+        for reg in [0.003, 0.03] {
+            let opts = BarycenterOptions {
+                reg,
+                debiased,
+                ..Default::default()
+            };
+            let with = barycenter(&three, n, &c, &[0.0, 0.5, 0.5], &opts).unwrap();
+            let without = barycenter(&two, n, &c, &[0.5, 0.5], &opts).unwrap();
+            let bits = |r: &ot_core::barycenter::BarycenterResult| {
+                let mut v: Vec<u64> = r.barycenter.iter().map(|x| x.to_bits()).collect();
+                v.extend([
+                    r.change.to_bits(),
+                    r.residual.to_bits(),
+                    r.iterations as u64,
+                ]);
+                v
+            };
+            assert_eq!(
+                bits(&with),
+                bits(&without),
+                "reg {reg}, debiased {debiased}"
+            );
+        }
+    }
+}

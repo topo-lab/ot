@@ -130,3 +130,15 @@ test("sinkhornUnbalanced: a scaling that would overflow takes the log-domain ste
   const r = call(10000);
   assert.ok(r.converged && r.mass > 0 && r.mass < 1e-160);
 });
+
+test("barycenter: a histogram of weight zero changes nothing, bit for bit", () => {
+  const n = 12, pts = pointCloud(Array.from({ length: n }, (_, i) => [i / (n - 1)])), C = pairwiseCost(pts, pts);
+  const bump = (c, w) => { const h = Array.from({ length: n }, (_, i) => Math.exp(-(((i / (n - 1)) - c) ** 2) / w) + 1e-3); const s = h.reduce((x, y) => x + y); return h.map((x) => x / s); };
+  const h1 = bump(0.4, 0.01), h2 = bump(0.6, 0.01);
+  for (const [c0, w0] of [[0.05, 0.001], [0.95, 0.002]]) for (const reg of [0.003, 0.03]) for (const debiased of [false, true]) {
+    const a = barycenter([...bump(c0, w0), ...h1, ...h2], n, C, [0, 0.5, 0.5], { reg, debiased });
+    const b = barycenter([...h1, ...h2], n, C, [0.5, 0.5], { reg, debiased });
+    assert.equal(a.iterations, b.iterations, `${c0} ${reg} ${debiased}`);
+    assert.ok(a.barycenter.every((x, i) => Object.is(x, b.barycenter[i])));
+  }
+});

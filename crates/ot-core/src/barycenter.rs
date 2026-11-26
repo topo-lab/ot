@@ -371,6 +371,10 @@ impl<'a> LogIbp<'a> {
         let (n, k) = (self.n, self.lam.len());
         let mut worst = 0.0;
         for kk in 0..k {
+            // a problem of weight 0 is not part of the barycenter
+            if self.lam[kk] == 0.0 {
+                continue;
+            }
             let lv = &self.log_v[kk * n..(kk + 1) * n];
             let mut err = 0.0;
             for i in 0..n {
@@ -478,6 +482,11 @@ impl<'a> KernelIbp<'a> {
         let ek = ExpK::new();
         let mut worst = 0.0;
         for kk in 0..self.lam.len() {
+            // a problem of weight 0 is not part of the barycenter: it is not
+            // iterated, so it changes neither the iterates nor the residual
+            if self.lam[kk] == 0.0 {
+                continue;
+            }
             let r = kk * n..(kk + 1) * n;
             let kern = self.own[kk].as_ref().unwrap_or(&self.base);
             let b = &self.hists[r.clone()];
@@ -538,19 +547,24 @@ impl<'a> KernelIbp<'a> {
             let relaxed = omega != 1.0 && {
                 let mut far = false;
                 for kk in 0..k {
-                    far |= (lp - self.log_q[kk * n + j]).abs() >= 0.1;
+                    far |= self.lam[kk] != 0.0 && (lp - self.log_q[kk * n + j]).abs() >= 0.1;
                 }
                 !far || {
                     let mut g = 0.0;
                     for kk in 0..k {
-                        let lq = self.log_q[kk * n + j];
-                        g += self.lam[kk] * lq.exp() * (omega * (lp - lq)).exp_m1();
+                        if self.lam[kk] != 0.0 {
+                            let lq = self.log_q[kk * n + j];
+                            g += self.lam[kk] * lq.exp() * (omega * (lp - lq)).exp_m1();
+                        }
                     }
                     g <= 0.0
                 }
             };
             let p = lp.exp();
             for kk in 0..k {
+                if self.lam[kk] == 0.0 {
+                    continue;
+                }
                 let e = kk * n + j;
                 self.v[e] = if relaxed {
                     self.v[e] * (omega * (lp - self.log_q[e])).exp()
@@ -571,6 +585,9 @@ impl<'a> KernelIbp<'a> {
         let n = self.n;
         let mut worst = 0.0;
         for kk in 0..self.lam.len() {
+            if self.lam[kk] == 0.0 {
+                continue;
+            }
             let r = kk * n..(kk + 1) * n;
             let kern = self.own[kk].as_ref().unwrap_or(&self.base);
             let (b, u, v) = (&self.hists[r.clone()], &self.u[r.clone()], &self.v[r]);
