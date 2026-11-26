@@ -17,8 +17,7 @@
 //! last panel (2× at those sizes, +4.8 KB; with the narrower store in the
 //! same function, V8 compiled the full panels 10–20% slower), a k×4
 //! zero-padded panel for the remainder (1.7–2× at n = 24–100, not at n = 8,
-//! +1.8 KB), and a 4×8 f32 kernel for m < 16 (4× at n = 8, +2.0 KB). The
-//! shipped wasm has a 256 KiB budget, so the remainder stays as it is.
+//! +1.8 KB), and a 4×8 f32 kernel for m < 16 (4× at n = 8, +2.0 KB).
 
 use crate::OtError;
 

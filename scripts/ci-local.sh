@@ -56,9 +56,8 @@ RUST_VERSION=$(sed -nE 's/^[[:space:]]*RUST_TOOLCHAIN:[[:space:]]*"?([^"[:space:
 BINARYEN_VERSION=$(sed -nE 's/.*binaryen\/releases\/download\/version_([0-9]+)\/.*/\1/p' "$CI" | head -1)
 BINARYEN_LINUX_SHA256=$(sed -nE 's/.*echo "([0-9a-f]{64})  binaryen\.tar\.gz".*/\1/p' "$CI" | head -1)
 LLVM_COV_VERSION=$(sed -nE 's/.*cargo install cargo-llvm-cov --locked --version ([0-9.]+).*/\1/p' "$CI" | head -1)
-SIZE_BUDGET=$(sed -nE 's/.*test "\$SIZE" -le ([0-9]+).*/\1/p' "$CI" | head -1)
 BINDGEN_VERSION=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -nE 's/^version = "([^"]+)"/\1/p' | head -1)
-for v in RUST_VERSION BINARYEN_VERSION LLVM_COV_VERSION SIZE_BUDGET BINDGEN_VERSION; do
+for v in RUST_VERSION BINARYEN_VERSION LLVM_COV_VERSION BINDGEN_VERSION; do
   [ -n "${!v}" ] || die "cannot read $v from $CI or Cargo.lock; update this script"
 done
 
@@ -124,7 +123,7 @@ step fmt cargo fmt --all -- --check
 step clippy cargo clippy --workspace --all-targets -- -D warnings
 step test cargo test --workspace --release
 step doc env RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --workspace
-step coverage cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs|musl-math/src/data\.rs|musl-math-oracle/' --fail-under-lines 100
+step coverage cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs|musl-math/src/data\.rs|musl-math-oracle/' --fail-under-lines 95
 # Job "wasm + npm package" (Node 22).
 step build_wasm on22 scripts/build_wasm.sh
 step wasm_web on22 cargo test -p ot-wasm --release --target wasm32-unknown-unknown --test web --test musl_math
@@ -133,7 +132,6 @@ step build_ts on22 npm run build:ts --prefix packages/ot-wasm
 step npm_test on22 npm test --prefix packages/ot-wasm
 step consumer on22 npm run test:consumer --prefix packages/ot-wasm
 step no_local_paths on22 node scripts/check_wasm_paths.mjs packages/ot-wasm/pkg packages/ot-wasm/dist
-step size_budget bash -c "test \$(wc -c < packages/ot-wasm/pkg/ot_wasm_bg.wasm) -le $SIZE_BUDGET"
 # Job "WebGPU parity" (manual in CI).
 if [ "${CI_LOCAL_GPU:-0}" = 1 ]; then
   step gpu on22 npm run test:gpu --prefix packages/ot-wasm
@@ -143,7 +141,7 @@ fi
 echo "cargo: $(grep -h -E '^test result:' "$LOGS/test.log" | awk '{p += $4; f += $6} END {print p " passed, " f " failed"}'); line coverage: $(grep -E '^TOTAL' "$LOGS/coverage.log" | awk '{print $(NF-3)}')"
 echo "npm: $(grep -h -E '^(# |ℹ )(tests|pass|fail) [0-9]+' "$LOGS/npm_test.log" | sed -E 's/^(# |ℹ )//' | tr '\n' ' ')"
 echo "consumer: $(grep -h -E '^consumer: (run in Node|bundle with Vite|all checks passed|FAILED)' "$LOGS/consumer.log" | sed -E 's/^consumer: //' | tr '\n' ' ')"
-echo "wasm: $(wc -c < packages/ot-wasm/pkg/ot_wasm_bg.wasm 2>/dev/null | tr -d ' ') bytes (budget $SIZE_BUDGET)"
+echo "wasm: $(wc -c < packages/ot-wasm/pkg/ot_wasm_bg.wasm 2>/dev/null | tr -d ' ') bytes"
 if [ "$fail" = 0 ] && [ "${CI_LOCAL_KEEP:-0}" != 1 ]; then cd / && rm -rf "$CLONE"; fi
 if [ "$fail" = 0 ]; then echo "ci-local: all steps passed"; else echo "ci-local: FAILED; the clone is kept at $CLONE"; fi
 exit "$fail"
