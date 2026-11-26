@@ -48,6 +48,22 @@ test("an unknown option key of the GPU classes is a TypeError before any GPU wor
   await assert.rejects(GpuMatmul.create(undefined, { cpuMaxflops: 0 }), unknown("GpuMatmul.create", "cpuMaxflops", "cpuMaxFlops"));
 });
 
+test("an unknown key of an input object is a TypeError naming the function, the object and the key", async () => {
+  const key = (fn, key, where, near) => ({ name: "TypeError", message: `${fn}: unknown key "${key}" in ${where}${near ? ` (did you mean "${near}"?)` : ""}` });
+  const x = line(0, 1), y = line(1, 2);
+  assert.throws(() => ot.pairwiseCost({ ...x, n: 2 }, y), key("pairwiseCost", "n", "x"));
+  assert.throws(() => ot.pairwiseCost(x, { ...y, D: 1 }), key("pairwiseCost", "D", "y", "d"));
+  assert.throws(() => ot.slicedWasserstein({ ...x, weights: [1, 1] }, y, { projections: [1] }), key("slicedWasserstein", "weights", "x"));
+  const r = ot.emd(H, H, C);
+  assert.equal(ot.emdVerify(H, H, C, r).ok, true);
+  assert.equal(ot.emdVerify(H, H, C, structuredClone(r)).ok, true);
+  assert.equal(ot.emdVerify(H, H, C, { plan: r.plan, cost: r.cost, u: r.u, v: r.v }).ok, true);
+  assert.throws(() => ot.emdVerify(H, H, C, { ...r, tol: 1e-6 }), key("emdVerify", "tol", "result"));
+  assert.throws(() => ot.emdVerify(H, H, C, { ...r, Plan: r.plan }), key("emdVerify", "Plan", "result", "plan"));
+  // a pointCloud is accepted as it is, and so is a key set to undefined that the object has
+  assert.equal(ot.pairwiseCost(ot.pointCloud([[0], [1]]), y).length, 4);
+});
+
 test("entries of number arrays must be numbers", () => {
   const wrong = (name, i, what) => ({ name: "TypeError", message: `${name}[${i}] must be a number, got ${what}` });
   assert.throws(() => ot.emd(["0.5", 0.5], H, C), wrong("a", 0, "string 0.5"));

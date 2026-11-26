@@ -7,7 +7,7 @@
 /** Weights, matrices and values: a `Float64Array`, or an array of numbers (converted). */
 export type Vec = Float64Array | number[];
 
-/** A point cloud: `n` points of `d` coordinates, row-major (`coords[i·d + c]`). */
+/** A point cloud: `n` points of `d` coordinates, row-major (`coords[i·d + c]`); no other keys. */
 export interface PointCloud {
   /** The coordinates, point after point (length `n · d`). */
   coords: Float64Array;
@@ -114,6 +114,19 @@ export function oneOf<T extends string>(v: unknown, name: string, allowed: reado
 }
 
 /**
+ * A `TypeError` `${fn}: unknown ${what} "${k}"${where}` for the first own key
+ * `k` of the object `v` that is not one of `keys`, ending with the known key
+ * it differs from only in case, if one does (`(did you mean "maxIter"?)`).
+ */
+function unknownKey(v: object, keys: readonly string[], fn: string, what: string, where: string): void {
+  for (const k of Object.keys(v)) {
+    if (keys.includes(k)) continue;
+    const near = keys.find((q) => q.toLowerCase() === k.toLowerCase());
+    throw new TypeError(`${fn}: unknown ${what} "${k}"${where}${near === undefined ? "" : ` (did you mean "${near}"?)`}`);
+  }
+}
+
+/**
  * An options object (`undefined` reads as `{}`) of the function `fn`, whose
  * option keys are `keys`: another own key is a `TypeError` that names it,
  * with the known key it differs from only in case, if one does. A known
@@ -122,18 +135,27 @@ export function oneOf<T extends string>(v: unknown, name: string, allowed: reado
 export function options<T extends object>(v: unknown, name: string, fn: string, keys: readonly (keyof T & string)[]): Partial<T> {
   if (v === undefined) return {};
   if (v === null || typeof v !== "object" || Array.isArray(v)) throw new TypeError(`${name} must be an object, got ${kind(v)}`);
-  for (const k of Object.keys(v)) {
-    if ((keys as readonly string[]).includes(k)) continue;
-    const near = keys.find((q) => q.toLowerCase() === k.toLowerCase());
-    throw new TypeError(`${fn}: unknown option "${k}"${near === undefined ? "" : ` (did you mean "${near}"?)`}`);
-  }
+  unknownKey(v, keys, fn, "option", "");
   return v as Partial<T>;
 }
 
-/** A point cloud with at least one point; returns its number of points. */
-export function cloud(v: unknown, name: string): number {
+/**
+ * An input object `name` of the function `fn` (a point cloud, a problem, a
+ * result to check) may hold only `keys`: another own key is a `TypeError`
+ * that names the function, the object and the key, as for options.
+ */
+export function known(v: object, name: string, fn: string, keys: readonly string[]): void {
+  unknownKey(v, keys, fn, "key", ` in ${name}`);
+}
+
+/** The keys of a point cloud. */
+const CLOUD_KEYS = ["coords", "d"] as const;
+
+/** A point cloud `name` of the function `fn` with at least one point; returns its number of points. */
+export function cloud(v: unknown, name: string, fn: string): number {
   if (v === null || typeof v !== "object" || typedName((v as PointCloud).coords) !== "Float64Array")
     throw new TypeError(`${name} must be a point cloud { coords: Float64Array, d: number }, got ${kind(v)}`);
+  known(v, name, fn, CLOUD_KEYS);
   const { coords, d } = v as PointCloud;
   u32(d, `${name}.d`, 1);
   if (coords.length === 0 || coords.length % d !== 0)

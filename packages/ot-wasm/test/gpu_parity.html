@@ -191,6 +191,9 @@ try {
     }
     // a cost over reg that overflows f32 is refused before the GPU runs
     checks.costOverRegRejected = await gpu.solve({ x: cloud([0], 1), y: cloud([1e15], 1), a: [1], b: [1] }, { reg: 1e-20 }).then(() => false, (e) => e instanceof RangeError && /too small/.test(e.message));
+    // an unknown key of the problem or of a point cloud is a TypeError, as an unknown option is
+    checks.unknownProblemKeyRejected = await gpu.solve({ x: cloud([0], 1), y: cloud([1], 1), a: [1], b: [1], c: [0] }, { reg: 1 }).then(() => false, (e) => e instanceof TypeError && e.message === 'GpuSinkhorn.solve: unknown key "c" in problem');
+    checks.unknownCloudKeyRejected = await gpu.solve({ x: { ...cloud([0], 1), n: 1 }, y: cloud([1], 1), a: [1], b: [1] }, { reg: 1 }).then(() => false, (e) => e instanceof TypeError && e.message === 'GpuSinkhorn.solve: unknown key "n" in x');
     // GpuMatmul: argument errors reject, a dispatch error keeps the staging buffer usable, sync and calls in flight reject once disposed
     {
       const mm = await GpuMatmul.create(gpu.device, { cpuMaxFlops: 0 });

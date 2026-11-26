@@ -6,14 +6,15 @@
  * row-major flat arrays (`M[i·m + j]`), point clouds are `{ coords, d }`.
  * Results are plain objects of typed arrays, numbers and booleans, so they
  * survive `postMessage` and `structuredClone` whole. A bad argument throws a
- * `TypeError` (wrong type) or a `RangeError` (out of range) whose message
- * names the parameter; a failure inside the engine throws an `Error`.
+ * `TypeError` (wrong type, or an unknown key of an options or input object)
+ * or a `RangeError` (out of range) whose message names the parameter; a
+ * failure inside the engine throws an `Error`.
  *
  * @packageDocumentation
  */
 import * as raw from "../pkg/ot_wasm.js";
 import { need, onUnload, wasmMemory } from "./load.js";
-import { bool, cloud, f64, finite, kind, num, oneOf, options, sized, typedName, u32, vec } from "./check.js";
+import { bool, cloud, f64, finite, kind, known, num, oneOf, options, sized, typedName, u32, vec } from "./check.js";
 import type { PointCloud, Vec } from "./check.js";
 
 export { load, unload, isLoaded } from "./load.js";
@@ -83,8 +84,8 @@ const METRICS = ["sqeuclidean", "euclidean", "minkowski"] as const;
  */
 export function pairwiseCost(x: PointCloud, y: PointCloud, opts?: PairwiseCostOptions): Float64Array {
   need();
-  cloud(x, "x");
-  cloud(y, "y");
+  cloud(x, "x", "pairwiseCost");
+  cloud(y, "y", "pairwiseCost");
   if (y.d !== x.d) throw new RangeError(`y.d must equal x.d (${x.d}), got ${y.d}`);
   finite(x.coords, "x.coords");
   finite(y.coords, "y.coords");
@@ -417,6 +418,9 @@ export interface EmdVerification {
   reason: string;
 }
 
+/** The keys `result` may hold: those of {@link EmdResult}, of which {@link EmdPlan}'s are read. */
+const RESULT_KEYS = ["cost", "pivots", "support", "mass", "u", "v", "plan"] as const;
+
 /** An array-like of numbers (a field of the result under test): an array or a typed array, from any realm. */
 const arrayLike = (v: unknown): v is ArrayLike<number> => Array.isArray(v) || typedName(v) !== undefined;
 
@@ -463,8 +467,8 @@ function numbers(v: ArrayLike<unknown>): Float64Array {
  * `RangeError`. A defect of `result`'s values (an entry that is not finite
  * or not a number, a `cost` that is not a number, a wrong length, a
  * negative plan entry) is a violation, never an exception; only a `result`
- * that is not an object, or a `plan`, `u` or `v` that is not an array or a
- * typed array, is a `TypeError`.
+ * that is not an object or holds a key an {@link emd} result does not, or a
+ * `plan`, `u` or `v` that is not an array or a typed array, is a `TypeError`.
  */
 export function emdVerify(a: Vec, b: Vec, M: Vec, result: EmdPlan, opts?: EmdVerifyOptions): EmdVerification {
   need();
@@ -476,6 +480,7 @@ export function emdVerify(a: Vec, b: Vec, M: Vec, result: EmdPlan, opts?: EmdVer
   // checked before the result's types, as the Rust check does before the weights
   if (!(tol >= 0) || !Number.isFinite(tol)) throw new RangeError(`tol must be finite and non-negative, got ${tol}`);
   if (result === null || typeof result !== "object") throw new TypeError(`result must be an emd result, got ${kind(result)}`);
+  known(result, "result", "emdVerify", RESULT_KEYS);
   for (const f of ["plan", "u", "v"] as const)
     if (!arrayLike(result[f])) throw new TypeError(`result.${f} must be an array of numbers, got ${kind(result[f])}`);
   // a cost that is not a number fails where a non-finite one does, and is named as what it is
@@ -539,7 +544,7 @@ export interface SlicedWassersteinOptions {
  */
 export function slicedWasserstein(x: PointCloud, y: PointCloud, opts: SlicedWassersteinOptions): number {
   need();
-  const n = cloud(x, "x"), m = cloud(y, "y");
+  const n = cloud(x, "x", "slicedWasserstein"), m = cloud(y, "y", "slicedWasserstein");
   if (y.d !== x.d) throw new RangeError(`y.d must equal x.d (${x.d}), got ${y.d}`);
   const o = options<SlicedWassersteinOptions>(opts, "opts", "slicedWasserstein", ["projections", "a", "b", "p"]);
   const P = f64(o.projections, "projections");

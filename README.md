@@ -288,8 +288,11 @@ WebGPU adapter that is missing, a shader that does not compile), and so does a
 call that needs the module before `load`. Numbers in a message are spelled as
 JavaScript spells them (`String(x)`: `Infinity`, `1e-7`). An unknown option
 key is a `TypeError` naming the function and the key (`sinkhorn: unknown option
-"maxiter" (did you mean "maxIter"?)`), and so is an entry of a number array
-that is not a number (`a[1] must be a number, got null`).
+"maxiter" (did you mean "maxIter"?)`), and so is an unknown key of an input
+object, a point cloud `{ coords, d }`, the problem of `GpuSinkhorn.solve`
+`{ x, y, a, b }` or the result `emdVerify` checks (`GpuSinkhorn.solve: unknown
+key "c" in problem`), and an entry of a number array that is not a number
+(`a[1] must be a number, got null`).
 
 ### `TOO_LARGE`: input too large for WebAssembly memory
 
@@ -427,8 +430,8 @@ buffers exceed the device's storage limits; also integer controls that are
 not u32 integers (`maxIter`, `checkEvery`, `levelSweeps`) and, for balanced OT
 (`regM: Infinity`), masses that differ by more than a relative 1e-9 plus the
 f32 rounding of weights given as a `Float32Array` (2⁻²⁴ of that side's
-total). Weights that are not numbers and unknown option keys are
-`TypeError`s. Points have at most four coordinates (`x.d` from 1 to 4). The
+total). Weights that are not numbers and unknown keys of the options or of
+the problem are `TypeError`s. Points have at most four coordinates (`x.d` from 1 to 4). The
 ε-scaling schedule has at most 1024 levels (as on the CPU); a ratio so close
 to 1 that it would need more throws and names the cap. The weights are copied
 when `solve` is called, and buffers are released on every exit path,

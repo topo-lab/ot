@@ -43,8 +43,10 @@ promises no compatibility.
   argument (for a value out of range, with the values it may take; for an
   entry of an array, with its index), `Error` for a failure inside the engine
   or a call before `load()`.
-  An unknown option key and an entry of a number array that is not a number
-  are `TypeError`s; typed arrays from another realm are accepted.
+  An unknown key of an options object or of an input object (a point cloud,
+  the problem of `GpuSinkhorn.solve`, the result `emdVerify` checks) and an
+  entry of a number array that is not a number are `TypeError`s; typed arrays
+  from another realm are accepted.
   An input too large for the module's memory is a `RangeError` with
   `code: 'TOO_LARGE'` and a `details` object (types `CapacityError`,
   `CapacityDetails`); the instance is replaced before the error is thrown, so

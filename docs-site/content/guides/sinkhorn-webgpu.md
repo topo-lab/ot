@@ -65,7 +65,7 @@ WGSL has no −∞: the kernel uses −1e30 for the log of a zero weight and cla
 - a `reg` that is not finite or is below the smallest normal f32 (1.2e-38);
 - integer controls (`maxIter`, `checkEvery`, `levelSweeps`) that are not u32 integers, a negative or non-finite `tol`, an `epsilonScaling` outside 0 or (0, 1), a `regM` that is not positive, an `omega` outside [1, 2);
 - for balanced OT (`regM: Infinity`), masses that differ by more than a relative 1e-9 plus the f32 rounding of weights given as a `Float32Array` (2⁻²⁴ of that side's total), so uniform `Float32Array` weights of different lengths are balanced;
-- weights that are not a `Float32Array`, a `Float64Array` or an array of numbers, and an unknown option key (`TypeError`s);
+- weights that are not a `Float32Array`, a `Float64Array` or an array of numbers, and an unknown key of the options, of the problem `{ x, y, a, b }` or of a point cloud `{ coords, d }` (`TypeError`s);
 - points whose buffers exceed the device's storage limits;
 - points with more than four coordinates (`x.d` must be 1 to 4);
 - an ε-scaling schedule that would need more than 1024 levels.

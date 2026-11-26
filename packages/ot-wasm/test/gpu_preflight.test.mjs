@@ -36,6 +36,9 @@ test('GPU solve rejects invalid controls before any device allocation', async ()
     [{ ...problem, a: "1" }, { reg: 0.1 }, { name: "TypeError", message: /^a must be a Float32Array, a Float64Array or an array of numbers/ }],
     [{ ...problem, b: [1, 1] }, { reg: 0.1 }, { name: "RangeError", message: "b must have one weight per point of y (1), got length 2" }],
     [problem, {}, { name: "TypeError", message: "reg must be a number, got undefined" }],
+    [{ ...problem, c: [0] }, { reg: 0.1 }, { name: "TypeError", message: 'GpuSinkhorn.solve: unknown key "c" in problem' }],
+    [{ ...problem, A: [1] }, { reg: 0.1 }, { name: "TypeError", message: 'GpuSinkhorn.solve: unknown key "A" in problem (did you mean "a"?)' }],
+    [{ ...problem, x: { ...problem.x, n: 1 } }, { reg: 0.1 }, { name: "TypeError", message: 'GpuSinkhorn.solve: unknown key "n" in x' }],
     [problem, { reg: 0.1, maxIter: "5" }, { name: "TypeError", message: "maxIter must be a number, got string 5" }],
     [problem, { reg: 1e-50 }, { name: "RangeError", message: /^reg must be > 0 and finite in f32/ }],
   ]) {

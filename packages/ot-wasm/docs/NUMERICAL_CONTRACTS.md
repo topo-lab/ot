@@ -111,8 +111,8 @@ budgets, check intervals and level sweeps, finite nonnegative stopping
 tolerances, a scaling ratio of 0 or in (0,1), a positive KL penalty `regM`
 (or Infinity for balanced OT), and relaxation in [1,2); each failure is a
 `RangeError` naming the option, as are a squared diameter whose ratio to `reg`
-overflows f32 and buffers above the device's limits. An unknown option key is
-a `TypeError`. Balanced source/target masses must agree within the same
+overflows f32 and buffers above the device's limits. An unknown key of the
+options or of the problem is a `TypeError`. Balanced source/target masses must agree within the same
 relative 1e-9 input tolerance as the CPU, plus the f32 rounding of
 `Float32Array` weights (2⁻²⁴ of that side's total); a finite `regM` permits
 unequal masses. For balanced OT, `converged` also requires the plan's mass to
