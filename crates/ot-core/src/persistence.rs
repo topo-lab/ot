@@ -59,17 +59,19 @@ use crate::OtError;
 
 // 128 MiB for the dense f64 cost matrix; the simplex needs additional
 // workspace. Reject before allocation so a request cannot trap WASM.
-const MAX_WASSERSTEIN_COST_ENTRIES: usize = 1 << 24;
+const MAX_WASSERSTEIN_COST_ENTRIES: u64 = 1 << 24;
 
+/// `rows · cols` in `u64` (a 32-bit `usize` would cap it), refused above the
+/// budget with the true count.
 fn dense_cost_entries(rows: usize, cols: usize) -> Result<usize, OtError> {
-    let count = rows.saturating_mul(cols);
+    let count = crate::util::matrix_len(rows, cols);
     if count > MAX_WASSERSTEIN_COST_ENTRIES {
         return Err(OtError::InvalidParameter(
             "diagramWasserstein cost entries exceed memory budget (16777216)",
             count as f64,
         ));
     }
-    Ok(count)
+    Ok(count as usize)
 }
 
 #[cfg(test)]
@@ -81,6 +83,14 @@ mod memory_budget_tests {
         assert_eq!(dense_cost_entries(4096, 4096).unwrap(), 1 << 24);
         assert!(dense_cost_entries(4097, 4097).is_err());
         assert!(dense_cost_entries(usize::MAX, 2).is_err());
+        // the true count, not one capped at usize::MAX of wasm32
+        assert_eq!(
+            dense_cost_entries(65536, 65536),
+            Err(OtError::InvalidParameter(
+                "diagramWasserstein cost entries exceed memory budget (16777216)",
+                4294967296.0
+            ))
+        );
         let d: Vec<f64> = (0..12000)
             .flat_map(|i| [i as f64, i as f64 + 1.0])
             .collect();

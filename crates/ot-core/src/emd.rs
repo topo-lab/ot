@@ -176,7 +176,7 @@ impl From<EmdSparse> for EmdResult {
     fn from(s: EmdSparse) -> Self {
         let mut plan = memory_phase::capacity_repeat!(
             0.0,
-            s.u.len() * s.v.len(),
+            s.u.len().saturating_mul(s.v.len()),
             (s.u.len()) as u64 * (s.v.len()) as u64
         );
         for (&e, &p) in s.support.iter().zip(&s.mass) {

@@ -73,7 +73,7 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
     let check_rows = !(bound <= f64::MAX / 2.0);
     // Each row is computed in a buffer that stays in cache and appended, so
     // the n·m output is written once (no zero-fill pass first).
-    let mut c = memory_phase::capacity_vec!(n * m, (n) as u64 * (m) as u64);
+    let mut c = memory_phase::capacity_vec!(n.saturating_mul(m), (n) as u64 * (m) as u64);
     let mut row = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
     // y in structure-of-arrays form, `yt[k*m + j] = y_j[k]`: every row is
     // then a sweep over contiguous columns, which vectorises over `j`
