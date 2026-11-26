@@ -72,7 +72,7 @@ fn err(f: api::Failure) -> JsValue {
 #[wasm_bindgen]
 pub fn version() -> String {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(1, 23);
+    crate::oom::enter(1, 15);
     env!("CARGO_PKG_VERSION").to_string()
 }
 
