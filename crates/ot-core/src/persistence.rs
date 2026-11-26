@@ -179,7 +179,13 @@ fn essential(x: &Split, y: &Split) -> Option<(Vec<f64>, Vec<Pair>)> {
     Some((gaps, pairs))
 }
 
-/// `L_p` distance between two finite points (`p = ∞` allowed).
+/// `L_p` distance between two finite points (`p = ∞` allowed). For `p = 2`
+/// and finite `p ≠ 1`, the sum of powers is used when it is finite and normal
+/// (the bits of every ordinary distance); otherwise, when a coordinate gap
+/// is so large that its power overflows (above about `1.3e154` for `p = 2`)
+/// or so small that it underflows, the distance is computed from the gaps
+/// scaled by the larger one, so it is exact up to rounding wherever it is
+/// representable.
 #[inline]
 fn ground(u: [f64; 2], v: [f64; 2], p: f64) -> f64 {
     let (a, b) = ((u[0] - v[0]).abs(), (u[1] - v[1]).abs());
@@ -188,10 +194,54 @@ fn ground(u: [f64; 2], v: [f64; 2], p: f64) -> f64 {
     } else if p == 1.0 {
         a + b
     } else if p == 2.0 {
-        (a * a + b * b).sqrt()
+        let s = a * a + b * b;
+        if s.is_finite() && s >= f64::MIN_POSITIVE {
+            s.sqrt()
+        } else {
+            scaled_lp(a, b, p)
+        }
     } else {
-        musl_math::pow(musl_math::pow(a, p) + musl_math::pow(b, p), 1.0 / p)
+        let s = musl_math::pow(a, p) + musl_math::pow(b, p);
+        if s.is_finite() && s >= f64::MIN_POSITIVE {
+            musl_math::pow(s, 1.0 / p)
+        } else {
+            scaled_lp(a, b, p)
+        }
     }
+}
+
+/// `(aᵖ + bᵖ)^(1/p)` as `h · ((a/h)ᵖ + (b/h)ᵖ)^(1/p)` with `h = max(a, b)`:
+/// the terms are at most 1, so nothing overflows and the larger does not
+/// underflow (within about one unit in the last place).
+#[cold]
+fn scaled_lp(a: f64, b: f64, p: f64) -> f64 {
+    let h = a.max(b);
+    if h == 0.0 || h == f64::INFINITY {
+        return h;
+    }
+    let (x, y) = (a / h, b / h);
+    h * if p == 2.0 {
+        (x * x + y * y).sqrt()
+    } else {
+        musl_math::pow(musl_math::pow(x, p) + musl_math::pow(y, p), 1.0 / p)
+    }
+}
+
+/// The `L_p` distance of a finite point to the diagonal, `(d − b) · df` with
+/// `df = diag_factor(p)`, to the power `q`. When `d − b` overflows, each
+/// coordinate is scaled first; the two forms agree whenever the first is
+/// finite. One call per point, not inlined at each use.
+#[inline(never)]
+fn diag_cost(u: [f64; 2], df: f64, q: f64) -> f64 {
+    let g = u[1] - u[0];
+    pow_q(
+        if g.is_finite() {
+            g * df
+        } else {
+            u[1] * df - u[0] * df
+        },
+        q,
+    )
 }
 
 /// `L_p` distance to the diagonal is `(d − b) · diag_factor(p)`.
@@ -218,13 +268,16 @@ fn pow_q(x: f64, q: f64) -> f64 {
 /// Exact `W_q` between two diagrams with ground metric `L_p`.
 ///
 /// `order` (`q`) must be finite and `≥ 1`; `internal_p` must be `≥ 1` or
-/// `+∞`. Returns the distance and an optimal matching. The distance is
-/// returned only when the powers it is summed from are representable:
-/// [`OtError::InvalidCost`] when a point's distance to the diagonal (or a gap
-/// between matched essential points) to the power `q`, or the sum of the
-/// matched powers, overflows; [`OtError::InvalidParameter`] for `order` when
-/// the sum is below [`POWER_SUM_FLOOR`] although the diagrams differ, where
-/// powers that underflowed could have changed the distance.
+/// `+∞`. Returns the distance and an optimal matching. Distances between
+/// points and to the diagonal are computed without overflow wherever they
+/// are representable. The distance is returned only when the powers it is
+/// summed from are representable: [`OtError::Unrepresentable`] when a
+/// point's distance to the diagonal (or a gap between matched essential
+/// points) to the power `q`, or the sum of the matched powers, overflows,
+/// and when the sum is below [`POWER_SUM_FLOOR`] although the diagrams
+/// differ, where powers that underflowed could have changed the distance.
+/// The message says so and what to do: `W_q(kX, kY) = k · W_q(X, Y)`, so
+/// scaling the diagrams, or a lower `order`, brings the powers into range.
 pub fn wasserstein(
     dgm1: &[f64],
     dgm2: &[f64],
@@ -250,14 +303,14 @@ pub fn wasserstein(
     let mut total: f64 = gaps.iter().map(|&g| pow_q(g, order)).sum();
     let (n, m) = (x.pts.len(), y.pts.len());
     let df = diag_factor(internal_p);
-    let to_diag = |u: [f64; 2]| pow_q((u[1] - u[0]) * df, order);
+    let to_diag = |u: [f64; 2]| diag_cost(u, df, order);
     // A term that overflows to +∞ (a point's diagonal cost, or a gap between
     // essential points, to the power q) would make the transport tolerance
     // infinite and stop the simplex at its starting basis, or return +∞ for a
     // finite distance: refused. Pair costs may overflow: such pairs are never
     // priced (rerouting through the diagonal is cheaper).
     if !total.is_finite() || x.pts.iter().chain(&y.pts).any(|&u| !to_diag(u).is_finite()) {
-        return Err(OtError::InvalidCost);
+        return Err(power_overflow(order));
     }
     if n == 0 || m == 0 {
         for (k, &u) in x.pts.iter().enumerate() {
@@ -295,7 +348,7 @@ pub fn wasserstein(
         }
     }
     if !total.is_finite() {
-        return Err(OtError::InvalidCost);
+        return Err(power_overflow(order));
     }
     // Order 1 sums the distances themselves, so it has no power to underflow
     // and tells whether the diagrams differ at all.
@@ -303,11 +356,23 @@ pub fn wasserstein(
         && total < POWER_SUM_FLOOR
         && wasserstein(dgm1, dgm2, 1.0, internal_p)?.distance != 0.0
     {
-        return Err(OtError::InvalidParameter("order", order));
+        return Err(OtError::Unrepresentable(
+            "the distances to the power order underflow (their sum is below 2^-940): scale the \
+             diagrams up or lower order",
+        ));
     }
     Ok(DiagramMatching {
         distance: musl_math::pow(total, 1.0 / order),
         matching,
+    })
+}
+
+/// The refusal of a distance whose power `order` overflows.
+fn power_overflow(order: f64) -> OtError {
+    OtError::Unrepresentable(if order > 1.0 {
+        "a distance to the power order overflows: scale the diagrams down or lower order"
+    } else {
+        "a distance overflows: scale the diagrams down"
     })
 }
 

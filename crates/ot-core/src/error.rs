@@ -38,6 +38,9 @@ pub enum OtError {
     /// A persistence diagram has an odd length or a point that is not
     /// `birth ≤ death` (NaN, `death < birth`, `birth = +∞` or `death = −∞`).
     InvalidDiagram(&'static str),
+    /// A result that a double cannot represent; the message says which and
+    /// what to do instead.
+    Unrepresentable(&'static str),
 }
 
 impl OtError {
@@ -75,6 +78,7 @@ impl OtError {
             OtError::InvalidDiagram(what) => format!(
                 "{what}: diagram points need birth <= death, no NaN, birth < +inf and death > -inf"
             ),
+            OtError::Unrepresentable(message) => (*message).to_string(),
         }
     }
 }
@@ -127,6 +131,10 @@ mod tests {
             (
                 OtError::InvalidDiagram("dgm1"),
                 "dgm1: diagram points need birth <= death, no NaN, birth < +inf and death > -inf",
+            ),
+            (
+                OtError::Unrepresentable("the distance overflows"),
+                "the distance overflows",
             ),
             (
                 OtError::Shape {

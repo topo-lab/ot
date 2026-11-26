@@ -84,7 +84,7 @@ The package replaces the failed WebAssembly instance from its already compiled m
 
 ### Two limits that are not `TOO_LARGE`
 
-- `diagramWasserstein` between two diagrams with `(n + 1)(m + 1)` cost entries above 16,777,216 (128 MiB of f64 costs) throws a `RangeError` without a code, before the matrix is allocated.
+- `diagramWasserstein` between two diagrams with `(n + 1)(m + 1)` cost entries above 16,777,216 (128 MiB of f64 costs) throws a `RangeError` without a code, before the matrix is allocated. It also throws a `RangeError` when a distance to the power `order` overflows, or the sum of powers underflows while the diagrams differ (see [Persistence-diagram distances](/guides/persistence-diagrams/#diagramwasserstein)).
 - `GpuSinkhorn.solve` rejects with a `RangeError`, before it allocates a GPU buffer, input that f32 cannot represent (see [Sinkhorn on WebGPU](/guides/sinkhorn-webgpu/#precision-and-input-limits)).
 
 ## Memory estimates
