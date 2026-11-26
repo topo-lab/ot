@@ -676,42 +676,44 @@ fn persistence_validation() {
     }
     // a point's distance to the diagonal overflowing at this order: refused
     // (an infinite cost would stop the simplex at its starting basis)
+    let overflow = |r: Result<_, OtError>| matches!(r, Err(OtError::Unrepresentable(m)) if m.contains(" overflows: scale the diagrams down"));
     let (far1, far2) = ([0.0, 1e104], [0.0, 1e104 + 1e90]);
-    assert_eq!(
-        wasserstein(&far1, &far2, 3.0, inf).unwrap_err(),
-        OtError::InvalidCost
-    );
+    assert!(overflow(wasserstein(&far1, &far2, 3.0, inf)));
     assert!(wasserstein(&far1, &far2, 1.0, inf)
         .unwrap()
         .distance
         .is_finite());
-    assert_eq!(
-        wasserstein(&far1, &[], 3.0, inf).unwrap_err(),
-        OtError::InvalidCost
-    );
+    assert!(overflow(wasserstein(&far1, &[], 3.0, inf)));
     // the same for a gap between matched essential points
-    assert_eq!(
-        wasserstein(&[0.0, inf], &[1e104, inf], 3.0, inf).unwrap_err(),
-        OtError::InvalidCost
-    );
+    assert!(overflow(wasserstein(&[0.0, inf], &[1e104, inf], 3.0, inf)));
     // each power finite, their sum not: refused
+    assert!(overflow(wasserstein(
+        &[0.0, 2.4e154, 0.0, 2.4e154],
+        &[],
+        2.0,
+        inf
+    )));
+    // the distance itself overflows (2e308 to the diagonal in L1): order 1 cannot be lowered
     assert_eq!(
-        wasserstein(&[0.0, 2.4e154, 0.0, 2.4e154], &[], 2.0, inf).unwrap_err(),
-        OtError::InvalidCost
+        wasserstein(&[-1e308, 1e308], &[], 1.0, 1.0).unwrap_err(),
+        OtError::Unrepresentable("a distance overflows: scale the diagrams down")
     );
     // powers that underflow while the diagrams differ: refused, not 0
     // (the distances are 0.005 and 5e-201)
+    let underflow = OtError::Unrepresentable(
+        "the distances to the power order underflow: scale the diagrams up or lower order",
+    );
     assert_eq!(
         wasserstein(&[0.0, 0.01], &[], 200.0, inf).unwrap_err(),
-        OtError::InvalidParameter("order", 200.0)
+        underflow
     );
     assert_eq!(
         wasserstein(&[0.0, 1e-200], &[], 2.0, inf).unwrap_err(),
-        OtError::InvalidParameter("order", 2.0)
+        underflow
     );
     assert_eq!(
         wasserstein(&[0.0, 1.0], &[1e-170, 1.0], 2.0, inf).unwrap_err(),
-        OtError::InvalidParameter("order", 2.0)
+        underflow
     );
     // order 1 has no power: the same inputs give their distances
     assert_eq!(
@@ -739,6 +741,45 @@ fn persistence_validation() {
     let above = wasserstein(&[0.0, 1e-141], &[], 2.0, inf).unwrap().distance;
     assert!((above / 5e-142 - 1.0).abs() < 1e-15);
     assert!(ot_core::persistence::POWER_SUM_FLOOR == 2f64.powi(-940));
+    // L_2 and L_p ground distances whose squares (powers) overflow or underflow:
+    // computed from scaled gaps, so the direct match is not lost to the diagonal
+    let close = |x: f64, y: f64| (x / y - 1.0).abs() < 1e-15;
+    let small = wasserstein(&[0.0, 2.0], &[1.0, 3.0], 1.0, 2.0).unwrap();
+    assert!(close(small.distance, 2f64.sqrt()));
+    let big = wasserstein(&[0.0, 2e200], &[1e200, 3e200], 1.0, 2.0).unwrap();
+    assert!(close(big.distance, 2f64.sqrt() * 1e200), "{}", big.distance);
+    assert_eq!(big.matching, small.matching);
+    let tiny = wasserstein(&[0.0, 2e-170], &[1e-170, 3e-170], 1.0, 2.0).unwrap();
+    assert!(
+        close(tiny.distance, 2f64.sqrt() * 1e-170),
+        "{}",
+        tiny.distance
+    );
+    let cube = wasserstein(&[0.0, 2e200], &[1e200, 3e200], 1.0, 3.0).unwrap();
+    assert!(
+        close(cube.distance, 2f64.cbrt() * 1e200),
+        "{}",
+        cube.distance
+    );
+    let cube_tiny = wasserstein(&[0.0, 2e-120], &[1e-120, 3e-120], 1.0, 3.0).unwrap();
+    assert!(
+        close(cube_tiny.distance, 2f64.cbrt() * 1e-120),
+        "{}",
+        cube_tiny.distance
+    );
+    // a death − birth that overflows: its distance to the diagonal is scaled first
+    assert_eq!(
+        wasserstein(&[-1e308, 1e308], &[], 1.0, inf)
+            .unwrap()
+            .distance,
+        1e308
+    );
+    assert!(close(
+        wasserstein(&[-1e308, 1e308], &[], 1.0, 2.0)
+            .unwrap()
+            .distance,
+        2f64.sqrt() * 1e308
+    ));
     // bottleneck: a point whose death − birth overflows is at half that distance from the diagonal
     assert_eq!(bottleneck(&[-1e308, 1e308], &[]).unwrap().distance, 1e308);
     assert_eq!(bottleneck(&[0.0, 2.0], &[]).unwrap().distance, 1.0);

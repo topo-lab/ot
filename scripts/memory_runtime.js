@@ -56,7 +56,7 @@ function __oomCapacity(context, phase, requestedBytes, extra = {}) {
     }
     __oomEstimate(details);
     const describe = value => JSON.stringify(value,(_key,x)=>typeof x==='number' && !Number.isFinite(x)?String(x):x);
-    const remedy = /rips/i.test(context.function) ? 'Use fewer points, a smaller maxEdgeLength or maxDim, or the native build.' : /cubical/i.test(context.function) ? 'Use fewer grid cells, or the native build.' : /alpha|cech|kFold/i.test(context.function) ? 'Use fewer points, a smaller maxRadius/maxSquaredRadius or maxDim, or the native build.' : 'Use fewer points or samples, smaller matrices, or the native build.';
+    const remedy = 'Use fewer points or samples, or smaller matrices.';
     const ceiling = requestedBytes > 2147483647 ? '; exceeds the wasm32 per-allocation ceiling (just below 2 GiB)' : '';
     const fit = details.estimatedMaxInput;
     const estimate = fit ? '. About '+fit.toLocaleString('en-US')+' '+details.estimateUnit+' should fit with these parameters'+(details.estimatedInputShape ? ' (shape '+details.estimatedInputShape.join(' × ')+')' : '')+' in a fresh instance; estimate, not a guarantee' : '. No whole-input fit estimate is available for this stage';

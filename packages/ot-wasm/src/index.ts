@@ -13,7 +13,7 @@
  */
 import * as raw from "../pkg/ot_wasm.js";
 import { need, onUnload, wasmMemory } from "./load.js";
-import { bool, cloud, f64, kind, num, oneOf, options, sized, u32, vec } from "./check.js";
+import { bool, cloud, f64, finite, kind, num, oneOf, options, sized, typedName, u32, vec } from "./check.js";
 import type { PointCloud, Vec } from "./check.js";
 
 export { load, unload, isLoaded } from "./load.js";
@@ -45,7 +45,11 @@ export function pointCloud(rows: ArrayLike<ArrayLike<number>>): PointCloud {
     if (row === null || typeof row !== "object" || typeof row.length !== "number")
       throw new TypeError(`rows[${i}] must be an array of numbers, got ${kind(row)}`);
     if (row.length !== d) throw new RangeError(`rows[${i}] has ${row.length} coordinates, rows[0] has ${d}`);
-    for (let c = 0; c < d; c++) coords[i * d + c] = row[c];
+    for (let c = 0; c < d; c++) {
+      const x: unknown = row[c];
+      if (typeof x !== "number") throw new TypeError(`rows[${i}][${c}] must be a number, got ${c in (row as object) ? kind(x) : "a hole"}`);
+      coords[i * d + c] = x;
+    }
   }
   return { coords, d };
 }
@@ -82,7 +86,9 @@ export function pairwiseCost(x: PointCloud, y: PointCloud, opts?: PairwiseCostOp
   cloud(x, "x");
   cloud(y, "y");
   if (y.d !== x.d) throw new RangeError(`y.d must equal x.d (${x.d}), got ${y.d}`);
-  const o = options<PairwiseCostOptions>(opts, "opts");
+  finite(x.coords, "x.coords");
+  finite(y.coords, "y.coords");
+  const o = options<PairwiseCostOptions>(opts, "opts", "pairwiseCost", ["metric", "p"]);
   const metric = o.metric === undefined ? "sqeuclidean" : oneOf(o.metric, "metric", METRICS);
   const p = o.p === undefined ? 2 : num(o.p, "p");
   return raw.pairwise_cost(x.coords, y.coords, x.d, METRICS.indexOf(metric), metric === "minkowski" ? p : 2);
@@ -158,7 +164,7 @@ function entropic(o: Partial<EntropicOptions>, tol: number): [number, number, nu
  */
 export function sinkhorn(a: Vec, b: Vec, M: Vec, opts: SinkhornOptions): SinkhornResult {
   need();
-  const o = options<SinkhornOptions>(opts, "opts");
+  const o = options<SinkhornOptions>(opts, "opts", "sinkhorn", ["reg", "maxIter", "tol", "epsilonScaling", "method", "overrelaxation"]);
   const [reg, maxIter, tol, scaling] = entropic(o, 1e-9);
   const method = o.method === undefined ? "log" : oneOf(o.method, "method", METHODS);
   const over = o.overrelaxation === undefined || bool(o.overrelaxation, "overrelaxation");
@@ -168,10 +174,16 @@ export function sinkhorn(a: Vec, b: Vec, M: Vec, opts: SinkhornOptions): Sinkhor
   return { f: r.subarray(5, 5 + n), g: r.subarray(5 + n), cost: r[0], dualValue: r[1], marginalError: r[2], iterations: r[3], converged: r[4] === 1 };
 }
 
-/** The dense entropic plan `P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg)` from the potentials of {@link sinkhorn} or {@link sinkhornUnbalanced}. */
+/**
+ * The dense entropic plan `P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg)` from the potentials of {@link sinkhorn} or
+ * {@link sinkhornUnbalanced}. The potentials and `M` must be finite (a `RangeError` names the first entry that is not).
+ */
 export function sinkhornPlan(a: Vec, b: Vec, M: Vec, f: Vec, g: Vec, reg: number): Float64Array {
   need();
   const aa = f64(a, "a"), bb = f64(b, "b"), cost = f64(M, "M"), ff = f64(f, "f"), gg = f64(g, "g");
+  finite(ff, "f");
+  finite(gg, "g");
+  finite(cost, "M");
   const epsilon = num(reg, "reg"), n = aa.length, m = bb.length;
   if (n > 0 && m > 0 && n * m <= 256 && cost.length === n * m && ff.length === n && gg.length === m) {
     const len = 2 * (n + m) + cost.length;
@@ -219,7 +231,7 @@ export interface SinkhornDivergenceResult {
  */
 export function sinkhornDivergence(a: Vec, b: Vec, MXY: Vec, MXX: Vec, MYY: Vec, opts: EntropicOptions): SinkhornDivergenceResult {
   need();
-  const [reg, maxIter, tol, scaling] = entropic(options<EntropicOptions>(opts, "opts"), 1e-9);
+  const [reg, maxIter, tol, scaling] = entropic(options<EntropicOptions>(opts, "opts", "sinkhornDivergence", ["reg", "maxIter", "tol", "epsilonScaling"]), 1e-9);
   const [divergence, costXY, costXX, costYY, converged, marginalError, iterations] = raw.sinkhorn_divergence_detailed(
     f64(a, "a"), f64(b, "b"), f64(MXY, "MXY"), f64(MXX, "MXX"), f64(MYY, "MYY"), reg, maxIter, tol, scaling,
   );
@@ -256,7 +268,7 @@ export interface UnbalancedResult {
 /** KL-unbalanced entropic OT: the marginals of the plan are penalised by `regM` instead of fixed. */
 export function sinkhornUnbalanced(a: Vec, b: Vec, M: Vec, opts: UnbalancedOptions): UnbalancedResult {
   need();
-  const o = options<UnbalancedOptions>(opts, "opts");
+  const o = options<UnbalancedOptions>(opts, "opts", "sinkhornUnbalanced", ["reg", "maxIter", "tol", "epsilonScaling", "regM"]);
   const [reg, maxIter, tol, scaling] = entropic(o, 1e-10);
   const regM = num(o.regM, "regM");
   // [cost, mass, iterations, converged, f (n), g (m)]
@@ -323,7 +335,7 @@ export function emd(a: Vec, b: Vec, M: Vec, opts?: EmdOptions): EmdResult {
   vec(a, "a");
   vec(b, "b");
   vec(M, "M");
-  const o = options<EmdOptions>(opts, "opts");
+  const o = options<EmdOptions>(opts, "opts", "emd", ["maxPivots"]);
   const maxPivots = o.maxPivots === undefined ? 0 : u32(o.maxPivots, "maxPivots", 0);
   const n = a.length, m = b.length, l = M.length, len = n + m + l + 3 * (n + m) + 1;
   if (len > scratchLen) {
@@ -336,7 +348,8 @@ export function emd(a: Vec, b: Vec, M: Vec, opts?: EmdOptions): EmdResult {
   heap.set(M, scratch + n + m);
   const k = raw.emd_run(n, m, l, maxPivots);
   if (k < 0) {
-    const message = raw.emd_error();
+    // the solver's own limit is the pivot guard of the options
+    const message = raw.emd_error().replace("iteration limit reached", `the pivot limit (maxPivots ${maxPivots || "default, 100 · (n + m) · max(n, m)"}) was reached`);
     if (scratchLen > KEEP) {
       raw.emd_reserve(0);
       scratchLen = 0;
@@ -348,7 +361,7 @@ export function emd(a: Vec, b: Vec, M: Vec, opts?: EmdOptions): EmdResult {
   // [cost, pivots, k, support (k), mass (k), u (n), v (m)]
   const s = scratch + n + m + l;
   // The arrays are views of one buffer, [mass | u | v | plan] then support:
-  // one allocation instead of four (at n = 8, 0.67 µs a call instead of 0.80).
+  // one allocation instead of four.
   const f = k + n + m + n * m;
   const buffer = new ArrayBuffer(8 * f + 4 * k);
   const values = new Float64Array(buffer, 0, f);
@@ -394,8 +407,8 @@ export interface EmdVerification {
   reason: string;
 }
 
-/** An array-like of numbers (a field of the result under test). */
-const arrayLike = (v: unknown): v is ArrayLike<number> => Array.isArray(v) || (ArrayBuffer.isView(v) && !(v instanceof DataView));
+/** An array-like of numbers (a field of the result under test): an array or a typed array, from any realm. */
+const arrayLike = (v: unknown): v is ArrayLike<number> => Array.isArray(v) || typedName(v) !== undefined;
 
 /**
  * The values of an array or typed array as a `Float64Array` (a
@@ -404,7 +417,7 @@ const arrayLike = (v: unknown): v is ArrayLike<number> => Array.isArray(v) || (A
  * certificate's finiteness checks as it did before it was converted.
  */
 function numbers(v: ArrayLike<unknown>): Float64Array {
-  if (v instanceof Float64Array) return v;
+  if (typedName(v) === "Float64Array") return v as Float64Array;
   const out = new Float64Array(v.length);
   for (let i = 0; i < v.length; i++) {
     const x = v[i];
@@ -414,42 +427,51 @@ function numbers(v: ArrayLike<unknown>): Float64Array {
 }
 
 /**
- * Check the LP-duality certificate of an {@link emd} result, without
- * running the solver's code (ot-core's `certificate::verify`, separate from
- * the solver).
+ * Check the LP-duality certificate of an {@link emd} result without
+ * running the solver's code.
  *
  * With `b' = b · Σa/Σb`, the plan's marginals `r`, `c`, reduced costs
  * `R_ij = M_ij − u_i − v_j` (evaluated with error-free sums),
  * `S = Σ P_ij |M_ij|`, `G = Σ P_ij |R_ij|` and
  * `V = Σ min(r_i, c_j) · max(0, −R_ij − tol·|M_ij|)`, the certificate holds
  * when the shapes match, `plan`, `u`, `v` and `cost` are finite,
- * `|r_i − a_i| < tol`, `|c_j − b'_j| < tol` (so `tol = 0` never holds),
- * `P ≥ 0`, `|⟨P, M⟩ − cost| ≤ tol·S` and `G + V ≤ tol·S`, checked in that
- * order; `reason` names the first that fails. Then every plan `Q` with the
- * marginals of `P` has `⟨P, M⟩ ≤ ⟨Q, M⟩ + tol·(S + ⟨Q, |M|⟩)`.
+ * `|r_i − a_i| < tol·Σa`, `|c_j − b'_j| < tol·Σa` (for `tol > 0` at least
+ * the smallest positive double, so an exact plan passes when `tol·Σa`
+ * underflows; `tol = 0` never holds), `P ≥ 0`, `|⟨P, M⟩ − cost| ≤ tol·S` and `G + V ≤ tol·S`, checked in
+ * that order; `reason` names the first that fails. Then every plan `Q` with
+ * the marginals of `P` has `⟨P, M⟩ ≤ ⟨Q, M⟩ + tol·(S + ⟨Q, |M|⟩)`.
+ *
+ * The certificate is about the plan it is given. {@link emd} returns a plan
+ * whose marginals are within its documented rounding of `a` and `b`
+ * (2⁻⁵² Σa), which the default `tol` accepts at every scale of the masses,
+ * and a cost that is optimal for that plan's marginals.
  *
  * The problem is checked as by {@link emd}: weights that are not finite and
  * non-negative with a positive finite total, masses that differ by more
  * than a relative 1e-9, an `M` of the wrong length or with a non-finite
  * entry, and a `tol` that is not finite and non-negative throw a
- * `RangeError`. A defect of `result`'s values (a non-finite entry or one
- * that is not a number, a wrong length, a negative plan entry) is a
- * violation, never an exception.
+ * `RangeError`. A defect of `result`'s values (an entry that is not finite
+ * or not a number, a `cost` that is not a number, a wrong length, a
+ * negative plan entry) is a violation, never an exception; only a `result`
+ * that is not an object, or a `plan`, `u` or `v` that is not an array or a
+ * typed array, is a `TypeError`.
  */
 export function emdVerify(a: Vec, b: Vec, M: Vec, result: EmdPlan, opts?: EmdVerifyOptions): EmdVerification {
   need();
   vec(a, "a");
   vec(b, "b");
   vec(M, "M");
-  const o = options<EmdVerifyOptions>(opts, "opts");
+  const o = options<EmdVerifyOptions>(opts, "opts", "emdVerify", ["tol"]);
   const tol = o.tol === undefined ? 1e-9 : num(o.tol, "tol");
-  // checked before the result's types, as ot-core checks it before the weights
+  // checked before the result's types, as the Rust check does before the weights
   if (!(tol >= 0) || !Number.isFinite(tol)) throw new RangeError(`tol must be finite and non-negative, got ${tol}`);
   if (result === null || typeof result !== "object") throw new TypeError(`result must be an emd result, got ${kind(result)}`);
   for (const f of ["plan", "u", "v"] as const)
     if (!arrayLike(result[f])) throw new TypeError(`result.${f} must be an array of numbers, got ${kind(result[f])}`);
-  const cost = num(result.cost, "result.cost");
-  const reason = raw.emd_verify(numbers(a), numbers(b), numbers(M), numbers(result.plan), cost, numbers(result.u), numbers(result.v), tol);
+  // a cost that is not a number fails where a non-finite one does, and is named as what it is
+  const isNumber = typeof result.cost === "number";
+  const reason = raw.emd_verify(numbers(a), numbers(b), numbers(M), numbers(result.plan), isNumber ? result.cost : NaN, numbers(result.u), numbers(result.v), tol);
+  if (!isNumber && reason === "reported cost NaN is not finite") return { ok: false, reason: `reported cost is not a number, got ${kind(result.cost)}` };
   return { ok: reason === "", reason };
 }
 
@@ -476,7 +498,11 @@ const uniform = (n: number): Float64Array => new Float64Array(n).fill(1);
 export function wasserstein1d(x: Vec, y: Vec, opts?: Wasserstein1dOptions): number {
   need();
   const X = f64(x, "x"), Y = f64(y, "y");
-  const o = options<Wasserstein1dOptions>(opts, "opts");
+  if (X.length === 0) throw new RangeError("x is empty");
+  if (Y.length === 0) throw new RangeError("y is empty");
+  finite(X, "x");
+  finite(Y, "y");
+  const o = options<Wasserstein1dOptions>(opts, "opts", "wasserstein1d", ["a", "b", "p"]);
   const A = o.a === undefined ? uniform(X.length) : f64(o.a, "a");
   const B = o.b === undefined ? uniform(Y.length) : f64(o.b, "b");
   sized(A.length, X.length, "a", "one weight per value of x");
@@ -505,9 +531,12 @@ export function slicedWasserstein(x: PointCloud, y: PointCloud, opts: SlicedWass
   need();
   const n = cloud(x, "x"), m = cloud(y, "y");
   if (y.d !== x.d) throw new RangeError(`y.d must equal x.d (${x.d}), got ${y.d}`);
-  const o = options<SlicedWassersteinOptions>(opts, "opts");
+  const o = options<SlicedWassersteinOptions>(opts, "opts", "slicedWasserstein", ["projections", "a", "b", "p"]);
   const P = f64(o.projections, "projections");
   if (P.length === 0 || P.length % x.d !== 0) throw new RangeError(`projections must hold a positive whole number of directions of ${x.d} coordinates, got length ${P.length}`);
+  finite(x.coords, "x.coords");
+  finite(y.coords, "y.coords");
+  finite(P, "projections");
   const A = o.a === undefined ? uniform(n) : f64(o.a, "a");
   const B = o.b === undefined ? uniform(m) : f64(o.b, "b");
   sized(A.length, n, "a", "one weight per point of x");
@@ -530,15 +559,15 @@ export interface RandomDirectionsOptions {
  * normals from the polar method (Marsaglia & Bray 1964); d = 1 gives ±1.
  * Disc points are drawn by rejection from pairs of 32-bit outputs of
  * xoshiro128** (Blackman & Vigna 2021, ACM TOMS 47(4):36) scaled to
- * [−1, 1), seeded by splitmix32. The logarithm is fdlibm's, so the output is
- * the same bits on every host (ot-core's `directions` module).
+ * [−1, 1), seeded by splitmix32. The logarithm is fdlibm's, not the host's,
+ * so a seed gives the same bits wherever it runs.
  * `count · d` must be at most 2³¹ − 1.
  */
 export function randomDirections(count: number, d: number, opts?: RandomDirectionsOptions): Float64Array {
   need();
   u32(count, "count", 1);
   u32(d, "d", 1);
-  const o = options<RandomDirectionsOptions>(opts, "opts");
+  const o = options<RandomDirectionsOptions>(opts, "opts", "randomDirections", ["seed"]);
   const seed = o.seed === undefined ? 1 : num(o.seed, "seed");
   if (!Number.isSafeInteger(seed)) throw new RangeError(`seed must be a safe integer, got ${seed}`);
   if (count * d > 0x7fffffff) throw new RangeError(`count · d must be at most 2147483647, got ${count} · ${d}`);
@@ -591,20 +620,26 @@ export interface BarycenterResult {
 /**
  * Fixed-support entropic barycenter of `k` histograms on `n` points: `hists`
  * is `k × n` row-major, all of one mass; `M` is the `n × n` cost matrix and
- * `weights` (length k) weigh the histograms. Plain IBP is stable;
- * `debiased: true` is experimental (it is not under the 1e-7 POT claim).
- * Check `converged`: an exhausted `maxIter` returns the last iterate.
+ * `weights` (length k, non-negative with a positive total) weight the
+ * histograms, normalised to sum 1 (only their ratios matter). Plain IBP is
+ * stable; `debiased: true` is experimental (outside the 1e-7 agreement with
+ * POT of plain IBP). Check `converged`: an exhausted `maxIter` returns the
+ * last iterate.
  */
 export function barycenter(hists: Vec, n: number, M: Vec, weights: Vec, opts: BarycenterOptions): BarycenterResult {
   need();
   u32(n, "n", 1);
-  const o = options<BarycenterOptions>(opts, "opts");
+  const o = options<BarycenterOptions>(opts, "opts", "barycenter", ["reg", "maxIter", "tol", "debiased"]);
   const reg = num(o.reg, "reg");
   const maxIter = o.maxIter === undefined ? 10000 : u32(o.maxIter, "maxIter", 1);
   const tol = o.tol === undefined ? 1e-10 : num(o.tol, "tol");
   const debiased = o.debiased !== undefined && bool(o.debiased, "debiased");
+  const H = f64(hists, "hists"), W = f64(weights, "weights");
+  if (H.length === 0 || H.length % n !== 0)
+    throw new RangeError(`hists must hold whole histograms of n = ${n} bins (a positive multiple of ${n} entries), got length ${H.length}`);
+  sized(W.length, H.length / n, "weights", "one weight per histogram");
   // [iterations, converged, change, residual, barycenter (n)]
-  const out = raw.barycenter_detailed(f64(hists, "hists"), n, f64(M, "M"), f64(weights, "weights"), reg, maxIter, tol, debiased);
+  const out = raw.barycenter_detailed(H, n, f64(M, "M"), W, reg, maxIter, tol, debiased);
   return { iterations: out[0], converged: out[1] === 1, change: out[2], residual: out[3], barycenter: out.subarray(4) };
 }
 
@@ -647,7 +682,7 @@ export interface GromovResult {
  */
 export function gromovWasserstein(C1: Vec, C2: Vec, a: Vec, b: Vec, opts: GromovOptions): GromovResult {
   need();
-  const o = options<GromovOptions>(opts, "opts");
+  const o = options<GromovOptions>(opts, "opts", "gromovWasserstein", ["reg", "maxIter", "tol", "innerMaxIter", "initialPlan"]);
   const reg = num(o.reg, "reg");
   const maxIter = o.maxIter === undefined ? 1000 : u32(o.maxIter, "maxIter", 0);
   const tol = o.tol === undefined ? 1e-9 : num(o.tol, "tol");
@@ -678,29 +713,42 @@ export interface DiagramMatching {
 
 const unpackMatching = (out: Float64Array): DiagramMatching => ({ distance: out[0], matching: Int32Array.from(out.subarray(1)) });
 
+/** A diagram: `[birth, death, …]`, an even number of entries. */
+function diagram(v: Vec, name: string): Float64Array {
+  const d = f64(v, name);
+  if (d.length % 2 !== 0) throw new RangeError(`${name} must hold (birth, death) pairs, an even number of entries, got length ${d.length}`);
+  return d;
+}
+
 /**
- * Dense finite-point costs are limited to 16,777,216 entries (128 MiB);
- * larger requests throw `RangeError` before allocation.
- *
  * The exact Wasserstein distance of order `order` between two persistence
  * diagrams of one homology dimension, each a flat `[birth, death, …]`
  * array. Essential points (`death = Infinity`) are matched among their own
  * kind by their finite coordinate; differing counts give `Infinity` (as
- * GUDHI and Hera). Throws `RangeError` when a distance to the power `order`
- * overflows, or underflows while the diagrams differ.
+ * GUDHI and Hera).
+ *
+ * Distances between points and to the diagonal are computed without
+ * overflow or underflow wherever they are representable. The distance is
+ * returned only when the powers it is summed from are: a distance to the
+ * power `order` that overflows, or a sum of powers below 2⁻⁹⁴⁰ while the
+ * diagrams differ, throws a `RangeError` that says so. As
+ * `W_q(kD, kE) = k · W_q(D, E)`, scaling the diagrams (down for an
+ * overflow, up for an underflow) or a lower `order` brings the powers into
+ * range. Dense finite-point costs are limited to 16,777,216 entries
+ * (128 MiB); larger requests throw a `RangeError` before allocation.
  */
 export function diagramWasserstein(D: Vec, E: Vec, opts: DiagramWassersteinOptions): DiagramMatching {
   need();
-  const o = options<DiagramWassersteinOptions>(opts, "opts");
+  const o = options<DiagramWassersteinOptions>(opts, "opts", "diagramWasserstein", ["order", "internalP"]);
   const order = num(o.order, "order");
   const internalP = o.internalP === undefined ? Infinity : num(o.internalP, "internalP");
-  return unpackMatching(raw.persistence_wasserstein(f64(D, "D"), f64(E, "E"), order, internalP));
+  return unpackMatching(raw.persistence_wasserstein(diagram(D, "D"), diagram(E, "E"), order, internalP));
 }
 
 /** The exact bottleneck distance (L∞ ground metric) between two persistence diagrams of one homology dimension, with an optimal matching. */
 export function diagramBottleneck(D: Vec, E: Vec): DiagramMatching {
   need();
-  return unpackMatching(raw.persistence_bottleneck(f64(D, "D"), f64(E, "E")));
+  return unpackMatching(raw.persistence_bottleneck(diagram(D, "D"), diagram(E, "E")));
 }
 
 // ---------------------------------------------------------------- WebGPU

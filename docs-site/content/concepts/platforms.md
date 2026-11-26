@@ -30,4 +30,4 @@ Windows; Linux on x86-64 hardware (continuous integration is off); Android; Safa
 
 ## Rosetta for Linux
 
-Rosetta for Linux (Docker Desktop's linux/amd64 containers on Apple silicon) mis-executes two x86-64 patterns that V8 emits for f64x2 lane reads. The build reads every lane through an integer lane instead, which gives the same bits everywhere; no wrong value had been observed from this module there. x86-64 Node on macOS (macOS's own Rosetta) is not affected.
+Rosetta for Linux (Docker Desktop's linux/amd64 containers on Apple silicon) mis-executes two x86-64 patterns that V8 emits for f64x2 lane reads. The build reads every lane through an integer lane instead, which gives the same bits everywhere. x86-64 Node on macOS (macOS's own Rosetta) is not affected.

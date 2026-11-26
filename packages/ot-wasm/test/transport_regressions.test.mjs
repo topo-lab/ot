@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { load, wasserstein1d, slicedWasserstein, emd, emdVerify, pointCloud, pairwiseCost, sinkhorn, diagramWasserstein, diagramBottleneck } from "../dist/src/index.js";
+import { load, wasserstein1d, slicedWasserstein, emd, emdVerify, pointCloud, pairwiseCost, sinkhorn, sinkhornUnbalanced, barycenter, diagramWasserstein, diagramBottleneck } from "../dist/src/index.js";
 
 await load(readFileSync(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url)));
 
@@ -65,14 +65,85 @@ test("real wasm diagram distances return a value only when its powers are repres
   // One point against the diagonal: the distance is half its persistence at every order.
   assert.equal(diagramWasserstein([0, 0.01], [], { order: 1 }).distance, 0.005);
   assert.equal(diagramWasserstein([0, 0.01], [], { order: 2 }).distance, 0.005);
-  // 0.005^200 and (5e-201)^2 underflow: refused, not 0.
-  assert.throws(() => diagramWasserstein([0, 0.01], [], { order: 200 }), { name: "RangeError", message: "invalid parameter order=200" });
-  assert.throws(() => diagramWasserstein([0, 1e-200], [], { order: 2 }), { name: "RangeError", message: "invalid parameter order=2" });
+  // 0.005^200 and (5e-201)^2 underflow: refused, not 0, with what to do.
+  const underflow = { name: "RangeError", message: "the distances to the power order underflow: scale the diagrams up or lower order" };
+  assert.throws(() => diagramWasserstein([0, 0.01], [], { order: 200 }), underflow);
+  assert.throws(() => diagramWasserstein([0, 1e-200], [], { order: 2 }), underflow);
   assert.equal(diagramWasserstein([0, 1e-200], [], { order: 1 }).distance, 5e-201);
   // Two points whose squares are finite and whose sum is not: refused, not Infinity.
-  assert.throws(() => diagramWasserstein([0, 2.4e154, 0, 2.4e154], [], { order: 2 }), { name: "RangeError", message: "cost matrix must be finite" });
+  const overflow = { name: "RangeError", message: "a distance to the power order overflows: scale the diagrams down or lower order" };
+  assert.throws(() => diagramWasserstein([0, 2.4e154, 0, 2.4e154], [], { order: 2 }), overflow);
+  assert.throws(() => diagramWasserstein([-1e308, 1e308], [], { order: 1, internalP: 1 }), { name: "RangeError", message: "a distance overflows: scale the diagrams down" });
   // Equal diagrams are at distance 0 whatever their scale.
   assert.equal(diagramWasserstein([0, 1e-200], [0, 1e-200], { order: 2 }).distance, 0);
   // The bottleneck distance of a point whose death − birth overflows.
   assert.equal(diagramBottleneck([-1e308, 1e308], []).distance, 1e308);
+  // The same point in W_1: its distance to the diagonal is scaled, not refused.
+  assert.equal(diagramWasserstein([-1e308, 1e308], [], { order: 1 }).distance, 1e308);
+});
+
+test("diagram ground distances whose squares overflow or underflow keep the direct match", () => {
+  // L_2 between (0, 2s) and (s, 3s) is √2 s, half the route through the diagonal, at every scale
+  const close = (x, y) => Math.abs(x / y - 1) < 1e-15;
+  for (const s of [1, 1e200, 1e-170]) {
+    const r = diagramWasserstein([0, 2 * s], [s, 3 * s], { order: 1, internalP: 2 });
+    assert.ok(close(r.distance, Math.SQRT2 * s), `scale ${s}: ${r.distance}`);
+    assert.deepEqual(Array.from(r.matching), [0, 0]);
+  }
+  // L_3 likewise
+  for (const s of [1, 1e200, 1e-120]) {
+    const r = diagramWasserstein([0, 2 * s], [s, 3 * s], { order: 1, internalP: 3 });
+    assert.ok(close(r.distance, Math.cbrt(2) * s), `scale ${s}: ${r.distance}`);
+  }
+});
+
+test("sinkhornUnbalanced: a zero weight against a weight above 1 keeps cost and mass finite", () => {
+  // the saturated kernel entry of the zero-weight point times 2 · v overflowed, and 0 · ∞ = NaN
+  const r = sinkhornUnbalanced([1, 0], [0, 2], [0, 5000, 5000, 0], { reg: 1, regM: 1 });
+  assert.equal(r.converged, true);
+  assert.deepEqual([r.cost, r.mass], [0, 0]);
+  const m = sinkhornUnbalanced([0, 3], [4, 8], [61087, 0.1123, 0.0102, 8.67], { reg: 3e-4, regM: 2e-3 });
+  assert.ok(Number.isFinite(m.cost) && Number.isFinite(m.mass) && m.mass > 0);
+});
+
+test("barycenter: zero or tiny histogram weights and zero-mass bins converge", () => {
+  // a subnormal column sum of the zero-weight coupling made v = p / t overflow
+  const x = pointCloud([[0], [26.6], [-1]]);
+  const C = pairwiseCost(x, x);
+  const H = Float64Array.from([0.01, 0, 0.99, 1 / 3, 1 / 3, 1 / 3]);
+  for (const w of [[0, 1], [1e-3, 1]]) {
+    const r = barycenter(H, 3, C, w, { reg: 1 });
+    assert.ok(r.converged && r.residual <= 1e-10, `${w}: ${JSON.stringify(r)}`);
+  }
+  const z = barycenter([1, 0], 2, [0, 0, -1000, -1000], [1], { reg: 1, maxIter: 100 });
+  assert.equal(z.converged, true);
+  assert.equal(z.residual, 0);
+});
+
+test("sinkhornUnbalanced: a scaling that would overflow takes the log-domain step instead of returning NaN", () => {
+  const call = (maxIter) => sinkhornUnbalanced([11.78390195703716], [1], [180669.9694134295], { reg: 0.3816444656644538, regM: 236.34854730396515, epsilonScaling: 0, maxIter });
+  for (const maxIter of [22, 30]) {
+    const r = call(maxIter);
+    assert.ok([r.cost, r.mass, r.f[0], r.g[0]].every(Number.isFinite), `maxIter ${maxIter}: ${JSON.stringify(r)}`);
+    assert.equal(r.converged, false);
+  }
+  const r = call(10000);
+  assert.ok(r.converged && r.mass > 0 && r.mass < 1e-160);
+  // a column scaling that overflows: NaN with converged true after 30 sweeps before
+  const a = [0.012862394905986308, 0.01822006723462438], b = [0.7153435761277063, 1.866537923749373, 2.912240369353688];
+  const M = [233.00969088450074, 691.7874964419752, 818.583051674068, 190.15575083903968, 237.23332537338138, 36.98510047979653];
+  const full = sinkhornUnbalanced(a, b, M, { reg: 0.0009481810182334414, regM: 0.5599520788906398, epsilonScaling: 0 });
+  assert.ok(full.converged && [full.cost, full.mass, ...full.f, ...full.g].every(Number.isFinite), JSON.stringify(full));
+});
+
+test("barycenter: a histogram of weight zero changes nothing, bit for bit", () => {
+  const n = 12, pts = pointCloud(Array.from({ length: n }, (_, i) => [i / (n - 1)])), C = pairwiseCost(pts, pts);
+  const bump = (c, w) => { const h = Array.from({ length: n }, (_, i) => Math.exp(-(((i / (n - 1)) - c) ** 2) / w) + 1e-3); const s = h.reduce((x, y) => x + y); return h.map((x) => x / s); };
+  const h1 = bump(0.4, 0.01), h2 = bump(0.6, 0.01);
+  for (const [c0, w0] of [[0.05, 0.001], [0.95, 0.002]]) for (const reg of [0.003, 0.03]) for (const debiased of [false, true]) {
+    const a = barycenter([...bump(c0, w0), ...h1, ...h2], n, C, [0, 0.5, 0.5], { reg, debiased });
+    const b = barycenter([...h1, ...h2], n, C, [0.5, 0.5], { reg, debiased });
+    assert.equal(a.iterations, b.iterations, `${c0} ${reg} ${debiased}`);
+    assert.ok(a.barycenter.every((x, i) => Object.is(x, b.barycenter[i])));
+  }
 });

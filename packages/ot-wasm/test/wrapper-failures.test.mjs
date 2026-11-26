@@ -63,7 +63,8 @@ test("emdVerify: a result that is not an emd result is a TypeError", () => {
     const { [missing]: _, ...rest } = r;
     assert.throws(() => api.emdVerify(a, b, c, rest), { name: "TypeError", message: `result.${missing} must be an array of numbers, got undefined` });
   }
-  assert.throws(() => api.emdVerify(a, b, c, { ...r, cost: "1" }), { name: "TypeError", message: "result.cost must be a number, got string 1" });
+  // a cost that is not a number is a defect of the result's values: a violation
+  assert.deepEqual(api.emdVerify(a, b, c, { ...r, cost: "1" }), { ok: false, reason: "reported cost is not a number, got string 1" });
   assert.throws(() => api.emdVerify(a, b, c, null), { name: "TypeError", message: "result must be an emd result, got null" });
   assert.throws(() => api.emdVerify(a, b, c, undefined), { name: "TypeError", message: "result must be an emd result, got undefined" });
   assert.throws(() => api.emdVerify(a, b, c, r, 1e-9), { name: "TypeError", message: "opts must be an object, got number 1e-9" });

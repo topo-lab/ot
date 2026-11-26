@@ -62,14 +62,12 @@
 //!
 //! **Debiased status (experimental).** On 1-D fixtures with ε ≳ 0.05·diam²
 //! the debiased fixed-point iteration drifts for > 10⁵ iterations, both here
-//! and in POT's `barycenter_debiased` (checked 2026-09-15 with `stopThr=0`:
-//! POT's output still moves by 2e-2 between 20k and 60k iterations). So there
-//! is no general accuracy claim for `debiased = true`. The 2026-10-04 study
-//! adds 15 accepted, independently converged POT comparisons on smooth small
-//! 1-D supports at ε = 0.01 and 0.05; two unresolved reference cases remain
-//! recorded (`scripts/generate_experimental_oracles.py`,
-//! `test/fixtures/experimental.json`). Consult `converged` and the
-//! diagnostics; broader stability remains experimental.
+//! and in POT's `barycenter_debiased` (with `stopThr=0`, POT's output still
+//! moves by 2e-2 between 20k and 60k iterations). So there is no general
+//! accuracy claim for `debiased = true`. On smooth small 1-D supports at
+//! ε = 0.01 and 0.05, the independently converged POT references agree; two
+//! reference cases do not converge. Consult `converged` and the diagnostics;
+//! broader stability remains experimental.
 
 use crate::fastmath::{self, ExpK};
 use crate::kernel::{self, Kernel, TAU};
@@ -142,7 +140,7 @@ pub fn barycenter(
     }
     if hists.len() % n != 0 || hists.is_empty() {
         return Err(OtError::Shape {
-            expected: n,
+            expected: n as u64,
             got: hists.len(),
             what: "hists",
         });
@@ -150,7 +148,7 @@ pub fn barycenter(
     let k = hists.len() / n;
     if weights.len() != k {
         return Err(OtError::Shape {
-            expected: k,
+            expected: k as u64,
             got: weights.len(),
             what: "weights",
         });
@@ -371,6 +369,10 @@ impl<'a> LogIbp<'a> {
         let (n, k) = (self.n, self.lam.len());
         let mut worst = 0.0;
         for kk in 0..k {
+            // a problem of weight 0 is not part of the barycenter
+            if self.lam[kk] == 0.0 {
+                continue;
+            }
             let lv = &self.log_v[kk * n..(kk + 1) * n];
             let mut err = 0.0;
             for i in 0..n {
@@ -478,6 +480,11 @@ impl<'a> KernelIbp<'a> {
         let ek = ExpK::new();
         let mut worst = 0.0;
         for kk in 0..self.lam.len() {
+            // a problem of weight 0 is not part of the barycenter: it is not
+            // iterated, so it changes neither the iterates nor the residual
+            if self.lam[kk] == 0.0 {
+                continue;
+            }
             let r = kk * n..(kk + 1) * n;
             let kern = self.own[kk].as_ref().unwrap_or(&self.base);
             let b = &self.hists[r.clone()];
@@ -485,7 +492,9 @@ impl<'a> KernelIbp<'a> {
             let t = &mut self.t[r.clone()];
             let mut rows = 0.0;
             let ok = kern.fused(&self.v[r], t, |i, s| {
-                rows += (u[i] * s - b[i]).abs();
+                // s saturates at f64::MAX: a zero-mass row (u_i = 0) adds
+                // b_i = 0 where its sum overflows (0 · ∞ would be NaN)
+                rows += (u[i] * s.min(f64::MAX) - b[i]).abs();
                 if b[i] > 0.0 {
                     if !(s > 0.0 && s.is_finite()) {
                         return None;
@@ -496,7 +505,9 @@ impl<'a> KernelIbp<'a> {
                 }
                 Some(u[i])
             });
-            if !ok || !t.iter().all(|&x| x > 0.0 && x.is_finite()) {
+            // a subnormal column sum would overflow v = p / t: the
+            // log-domain iteration takes that step instead
+            if !ok || !t.iter().all(|&x| x >= f64::MIN_POSITIVE && x.is_finite()) {
                 return None;
             }
             worst = max_or_nan(worst, rows);
@@ -534,19 +545,24 @@ impl<'a> KernelIbp<'a> {
             let relaxed = omega != 1.0 && {
                 let mut far = false;
                 for kk in 0..k {
-                    far |= (lp - self.log_q[kk * n + j]).abs() >= 0.1;
+                    far |= self.lam[kk] != 0.0 && (lp - self.log_q[kk * n + j]).abs() >= 0.1;
                 }
                 !far || {
                     let mut g = 0.0;
                     for kk in 0..k {
-                        let lq = self.log_q[kk * n + j];
-                        g += self.lam[kk] * lq.exp() * (omega * (lp - lq)).exp_m1();
+                        if self.lam[kk] != 0.0 {
+                            let lq = self.log_q[kk * n + j];
+                            g += self.lam[kk] * lq.exp() * (omega * (lp - lq)).exp_m1();
+                        }
                     }
                     g <= 0.0
                 }
             };
             let p = lp.exp();
             for kk in 0..k {
+                if self.lam[kk] == 0.0 {
+                    continue;
+                }
                 let e = kk * n + j;
                 self.v[e] = if relaxed {
                     self.v[e] * (omega * (lp - self.log_q[e])).exp()
@@ -567,6 +583,9 @@ impl<'a> KernelIbp<'a> {
         let n = self.n;
         let mut worst = 0.0;
         for kk in 0..self.lam.len() {
+            if self.lam[kk] == 0.0 {
+                continue;
+            }
             let r = kk * n..(kk + 1) * n;
             let kern = self.own[kk].as_ref().unwrap_or(&self.base);
             let (b, u, v) = (&self.hists[r.clone()], &self.u[r.clone()], &self.v[r]);
@@ -575,7 +594,8 @@ impl<'a> KernelIbp<'a> {
             let mut rows = 0.0;
             for i in 0..n {
                 let row = kern.row(i);
-                rows += (u[i] * fastmath::dot(row, v) - b[i]).abs();
+                // a zero-mass row (u_i = 0) adds b_i = 0 where its sum overflows
+                rows += (u[i] * fastmath::dot(row, v).min(f64::MAX) - b[i]).abs();
                 for (c, &x) in col.iter_mut().zip(row) {
                     *c += u[i] * x;
                 }

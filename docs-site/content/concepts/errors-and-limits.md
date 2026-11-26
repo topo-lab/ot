@@ -9,7 +9,7 @@ Every public function checks its arguments before it computes anything.
 
 | Error                                 | When                                                                                                                                                                    | Example message                                                                                                       |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `TypeError`                           | A value of the wrong type                                                                                                                                               | `x must be a point cloud { coords: Float64Array, d: number }, got an object`                                          |
+| `TypeError`                           | A value of the wrong type, an entry of a number array that is not a number, or an unknown option key                                                                    | `x must be a point cloud { coords: Float64Array, d: number }, got an object`, `a[1] must be a number, got null`, `sinkhorn: unknown option "maxiter" (did you mean "maxIter"?)` |
 | `RangeError`                          | A value out of range                                                                                                                                                    | `invalid parameter regM=0`, `M: expected length 4, got 3`, `maxIter must be an integer from 0 to 4294967295, got 1.5` |
 | `RangeError` with `code: "TOO_LARGE"` | An input too large for the module's memory                                                                                                                              | see below                                                                                                             |
 | `Error`                               | A failure inside the engine (the exact solver's pivot guard, a missing WebGPU adapter, a shader that does not compile), or a call that needs the module before `load()` | `@topolab/ot is not loaded: await load() first`                                                                  |
@@ -31,7 +31,13 @@ try {
 }
 ```
 
-Typical causes: mismatched lengths of weights, points and cost matrix; a non-finite or negative weight; unequal total mass on a balanced solver; ε ≤ 0; a fractional integer control such as `maxIter: 1.5`; a GPU dimension outside 1 to 4; no WebGPU adapter (`GpuSinkhorn.create()` rejects).
+Typical causes: a misspelled option key; a string or `null` in a weight, coordinate or cost array; mismatched lengths of weights, points and cost matrix; a non-finite or negative weight; unequal total mass on a balanced solver; ε ≤ 0; a fractional integer control such as `maxIter: 1.5`; a GPU dimension outside 1 to 4; no WebGPU adapter (`GpuSinkhorn.create()` rejects).
+
+### Options and arrays
+
+An options object may hold only the keys its function documents: another key, such as `maxiter` for `maxIter` or `regM` passed to `sinkhorn`, is a `TypeError` that names the function and the key, and says which known key it differs from only in case. A known key set to `undefined` reads as absent.
+
+Every entry of a number array (weights, coordinates, costs, diagrams) must be a number: a string, `null`, a boolean or a hole is a `TypeError` that names the parameter and the index. A `Float64Array` is used as it is. Typed arrays made in another realm (a Node `vm` context, an iframe, a test runner's sandbox) are accepted like this realm's.
 
 ### Integer controls
 
@@ -84,7 +90,7 @@ The package replaces the failed WebAssembly instance from its already compiled m
 
 ### Two limits that are not `TOO_LARGE`
 
-- `diagramWasserstein` between two diagrams with `(n + 1)(m + 1)` cost entries above 16,777,216 (128 MiB of f64 costs) throws a `RangeError` without a code, before the matrix is allocated.
+- `diagramWasserstein` between two diagrams with `(n + 1)(m + 1)` cost entries above 16,777,216 (128 MiB of f64 costs) throws a `RangeError` without a code, before the matrix is allocated. It also throws a `RangeError` when a distance to the power `order` overflows, or the sum of powers underflows while the diagrams differ (see [Persistence-diagram distances](/guides/persistence-diagrams/#diagramwasserstein)).
 - `GpuSinkhorn.solve` rejects with a `RangeError`, before it allocates a GPU buffer, input that f32 cannot represent (see [Sinkhorn on WebGPU](/guides/sinkhorn-webgpu/#precision-and-input-limits)).
 
 ## Memory estimates

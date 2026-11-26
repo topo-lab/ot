@@ -59,17 +59,19 @@ use crate::OtError;
 
 // 128 MiB for the dense f64 cost matrix; the simplex needs additional
 // workspace. Reject before allocation so a request cannot trap WASM.
-const MAX_WASSERSTEIN_COST_ENTRIES: usize = 1 << 24;
+const MAX_WASSERSTEIN_COST_ENTRIES: u64 = 1 << 24;
 
+/// `rows · cols` in `u64` (a 32-bit `usize` would cap it), refused above the
+/// budget with the true count.
 fn dense_cost_entries(rows: usize, cols: usize) -> Result<usize, OtError> {
-    let count = rows.saturating_mul(cols);
+    let count = crate::util::matrix_len(rows, cols);
     if count > MAX_WASSERSTEIN_COST_ENTRIES {
         return Err(OtError::InvalidParameter(
             "diagramWasserstein cost entries exceed memory budget (16777216)",
             count as f64,
         ));
     }
-    Ok(count)
+    Ok(count as usize)
 }
 
 #[cfg(test)]
@@ -81,6 +83,14 @@ mod memory_budget_tests {
         assert_eq!(dense_cost_entries(4096, 4096).unwrap(), 1 << 24);
         assert!(dense_cost_entries(4097, 4097).is_err());
         assert!(dense_cost_entries(usize::MAX, 2).is_err());
+        // the true count, not one capped at usize::MAX of wasm32
+        assert_eq!(
+            dense_cost_entries(65536, 65536),
+            Err(OtError::InvalidParameter(
+                "diagramWasserstein cost entries exceed memory budget (16777216)",
+                4294967296.0
+            ))
+        );
         let d: Vec<f64> = (0..12000)
             .flat_map(|i| [i as f64, i as f64 + 1.0])
             .collect();
@@ -122,7 +132,7 @@ struct Split {
 fn split(d: &[f64], what: &'static str) -> Result<Split, OtError> {
     if d.len() % 2 != 0 {
         return Err(OtError::Shape {
-            expected: d.len() - 1,
+            expected: (d.len() - 1) as u64,
             got: d.len(),
             what,
         });
@@ -182,16 +192,58 @@ fn essential(x: &Split, y: &Split) -> Option<(Vec<f64>, Vec<Pair>)> {
 /// `L_p` distance between two finite points (`p = ∞` allowed).
 #[inline]
 fn ground(u: [f64; 2], v: [f64; 2], p: f64) -> f64 {
-    let (a, b) = ((u[0] - v[0]).abs(), (u[1] - v[1]).abs());
+    lp_norm((u[0] - v[0]).abs(), (u[1] - v[1]).abs(), p)
+}
+
+/// `‖(a, b)‖_p` for `a, b ≥ 0`. For `p = 2` and finite `p ≠ 1` the sum of
+/// powers is used when it is finite and normal (the bits of every ordinary
+/// distance); when a power overflows (a gap above about `1.3e154` for
+/// `p = 2`) or underflows, the norm is `h · ‖(a/h, b/h)‖_p` with
+/// `h = max(a, b)`, whose terms are at most 1, so it is accurate wherever
+/// it is representable.
+fn lp_norm(a: f64, b: f64, p: f64) -> f64 {
     if p == f64::INFINITY {
-        a.max(b)
-    } else if p == 1.0 {
-        a + b
-    } else if p == 2.0 {
-        (a * a + b * b).sqrt()
-    } else {
-        musl_math::pow(musl_math::pow(a, p) + musl_math::pow(b, p), 1.0 / p)
+        return a.max(b);
     }
+    if p == 1.0 {
+        return a + b;
+    }
+    let s = if p == 2.0 {
+        a * a + b * b
+    } else {
+        musl_math::pow(a, p) + musl_math::pow(b, p)
+    };
+    if s.is_finite() && s >= f64::MIN_POSITIVE {
+        return if p == 2.0 {
+            s.sqrt()
+        } else {
+            musl_math::pow(s, 1.0 / p)
+        };
+    }
+    let h = a.max(b);
+    if h == 0.0 || h == f64::INFINITY {
+        h
+    } else {
+        // a/h or b/h is 1, so the sum is in [1, 2]: one level of recursion
+        h * lp_norm(a / h, b / h, p)
+    }
+}
+
+/// The `L_p` distance of a finite point to the diagonal, `(d − b) · df` with
+/// `df = diag_factor(p)`, to the power `q`. When `d − b` overflows, each
+/// coordinate is scaled first; the two forms agree whenever the first is
+/// finite. One call per point, not inlined at each use.
+#[inline(never)]
+fn diag_cost(u: [f64; 2], df: f64, q: f64) -> f64 {
+    let g = u[1] - u[0];
+    pow_q(
+        if g.is_finite() {
+            g * df
+        } else {
+            u[1] * df - u[0] * df
+        },
+        q,
+    )
 }
 
 /// `L_p` distance to the diagonal is `(d − b) · diag_factor(p)`.
@@ -218,13 +270,16 @@ fn pow_q(x: f64, q: f64) -> f64 {
 /// Exact `W_q` between two diagrams with ground metric `L_p`.
 ///
 /// `order` (`q`) must be finite and `≥ 1`; `internal_p` must be `≥ 1` or
-/// `+∞`. Returns the distance and an optimal matching. The distance is
-/// returned only when the powers it is summed from are representable:
-/// [`OtError::InvalidCost`] when a point's distance to the diagonal (or a gap
-/// between matched essential points) to the power `q`, or the sum of the
-/// matched powers, overflows; [`OtError::InvalidParameter`] for `order` when
-/// the sum is below [`POWER_SUM_FLOOR`] although the diagrams differ, where
-/// powers that underflowed could have changed the distance.
+/// `+∞`. Returns the distance and an optimal matching. Distances between
+/// points and to the diagonal are computed without overflow wherever they
+/// are representable. The distance is returned only when the powers it is
+/// summed from are representable: [`OtError::Unrepresentable`] when a
+/// point's distance to the diagonal (or a gap between matched essential
+/// points) to the power `q`, or the sum of the matched powers, overflows,
+/// and when the sum is below [`POWER_SUM_FLOOR`] although the diagrams
+/// differ, where powers that underflowed could have changed the distance.
+/// The message says so and what to do: `W_q(kX, kY) = k · W_q(X, Y)`, so
+/// scaling the diagrams, or a lower `order`, brings the powers into range.
 pub fn wasserstein(
     dgm1: &[f64],
     dgm2: &[f64],
@@ -250,14 +305,14 @@ pub fn wasserstein(
     let mut total: f64 = gaps.iter().map(|&g| pow_q(g, order)).sum();
     let (n, m) = (x.pts.len(), y.pts.len());
     let df = diag_factor(internal_p);
-    let to_diag = |u: [f64; 2]| pow_q((u[1] - u[0]) * df, order);
+    let to_diag = |u: [f64; 2]| diag_cost(u, df, order);
     // A term that overflows to +∞ (a point's diagonal cost, or a gap between
     // essential points, to the power q) would make the transport tolerance
     // infinite and stop the simplex at its starting basis, or return +∞ for a
     // finite distance: refused. Pair costs may overflow: such pairs are never
     // priced (rerouting through the diagonal is cheaper).
     if !total.is_finite() || x.pts.iter().chain(&y.pts).any(|&u| !to_diag(u).is_finite()) {
-        return Err(OtError::InvalidCost);
+        return Err(power_overflow(order));
     }
     if n == 0 || m == 0 {
         for (k, &u) in x.pts.iter().enumerate() {
@@ -295,7 +350,7 @@ pub fn wasserstein(
         }
     }
     if !total.is_finite() {
-        return Err(OtError::InvalidCost);
+        return Err(power_overflow(order));
     }
     // Order 1 sums the distances themselves, so it has no power to underflow
     // and tells whether the diagrams differ at all.
@@ -303,11 +358,22 @@ pub fn wasserstein(
         && total < POWER_SUM_FLOOR
         && wasserstein(dgm1, dgm2, 1.0, internal_p)?.distance != 0.0
     {
-        return Err(OtError::InvalidParameter("order", order));
+        return Err(OtError::Unrepresentable(
+            "the distances to the power order underflow: scale the diagrams up or lower order",
+        ));
     }
     Ok(DiagramMatching {
         distance: musl_math::pow(total, 1.0 / order),
         matching,
+    })
+}
+
+/// The refusal of a distance whose power `order` overflows.
+fn power_overflow(order: f64) -> OtError {
+    OtError::Unrepresentable(if order > 1.0 {
+        "a distance to the power order overflows: scale the diagrams down or lower order"
+    } else {
+        "a distance overflows: scale the diagrams down"
     })
 }
 

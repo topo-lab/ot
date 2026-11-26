@@ -24,6 +24,9 @@ npm install @topolab/ot
 - No runtime dependencies and no bundler for Node: `load()` reads the binary
   from the package's files. In a browser, a bundler that understands
   `new URL(…, import.meta.url)` finds the binary, or you pass its URL to `load`.
+- On a page with a Content Security Policy: `'wasm-unsafe-eval'` in
+  `script-src` (to compile the WebAssembly), and `worker-src` for a worker's
+  script, for example `script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`.
 
 ## Quick start
 
@@ -107,8 +110,8 @@ console.log(ot.diagramBottleneck(D, E).distance.toFixed(6));                  //
 | Fixed-support entropic barycenters (IBP on stabilised kernels, over-relaxed); debiased variant (Janati et al. 2020, log domain) | `ot-core::barycenter` | stable (plain IBP) / **experimental** (`debiased=true`) | POT `bregman.barycenter` for plain IBP; log-domain IBP; symmetry tests; debiased: 15 accepted small-support POT references, unresolved cases kept, not under the 1e-7 POT claim |
 | Entropic Gromov–Wasserstein (f32 gradient products for the early outer steps, f64 to the tolerance) | `ot-core::gromov` | experimental | POT `entropic_gromov_wasserstein` (same init); 12 full plans with three shared initial plans; all-f64 run |
 | Persistence-diagram distances: exact `W_q` (`L_p` ground metric, `q ≥ 1`) and exact bottleneck, essential points matched by kind | `ot-core::persistence` | stable | GUDHI `wasserstein_distance` (POT exact) and `bottleneck_distance(e=0)`, Hera bottleneck (δ=0), brute force over partial matchings; metric axioms (proptest) |
-| LP-duality certificate of an exact result (`emdVerify`): feasibility, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves | `ot-core::certificate` | stable | the recorded verdicts and messages of an earlier TypeScript implementation; that code as a differential oracle |
-| Reproducible unit directions on the sphere (`randomDirections`): xoshiro128**, Marsaglia's disc-to-sphere map (d = 3), polar-method normals (d ≥ 4), fdlibm's logarithm, the same bits on every host | `ot-core::directions` | stable | the recorded output of an earlier TypeScript implementation, bit for bit; the reference xoshiro128** stream |
+| LP-duality certificate of an exact result (`emdVerify`): feasibility relative to the total mass, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves | `ot-core::certificate` | stable | recorded verdicts and messages; a second implementation in JavaScript on 20,000 random results |
+| Reproducible unit directions on the sphere (`randomDirections`): xoshiro128**, Marsaglia's disc-to-sphere map (d = 3), polar-method normals (d ≥ 4), fdlibm's logarithm, reproducible bit for bit from a seed | `ot-core::directions` | stable | a recorded output, bit for bit; the reference xoshiro128** stream |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver (parity scenarios in headless Chrome) |
 | **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU; imported from `@topolab/ot/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
 
@@ -122,28 +125,28 @@ the GPU matrix product only. Diagnostic fields of `CapacityDetails` are marked
 
 ## Speed
 
-Measured on one Apple M2 Ultra (macOS, arm64), one numerical thread, with this
-package's wasm running in Node 24, on 2026-10-20. Every time is the median of
-five interleaved rounds. "Faster" and "slower" compare with the fastest measured
-configuration of each other package: its documented options, alternative
-algorithms and APIs, chosen by measuring at each size (the choices are not
-certified exhaustive). A whole-pipeline ratio is taken only against a package
-whose every stage gives the same checked output; each stage ratio has its own
-fastest baseline. Two sizes were measured per pipeline: the smallest planned
-size (Stage S) and the middle size (Stage M); larger sizes were not run. These
-rows say nothing about other machines, Linux, x86-64, Safari or Firefox, or
-WebGPU. All tables, configurations and checks are in the benchmark report
-(pipelines, Stages S and M, with the fairness corrections of 2026-10-21).
+Measured on one Apple M2 Ultra (macOS, arm64), one numerical thread, with the
+wasm of a pre-release build (source commit 96a78bc) running in Node 24, on
+2026-10-20, with baselines re-measured on 2026-10-21; the 0.2.0 build was not
+measured. Every time is the median of five interleaved rounds. "Faster" and
+"slower" compare with the best measured configuration of each other package:
+its documented options, alternative algorithms and APIs, chosen by measuring
+at each size (the choices are not certified exhaustive). A whole-pipeline
+ratio is taken only against a package whose every stage gives the same
+checked output; each stage ratio has its own best measured baseline. Two
+sizes were measured per pipeline; larger sizes were not run. These rows say
+nothing about other machines, Linux, x86-64, Safari or Firefox, or WebGPU.
+All tables, configurations and checks are in the benchmark report.
 
 Optimal transport (the pipeline is the squared Euclidean cost matrix, exact EMD
 and Sinkhorn with ε = 0.05 between two uniform point clouds; masses uniform):
 
 | Size | Whole pipeline, versus POT | `emd` stage | `sinkhorn` stage | `pairwiseCost` stage |
 |---|---|---|---|---|
-| n = 1000, d = 2 (Stage S) | 35.84 ms, 1.9× faster | 2.33× faster than POT | 1.29× faster than Julia | 1.23× slower than OTT-JAX |
-| n = 1000, d = 3 (Stage S) | 37.88 ms, 1.87× faster | 1.71× faster than SciPy | 1.27× faster than POT | 1.27× slower than OTT-JAX |
-| n = 4000, d = 2 (Stage M) | 691.6 ms, 2.12× faster | 2.48× faster than POT | 1.52× faster than POT | 1.55× slower than OTT-JAX |
-| n = 4000, d = 3 (Stage M) | 773.5 ms, 2.12× faster | 2.49× faster than POT | 1.54× faster than POT | 1.63× slower than OTT-JAX |
+| n = 1000, d = 2 | 35.84 ms, 1.9× faster | 2.33× faster than POT | 1.29× faster than Julia | 1.23× slower than OTT-JAX |
+| n = 1000, d = 3 | 37.88 ms, 1.87× faster | 1.71× faster than SciPy | 1.27× faster than POT | 1.27× slower than OTT-JAX |
+| n = 4000, d = 2 | 691.6 ms, 2.12× faster | 2.48× faster than POT | 1.52× faster than POT | 1.55× slower than OTT-JAX |
+| n = 4000, d = 3 | 773.5 ms, 2.12× faster | 2.49× faster than POT | 1.54× faster than POT | 1.63× slower than OTT-JAX |
 
 POT's `emd` at n = 4000, d = 3 reaches the optimum only with its documented
 iteration limit raised (the default limit stops before optimality), and it was
@@ -155,8 +158,8 @@ is shared with `@topolab/tda`, through which the benchmark ran it):
 
 | Size | Whole pipeline, versus GUDHI with CGAL bottleneck and POT Wasserstein | bottleneck stage | Wasserstein-1 stage | Wasserstein-2 stage |
 |---|---|---|---|---|
-| 50 diagrams (Stage S) | 393.4 ms, 5.35× faster | 21.8× faster | 2.67× faster | 2.77× faster |
-| 200 diagrams (Stage M) | 6521 ms, 5.29× faster | 21.4× faster | 2.53× faster | 2.74× faster |
+| 50 diagrams | 393.4 ms, 5.35× faster | 21.8× faster | 2.67× faster | 2.77× faster |
+| 200 diagrams | 6521 ms, 5.29× faster | 21.4× faster | 2.53× faster | 2.74× faster |
 
 The WebGPU Sinkhorn and the other solvers (unbalanced, barycenter, sliced,
 Gromov–Wasserstein) have no reviewed speed measurement, so this README gives no
@@ -282,7 +285,10 @@ be an integer from 0 to 4294967295, got 1.5`). A failure inside the engine
 throws an `Error` with the engine's message (the exact solver's pivot guard, a
 WebGPU adapter that is missing, a shader that does not compile), and so does a
 call that needs the module before `load`. Numbers in a message are spelled as
-JavaScript spells them (`String(x)`: `Infinity`, `1e-7`).
+JavaScript spells them (`String(x)`: `Infinity`, `1e-7`). An unknown option
+key is a `TypeError` naming the function and the key (`sinkhorn: unknown option
+"maxiter" (did you mean "maxIter"?)`), and so is an entry of a number array
+that is not a number (`a[1] must be a number, got null`).
 
 ### `TOO_LARGE`: input too large for WebAssembly memory
 
@@ -366,9 +372,12 @@ cannot represent (see Precision).
   start whose error falls only slowly, as for a plan close to a permutation at
   small ε, still converges. With `epsilonScaling: 0` there is no schedule to
   return to, and such a run reports `converged: false`.
-- `emdVerify` returns `ok: true` only when the certificate holds at `tol`.
-  A defect of the result's values (a non-finite entry, a wrong length, a
-  negative plan entry, a cost that does not match the plan) is a violation
+- `emdVerify` returns `ok: true` only when the certificate holds at `tol`;
+  its marginal conditions are relative to the total mass Σa, so `emd`'s own
+  plan passes at the default `tol` at every scale of the masses. A defect of
+  the result's values (an entry that is not finite or not a number, a cost
+  that is not a number, a wrong length, a negative plan entry, a cost that
+  does not match the plan) is a violation
   named in `reason`; a problem out of range (weights that are not finite
   and non-negative, masses that differ by more than a relative 1e-9, a
   non-finite `M`, a `tol` that is not finite and non-negative) throws, as
@@ -386,7 +395,7 @@ cannot represent (see Precision).
 - `sinkhornUnbalanced` with `regM: Infinity` is balanced Sinkhorn and
   needs equal masses. It does not restart a stalled cold start on the
   ε-scaling schedule as `sinkhorn` does; use `sinkhorn` for balanced problems.
-- `randomDirections` gives the same bits on every host for a seed (seeds
+- `randomDirections` gives the same bits for a seed wherever it runs (seeds
   that differ by a multiple of 2³² give the same stream): for d ≥ 4 it takes
   fdlibm's logarithm, not `Math.log`, which V8 computes differently on arm64
   than on x86-64.
@@ -409,13 +418,21 @@ CPU is f64. WebGPU is f32: scale coordinates to O(1) and keep
 `GpuSinkhorn.solve` rejects with a `RangeError`, before allocating any GPU
 buffer, input the f32 kernels cannot represent: a coordinate that is not
 finite as f32 (NaN, ±∞, or |v| > 3.4e38, so `1e40` is an error), a squared
-point-cloud diameter above 3.4e38, and a `reg` that is not finite or is below
-the smallest normal f32 (1.2e-38); also integer controls that are not u32
-integers (`maxIter`, `checkEvery`, `levelSweeps`) and, for balanced OT
-(`regM: Infinity`), masses that differ by more than a relative 1e-9. Points
-have at most four coordinates (`x.d` from 1 to 4). The ε-scaling schedule has at most 1024 levels (as on
-the CPU); a ratio so close to 1 that it would need more throws and names the
-cap. Buffers are released on every exit path, including failures.
+point-cloud diameter above 3.4e38 or whose ratio to `reg` is, a `reg` that is
+not finite or is below the smallest normal f32 (1.2e-38), and points whose
+buffers exceed the device's storage limits; also integer controls that are
+not u32 integers (`maxIter`, `checkEvery`, `levelSweeps`) and, for balanced OT
+(`regM: Infinity`), masses that differ by more than a relative 1e-9 plus the
+f32 rounding of weights given as a `Float32Array` (2⁻²⁴ of that side's
+total). Weights that are not numbers and unknown option keys are
+`TypeError`s. Points have at most four coordinates (`x.d` from 1 to 4). The
+ε-scaling schedule has at most 1024 levels (as on the CPU); a ratio so close
+to 1 that it would need more throws and names the cap. The weights are copied
+when `solve` is called, and buffers are released on every exit path,
+including failures. For balanced OT, `converged` also requires the plan's
+mass to be within `tol` of the total of `a`. With `maxIter: 0`, balanced OT
+checks the starting plan once, as `sinkhorn` does; unbalanced OT runs no
+sweep and reports `converged: false`, as `sinkhornUnbalanced` does.
 
 ## Input size limits
 

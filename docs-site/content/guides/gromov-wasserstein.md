@@ -1,13 +1,13 @@
 ---
 title: Gromov–Wasserstein (experimental)
-description: Entropic Gromov–Wasserstein between two metric-measure spaces with no shared embedding, in POT's argument order.
+description: Entropic Gromov–Wasserstein between two spaces given by symmetric structure matrices with no shared embedding, in POT's argument order.
 ---
 
 :::caution[Experimental]
 `gromovWasserstein` may change or go away in any release. The problem is non-convex: the result is a stationary point that depends on the initial plan, not a global optimum.
 :::
 
-`gromovWasserstein(C1, C2, a, b, { reg, maxIter, tol, innerMaxIter, initialPlan })` compares two metric-measure spaces that share no embedding: `C1` (n × n) holds the intra-space distances of the source with weights `a`, `C2` (m × m) those of the target with weights `b`. It minimises the square-loss objective
+`gromovWasserstein(C1, C2, a, b, { reg, maxIter, tol, innerMaxIter, initialPlan })` compares two spaces that share no embedding, each given by a symmetric structure matrix: `C1` (n × n) holds, for example, the distances between the source's points, with weights `a`, and `C2` (m × m) those of the target, with weights `b`. Both matrices must be symmetric (within 1e-12 relative). It minimises the square-loss objective
 
 `Σ_ijkl (C1_ik − C2_jl)² P_ij P_kl`
 

@@ -176,7 +176,7 @@ impl From<EmdSparse> for EmdResult {
     fn from(s: EmdSparse) -> Self {
         let mut plan = memory_phase::capacity_repeat!(
             0.0,
-            s.u.len() * s.v.len(),
+            s.u.len().saturating_mul(s.v.len()),
             (s.u.len()) as u64 * (s.v.len()) as u64
         );
         for (&e, &p) in s.support.iter().zip(&s.mass) {
@@ -406,7 +406,10 @@ struct NetworkSimplex<'a> {
 impl<'a> NetworkSimplex<'a> {
     fn new(n: usize, m: usize, cost: &'a [f64], opts: &EmdOptions) -> Self {
         let node_num = n + m;
-        let arc_num = n * m;
+        // `cost` is n × m (its callers check that in u64): its length is the
+        // arc count, which `n * m` in a 32-bit usize could wrap
+        debug_assert_eq!(n.checked_mul(m), Some(cost.len()));
+        let arc_num = cost.len();
         let all_arcs = arc_num + node_num;
         let max_pivots = if opts.max_pivots == 0 {
             100usize

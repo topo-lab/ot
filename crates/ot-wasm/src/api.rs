@@ -31,7 +31,8 @@ pub const COMMON: Names = &[
     ("epsilon_scaling", "epsilonScaling"),
     (
         "epsilon_scaling_schedule_exceeds_1024",
-        "epsilonScaling (ε schedule over 1024 levels)",
+        "epsilonScaling (from the cost spread down to reg the ε schedule exceeds 1024 levels; \
+         use a larger reg, a smaller epsilonScaling or 0)",
     ),
     ("reg_numerical_range", "reg (M/reg overflows)"),
 ];
@@ -216,21 +217,21 @@ pub fn sinkhorn_plan(
     let fail = named(TRANSPORT);
     if f.len() != n {
         return Err(fail(OtError::Shape {
-            expected: n,
+            expected: n as u64,
             got: f.len(),
             what: "f",
         }));
     }
     if g.len() != m {
         return Err(fail(OtError::Shape {
-            expected: m,
+            expected: m as u64,
             got: g.len(),
             what: "g",
         }));
     }
-    if cost.len() != n * m {
+    if cost.len() as u64 != ot_core::matrix_len(n, m) {
         return Err(fail(OtError::Shape {
-            expected: n * m,
+            expected: ot_core::matrix_len(n, m),
             got: cost.len(),
             what: "cost",
         }));
@@ -653,9 +654,9 @@ pub fn gromov_detailed(
 ) -> Result<Vec<f64>, Failure> {
     let fail = named(GROMOV);
     for (c, size, what) in [(c1, a.len(), "C1"), (c2, b.len(), "C2")] {
-        if c.len() != size * size {
+        if c.len() as u64 != ot_core::matrix_len(size, size) {
             return Err(fail(OtError::Shape {
-                expected: size * size,
+                expected: ot_core::matrix_len(size, size),
                 got: c.len(),
                 what,
             }));

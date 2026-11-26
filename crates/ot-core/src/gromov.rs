@@ -33,8 +33,8 @@
 //! ([`GromovOptions::inner_max_iter`]). [`GromovResult::change`] and
 //! [`GromovResult::marginal_error`] report the last step and the returned
 //! plan's feasibility. The structures must be symmetric (the gradient formula
-//! above assumes it). The 2026-10-04 study compares 12 full plans against
-//! POT with shared initial plans (`test/fixtures/experimental.json`).
+//! above assumes it). Twelve full plans are compared against POT's with
+//! shared initial plans.
 //!
 //! **Mixed precision** ([`GromovOptions::mixed_precision`], default). The
 //! outer iteration is a contraction near its fixed point, so the gradient of
@@ -54,7 +54,7 @@
 //! to 3e-10) the run takes one outer step more than the all-f64 run (the
 //! closing f64 step), its plan is within 1.2e-7 in L1 of that run's (each is
 //! within the tolerance of the fixed point, not of the other) and the
-//! objective within 2e-10; at n = 512 it is 1.8× faster natively.
+//! objective within 2e-10.
 
 use crate::linalg::{matmul, matmul_f32_into, transpose};
 use crate::sinkhorn::{scaling_plan_warm, Method, SinkhornOptions};
@@ -81,7 +81,7 @@ pub struct GromovOptions {
     /// Compute the gradient products in f32 until the plan moves by less
     /// than 1e-7 per outer step, then update an f64 product with f32
     /// products of the plan's change, and finish with f64 products (see the
-    /// module notes). Same fixed point; about 1.8× faster at n = 512.
+    /// module notes). Same fixed point.
     /// Default `true`.
     pub mixed_precision: bool,
 }
@@ -181,9 +181,9 @@ pub fn entropic_gromov_wasserstein(
     let mut plan: Vec<f64> = match &opts.initial_plan {
         None => memory_phase::capacity_collect!((0..n * m).map(|e| (p[e / m] / sp) * q[e % m])),
         Some(initial) => {
-            if initial.len() != n * m {
+            if initial.len() as u64 != crate::util::matrix_len(n, m) {
                 return Err(OtError::Shape {
-                    expected: n * m,
+                    expected: crate::util::matrix_len(n, m),
                     got: initial.len(),
                     what: "initial_plan",
                 });

@@ -4,7 +4,7 @@ topolab OT is a library for discrete optimal transport that runs in the
 browser, in Web Workers and in Node.js; its npm package is `@topolab/ot`. A
 Rust core compiled to WebAssembly does the CPU work in f64; a WebGPU kernel
 solves entropic problems between point clouds in f32. The TypeScript layer
-checks arguments and moves typed arrays; it computes nothing itself.
+checks the arguments and passes typed arrays to the engine.
 
 ## Install
 
@@ -23,6 +23,9 @@ npm install @topolab/ot
 - No runtime dependencies and no bundler for Node: `load()` reads the binary
   from the package's files. In a browser, a bundler that understands
   `new URL(…, import.meta.url)` finds the binary, or you pass its URL to `load`.
+- On a page with a Content Security Policy: `'wasm-unsafe-eval'` in
+  `script-src` (to compile the WebAssembly), and `worker-src` for a worker's
+  script, for example `script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`.
 
 ## Quick start
 
@@ -56,16 +59,18 @@ Every computation runs in the Rust core (wasm) or, for `GpuSinkhorn` and
 `GpuMatmul`, in WGSL on the GPU.
 
 - **Exact optimal transport**: the transportation LP by network simplex, with
-  square equal-mass problems up to n = 512 solved first as assignments, and an
-  LP-duality certificate for every result (`emd`, `emdVerify`).
+  square equal-mass problems up to n = 512 solved first as assignments
+  (`emd`), and a check of the LP-duality certificate of a plan (`emdVerify`).
+  `emd`'s plan passes it at the default tolerance: its marginals are within
+  2⁻⁵² Σa of `a` and `b`, and its cost is optimal for those marginals.
 - **Entropic optimal transport**: Sinkhorn on the CPU (`sinkhorn`,
   `sinkhornPlan`, `sinkhornDivergence`) and on WebGPU (`GpuSinkhorn`).
 - **Unbalanced transport**: KL-penalised marginals (`sinkhornUnbalanced`, and
   `GpuSinkhorn` with a finite `regM`).
 - **Barycenters**: fixed-support entropic barycenters by iterative Bregman
   projection, plain or debiased (`barycenter`).
-- **Gromov–Wasserstein**: entropic, between two metric-measure spaces
-  (`gromovWasserstein`).
+- **Gromov–Wasserstein**: entropic, between two spaces given by symmetric
+  structure matrices (`gromovWasserstein`).
 - **One-dimensional and sliced Wasserstein**: the closed form on the line and
   its average over projections (`wasserstein1d`, `slicedWasserstein`), with
   seeded directions (`randomDirections`).

@@ -11,7 +11,10 @@
 //
 // packageDir defaults to packages/ot-wasm (built: dist/ and pkg/). With
 // --out, the fixtures go to that directory and the committed ones stay as
-// they are (compare them with `cmp`).
+// they are (compare them with `cmp`). Six emdVerify cases record the
+// outcome of 0.2.0 where the TypeScript code differed: a `cost` that is not
+// a number is a violation (it threw), and an entry of `a`, `b` or `M` that
+// is not a number is a TypeError naming it (it was a RangeError).
 //
 // Hosts. The TypeScript randomDirections called Math.log for d >= 4, and V8's
 // Math.log is fdlibm's log compiled by the host's C++ compiler: on arm64

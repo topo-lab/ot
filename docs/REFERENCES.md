@@ -1,11 +1,15 @@
 # References
 
-The solvers in `crates/ot-core` are Rust written from the papers below, with
-one exception: the network simplex pivot in `emd.rs` is derived from LEMON
-1.3.1's `NetworkSimplex` (Boost Software License 1.0; the functions, the
-notice and the licence text are in `THIRD_PARTY_LICENSES.md`). Besides that,
-the shipped WebAssembly contains the Rust standard library and the
-wasm-bindgen glue (MIT OR Apache-2.0).
+The solvers in `crates/ot-core` are Rust written from the papers below. The
+shipped WebAssembly contains code derived from four other sources: the network
+simplex pivot in `emd.rs`, from LEMON 1.3.1's `NetworkSimplex` (Boost Software
+License 1.0); the logarithm in `fdlibm.rs`, from fdlibm's `e_log.c` (Sun
+Microsystems); `crates/musl-math`, from musl's `exp`, `log`, `pow` and `hypot`
+(MIT); and the `exp`, `expm1`, `log` and `pow` of the Rust standard library's
+`libm` (MIT; FreeBSD's versions of Sun Microsystems' fdlibm routines), which
+`f64::exp`, `f64::exp_m1`, `f64::ln` and `f64::powf` compile to. Besides that,
+it contains the rest of the Rust standard library and the wasm-bindgen glue.
+The notices and licence texts are in `THIRD_PARTY_LICENSES.md`.
 
 ## Algorithms, by module
 

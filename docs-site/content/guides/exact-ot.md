@@ -61,7 +61,7 @@ The result is a plain object: a spread, `structuredClone` and `postMessage` keep
 
 ## Memory
 
-`emd` works against the dense n × m cost matrix, 8·n·m bytes: 32 MiB at n = m = 2048 and 512 MiB at n = m = 8192. In the package's own measurements `emd` completed at n = m = 8192 in Node, Chrome and WebKit and threw `TOO_LARGE` at 16,384 (see [Errors and input limits](/concepts/errors-and-limits/)).
+`emd` works against the dense n × m cost matrix, 8·n·m bytes: 32 MiB at n = m = 2048 and 512 MiB at n = m = 8192. In the measurements under [Errors and input limits](/concepts/errors-and-limits/), `emd` completed at n = m = 8192 in Node, Chrome and WebKit and threw `TOO_LARGE` at 16,384 (see [Errors and input limits](/concepts/errors-and-limits/)).
 
 ## When to use it
 

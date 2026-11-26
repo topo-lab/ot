@@ -28,15 +28,15 @@ materialized plan it returns, and continues if that plan fails certification.
 
 | API | Quantity | How to assess the result |
 |---|---|---|
-| `emd` | Unregularized transport cost `cost`, the plan (non-zero entries `support`/`mass` and the dense `plan`) and dual potentials `u`, `v` | `emdVerify` checks feasibility, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves; it returns `ok: true` only for a valid certificate at the supplied `tol`, and otherwise names the first violated condition in `reason` |
+| `emd` | Unregularized transport cost `cost`, the plan (non-zero entries `support`/`mass` and the dense `plan`) and dual potentials `u`, `v` | `emdVerify` checks feasibility (each marginal within `tol · Σa` of the target), complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves; it returns `ok: true` only for a valid certificate at the supplied `tol`, and otherwise names the first violated condition in `reason`. `emd`'s plan, whose marginals are within 2⁻⁵² Σa of `a` and `b`, passes at the default `tol` at every scale of the masses, and its cost is optimal for those marginals |
 | `sinkhorn` | Transport cost `cost = ⟨P, M⟩` under the entropic plan (no entropy term); separate dual objective `dualValue` and potentials | Check `converged` and L1 `marginalError`; regularization changes the problem |
 | `sinkhornDivergence` | `divergence = costXY − ½ costXX − ½ costYY`, the transport costs of the three solves | This is the transport-cost form, not the dual-objective form; `converged` requires all three solves to pass, `marginalError` is their maximum (`NaN` if any is `NaN`), and `iterations` their sum |
 | `wasserstein1d` | `W_p^p`, with `p = 1` by default (POT's `wasserstein_1d`) | Take the p-th root when a distance is needed |
-| `slicedWasserstein` | `W_p`: the p-th root of the mean of `W_p^p` over the supplied projections, with `p = 2` by default (POT's `sliced_wasserstein_distance`) | Supplied directions determine the approximation; `randomDirections` has a deterministic seed and gives the same bits on every host (fdlibm's logarithm, not the host's `Math.log`) |
+| `slicedWasserstein` | `W_p`: the p-th root of the mean of `W_p^p` over the supplied projections, with `p = 2` by default (POT's `sliced_wasserstein_distance`) | Supplied directions determine the approximation; `randomDirections` has a deterministic seed and gives the same bits for it wherever it runs (fdlibm's logarithm, not the host's `Math.log`) |
 | `sinkhornUnbalanced` | Transport cost `cost` and resulting `mass` under KL marginal penalties `regM` | Check status; relaxed marginal equality is part of the problem. `regM = Infinity` is balanced OT and needs equal masses |
 | `barycenter` | Last fixed-support histogram | `converged` requires the L1 histogram `change` and the largest L1 coupling `residual` (rows against each histogram, columns against the barycenter, and for debiasing the self-coupling) to meet `tol`; `maxIter` must be at least 1 |
 | `gromovWasserstein` | Square-loss quadratic objective `cost` and local plan | `change` is the Frobenius plan change; `marginalError` is the maximum L1 marginal error. Success also requires the last inner Sinkhorn solve to converge, to a tenth of the previous outer step but not below `tol` (at least 1e-12, at most 1e-4), and the returned plan to be within that tolerance, so a converged plan is feasible to `tol` (to 1e-12 for a smaller `tol`). The value is not a square-root distance or proof of a global minimum |
-| `diagramWasserstein`, `diagramBottleneck` | Exact Wasserstein distance of order `order` (no default) and bottleneck distance between two persistence diagrams of one homology dimension, with a matching | Exact (no tolerance); `Infinity` when the essential parts cannot be matched. Powers are musl's `pow` (crate `musl-math`), so `diagramWasserstein` gives the bits and matching of `@topolab/tda`'s (`test/fixtures/diagram_wasserstein_bits.json`, checked natively and in the wasm) |
+| `diagramWasserstein`, `diagramBottleneck` | Exact Wasserstein distance of order `order` (no default) and bottleneck distance between two persistence diagrams of one homology dimension, with a matching | Exact (no tolerance); `Infinity` when the essential parts cannot be matched. Distances between points and to the diagonal are computed without overflow or underflow wherever they are representable; a distance to the power `order` that overflows, or a sum of powers below 2⁻⁹⁴⁰ while the diagrams differ, is a `RangeError` that says so (scale the diagrams, or lower `order`). Powers are musl's `pow` (crate `musl-math`), so `diagramWasserstein` gives the bits and matching of `@topolab/tda`'s (`test/fixtures/diagram_wasserstein_bits.json`, checked natively and in the wasm) |
 
 The wasm exports under `pkg/` are private to the package (no `./pkg/*`
 export): the TypeScript API is the only interface, and the JS and wasm of one
@@ -49,6 +49,9 @@ costs. Sliced costs are averaged without first forming an overflowing sum.
 EMD certificates enforce the same relative mass-balance tolerance (1e-9) as
 the solver before applying its small target-mass correction; a certificate
 cannot normalize an infeasible unequal-mass problem into a different one.
+Their marginal conditions are relative to the total mass, `|r_i − a_i| <
+tol · Σa` (at least the smallest positive double when `tol > 0`), so they do
+not depend on the scale of the masses; `tol = 0` never holds.
 Pairwise costs reject non-finite coordinates, a non-finite Minkowski exponent
 and costs that overflow. `"minkowski"` is the p-norm distance
 `(Σ_k |x_k − y_k|^p)^(1/p)` (SciPy's `cdist`, POT's `ot.dist`; the `W_p`
@@ -71,14 +74,11 @@ bounds over arbitrary inputs. Exact EMD additionally has independently checked
 LP feasibility and duality certificates, including randomized property tests,
 and exact optima from integer min-cost flow.
 
-Debiased barycenters remain **experimental**. The corpus contains 16
-smooth-histogram cases on 3/5-point 1D supports at regularization 0.01/0.05.
-Fifteen POT references pass stopping, mass and doubled-budget drift checks;
-their histograms agree to 1e-7. One reference fails that acceptance rule and is
-kept explicitly unresolved. A separate regularization-0.5 reference changes by
-about 0.0099 between 10,000 and 20,000 iterations, so it supplies no accepted
-histogram oracle. That stress case and budget exhaustion remain visible tests.
-Small-support agreement does not establish general debiased stability.
+Debiased barycenters remain **experimental**. On smooth histograms with 3 and
+5 support points at regularization 0.01 and 0.05, the cases that converge
+agree with POT's `barycenter_debiased` to 1e-7; cases that do not converge
+within the budget differ by up to about 2e-4. Small-support agreement does not
+establish general debiased stability: check `converged`.
 
 Entropic GW remains **experimental and nonconvex**. Twelve POT comparisons use
 2/3-point structures, two regularizations and three shared feasible initial
@@ -95,8 +95,9 @@ Structure matrices for GW must be finite and symmetric. The experimental
 solvers reject nonfinite controls and numerical overflow in derived
 kernels/objectives. JS dimension and iteration controls reject fractional
 values and u32 wraparound with a `RangeError` instead of allowing WASM
-conversion to truncate them. Barycenter input histograms must have equal mass; zero-weight
-histograms do not contribute to its geometric mean.
+conversion to truncate them. Barycenter input histograms must have equal mass; a zero-weight
+histogram is checked like the others and then not iterated, so the result is
+that of the other histograms, bit for bit.
 
 WebGPU's current parity gate allows 2e-3 relative transport-cost difference
 from CPU f64 on its named scenarios. This is a tested gate, not a universal
@@ -107,9 +108,13 @@ GPU solve controls are validated before buffer allocation: integer dimensions,
 budgets, check intervals and level sweeps, finite nonnegative stopping
 tolerances, a scaling ratio of 0 or in (0,1), a positive KL penalty `regM`
 (or Infinity for balanced OT), and relaxation in [1,2); each failure is a
-`RangeError` naming the option. Balanced source/target masses must agree
-within the same relative 1e-9 input tolerance as the CPU; a finite `regM`
-permits unequal masses. The CPU and GPU ε schedules have at most 1024 levels,
+`RangeError` naming the option, as are a squared diameter whose ratio to `reg`
+overflows f32 and buffers above the device's limits. An unknown option key is
+a `TypeError`. Balanced source/target masses must agree within the same
+relative 1e-9 input tolerance as the CPU, plus the f32 rounding of
+`Float32Array` weights (2⁻²⁴ of that side's total); a finite `regM` permits
+unequal masses. For balanced OT, `converged` also requires the plan's mass to
+be within `tol` of the total of `a`. The CPU and GPU ε schedules have at most 1024 levels,
 and the CPU rejects a scaling ratio outside 0 or (0,1) as the GPU does.
 
 ## Platforms tested
@@ -118,9 +123,9 @@ Every bound above was checked on one Apple M2 Ultra (macOS, arm64): native Rust
 tests, Node 24.4 with the built wasm, and headless Chrome with WebGPU (Metal) for
 the f32 parity gate. The input-size measurements also ran in Chrome for Testing and
 Playwright WebKit on that machine, and the package's test suite ran in a
-linux/amd64 container under Rosetta on it. Where a statement says "the same bits on
-every host" (`randomDirections`, the diagram distances), it was checked against
-recordings made on arm64 and x86-64, not on every platform. Not tested: Windows,
+linux/amd64 container under Rosetta on it. Where a statement says that results do not
+depend on the host (`randomDirections`, the diagram distances), it was checked
+against recordings made on arm64 and x86-64, not on every platform. Not tested: Windows,
 Linux on x86-64 hardware (continuous integration is off), Android, Safari and
 Firefox, the iOS Simulator and physical iPhones and iPads, and GPUs or drivers
 other than Apple's Metal in Chrome.

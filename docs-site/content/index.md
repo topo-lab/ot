@@ -3,15 +3,15 @@ title: Overview
 description: What topolab OT computes, which parts are stable and which experimental, where it runs and its licence.
 ---
 
-topolab OT is a library for discrete optimal transport that runs in the browser, in Web Workers and in Node.js; its npm package is `@topolab/ot`. A Rust core compiled to WebAssembly does the CPU work in f64; a WebGPU kernel solves entropic problems between point clouds in f32. The TypeScript layer checks arguments and moves typed arrays; it computes nothing itself.
+topolab OT is a library for discrete optimal transport that runs in the browser, in Web Workers and in Node.js; its npm package is `@topolab/ot`. A Rust core compiled to WebAssembly does the CPU work in f64; a WebGPU kernel solves entropic problems between point clouds in f32. The TypeScript layer checks the arguments and passes typed arrays to the engine.
 
 ## What it computes
 
-- **Exact optimal transport**: the transportation LP by network simplex, with square equal-mass problems up to n = 512 solved first as assignments, and an LP-duality certificate for every result (`emd`, `emdVerify`).
+- **Exact optimal transport**: the transportation LP by network simplex, with square equal-mass problems up to n = 512 solved first as assignments (`emd`), and a check of the LP-duality certificate of a plan (`emdVerify`). `emd`'s plan passes it at the default tolerance: its marginals are within 2⁻⁵² Σa of `a` and `b`, and its cost is optimal for those marginals.
 - **Entropic optimal transport**: Sinkhorn on the CPU (`sinkhorn`, `sinkhornPlan`, `sinkhornDivergence`) and on WebGPU (`GpuSinkhorn`).
 - **Unbalanced transport**: KL-penalised marginals (`sinkhornUnbalanced`, and `GpuSinkhorn` with a finite `regM`).
 - **Barycenters**: fixed-support entropic barycenters by iterative Bregman projection, plain or debiased (`barycenter`).
-- **Gromov–Wasserstein**: entropic, between two metric-measure spaces (`gromovWasserstein`).
+- **Gromov–Wasserstein**: entropic, between two spaces given by symmetric structure matrices (`gromovWasserstein`).
 - **One-dimensional and sliced Wasserstein**: the closed form on the line and its average over projections (`wasserstein1d`, `slicedWasserstein`), with seeded directions (`randomDirections`).
 - **Persistence-diagram distances**: exact Wasserstein and bottleneck distances with an optimal matching (`diagramWasserstein`, `diagramBottleneck`).
 - **Cost matrices**: squared Euclidean, Euclidean and Minkowski (`pairwiseCost`).
@@ -25,16 +25,16 @@ Stable means part of the API that the package intends to keep: a change to it is
 | `pairwiseCost`                                             | stable                 | SciPy `cdist`; hand-computed values                                                                                      |
 | `sinkhorn`, `sinkhornPlan`, `sinkhornDivergence`           | stable                 | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms                                                         |
 | `emd`                                                      | stable                 | POT `emd`; LP-duality certificate on random instances; brute force and exact integer optima                              |
-| `emdVerify`                                                | stable                 | the recorded verdicts of an earlier TypeScript implementation, used as a differential oracle                             |
+| `emdVerify`                                                | stable                 | recorded verdicts and messages; a second implementation in JavaScript on 20,000 random results                           |
 | `wasserstein1d`, `slicedWasserstein`                       | stable                 | POT `wasserstein_1d`, `sliced_wasserstein_distance`; exact EMD on 1-D inputs                                             |
-| `randomDirections`                                         | stable                 | the recorded output of an earlier TypeScript implementation, bit for bit; the reference xoshiro128** stream              |
+| `randomDirections`                                         | stable                 | a recorded output, bit for bit; the reference xoshiro128** stream                                                        |
 | `sinkhornUnbalanced`                                       | stable                 | POT `sinkhorn_unbalanced`                                                                                                |
 | `barycenter` (plain IBP)                                   | stable                 | POT `bregman.barycenter`                                                                                                 |
 | `barycenter` with `debiased: true`                         | **experimental**       | 15 accepted small-support POT references; not under the 1e-7 POT claim                                                   |
 | `gromovWasserstein`                                        | **experimental**       | POT `entropic_gromov_wasserstein` with the same initial plan                                                             |
 | `diagramWasserstein`, `diagramBottleneck`                  | stable                 | GUDHI `wasserstein_distance` and `bottleneck_distance(e=0)`, Hera bottleneck (δ = 0), brute force over partial matchings |
 | `GpuSinkhorn`                                              | stable (d ≤ 4, f32)    | the f64 CPU solver, on parity scenarios in headless Chrome                                                               |
-| `GpuMatmul`, `GpuMatrix` (`@topolab/ot/experimental`) | **experimental** (f32) | an f64 product, within 1e-6 relative to the largest entry                                                                |
+| `GpuMatmul`, `GpuMatrix` (`@topolab/ot/experimental`) | **experimental** (f32) | an f64 product, within 1e-6 relative to the largest entry for k ≤ 300 (the f32 error grows as √k · 2⁻²⁴)                 |
 
 Diagnostic fields of `CapacityDetails` are marked `@internal` in the type declarations and are not part of the stable API.
 

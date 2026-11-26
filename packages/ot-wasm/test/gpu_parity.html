@@ -147,6 +147,72 @@ try {
     };
     results.push({ kind: "safety", ok: Object.values(checks).every(Boolean), checks, cases });
   }
+  // Checks of the pre-publication fixes, on the device.
+  {
+    const checks = {}, cases = {};
+    let s = 3;
+    const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+    const pts = (k, d) => ({ coords: Float64Array.from({ length: k * d }, rnd), d });
+    // the weights are copied when solve is called: clearing the caller's array meanwhile changes nothing
+    {
+      const n = 200, X = pts(n, 2), Y = pts(n, 2), w = () => new Float64Array(n).fill(1 / n);
+      const base = await gpu.solve({ x: X, y: Y, a: w(), b: w() }, { reg: 1e-3, maxIter: 50 });
+      const a = w();
+      const pending = gpu.solve({ x: X, y: Y, a, b: w() }, { reg: 1e-3, maxIter: 50 });
+      a.fill(0);
+      const raced = await pending;
+      cases.weightsCopied = { base: [base.converged, base.marginalError], raced: [raced.converged, raced.marginalError] };
+      checks.weightsCopied = raced.converged === base.converged && Math.abs(raced.marginalError - base.marginalError) <= 1e-6 * base.marginalError;
+    }
+    // Float32Array weights of different lengths: their totals differ by their f32 rounding
+    {
+      const f = await gpu.solve({ x: pts(30, 2), y: pts(50, 2), a: new Float32Array(30).fill(1 / 30), b: new Float32Array(50).fill(1 / 50) }, { reg: 0.1 });
+      cases.float32Weights = { converged: f.converged, mass: f.mass };
+      checks.float32Weights = f.converged && Math.abs(f.mass - 1) < 1e-4;
+    }
+    // coordinates ×1e19 put the f32 kernels out of range: not converged (its mass was 7e-35)
+    {
+      const big = await gpu.solve({ x: cloud([0, 0, 1, 1].map((v) => v * 1e19), 2), y: cloud([0.2, 0.1, 0.9, 1.2].map((v) => v * 1e19), 2), a: [0.5, 0.5], b: [0.5, 0.5] }, { reg: 1 });
+      cases.hugeCoordinates = { converged: big.converged, mass: big.mass, marginalError: big.marginalError };
+      checks.hugeCoordinatesNotConverged = big.converged === false || Math.abs(big.mass - 1) <= 1e-4;
+    }
+    // maxIter 0 checks the starting plan, as on the CPU
+    {
+      const zero = await gpu.solve({ x: cloud([0], 1), y: cloud([0], 1), a: [1], b: [1] }, { reg: 1, maxIter: 0 });
+      const cpu = sinkhorn([1], [1], [0], { reg: 1, maxIter: 0 });
+      const off = await gpu.solve({ x: cloud([0, 1], 1), y: cloud([0, 1], 1), a: [0.5, 0.5], b: [0.5, 0.5] }, { reg: 0.1, maxIter: 0, epsilonScaling: 0 });
+      cases.maxIterZero = { feasible: [zero.converged, zero.marginalError, zero.iterations], cpu: [cpu.converged, cpu.marginalError], other: [off.converged, off.marginalError] };
+      checks.maxIterZeroChecksTheStart = zero.converged === true && zero.iterations === 0 && zero.marginalError <= 1e-6 && cpu.converged === true && off.converged === false && Number.isFinite(off.marginalError);
+      // unbalanced: no sweep and not converged, as on the CPU
+      const ub = await gpu.solve({ x: cloud([0], 1), y: cloud([0], 1), a: [1], b: [1] }, { reg: 1, regM: 1, maxIter: 0 });
+      const ubCpu = sinkhornUnbalanced([1], [1], [0], { reg: 1, regM: 1, maxIter: 0 });
+      cases.maxIterZero.unbalanced = [ub.converged, ub.marginalError, ub.iterations, ubCpu.converged];
+      checks.maxIterZeroUnbalancedAsOnTheCpu = ub.converged === false && ub.iterations === 0 && ub.marginalError === Infinity && ubCpu.converged === false;
+    }
+    // a cost over reg that overflows f32 is refused before the GPU runs
+    checks.costOverRegRejected = await gpu.solve({ x: cloud([0], 1), y: cloud([1e15], 1), a: [1], b: [1] }, { reg: 1e-20 }).then(() => false, (e) => e instanceof RangeError && /too small/.test(e.message));
+    // GpuMatmul: argument errors reject, a dispatch error keeps the staging buffer usable, sync and calls in flight reject once disposed
+    {
+      const mm = await GpuMatmul.create(gpu.device, { cpuMaxFlops: 0 });
+      let thrown = false, p;
+      try { p = mm.multiply(null, [1], 1, 1, 1); } catch { thrown = true; }
+      checks.argumentErrorsReject = !thrown && (await p.then(() => false, (e) => e instanceof TypeError));
+      const square = await mm.multiply([1, 2, 3, 4], [1, 0, 0, 1], 2, 2, 2);
+      const wide = 64 * (gpu.device.limits.maxComputeWorkgroupsPerDimension + 1);
+      const tooWide = await mm.multiply(new Float32Array(1).fill(1), new Float32Array(wide).fill(1), 1, 1, wide).then(() => "no-throw", (e) => e.name);
+      const after = await mm.multiply([1, 2, 3, 4], [0, 1, 1, 0], 2, 2, 2);
+      cases.matmul = { square: Array.from(square), tooWide, after: Array.from(after) };
+      checks.dispatchErrorKeepsStaging = tooWide === "RangeError" && Array.from(after).join() === "2,1,4,3";
+      const big = new Float32Array(256 * 256).fill(1);
+      const pending = mm.multiply(big, big, 256, 256, 256);
+      mm.dispose();
+      checks.callInFlightRejects = (await pending.then(() => "no-throw", (e) => e.message)) === "GpuMatmul has been disposed";
+      thrown = false;
+      try { p = mm.sync(); } catch { thrown = true; }
+      checks.syncAfterDisposeRejects = !thrown && (await p.then(() => false, (e) => e.message === "GpuMatmul has been disposed"));
+    }
+    results.push({ kind: "gpu-regressions", ok: Object.values(checks).every(Boolean), checks, cases });
+  }
   // Experimental f32 matrix product (GW gradient building block) vs the f64 product:
   // the wasm path (default below the crossover), the GPU path (forced with cpuMaxFlops: 0)
   // and the device-resident API.

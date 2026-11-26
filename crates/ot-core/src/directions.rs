@@ -27,9 +27,9 @@
 //! `1 / √(Σ z²)`. `ln` is fdlibm's (`fdlibm.rs`), so the bits do not
 //! depend on the host.
 //!
-//! **The TypeScript generator this replaces** (`@topolab/ot-wasm` 0.2.0,
-//! 2026-10-05 to 2026-10-15) did the same in JavaScript numbers; the
-//! translation of its semantics, each of which this module reproduces:
+//! **JavaScript semantics.** The stream is defined with JavaScript's
+//! 32-bit integer operations (the recorded fixtures hold it); each has its
+//! Rust counterpart here:
 //!
 //! | JavaScript | here |
 //! |---|---|

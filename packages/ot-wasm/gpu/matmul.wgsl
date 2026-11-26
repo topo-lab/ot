@@ -6,22 +6,11 @@
 // block held in eight vec4 accumulators, while k advances in steps of 16
 // through a 32×16 tile of A and a 16×64 tile of B staged in workgroup memory
 // (A as vec4 along k, so one read gives a row four k-steps). The k-quad loop
-// stays a loop: unrolled, it ran at half the speed.
-//
-// The six global loads of a k-step are all issued before the first store to
-// workgroup memory (load-store pairs ran 2–40% slower).
-//
-// Measured on an Apple M2 Ultra (Chrome 154, Metal), kernel time alone:
-// 8.0 TFLOP/s at n = 2048 and 8.4 at 4096, against 5.1–5.3 for the previous
-// kernel (64×64 tile, 4×4 per thread, scalar loads). Slower on that GPU:
-// 8×8 per thread or 128×128 tiles (register pressure), register prefetch of
-// the next tile, two workgroup buffers, BK = 8 or 32, a grouped workgroup
-// order, and A shared by subgroupShuffle instead of workgroup memory (2.5×
-// slower).
+// stays a loop, and the six global loads of a k-step are all issued before
+// the first store to workgroup memory.
 //
 // f32 throughout, so the relative error grows like √k · 2⁻²⁴ of the largest
-// |C| entry; the f64 CPU product (crates/ot-core/src/linalg.rs) stays the
-// reference.
+// |C| entry; an f64 product is the reference.
 
 struct Dims {
   n : u32,
@@ -48,8 +37,7 @@ fn matmul(@builtin(workgroup_id) wid : vec3<u32>,
   let row0 = wid.y * 32u;
   let col0 = wid.x * 64u;
   let tr = ty * 4u;
-  // the k-loop runs over a step count read once from the uniform (with
-  // `k0 < D.k` as its condition the kernel ran 6% slower on Metal)
+  // the k-loop runs over a step count read once from the uniform
   let steps = (D.k + 15u) / 16u;
   var c00 = vec4<f32>(0.0); var c01 = vec4<f32>(0.0);
   var c10 = vec4<f32>(0.0); var c11 = vec4<f32>(0.0);

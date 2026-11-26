@@ -110,16 +110,17 @@ pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<
     for (x, rows, cols, what) in [(a, n, k, "a"), (b, k, m, "b")] {
         if rows.checked_mul(cols) != Some(x.len()) {
             return Err(OtError::Shape {
-                expected: rows.saturating_mul(cols),
+                expected: crate::util::matrix_len(rows, cols),
                 got: x.len(),
                 what,
             });
         }
     }
-    let len = n
-        .checked_mul(m)
-        .ok_or(OtError::InvalidParameter("n·m", f64::INFINITY))?;
-    let mut c = memory_phase::capacity_repeat!(0.0, len, (len) as u64);
+    // n · m in u64: on wasm32 a product of 2³² or more is refused as too
+    // large to allocate, where `n * m` in a 32-bit usize would wrap
+    let len = crate::util::matrix_len(n, m);
+    let mut c =
+        memory_phase::capacity_repeat!(0.0, usize::try_from(len).unwrap_or(usize::MAX), len);
     matmul_f32_into(a, b, &mut c, n, k, m);
     Ok(c)
 }
@@ -235,7 +236,7 @@ mod tests {
         assert_eq!(
             matmul_f32(&a, &b, usize::MAX, 3, 2),
             Err(OtError::Shape {
-                expected: usize::MAX,
+                expected: crate::util::matrix_len(usize::MAX, 3),
                 got: 6,
                 what: "a"
             })

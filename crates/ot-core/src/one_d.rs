@@ -22,14 +22,14 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
     memory_phase::set(12);
     if x.len() != a.len() {
         return Err(OtError::Shape {
-            expected: a.len(),
+            expected: a.len() as u64,
             got: x.len(),
             what: "x",
         });
     }
     if y.len() != b.len() {
         return Err(OtError::Shape {
-            expected: b.len(),
+            expected: b.len() as u64,
             got: y.len(),
             what: "y",
         });
@@ -140,23 +140,23 @@ pub fn sliced_wasserstein(
     }
     let n = a.len();
     let m = b.len();
-    if x.len() != n * d {
+    if x.len() as u64 != crate::util::matrix_len(n, d) {
         return Err(OtError::Shape {
-            expected: n * d,
+            expected: crate::util::matrix_len(n, d),
             got: x.len(),
             what: "x",
         });
     }
-    if y.len() != m * d {
+    if y.len() as u64 != crate::util::matrix_len(m, d) {
         return Err(OtError::Shape {
-            expected: m * d,
+            expected: crate::util::matrix_len(m, d),
             got: y.len(),
             what: "y",
         });
     }
     if projections.is_empty() || projections.len() % d != 0 {
         return Err(OtError::Shape {
-            expected: d,
+            expected: d as u64,
             got: projections.len(),
             what: "projections",
         });

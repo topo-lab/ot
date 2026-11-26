@@ -7,8 +7,7 @@
 // online (max, sum) log-sum-exp, and the RT partial pairs are merged by a
 // tree reduction in workgroup memory, so a row costs n_in/RT sequential
 // steps instead of n_in, and n_out/4 workgroups keep the GPU busy at
-// moderate n (the previous one-thread-per-row kernel launched n_out/256).
-// No subgroup operations are used, so it runs wherever WebGPU does (Safari
+// moderate n. No subgroup operations are used, so it runs wherever WebGPU does (Safari
 // included). No n×m buffer ever exists (KeOps / FlashSinkhorn pattern). The
 // same kernel serves both half-steps: bind (X, Y, log b, g → f) for the row
 // step and (Y, X, log a, f → g) for the column step.
@@ -105,10 +104,13 @@ fn softmin(@builtin(workgroup_id) wid : vec3<u32>,
 // Per-row transport cost and mass of the current plan
 //   P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε):
 //   aux[i] = Σ_j P_ij C_ij,   aux[n_out + i] = Σ_j P_ij
+// One row per thread; large dispatches wrap into a second grid dimension,
+// as in `softmin`.
 @compute @workgroup_size(256)
-fn row_cost(@builtin(global_invocation_id) gid : vec3<u32>,
+fn row_cost(@builtin(workgroup_id) wid : vec3<u32>,
+            @builtin(num_workgroups) nwg : vec3<u32>,
             @builtin(local_invocation_id) lid : vec3<u32>) {
-  let i = gid.x;
+  let i = (wid.x + wid.y * nwg.x) * 256u + lid.x;
   let in_range = i < P.n_out;
   var x = vec4<f32>(0.0);
   var base = NEG_BIG;

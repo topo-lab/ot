@@ -171,7 +171,7 @@ fn divergence_diagnostics_and_the_matrix_each_error_names() {
     let nan = sinkhorn_divergence_detailed(&big, &big, &C2, &C2, &C2, 0.5, 50, 1e-9, 0.0).unwrap();
     assert_eq!(nan[4], 0.0);
     assert!(nan[5].is_nan(), "{nan:?}");
-    // Issue #11: a zero-weight point far from the others at small ε made the
+    // A zero-weight point far from the others at small ε made the
     // self-solve's residual NaN; it is finite now and the self-solve converges.
     let a = [0.5, 0.0, 0.5];
     let c_xx = [0.0, 1.0, 0.01, 1.0, 0.0, 0.81, 0.01, 0.81, 0.0];

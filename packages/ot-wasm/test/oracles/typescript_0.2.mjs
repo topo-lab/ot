@@ -4,8 +4,9 @@
 // are removed; nothing else changed except that randomDirections takes the
 // logarithm as a parameter (default Math.log, the original), so the oracle
 // can also run with fdlibm's log as written (./fdlibm_log.mjs) on hosts
-// whose Math.log differs from it (arm64 V8). Test code only: not in src/,
-// not in the npm package.
+// whose Math.log differs from it (arm64 V8), and that emdVerify's marginal
+// conditions are relative to the total mass Σa, as in ot-core's
+// certificate. Test code only: not in src/, not in the npm package.
 import { kind, num, options, sized, u32, vec } from "../../dist/src/check.js";
 
 /** Whether every entry is finite. */
@@ -36,7 +37,7 @@ const arrayLike = (v) => Array.isArray(v) || (ArrayBuffer.isView(v) && !(v insta
  * `S = Σ P_ij |M_ij|`, `G = Σ P_ij |R_ij|` and
  * `V = Σ min(r_i, c_j) · max(0, −R_ij − tol·|M_ij|)`, the certificate holds
  * when the shapes match, `M`, `plan`, `u`, `v` and `cost` are finite,
- * `|r_i − a_i| < tol`, `|c_j − b'_j| < tol`, `P ≥ 0`,
+ * `|r_i − a_i| < tol·Σa`, `|c_j − b'_j| < tol·Σa`, `P ≥ 0`,
  * `|⟨P, M⟩ − cost| ≤ tol·S` and `G + V ≤ tol·S`. Then every plan `Q` with
  * the marginals of `P` has `⟨P, M⟩ ≤ ⟨Q, M⟩ + tol·(S + ⟨Q, |M|⟩)`.
  *
@@ -50,7 +51,7 @@ export function emdVerify(a, b, M, result, opts) {
   vec(a, "a");
   vec(b, "b");
   vec(M, "M");
-  const o = options(opts, "opts");
+  const o = options(opts, "opts", "emdVerify", ["tol"]);
   const tol = o.tol === undefined ? 1e-9 : num(o.tol, "tol");
   if (!(tol >= 0) || !Number.isFinite(tol)) throw new RangeError(`tol must be finite and non-negative, got ${tol}`);
   if (result === null || typeof result !== "object") throw new TypeError(`result must be an emd result, got ${kind(result)}`);
@@ -65,12 +66,12 @@ export function emdVerify(a, b, M, result, opts) {
   const n = a.length, m = b.length;
   sized(M.length, n * m, "M", "length a.length · b.length");
   if (!allFinite(M)) throw new RangeError("M: cost matrix must be finite");
-  const reason = violation(a, b, M, result, tol, sa / sb);
+  const reason = violation(a, b, M, result, tol, sa, sa / sb);
   return { ok: reason === "", reason };
 }
 
 /** The first violated condition of the certificate (`""` when it holds); a pure TypeScript re-statement of `ot_core::emd::verify`. */
-function violation(a, b, M, r, tol, scale) {
+function violation(a, b, M, r, tol, mass, scale) {
   const n = a.length, m = b.length;
   if (r.plan.length !== n * m) return `plan: expected length ${n * m}, got ${r.plan.length}`;
   if (r.u.length !== n) return `u: expected length ${n}, got ${r.u.length}`;
@@ -81,10 +82,11 @@ function violation(a, b, M, r, tol, scale) {
   if (!Number.isFinite(r.cost)) return `reported cost ${r.cost} is not finite`;
   const rows = new Float64Array(n), cols = new Float64Array(m);
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { rows[i] += r.plan[i * m + j]; cols[j] += r.plan[i * m + j]; }
-  for (let i = 0; i < n; i++) if (!(Math.abs(rows[i] - a[i]) < tol)) return `row marginal ${i}: ${rows[i]} vs ${a[i]}`;
+  const mtol = tol > 0 ? Math.max(tol * mass, Number.MIN_VALUE) : 0;
+  for (let i = 0; i < n; i++) if (!(Math.abs(rows[i] - a[i]) < mtol)) return `row marginal ${i}: ${rows[i]} vs ${a[i]}`;
   for (let j = 0; j < m; j++) {
     const target = b[j] * scale;
-    if (!(Math.abs(cols[j] - target) < tol)) return `column marginal ${j}: ${cols[j]} vs ${target}`;
+    if (!(Math.abs(cols[j] - target) < mtol)) return `column marginal ${j}: ${cols[j]} vs ${target}`;
   }
   let primal = 0, s = 0, g = 0, viol = 0, worst = 0, wi = 0, wj = 0, wrc = 0;
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
@@ -114,7 +116,7 @@ function violation(a, b, M, r, tol, scale) {
 export function randomDirections(count, d, opts, log = Math.log) {
   u32(count, "count", 1);
   u32(d, "d", 1);
-  const o = options(opts, "opts");
+  const o = options(opts, "opts", "randomDirections", ["seed"]);
   const seed = o.seed === undefined ? 1 : num(o.seed, "seed");
   if (!Number.isSafeInteger(seed)) throw new RangeError(`seed must be a safe integer, got ${seed}`);
   if (count * d > 0x7fffffff) throw new RangeError(`count · d must be at most 2147483647, got ${count} · ${d}`);

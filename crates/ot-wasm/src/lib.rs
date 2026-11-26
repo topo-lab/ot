@@ -72,7 +72,7 @@ fn err(f: api::Failure) -> JsValue {
 #[wasm_bindgen]
 pub fn version() -> String {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(1, 23);
+    crate::oom::enter(1, 15);
     env!("CARGO_PKG_VERSION").to_string()
 }
 
@@ -139,9 +139,9 @@ pub fn sinkhorn_plan_packed(
 ) -> Result<Vec<f64>, JsValue> {
     #[cfg(target_arch = "wasm32")]
     crate::oom::enter(5, 10);
-    let costs = n.saturating_mul(m);
-    let expected = n.saturating_add(m).saturating_mul(2).saturating_add(costs);
-    if n == 0 || m == 0 || values.len() != expected {
+    let costs = ot_core::matrix_len(n, m);
+    let expected = (n as u64 + m as u64) * 2 + costs;
+    if n == 0 || m == 0 || values.len() as u64 != expected {
         return Err(err(api::Failure {
             error: ot_core::OtError::Shape {
                 expected,
@@ -153,7 +153,7 @@ pub fn sinkhorn_plan_packed(
     }
     let (a, rest) = values.split_at(n);
     let (b, rest) = rest.split_at(m);
-    let (cost, rest) = rest.split_at(costs);
+    let (cost, rest) = rest.split_at(costs as usize);
     let (f, g) = rest.split_at(n);
     api::sinkhorn_plan(a, b, cost, f, g, reg).map_err(err)
 }

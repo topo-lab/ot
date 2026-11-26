@@ -1,11 +1,9 @@
 // Only evaluated on refusal. Sizes describe a fresh instance with retained
 // handles discarded; this is an estimate, never an admission check.
-const __oomPhases = ['allocator','edge list','adjacency matrix','edge collapse',
-    'coboundary columns','Delaunay triangulation','filtration','boundary matrix',
-    'cubical cells','cost matrix','transport plan','transport solver',
-    'sorted samples','projections','directions','result','input validation',
-    'geometric neighborhoods','zigzag interval state','volume optimization',
-    'representation grid','ladder matrices','(unused)','catalogue'];
+// The phases the Rust code sets (memory_phase::set, oom::enter); 0 and an
+// unset phase read as the allocator.
+const __oomPhases = {9:'cost matrix', 10:'transport plan', 11:'transport solver',
+    12:'sorted samples', 13:'projections', 14:'directions', 15:'result'};
 function __oomSize(bytes) {
     const units=['bytes','KiB','MiB','GiB'];
     let u=0; while(bytes>=1024 && u<3) {bytes/=1024;u++;}
@@ -20,35 +18,11 @@ function __oomEstimate(details) {
     const budget=0.5*headroom;
     const limits=details.allocationLimitBytes;
     let n,m,degree=2,working,unit='points per side',law,reference;
-    if(fn==='ripsPersistence' && (p.maxDim??1)<=1 && (p.maxEdgeLength===Infinity) && p.coeff===2) {
-        n=i.points??i.rows;
-        // Infinity bounds edges by n*(n-1)/2; the enclosing-radius shortcut
-        // can remove some. Radix staging and reduction also occupy memory.
-        working=x=>(i.rows?56:48)*x*x+8*(i.dimension??0)*x;
-        unit='points';law='Rips edge storage O(n^2), at most n*(n-1)/2 edges; same maxDim<=1, Infinity and coeff=2. Reduction is data dependent.';
-        if(p.maxDim===1&&((i.dimension===3)||i.rows)) reference={size:i.rows?4096:8192,limitBytes:2147483648,unit:'points',parameters:'uniform unit-cube cloud, maxDim=1, Infinity, coeff=2; dense Euclidean matrix when applicable'};
-    } else if((fn==='cubicalComplex'||fn==='cubicalPersistence') && i.shape?.length>=1 && i.shape.length<=3 && (fn==='cubicalComplex'||p.coeff===2)) {
-        const d=i.shape.length; n=i.cells;degree=1;
-        working=x=>32*3**d*x;
-        unit='grid cells';law='Cubical cell count O(3^d * voxels), fixed dimension and aspect ratio, coeff=2. Reduction fill depends on values; conservative structural model.';
-        if(fn==='cubicalPersistence'&&p.construction!=='V'&&d>=2&&i.shape.every(x=>x===i.shape[0])) reference={size:(d===2?4096**2:128**3),limitBytes:2147483648,unit:'grid cells',parameters:'uniform values, construction T, coeff=2, equal grid sides'};
-    } else if(fn==='ripsComplex' && p.maxEdgeLength===Infinity && p.maxDim>=0 && p.maxDim<=3) {
-        n=i.points??i.rows;degree=Math.max(i.rows?2:1,p.maxDim+1);
-        working=x=>{let cells=0,choose=1;for(let k=1;k<=p.maxDim+1;k++){choose*=Math.max(0,x-k+1)/k;cells+=choose;}return 64*cells+(i.rows?8*x*x:8*x*(i.dimension??1));};
-        unit='points';law='Full Rips complex bounded by sum(k=1..maxDim+1) binomial(n,k) simplices, plus graph and input, at Infinity; fixed maxDim<=3.';
-    } else if(fn==='diagramWasserstein' && i.n>0 && i.m>0) {
+    if(fn==='diagramWasserstein' && i.n>0 && i.m>0) {
         n=i.n;m=i.m;const ratio=m/n;
         working=x=>(x+1)*(ratio*x+1)>16777216?Infinity:64*(x+1)*(ratio*x+1)+512*(1+ratio)*x;
         unit='pairs per source diagram';law='Diagram Wasserstein O((n+1)*(m+1)), finite-pair counts bounded by total pairs, fixed ratio; includes cost matrix, diagonal node and simplex scratch. Existing 16777216-entry cap still applies.';
-        if(n===m&&p.order===2&&p.internal_p===Infinity) reference={size:2048,limitBytes:2147483648,unit:'pairs per diagram',parameters:'finite uniform births/lifetimes, order=2, internalP=Infinity'};
-    } else if(fn==='persistenceLandscape' && i.gridPoints>0 && p.first>=1 && p.last>=p.first) {
-        n=i.gridPoints;degree=1;
-        working=x=>8*x*(p.last-p.first+1+2*Math.min(p.last,16)+8)+64*i.pairElements;
-        unit='grid points';law='Landscape memory O(gridPoints*levels+pairs), fixed first/last levels and same pairs. Includes output, per-grid work and sort buffers.';
-    } else if(fn==='persistenceImage' && i.shape?.every(x=>x>0)) {
-        n=i.cells;degree=1;
-        working=x=>32*x+64*i.pairElements;
-        unit='pixels';law='Persistence image memory O(rows*cols+pairs), fixed aspect ratio and same pairs. Output and per-axis work; double output allowance.';
+        if(n===m&&p.order===2&&p.internalP===Infinity) reference={size:2048,limitBytes:2147483648,unit:'pairs per diagram',parameters:'finite uniform birth-death pairs, order=2, internalP=Infinity'};
     } else if(fn==='pairwiseCost' && i.n>0 && i.m>0 && i.dimension>0) {
         n=i.n;m=i.m;const ratio=m/n,d=i.dimension;
         working=x=>8*ratio*x*x+8*x*(d*(1+2*ratio)+ratio);
@@ -64,7 +38,7 @@ function __oomEstimate(details) {
             :fn==='sinkhornDivergence' ? 'Sinkhorn divergence O(n*m+n^2+m^2), fixed support ratio; three cost matrices.'
             :'Dense OT O(n*m+n+m), fixed support ratio; cost, solver scratch and transport plan. Conservative full-working-set allowance.';
         unit=fn==='barycenter'?'support points':'source points';
-        if(((fn==='emd'&&p.maxPivots===0)||(fn==='sinkhorn'&&p.method===0&&p.reg===0.1&&p.maxIter===10000&&p.tol===0.000001&&p.epsilonScaling===0.5)) && n===m)
+        if(((fn==='emd'&&p.maxPivots===0)||(fn==='sinkhorn'&&p.method==='log'&&p.overrelaxation===true&&p.reg===0.1&&p.maxIter===10000&&p.tol===0.000001&&p.epsilonScaling===0.5)) && n===m)
             reference={size:8192,limitBytes:4294967296,unit:'points per side',parameters:'uniform unit-square squared-Euclidean costs and masses; default EMD or log Sinkhorn reg=0.1, tol=1e-6, maxIter=10000, epsilonScaling=0.5'};
     } else if((fn==='wasserstein1d'||fn==='slicedWasserstein') && i.n>0 && i.m>0) {
         n=i.n;m=i.m;degree=1;const ratio=m/n,d=i.dimension??1;

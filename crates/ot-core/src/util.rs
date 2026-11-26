@@ -35,11 +35,20 @@ pub fn check_tolerance(tol: f64) -> Result<(), OtError> {
     Ok(())
 }
 
+/// `n · m`, the length of a row-major `n × m` matrix, in `u64`: exact where
+/// `usize` has 32 bits (wasm32, on which `n · m` in `usize` wraps), and
+/// saturating at `u64::MAX` where it has 64.
+#[inline]
+pub fn matrix_len(n: usize, m: usize) -> u64 {
+    (n as u64).saturating_mul(m as u64)
+}
+
 /// Check a cost matrix is finite and has the right shape.
 pub fn check_cost(c: &[f64], n: usize, m: usize) -> Result<(), OtError> {
-    if c.len() != n * m {
+    let expected = matrix_len(n, m);
+    if c.len() as u64 != expected {
         return Err(OtError::Shape {
-            expected: n * m,
+            expected,
             got: c.len(),
             what: "cost",
         });
@@ -167,6 +176,16 @@ mod tests {
             Err(OtError::InvalidCost)
         );
         assert_eq!(check_cost(&[1.0, 2.0], 1, 2), Ok(()));
+        // 65536 · 65536 = 2³² wraps to 0 in a 32-bit usize; the check does not
+        assert_eq!(
+            check_cost(&[], 65536, 65536),
+            Err(OtError::Shape {
+                expected: 1 << 32,
+                got: 0,
+                what: "cost"
+            })
+        );
+        assert_eq!(matrix_len(usize::MAX, usize::MAX), u64::MAX);
         assert!(check_balanced(1.0, 1.0 + 1e-12).is_ok());
         assert!(check_balanced(1.0, 1.1).is_err());
         assert_eq!(safe_ln(0.0), f64::NEG_INFINITY);

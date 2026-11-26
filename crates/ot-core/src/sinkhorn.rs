@@ -35,11 +35,13 @@
 //!
 //! **ε-scaling** (Schmitzer 2019 §3; Kosowsky & Yuille 1994): start at
 //! `ε₀ = max C` and geometrically decrease to the target, warm-starting the
-//! potentials. This cuts iteration counts by orders of magnitude at small ε.
+//! potentials, which reduces the iteration count at small ε.
 //!
 //! **Sinkhorn divergence** (Genevay, Peyré, Cuturi 2018; Feydy et al. 2019):
-//! `S_ε(α,β) = OT_ε(α,β) − ½ OT_ε(α,α) − ½ OT_ε(β,β)`, positive definite and
-//! metrising weak convergence. Symmetric terms use the symmetric fixed-point
+//! `S_ε(α,β) = OT_ε(α,β) − ½ OT_ε(α,α) − ½ OT_ε(β,β)`, here with `OT_ε` the
+//! transport cost `⟨P, C⟩` of the entropic plan (POT's `sinkhorn2`), not the
+//! entropic dual of Feydy et al., whose positivity and metrisation results
+//! are not claimed for it. Symmetric terms use the symmetric fixed-point
 //! iteration `f ← ½(f + T(f))`, which on the kernel is `u ← √(u / K̂(a∘u))`.
 
 use crate::fastmath::{self, ExpK};
@@ -150,7 +152,11 @@ pub fn plan_from_potentials(
     let m = b.len();
     let inv = 1.0 / reg;
     let ek = ExpK::new();
-    let mut p = memory_phase::capacity_repeat!(0.0, a.len() * m, (a.len()) as u64 * (m) as u64);
+    let mut p = memory_phase::capacity_repeat!(
+        0.0,
+        a.len().saturating_mul(m),
+        (a.len()) as u64 * (m) as u64
+    );
     for (((out, row), &ai), &fi) in p
         .chunks_exact_mut(m)
         .zip(cost.chunks_exact(m))
@@ -397,6 +403,11 @@ pub(crate) fn plan_stats(
     let mut err = 0.0;
     let mut mass = 0.0;
     for i in 0..a.len() {
+        // the row of a zero weight is 0 and adds nothing, also where K̂
+        // saturates against a weight above 1 (0 · ∞ would be NaN)
+        if a[i] == 0.0 {
+            continue;
+        }
         let au = a[i] * u[i];
         let row = k.row(i);
         let c = &cost[i * m..(i + 1) * m];
@@ -1956,7 +1967,7 @@ mod tests {
 
     #[test]
     fn zero_weight_point_with_an_overflowing_kernel_entry_gives_finite_results() {
-        // Issue #11: point 1 has no mass and lies far from the weighted
+        // Point 1 has no mass and lies far from the weighted
         // points, so f_1 ≈ 0.81 and K̂_11 = exp(2 f_1 / ε) overflows at
         // ε = 1e-3. It only ever multiplies a_1 = 0; 0 · ∞ must not make
         // the cost, the residual or the plan NaN.

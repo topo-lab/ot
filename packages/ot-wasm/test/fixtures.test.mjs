@@ -161,6 +161,38 @@ test("emd is exact at any cost scale and cluster placement (exact integer min-co
   }
 });
 
+test("emdVerify accepts emd's own result at the default tol for total masses from 1e-6 to 1e12", () => {
+  // the marginal conditions are relative to Σa, so emd's rounding of the
+  // masses (within 2⁻⁵² Σa) passes at every scale
+  let seed = 1;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  for (let e = -6; e <= 12; e++) {
+    for (const norm of ["each", "shared"]) {
+      for (let k = 0; k < 40; k++) {
+        const n = 2 + (k % 9), m = 2 + ((k >> 2) % 9);
+        let A = Array.from({ length: n }, rnd), B = Array.from({ length: m }, rnd);
+        const sA = A.reduce((x, y) => x + y), sB = B.reduce((x, y) => x + y);
+        if (norm === "each") { A = A.map((x) => (x / sA) * 10 ** e); B = B.map((x) => (x / sB) * 10 ** e); }
+        else { A = A.map((x) => x * 10 ** e); B = B.map((x) => ((x * sA) / sB) * 10 ** e); }
+        const C = Array.from({ length: n * m }, rnd);
+        const r = api.emd(A, B, C);
+        assert.deepEqual(api.emdVerify(A, B, C, r), { ok: true, reason: "" }, `total 1e${e} (${norm}), ${n} × ${m}`);
+      }
+    }
+  }
+  // 1e12 and 1e12 + 0.4 are not whole multiples of one mass: the plan's marginals are rounded
+  const a = [1e12, 1e12 + 0.4], b = [1e12 + 0.1, 1e12 + 0.3], M = [0, 1, 1, 0];
+  assert.deepEqual(api.emdVerify(a, b, M, api.emd(a, b, M)), { ok: true, reason: "" });
+});
+
+test("emdVerify: a cost that is not a number is a violation, not an exception", () => {
+  const r = api.emd([1], [1], [4]);
+  assert.deepEqual(api.emdVerify([1], [1], [4], { ...r, cost: undefined }), { ok: false, reason: "reported cost is not a number, got undefined" });
+  assert.deepEqual(api.emdVerify([1], [1], [4], { ...r, cost: "4" }), { ok: false, reason: "reported cost is not a number, got string 4" });
+  // a wrong length is found first, as for a non-finite cost
+  assert.equal(api.emdVerify([1], [1], [4], { ...r, u: [0, 0], cost: "4" }).reason, "u: expected length 1, got 2");
+});
+
 test("emdVerify: each condition, as in the Rust verify tests", () => {
   const a = [0.4, 0.6], b = [0.5, 0.5], c = [1, 3, 2, 1];
   const r = api.emd(a, b, c);
@@ -288,14 +320,22 @@ test("errors name the parameter: RangeError from every export", () => {
   range(() => api.slicedWasserstein({ coords: Float64Array.of(0, 1), d: 2 }, { coords: Float64Array.of(0, 1), d: 2 }, { projections: [1] }), "projections must hold a positive whole number of directions of 2 coordinates, got length 1");
   range(() => api.slicedWasserstein({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(0), d: 1 }, { projections: [1], b: [1, 2] }), "b must have one weight per point of y (1), got length 2");
   range(() => api.sinkhornUnbalanced(H, H, C, { reg: 1, regM: 0 }), "invalid parameter regM=0");
-  range(() => api.barycenter([1], 2, C, [1], { reg: 1 }), "hists: expected length 2, got 1");
+  range(() => api.barycenter([1], 2, C, [1], { reg: 1 }), "hists must hold whole histograms of n = 2 bins (a positive multiple of 2 entries), got length 1");
+  range(() => api.barycenter([1, 0, 0, 1], 2, C, [1], { reg: 1 }), "weights must have one weight per histogram (2), got length 1");
   range(() => api.gromovWasserstein(C, C, H, H, { reg: 0 }), "invalid parameter reg=0");
   range(() => api.gromovWasserstein(C, [0], H, H, { reg: 1 }), "C2: expected length 4, got 1");
   range(() => api.diagramWasserstein([2, 1], [], { order: 1 }), /^D: diagram points/);
   range(() => api.diagramWasserstein([], [2, 1], { order: 1 }), /^E: diagram points/);
   range(() => api.diagramWasserstein([], [], { order: 0.5 }), "invalid parameter order=0.5");
   range(() => api.diagramWasserstein([], [], { order: 1, internalP: 0.5 }), "invalid parameter internalP=0.5");
-  range(() => api.diagramBottleneck([], [0]), "E: expected length 0, got 1");
+  range(() => api.diagramBottleneck([], [0]), "E must hold (birth, death) pairs, an even number of entries, got length 1");
+  range(() => api.wasserstein1d([], [1]), "x is empty");
+  range(() => api.sinkhornPlan(H, H, C, [0, NaN], [0, 0], 1), "f[1] must be finite, got NaN");
+  range(() => api.sinkhornPlan(H, H, [0, 1, Infinity, 0], [0, 0], [0, 0], 1), "M[2] must be finite, got Infinity");
+  range(() => api.wasserstein1d([0, NaN], [1]), "x[1] must be finite, got NaN");
+  range(() => api.pairwiseCost({ coords: Float64Array.of(0, 1, NaN, 2), d: 2 }, { coords: Float64Array.of(1, 1), d: 2 }), "x.coords[2] must be finite, got NaN");
+  range(() => api.slicedWasserstein({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(0), d: 1 }, { projections: [NaN] }), "projections[0] must be finite, got NaN");
+  range(() => api.sinkhorn([0.25, 0.25, 0.25, 0.25], [0.25, 0.25, 0.25, 0.25], new Float64Array(16).map((_, i) => ((i >> 2) - (i & 3)) ** 2 / 9), { reg: 5e-324 }), /^invalid parameter epsilonScaling \(from the cost spread down to reg the ε schedule exceeds 1024 levels; use a larger reg, a smaller epsilonScaling or 0\)=0\.5$/);
   assert.match(api.version(), /^\d+\.\d+\.\d+/);
   // number[] inputs are accepted everywhere (f64 conversion path)
   assert.ok(Math.abs(api.wasserstein1d([0], [3], { a: [1], b: [1], p: 2 }) - 9) < 1e-14);

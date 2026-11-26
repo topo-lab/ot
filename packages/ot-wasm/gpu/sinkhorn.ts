@@ -1,25 +1,27 @@
 /**
  * WebGPU log-domain Sinkhorn with on-the-fly squared-Euclidean cost.
  *
- * Each half-step runs the `softmin` kernel of gpu/sinkhorn.wgsl: 64 threads
- * per output row and a workgroup-memory reduction (no subgroups needed). ε
+ * Each half-step runs the `softmin` kernel of sinkhorn.wgsl: 64 threads per
+ * output row and a workgroup-memory reduction (no subgroups needed). ε
  * levels above the target run `levelSweeps` sweeps each (default 5) as warm
  * starts; the target level is checked every `checkEvery` sweeps.
  *
- * CPU reference: crates/ot-core/src/sinkhorn.rs (f64). This runs in f32; the
+ * The CPU solver (`sinkhorn`, f64) is the reference. This runs in f32; the
  * usable floor is roughly ε / max|C| ≥ 1e-4. Points must have d ≤ 4. The
  * unbalanced penalty `regM` is the ρ of Chizat et al. 2018 (POT's `reg_m`):
  * each update is damped by ρ / (ρ + ε).
  *
  * Input that f32 cannot hold is rejected before any GPU allocation: a
  * coordinate that is not finite as f32 (|v| > 3.4e38 included), a squared
- * point-cloud diameter above f32 max, a `reg` that is not a normal positive
- * f32, and an ε-scaling schedule longer than 1024 levels; so are integer
- * controls that are not u32 integers and, for balanced OT, unequal masses.
- * Every buffer a solve creates is destroyed on every exit path.
+ * point-cloud diameter above f32 max or whose ratio to `reg` is, a `reg`
+ * that is not a normal positive f32, an ε-scaling schedule longer than 1024
+ * levels, and buffers above the device's limits; so are integer controls
+ * that are not u32 integers and, for balanced OT, unequal masses. The
+ * weights are copied when `solve` is called. Every buffer a solve creates
+ * is destroyed on every exit path.
  */
 import { SINKHORN_WGSL } from "./sinkhorn_wgsl.js";
-import { cloud, kind, num, options, sized, u32 } from "../src/check.js";
+import { cloud, kind, num, options, sized, typedName, u32 } from "../src/check.js";
 import type { PointCloud } from "../src/check.js";
 
 // The declarations name GPUDevice. A program without @webgpu/types (a Node app,
@@ -48,7 +50,10 @@ export interface GpuSinkhornOptions {
   reg: number;
   /** Most sweeps at the final ε (an integer ≥ 0). Default 1000. */
   maxIter?: number;
-  /** Balanced: stop when ‖P1 − a‖₁ ≤ tol. Unbalanced: stop when max|Δf|/ε ≤ tol. Finite, ≥ 0. Default 1e-4 (f32). */
+  /**
+   * Balanced: stop when the marginal error ‖P1 − a‖₁ (see {@link GpuSinkhornResult.marginalError}) is at most
+   * `tol`. Unbalanced: stop when max|Δf|/ε ≤ tol. Finite, ≥ 0. Default 1e-4 (f32).
+   */
   tol?: number;
   /** ε-scaling ratio in (0, 1), or 0 for none. Default 0.5. */
   epsilonScaling?: number;
@@ -56,7 +61,11 @@ export interface GpuSinkhornOptions {
   checkEvery?: number;
   /** Sweeps per ε level above the target (warm starts only; the target level runs to `tol`; an integer ≥ 1). Default 5. */
   levelSweeps?: number;
-  /** KL penalty ρ > 0 on each marginal, as `regM` of {@link sinkhornUnbalanced}; `Infinity` (default) is balanced OT, which needs equal masses (relative 1e-9, as on the CPU). */
+  /**
+   * KL penalty ρ > 0 on each marginal, as `regM` of `sinkhornUnbalanced`; `Infinity` (default) is balanced OT,
+   * which needs equal masses: within a relative 1e-9, as on the CPU, plus the f32 rounding of the weights given
+   * as a `Float32Array`, 2⁻²⁴ of that side's total (so uniform `Float32Array` weights of different lengths pass).
+   */
   regM?: number;
   /** Over-relaxation ω ∈ [1, 2). Default 1. */
   omega?: number;
@@ -72,11 +81,20 @@ export interface GpuSinkhornResult {
   cost: number;
   /** Total mass of the plan. */
   mass: number;
-  /** Final residual: ‖P1 − a‖₁ (balanced) or max|Δf|/ε (unbalanced). */
+  /**
+   * The residual of the last check. Balanced: ‖P1 − a‖₁ of the plan of the returned `g` and of `f` before its
+   * last row update, a plan whose column sums are `b` (up to f32 rounding); the returned `f` is that update, so
+   * the plan of the returned potentials has row sums `a` and column sums within `marginalError` of `b`.
+   * Unbalanced: max|Δf|/ε of that last row update. `Infinity` when no check ran.
+   */
   marginalError: number;
   /** Total sweeps over all ε levels (as on the CPU). */
   iterations: number;
-  /** Whether the residual met `tol` within `maxIter`. */
+  /**
+   * Whether the residual met `tol` within `maxIter` and, for balanced OT, the plan's `mass` is within `tol` of
+   * the total of `a`. With `maxIter: 0`, balanced OT checks the starting plan, as `sinkhorn` does; unbalanced OT
+   * runs no sweep and reports `false`, as `sinkhornUnbalanced` does.
+   */
   converged: boolean;
   /** Wall time in ms (includes readbacks). */
   timeMs: number;
@@ -103,7 +121,9 @@ interface PreparedSolve {
   ys: Float32Array;
   logA: Float32Array;
   logB: Float32Array;
-  a: GpuSinkhornProblem["a"];
+  /** The source weights as copied at the call, and their total. */
+  a: Float64Array;
+  massA: number;
   schedule: number[];
   reg: number;
   maxIter: number;
@@ -114,11 +134,30 @@ interface PreparedSolve {
   omega: number;
 }
 
-/** Weights of the GPU solver: a typed array of floats or an array. */
-const weights = (v: unknown, name: string): GpuSinkhornProblem["a"] => {
-  if (v instanceof Float64Array || v instanceof Float32Array || Array.isArray(v)) return v;
+/**
+ * Weights of the GPU solver, copied (a later change to the caller's array
+ * does not reach a solve in progress): a `Float32Array`, a `Float64Array`
+ * or an array of numbers. `f32` tells whether they came as a `Float32Array`.
+ */
+const weights = (v: unknown, name: string): { w: Float64Array; f32: boolean } => {
+  const t = typedName(v);
+  if (t === "Float64Array" || t === "Float32Array") return { w: Float64Array.from(v as ArrayLike<number>), f32: t === "Float32Array" };
+  if (Array.isArray(v)) {
+    const w = new Float64Array(v.length);
+    for (let i = 0; i < v.length; i++) {
+      const x: unknown = v[i];
+      if (typeof x !== "number") throw new TypeError(`${name}[${i}] must be a number, got ${i in v ? kind(x) : "a hole"}`);
+      w[i] = x;
+    }
+    return { w, f32: false };
+  }
   throw new TypeError(`${name} must be a Float32Array, a Float64Array or an array of numbers, got ${kind(v)}`);
 };
+
+/** The option keys of {@link GpuSinkhorn.solve}. */
+const SOLVE_KEYS = ["reg", "maxIter", "tol", "epsilonScaling", "checkEvery", "levelSweeps", "regM", "omega"] as const;
+/** Unit roundoff of f32. */
+const F32_EPS = 2 ** -24;
 
 /**
  * Entropic OT between two point clouds on WebGPU, f32, with the squared
@@ -140,6 +179,8 @@ export class GpuSinkhorn {
 
   /** Compile the kernels on `device` (by default a new device from the default adapter). */
   static async create(device?: GPUDevice): Promise<GpuSinkhorn> {
+    if (device !== undefined && typeof (device as { createShaderModule?: unknown } | null)?.createShaderModule !== "function")
+      throw new TypeError(`GpuSinkhorn.create: device must be a GPUDevice, got ${kind(device)}`);
     if (!device) {
       const adapter = await navigator.gpu?.requestAdapter();
       if (!adapter) throw new Error("WebGPU adapter not available");
@@ -200,11 +241,11 @@ export class GpuSinkhorn {
     const d = problem.x.d;
     if (d > 4) throw new RangeError(`x.d must be from 1 to 4 (the kernels hold four coordinates), got ${d}`);
     if (problem.y.d !== d) throw new RangeError(`y.d must equal x.d (${d}), got ${problem.y.d}`);
-    const a = weights(problem.a, "a");
-    const b = weights(problem.b, "b");
+    const { w: a, f32: aF32 } = weights(problem.a, "a");
+    const { w: b, f32: bF32 } = weights(problem.b, "b");
     sized(a.length, n, "a", "one weight per point of x");
     sized(b.length, m, "b", "one weight per point of y");
-    const o = options<GpuSinkhornOptions>(opts, "opts");
+    const o = options<GpuSinkhornOptions>(opts, "opts", "GpuSinkhorn.solve", SOLVE_KEYS);
     const reg = num(o.reg, "reg");
     // ε lives in f32 on the device: NaN, ±Infinity, a value that rounds to 0 or
     // a subnormal would make the kernels divide by zero.
@@ -253,7 +294,10 @@ export class GpuSinkhorn {
     const ys = pad4(problem.y.coords, m, "y");
     const { logs: logA, sum: massA } = logw(a, "a");
     const { logs: logB, sum: massB } = logw(b, "b");
-    if (regM === Infinity && Math.abs(massA - massB) > 1e-9 * Math.max(massA, massB, 1e-300)) {
+    // f32 weights are the roundings of the caller's: each entry within 2⁻²⁴ of
+    // it relative, so each total within 2⁻²⁴ of its own (the entries are ≥ 0)
+    const slack = (aF32 ? F32_EPS * massA : 0) + (bF32 ? F32_EPS * massB : 0);
+    if (regM === Infinity && Math.abs(massA - massB) > 1e-9 * Math.max(massA, massB, 1e-300) + slack) {
       throw new RangeError(`balanced OT needs equal mass: sum(a)=${massA}, sum(b)=${massB}`);
     }
     // ε₀ = max C estimate: diameter² of the union bounding box.
@@ -272,6 +316,15 @@ export class GpuSinkhorn {
     if (!(diam2 <= F32_MAX)) {
       throw new RangeError(`x and y: the squared diameter of the points (${diam2}) overflows f32 (max ${F32_MAX}); rescale them`);
     }
+    // the kernels divide costs up to diam2 by ε = reg at the final level
+    if (!(diam2 / reg <= F32_MAX)) {
+      throw new RangeError(`reg=${reg} is too small for points whose squared diameter is ${diam2}: the cost over reg overflows f32 (max ${F32_MAX}); use a larger reg or rescale the points (the kernels need reg / max cost ≳ 1e-4)`);
+    }
+    // the largest buffers, against the device's limits (a fake device in tests has none)
+    const limits = (this.device as { limits?: { maxStorageBufferBindingSize?: number; maxBufferSize?: number } }).limits;
+    const largest = 16 * Math.max(n, m); // the points, as vec4<f32>
+    const cap = Math.min(limits?.maxStorageBufferBindingSize ?? Infinity, limits?.maxBufferSize ?? Infinity);
+    if (largest > cap) throw new RangeError(`x and y: ${Math.max(n, m)} points need a ${largest}-byte buffer, above this device's limit of ${cap} bytes`);
 
     // ε-scaling schedule: geometric from ε₀ down to reg. Bounded: a ratio so
     // close to 1 that the loop would not finish in any useful time (or never
@@ -291,7 +344,7 @@ export class GpuSinkhorn {
     }
     schedule.push(reg);
 
-    return { n, m, d, xs, ys, logA, logB, a, schedule, reg, maxIter, tol, checkEvery, levelSweeps, regM, omega };
+    return { n, m, d, xs, ys, logA, logB, a, massA, schedule, reg, maxIter, tol, checkEvery, levelSweeps, regM, omega };
   }
 
   /** Run a prepared solve; every buffer it creates goes into `owned` (destroyed by `solve`). */
@@ -370,12 +423,11 @@ export class GpuSinkhorn {
       dev.queue.writeBuffer(buf, 0, bytes);
     };
 
-    // `softmin` handles WG / ROW_THREADS rows per workgroup; a grid wider
-    // than the per-dimension limit wraps into a second dimension.
-    const softminGroups = (rows: number): [number, number] => {
-      const g = Math.ceil(rows / (WG / ROW_THREADS));
-      return g <= MAX_GROUPS ? [g, 1] : [MAX_GROUPS, Math.ceil(g / MAX_GROUPS)];
-    };
+    // A grid wider than the per-dimension limit wraps into a second
+    // dimension; `softmin` handles WG / ROW_THREADS rows per workgroup,
+    // `row_cost` WG.
+    const grid = (g: number): [number, number] => (g <= MAX_GROUPS ? [g, 1] : [MAX_GROUPS, Math.ceil(g / MAX_GROUPS)]);
+    const softminGroups = (rows: number): [number, number] => grid(Math.ceil(rows / (WG / ROW_THREADS)));
     /** Half-steps (row, column, row, column, …), plus a trailing row step if asked, in one pass. */
     const encodeSweeps = (enc: GPUCommandEncoder, sweeps: number, extraRow: boolean) => {
       const pass = enc.beginComputePass();
@@ -402,8 +454,12 @@ export class GpuSinkhorn {
       writeU(bufU, n, m, eps);
       writeU(bufU2, m, n, eps);
       const budget = last ? maxIter : Math.min(maxIter, levelSweeps);
+      // With maxIter 0, balanced OT checks the starting plan once (as sinkhorn
+      // does); unbalanced OT, whose residual is a sweep's own movement, runs
+      // no sweep and does not converge (as sinkhornUnbalanced does).
+      if (budget === 0 && (!last || Number.isFinite(regM))) continue;
       let it = 0;
-      while (it < budget) {
+      do {
         const chunk = last ? Math.min(checkEvery, budget - it) : budget - it;
         const enc = dev.createCommandEncoder();
         // Residual of the row marginal *after* the last g-step needs one more
@@ -433,7 +489,7 @@ export class GpuSinkhorn {
             break;
           }
         }
-      }
+      } while (it < budget);
     }
     // Transport cost and mass of the final plan, plus potentials.
     {
@@ -441,7 +497,7 @@ export class GpuSinkhorn {
       const pass = enc.beginComputePass();
       pass.setPipeline(this.rowCost);
       pass.setBindGroup(0, bgRow);
-      pass.dispatchWorkgroups(Math.ceil(n / WG));
+      pass.dispatchWorkgroups(...grid(Math.ceil(n / WG)));
       pass.end();
       enc.copyBufferToBuffer(bufAux, 0, readAux, 0, 2 * n * 4);
       enc.copyBufferToBuffer(bufF, 0, readF, 0, n * 4);
@@ -466,6 +522,9 @@ export class GpuSinkhorn {
     readAux.unmap();
     readF.unmap();
     readG.unmap();
+    // balanced: a residual within tol implies a mass within tol of Σa; a plan
+    // whose mass is not (f32 kernels outside their range) has not converged
+    if (regM === Infinity && !(Math.abs(mass - p.massA) <= tol)) converged = false;
     return { f, g, cost, mass, marginalError: err, iterations, converged, timeMs: performance.now() - t0 };
   }
 }
