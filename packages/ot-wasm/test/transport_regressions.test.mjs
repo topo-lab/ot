@@ -119,3 +119,14 @@ test("barycenter: zero or tiny histogram weights and zero-mass bins converge", (
   assert.equal(z.converged, true);
   assert.equal(z.residual, 0);
 });
+
+test("sinkhornUnbalanced: a scaling that would overflow takes the log-domain step instead of returning NaN", () => {
+  const call = (maxIter) => sinkhornUnbalanced([11.78390195703716], [1], [180669.9694134295], { reg: 0.3816444656644538, regM: 236.34854730396515, epsilonScaling: 0, maxIter });
+  for (const maxIter of [22, 30]) {
+    const r = call(maxIter);
+    assert.ok([r.cost, r.mass, r.f[0], r.g[0]].every(Number.isFinite), `maxIter ${maxIter}: ${JSON.stringify(r)}`);
+    assert.equal(r.converged, false);
+  }
+  const r = call(10000);
+  assert.ok(r.converged && r.mass > 0 && r.mass < 1e-160);
+});

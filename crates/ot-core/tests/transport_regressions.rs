@@ -170,3 +170,39 @@ fn barycenters_with_zero_or_tiny_weights_and_zero_mass_bins_converge() {
     .unwrap();
     assert!(r.converged && r.residual == 0.0, "{r:?}");
 }
+
+#[test]
+fn an_unbalanced_scaling_that_overflows_takes_the_log_domain_step() {
+    // C/ε ≈ 5e5 with ρ ≫ ε: the optimal mass is about e^{−C/(2ρ)}. A kernel
+    // sweep produced v = ∞ (and a subnormal u), its absorption made g = ∞,
+    // and the next sweep's NaN residual passed for convergence: f, g, cost
+    // and mass were NaN with converged true.
+    let run = |max_iter| {
+        sinkhorn_unbalanced(
+            &[11.78390195703716],
+            &[1.0],
+            &[180669.9694134295],
+            &UnbalancedOptions {
+                reg: 0.3816444656644538,
+                reg_m: 236.34854730396515,
+                epsilon_scaling: None,
+                max_iter,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    for max_iter in [21, 22, 30, 300] {
+        let r = run(max_iter);
+        assert!(
+            [r.transport_cost, r.mass, r.f[0], r.g[0]]
+                .iter()
+                .all(|x| x.is_finite()),
+            "maxIter {max_iter}: {r:?}"
+        );
+        assert!(!r.converged, "maxIter {max_iter}");
+    }
+    let r = run(10000);
+    assert!(r.converged && r.mass > 0.0 && r.mass < 1e-160, "{r:?}");
+    assert!(r.f[0].is_finite() && r.g[0].is_finite());
+}

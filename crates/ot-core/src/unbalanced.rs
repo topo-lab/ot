@@ -242,14 +242,22 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
         };
         let u = &mut self.u;
         let mut delta = 0.0_f64;
+        // A scaling that would underflow to 0 or overflow is not written:
+        // the sweep stops (the scalings written so far are valid) and the
+        // log-domain sweep takes the step, so no ln(0) or ln(∞) reaches the
+        // potentials when they are absorbed.
         let rows_ok = self.k.fused(&self.bv, &mut self.t, |i, s| {
             if !(s > 0.0 && s.is_finite()) {
                 return None;
             }
             let f_old = f[i] + eps * u[i].ln();
             let f_star = d * (f[i] - eps * s.ln());
-            delta = delta.max((f_star - f_old).abs());
-            u[i] = ((relaxed(f_old, f_star) - f[i]) / eps).exp();
+            delta = max_or_nan(delta, (f_star - f_old).abs());
+            let next = ((relaxed(f_old, f_star) - f[i]) / eps).exp();
+            if !(next > 0.0 && next.is_finite()) {
+                return None;
+            }
+            u[i] = next;
             Some(a[i] * u[i])
         });
         if !rows_ok {
@@ -261,8 +269,12 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
             }
             let g_old = gj + eps * v.ln();
             let g_star = d * (gj - eps * t.ln());
-            delta = delta.max((g_star - g_old).abs());
-            *v = ((relaxed(g_old, g_star) - gj) / eps).exp();
+            delta = max_or_nan(delta, (g_star - g_old).abs());
+            let next = ((relaxed(g_old, g_star) - gj) / eps).exp();
+            if !(next > 0.0 && next.is_finite()) {
+                return None;
+            }
+            *v = next;
         }
         Some(delta)
     }
@@ -273,12 +285,12 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
         let mut delta = 0.0_f64;
         let fnew = self.p.update_f_alloc(g, eps);
         for (x, &y) in f.iter_mut().zip(&fnew) {
-            delta = delta.max((d * y - *x).abs());
+            delta = max_or_nan(delta, (d * y - *x).abs());
             *x = d * y;
         }
         let gnew = self.p.update_g_alloc(f, eps);
         for (x, &y) in g.iter_mut().zip(&gnew) {
-            delta = delta.max((d * y - *x).abs());
+            delta = max_or_nan(delta, (d * y - *x).abs());
             *x = d * y;
         }
         self.rebuild(f, g, eps);
@@ -339,6 +351,17 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
             }
         }
         (iters, converged)
+    }
+}
+
+/// `a.max(b)`, but NaN if `b` is (`f64::max` drops a NaN operand, which
+/// would let a NaN residual pass for convergence).
+#[inline]
+fn max_or_nan(a: f64, b: f64) -> f64 {
+    if b > a || b.is_nan() {
+        b
+    } else {
+        a
     }
 }
 
