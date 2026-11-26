@@ -11,6 +11,8 @@ static mut RECORD: [usize; 5] = [0; 5];
 
 #[inline(always)]
 pub(crate) fn enter(id: usize, phase: usize) {
+    // A capacity-overflow panic is reported as TOO_LARGE (memory-phase).
+    memory_phase::install_capacity_hook();
     // Single-threaded wasm only: no shared-memory/atomics build is supported.
     unsafe {
         core::ptr::write_volatile(core::ptr::addr_of_mut!(RECORD).cast::<usize>().add(2), id);

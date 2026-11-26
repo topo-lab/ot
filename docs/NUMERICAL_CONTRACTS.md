@@ -241,9 +241,14 @@ uses the existing instance-recovery path. It reports `RangeError` with
 `code: 'TOO_LARGE'`, `details.capacityOverflow: true`, and `allocationLimitBytes`
 of 2,147,483,647 bytes as the single-allocation ceiling (or a lower module
 maximum in `limitBytes`). Amortized reserves also check the capacity a `Vec` would
-request after doubling. Unknown traps with neither record remain internal errors.
-Existing native allocation calls and numerical fixtures are unchanged; native
-infallible OOM may still abort.
+request after doubling. A buffer that grows past that ceiling where its growth is
+not checked is refused by Rust's standard library before any allocation, without
+its size. A panic hook in the module records it, and it is reported the same way,
+with `details.capacityOverflow: true`, `alignment` 0 and `requestedBytes`
+2,147,483,648, the smallest size refused; the message says
+`at least 2.00 GiB requested`. Unknown traps with neither record remain internal
+errors. Existing native allocation calls and numerical fixtures are unchanged;
+native infallible OOM may still abort.
 
 The checked ceiling describes one buffer, not the whole live working set. A live
 JS host and memory for recovery are still required; this does not promise

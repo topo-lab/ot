@@ -58,9 +58,12 @@ function __oomCapacity(context, phase, requestedBytes, extra = {}) {
     const describe = value => JSON.stringify(value,(_key,x)=>typeof x==='number' && !Number.isFinite(x)?String(x):x);
     const remedy = 'Use fewer points or samples, or smaller matrices.';
     const ceiling = requestedBytes > 2147483647 ? '; exceeds the wasm32 per-allocation ceiling (just below 2 GiB)' : '';
+    // A growth the standard library refused before its size was checked
+    // (the panic hook's record, alignment 0): only a lower bound is known.
+    const atLeast = extra.capacityOverflow === true && extra.alignment === 0 ? 'at least ' : '';
     const fit = details.estimatedMaxInput;
     const estimate = fit ? '. About '+fit.toLocaleString('en-US')+' '+details.estimateUnit+' should fit with these parameters'+(details.estimatedInputShape ? ' (shape '+details.estimatedInputShape.join(' × ')+')' : '')+' in a fresh instance; estimate, not a guarantee' : '. No whole-input fit estimate is available for this stage';
-    const error = new RangeError(context.function+': input too large for WebAssembly memory while building '+phase+'; '+__oomSize(requestedBytes)+' requested'+ceiling+'; '+__oomSize(details.memoryBytes)+' committed (live usage unknown) of a '+__oomSize(__oomLimit)+' maximum; input '+describe(context.input)+'; parameters '+describe(context.parameters)+estimate+'. '+remedy);
+    const error = new RangeError(context.function+': input too large for WebAssembly memory while building '+phase+'; '+atLeast+__oomSize(requestedBytes)+' requested'+ceiling+'; '+__oomSize(details.memoryBytes)+' committed (live usage unknown) of a '+__oomSize(__oomLimit)+' maximum; input '+describe(context.input)+'; parameters '+describe(context.parameters)+estimate+'. '+remedy);
     error.code='TOO_LARGE'; error.details=details;
     return error;
 }
