@@ -298,8 +298,9 @@ pub(crate) fn schedule_too_long(r: f64) -> OtError {
     }
 }
 
-/// `reg` (ε) must be positive and finite.
-pub(crate) fn check_reg(reg: f64) -> Result<(), OtError> {
+/// `reg` (ε) must be positive and finite: the check of every entropic
+/// solver, and of a plan built from potentials.
+pub fn check_reg(reg: f64) -> Result<(), OtError> {
     if !(reg > 0.0) || !reg.is_finite() {
         return Err(OtError::InvalidParameter {
             name: "reg",

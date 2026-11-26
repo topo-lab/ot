@@ -251,13 +251,8 @@ pub fn sinkhorn_plan(
             what: "cost",
         }));
     }
-    if !(reg > 0.0) {
-        return Err(fail(OtError::InvalidParameter {
-            name: "reg",
-            value: reg,
-            valid: "positive",
-        }));
-    }
+    // the solvers' check: an infinite reg is refused here too
+    ot_core::check_reg(reg).map_err(&fail)?;
     for (w, what) in [(a, "a"), (b, "b")] {
         if w.iter().any(|&x| !(x >= 0.0 && x.is_finite())) {
             return Err(fail(OtError::InvalidWeights(what)));

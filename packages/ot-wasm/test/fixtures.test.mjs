@@ -341,6 +341,9 @@ test("errors name the parameter: RangeError from every export", () => {
   range(() => api.sinkhornPlan(big, big, M400, f400, new Float64Array(400), 1), overflow);
   range(() => api.sinkhornPlan([NaN, 0.5], H, C, [0, 0], [0, 0], 1), "a: weights must be finite and non-negative");
   range(() => api.sinkhornPlan(H, [0.5, -1], C, [0, 0], [0, 0], 1), "b: weights must be finite and non-negative");
+  // reg is checked as by the solvers: an infinite reg is refused, not read as the product plan
+  range(() => api.sinkhornPlan(H, H, C, [0, 0], [0, 0], Infinity), "reg must be positive and finite, got Infinity");
+  range(() => api.sinkhornPlan(H, H, C, [1e308, 0], [1e308, 0], Infinity), "reg must be positive and finite, got Infinity");
   // a large exponent against a zero weight is an exact 0, and a very negative one underflows to 0
   assert.deepEqual(Array.from(api.sinkhornPlan([0, 1], H, C, [800, 0], [0, 0], 1)), [0, 0, Math.exp(-1) * 0.5, 0.5]);
   assert.deepEqual(Array.from(api.sinkhornPlan(H, H, C, [-1e300, 0], [0, 0], 0.1)), [0, 0, 0.25 * Math.exp(-10), 0.25]);

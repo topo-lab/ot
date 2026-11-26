@@ -42,7 +42,7 @@ const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
 | `iterations`    | Sweeps over all ε levels.                                                                                     |
 | `converged`     | True exactly when the finite reported `marginalError` is at most `tol` and `cost` and `dualValue` are finite. |
 
-`sinkhornPlan(a, b, M, f, g, reg)` needs finite potentials and `M` (a `RangeError` names the first entry that is not) and finite, non-negative weights. A plan entry that overflows, from finite potentials too large for this `M` and `reg` (such as `f = [1e300, 0]`), is a `RangeError` too, not `Infinity`.
+`sinkhornPlan(a, b, M, f, g, reg)` needs finite potentials and `M` (a `RangeError` names the first entry that is not), finite, non-negative weights and a positive, finite `reg`, as the solvers do. A plan entry that overflows, from finite potentials too large for this `M` and `reg` (such as `f = [1e300, 0]`), is a `RangeError` too, not `Infinity`.
 
 ## When `converged` is true
 

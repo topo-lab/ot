@@ -56,4 +56,5 @@ pub mod unbalanced;
 pub(crate) mod util;
 
 pub use error::OtError;
+pub use kernel::check_reg;
 pub use util::matrix_len;

@@ -163,7 +163,12 @@ fn sinkhorn_paths() {
     );
     assert_eq!(
         msg(sinkhorn_plan(&H, &H, &C2, f, g, 0.0).unwrap_err()),
-        "reg must be positive, got 0"
+        "reg must be positive and finite, got 0"
+    );
+    // an infinite reg is refused as by the solvers, not read as a product plan
+    assert_eq!(
+        msg(sinkhorn_plan(&H, &H, &C2, f, g, f64::INFINITY).unwrap_err()),
+        "reg must be positive and finite, got inf"
     );
     // finite potentials whose plan overflows are refused, not returned as ∞
     for (f, reg) in [([1e300, 0.0], 0.1), ([800.0, 0.0], 1.0)] {
