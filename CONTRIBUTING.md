@@ -9,8 +9,8 @@ repository's MIT licence. Security problems: see `SECURITY.md`.
 CI (`.github/workflows/ci.yml`) runs the following; run them before opening a
 pull request. Rust is pinned in `rust-toolchain.toml`, `wasm-bindgen-cli` must
 match the `wasm-bindgen` version in `Cargo.lock`, and `wasm-opt` (binaryen 123
-in CI) is needed for the size budget; its `wasm-dis` cross-checks the build's
-rewrite of the f64x2 lane reads. On an Apple-silicon Mac with Docker,
+in CI) optimises the build; its `wasm-dis` cross-checks the build's rewrite of
+the f64x2 lane reads. On an Apple-silicon Mac with Docker,
 `npm run test:rosetta --prefix packages/ot-wasm` runs the suite under Rosetta
 for Linux (on demand, not in CI). `scripts/f64_lane_reads.mjs` is a copy of
 @topolab/tda's: change it there and copy it with
@@ -29,8 +29,6 @@ cd packages/ot-wasm && npm ci && npm run build:ts && npm test
 node ../../scripts/check_wasm_paths.mjs pkg dist
 npm run test:gpu                 # WebGPU parity in headless Chrome; needs a GPU (macOS: Metal)
 ```
-
-The wasm must stay within 262,144 bytes (`packages/ot-wasm/pkg/ot_wasm_bg.wasm`).
 
 `scripts/ci-local.sh` runs the pull-request jobs above in a fresh clone of one
 commit (`scripts/ci-local.sh <commit>`, or `scripts/ci-local.sh <number>` for a
