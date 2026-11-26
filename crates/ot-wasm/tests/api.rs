@@ -5,6 +5,21 @@ use ot_core::cost::Metric;
 use ot_core::OtError;
 use ot_wasm::api::*;
 
+/// `InvalidParameter` of `name` with `value`, and the range its message states.
+fn invalid(name: &'static str, value: f64) -> OtError {
+    let valid = match name {
+        "reg" => "positive and finite",
+        "reg_m" => "positive (Infinity for balanced OT)",
+        "p" | "order" => "finite and ≥ 1",
+        "internal_p" => "≥ 1 or Infinity",
+        "tol" => "finite and non-negative",
+        "epsilon_scaling" => "in (0, 1)",
+        "d" | "count" | "max_iter" => "at least 1",
+        _ => panic!("no range for {name}"),
+    };
+    OtError::InvalidParameter { name, value, valid }
+}
+
 const H: [f64; 2] = [0.5, 0.5];
 const C2: [f64; 4] = [0.0, 1.0, 1.0, 0.0];
 
@@ -37,8 +52,8 @@ fn failures_carry_the_typescript_names_and_their_kind() {
         "a: weights must be finite and non-negative"
     );
     assert_eq!(
-        msg(f(OtError::InvalidParameter("reg_m", 0.0), UNBALANCED)),
-        "invalid parameter regM=0"
+        msg(f(invalid("reg_m", 0.0), UNBALANCED)),
+        "regM must be positive (Infinity for balanced OT), got 0"
     );
     assert_eq!(
         msg(f(OtError::InvalidDiagram("dgm2"), DIAGRAMS)),
@@ -46,8 +61,8 @@ fn failures_carry_the_typescript_names_and_their_kind() {
     );
     // the common names apply after the export's own
     assert_eq!(
-        msg(f(OtError::InvalidParameter("max_iter", 0.0), TRANSPORT)),
-        "invalid parameter maxIter=0"
+        msg(f(invalid("max_iter", 0.0), TRANSPORT)),
+        "maxIter must be at least 1, got 0"
     );
     assert_eq!(
         f(OtError::Infeasible, SAME).public("epsilon_scaling"),
@@ -78,9 +93,8 @@ fn failures_carry_the_typescript_names_and_their_kind() {
     assert!(!f(OtError::Infeasible, SAME).is_argument());
     // numbers are spelled by the caller
     assert_eq!(
-        f(OtError::InvalidParameter("reg", f64::INFINITY), TRANSPORT)
-            .message_with(|_| "Infinity".into()),
-        "invalid parameter reg=Infinity"
+        f(invalid("reg", f64::INFINITY), TRANSPORT).message_with(|_| "Infinity".into()),
+        "reg must be positive and finite, got Infinity"
     );
 }
 
@@ -101,7 +115,7 @@ fn metric_codes() {
     );
     assert_eq!(
         pairwise_cost(&[0.0], &[1.0], 0, 0, 2.0).unwrap_err().error,
-        OtError::InvalidParameter("d", 0.0)
+        invalid("d", 0.0)
     );
 }
 
@@ -125,7 +139,7 @@ fn sinkhorn_paths() {
     );
     // errors name the TypeScript parameter
     let e = sinkhorn_solve(&H, &H, &C2, 0.0, 10, 1e-9, 0.5, 0).unwrap_err();
-    assert_eq!(e.error, OtError::InvalidParameter("reg", 0.0));
+    assert_eq!(e.error, invalid("reg", 0.0));
     assert!(e.is_argument());
     assert_eq!(
         msg(sinkhorn_solve(&H, &H, &[0.0], 0.5, 10, 1e-9, 0.5, 0).unwrap_err()),
@@ -148,8 +162,30 @@ fn sinkhorn_paths() {
         "M: expected length 4, got 1"
     );
     assert_eq!(
-        sinkhorn_plan(&H, &H, &C2, f, g, 0.0).unwrap_err().error,
-        OtError::InvalidParameter("reg", 0.0)
+        msg(sinkhorn_plan(&H, &H, &C2, f, g, 0.0).unwrap_err()),
+        "reg must be positive and finite, got 0"
+    );
+    // an infinite reg is refused as by the solvers, not read as a product plan
+    assert_eq!(
+        msg(sinkhorn_plan(&H, &H, &C2, f, g, f64::INFINITY).unwrap_err()),
+        "reg must be positive and finite, got inf"
+    );
+    // finite potentials whose plan overflows are refused, not returned as ∞
+    for (f, reg) in [([1e300, 0.0], 0.1), ([800.0, 0.0], 1.0)] {
+        assert_eq!(
+            msg(sinkhorn_plan(&H, &H, &C2, &f, &[0.0, 0.0], reg).unwrap_err()),
+            "a plan entry a_i b_j exp((f_i + g_j − M_ij) / reg) overflows: f and g are too large \
+             for this M and reg (pass the potentials of a solve of this problem)"
+        );
+    }
+    assert_eq!(
+        msg(sinkhorn_plan(&[f64::NAN, 0.5], &H, &C2, f, g, 0.5).unwrap_err()),
+        "a: weights must be finite and non-negative"
+    );
+    // an overflowing exponent against a zero weight is an exact 0
+    assert_eq!(
+        sinkhorn_plan(&[0.0, 1.0], &H, &C2, &[800.0, 0.0], &[0.0, 0.0], 1.0).unwrap()[..2],
+        [0.0, 0.0]
     );
 }
 
@@ -280,7 +316,7 @@ fn one_d_and_sliced_paths() {
         wasserstein_1d_solve(&[0.0], &[3.0], &[1.0], &[1.0], 0.0)
             .unwrap_err()
             .error,
-        OtError::InvalidParameter("p", 0.0)
+        invalid("p", 0.0)
     );
     let w = [0.5, 0.5];
     assert_eq!(
@@ -310,7 +346,7 @@ fn unbalanced_barycenter_gromov_paths() {
     assert_eq!(out[3], 0.0);
     assert_eq!(
         msg(unbalanced_solve(&H, &H, &C2, 0.5, 0.0, 10, 1e-9, 0.5).unwrap_err()),
-        "invalid parameter regM=0"
+        "regM must be positive (Infinity for balanced OT), got 0"
     );
 
     // [iterations, converged, change, residual, barycenter...]
@@ -340,11 +376,13 @@ fn unbalanced_barycenter_gromov_paths() {
     // a zero budget has no iterate to return: error, not NaN
     assert_eq!(
         msg(barycenter_detailed(&hists, 2, &C2, &H, 0.5, 0, 1e-12, false).unwrap_err()),
-        "invalid parameter maxIter=0"
+        "maxIter must be at least 1, got 0"
     );
     assert!(
         msg(barycenter_detailed(&hists, 2, &C2, &H, 1e-320, 10, 1e-12, false).unwrap_err())
-            .starts_with("invalid parameter reg (M/reg overflows)=")
+            .starts_with(
+                "reg must be large enough that the largest cost (at least 1) over reg is finite, got 0.0"
+            )
     );
 
     // gromovWasserstein(C1, C2, a, b): [cost, iterations, converged, change, marginal_error, plan...]
@@ -387,15 +425,62 @@ fn unbalanced_barycenter_gromov_paths() {
         msg(gromov_detailed(&C2, &C2, &H, &H, 0.05, 10, 1e-9, 10, &[1.0]).unwrap_err()),
         "initialPlan: expected length 4, got 1"
     );
-    assert!(msg(
-        gromov_detailed(&[0.0, 2.0, 1.0, 0.0], &C2, &H, &H, 0.05, 10, 1e-9, 10, &[]).unwrap_err()
-    )
-    .starts_with("invalid parameter C1 or C2 (not symmetric)="));
+    assert_eq!(
+        msg(
+            gromov_detailed(&[0.0, 2.0, 1.0, 0.0], &C2, &H, &H, 0.05, 10, 1e-9, 10, &[])
+                .unwrap_err()
+        ),
+        "C1[2] must be equal to the entry at the transposed position, within a relative 1e-12 \
+         (the structure matrices must be symmetric), got 1"
+    );
+    // a non-finite entry is named with its structure and index
+    assert_eq!(
+        msg(gromov_detailed(
+            &C2,
+            &[0.0, 1.0, 1.0, f64::NAN],
+            &H,
+            &H,
+            0.05,
+            10,
+            1e-9,
+            10,
+            &[]
+        )
+        .unwrap_err()),
+        "C2[3] must be finite, got NaN"
+    );
+    assert_eq!(
+        msg(
+            gromov_detailed(&C2, &C2, &H, &H, 0.05, 10, 1e-9, 10, &[0.5, 0.0, 0.0, -0.5])
+                .unwrap_err()
+        ),
+        "initialPlan[3] must be finite and non-negative, got -0.5"
+    );
+    assert_eq!(
+        msg(gromov_detailed(&C2, &C2, &H, &H, 0.05, 10, 1e-9, 10, &[1.0, 0.0, 0.0, 0.0]).unwrap_err()),
+        "the marginal error of initialPlan must be at most 1e-10 times the larger of the total mass \
+         and 1 (a coupling of the two weight vectors), got 1"
+    );
+    assert_eq!(
+        msg(gromov_detailed(
+            &[0.0, 1e200, 1e200, 0.0],
+            &C2,
+            &H,
+            &H,
+            0.05,
+            10,
+            1e-9,
+            10,
+            &[]
+        )
+        .unwrap_err()),
+        "the gradient of the objective overflows: rescale the structure matrices"
+    );
     assert_eq!(
         gromov_detailed(&C2, &C2, &H, &H, 0.0, 10, 1e-9, 10, &[])
             .unwrap_err()
             .error,
-        OtError::InvalidParameter("reg", 0.0)
+        invalid("reg", 0.0)
     );
 }
 
@@ -433,13 +518,13 @@ fn persistence_paths() {
     );
     assert_eq!(
         msg(persistence_wasserstein_solve(&[], &[], 1.0, 0.5).unwrap_err()),
-        "invalid parameter internalP=0.5"
+        "internalP must be ≥ 1 or Infinity, got 0.5"
     );
     assert_eq!(
         persistence_wasserstein_solve(&[], &[], 0.5, 2.0)
             .unwrap_err()
             .error,
-        OtError::InvalidParameter("order", 0.5)
+        invalid("order", 0.5)
     );
 }
 
@@ -492,7 +577,7 @@ fn directions_in_pieces_equal_one_call() {
     assert!(e.is_argument());
     assert_eq!(
         e.message_with(|v| v.to_string()),
-        "invalid parameter rows (no directions_start before)=3"
+        "rows must be requested after the stream is started, got 3"
     );
     for (d, seed) in [
         (0, 1.0),
@@ -526,14 +611,17 @@ fn directions_in_pieces_equal_one_call() {
     let e = s.fill(usize::MAX).unwrap_err();
     assert_eq!(
         e.message_with(|v| v.to_string()),
-        "invalid parameter d (a piece of directions does not fit in memory)=2"
+        "d must be small enough that one piece of directions fits in memory, got 2"
     );
     // the calling convention: addresses as numbers, −1 and a message
     let mut t = DirectionsScratch::new();
     assert_eq!(t.error_with(|v| v.to_string()), "");
     assert_eq!(t.next(1), -1.0);
     assert_eq!(t.first(0, 1.0, 1), -1.0);
-    assert_eq!(t.error_with(|v| v.to_string()), "invalid parameter d=0");
+    assert_eq!(
+        t.error_with(|v| v.to_string()),
+        "d must be at least 1, got 0"
+    );
     let a = t.first(4, 7.0, 3);
     assert_eq!(a, t.buffer().as_ptr() as usize as f64);
     let b = t.next(2);

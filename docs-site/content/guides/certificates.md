@@ -47,7 +47,7 @@ The certificate is a statement about the plan it is given, for that plan's own m
 ## Violations and errors
 
 - A defect of `result`'s values (an entry that is not finite or not a number, a `cost` that is not a number, a wrong length, a negative plan entry, a cost that does not match the plan) is a violation: `ok` is false and `reason` names it. It never throws.
-- A `result` that is not an object, or whose `plan`, `u` or `v` is not an array or a typed array, is a `TypeError`.
+- A `result` that is not an object, that holds a key an `emd` result does not (`cost`, `pivots`, `support`, `mass`, `u`, `v`, `plan`), or whose `plan`, `u` or `v` is not an array or a typed array, is a `TypeError`.
 - A problem out of range throws a `RangeError`, as in `emd`: weights that are not finite and non-negative with a positive finite total, masses that differ by more than a relative 1e-9, an `M` of the wrong length or with a non-finite entry, a `tol` that is not finite and non-negative. A certificate cannot normalise an infeasible unequal-mass problem into a different one.
 
 The certificate fails closed: a non-finite input or tolerance is a violation or an error, never a pass.

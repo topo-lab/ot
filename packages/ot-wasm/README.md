@@ -280,15 +280,19 @@ The WebAssembly binary, for `load(url)` when an app serves it itself.
 
 A bad argument throws a `TypeError` (a value of the wrong type) or a
 `RangeError` (a value out of range); the message names the parameter as the API
-calls it (`invalid parameter regM=0`, `M: expected length 4, got 3`, `maxIter must
-be an integer from 0 to 4294967295, got 1.5`). A failure inside the engine
+calls it and the values it may take (`regM must be positive (Infinity for
+balanced OT), got 0`, `M: expected length 4, got 3`, `maxIter must be an integer
+from 0 to 4294967295, got 1.5`). A failure inside the engine
 throws an `Error` with the engine's message (the exact solver's pivot guard, a
 WebGPU adapter that is missing, a shader that does not compile), and so does a
 call that needs the module before `load`. Numbers in a message are spelled as
 JavaScript spells them (`String(x)`: `Infinity`, `1e-7`). An unknown option
 key is a `TypeError` naming the function and the key (`sinkhorn: unknown option
-"maxiter" (did you mean "maxIter"?)`), and so is an entry of a number array
-that is not a number (`a[1] must be a number, got null`).
+"maxiter" (did you mean "maxIter"?)`), and so is an unknown key of an input
+object, a point cloud `{ coords, d }`, the problem of `GpuSinkhorn.solve`
+`{ x, y, a, b }` or the result `emdVerify` checks (`GpuSinkhorn.solve: unknown
+key "c" in problem`), and an entry of a number array that is not a number
+(`a[1] must be a number, got null`).
 
 ### `TOO_LARGE`: input too large for WebAssembly memory
 
@@ -351,16 +355,19 @@ device's limit is a `RangeError` without a code). The record is for single-threa
 unshared-memory builds.
 
 Two limits are not `TOO_LARGE`. `diagramWasserstein` between two diagrams with
-`(n + 1)(m + 1)` cost entries above 16,777,216 (128 MiB of f64 costs) throws a
-`RangeError` without a code, before the matrix is allocated; diagrams with only
-essential points or only one side do not build that matrix. And `GpuSinkhorn.solve`
+`(n + 1)(m + 1)` cost entries above 16,777,216 (128 MiB of f64 costs, about
+4,096 finite points per side) throws a `RangeError` without a code, before the
+matrix is allocated; its message gives the count and the limit, and says to use
+fewer points or `diagramBottleneck`. Diagrams with only essential points or only
+one side do not build that matrix. And `GpuSinkhorn.solve`
 rejects with a `RangeError`, before it allocates a GPU buffer, input that f32
 cannot represent (see Precision).
 
 ### Behaviour worth knowing
 
 - Balanced CPU `sinkhorn` reports `converged: true` exactly when its finite
-  reported L1 `marginalError` is at most `tol`. Failed full residual checks
+  reported L1 `marginalError` is at most `tol` and `cost` and `dualValue` are
+  finite (a cost that overflows is not a result). Failed full residual checks
   continue within the iteration budget. `tol: 0` requires an evaluated
   floating-point zero, not proof of exact real feasibility. Certification uses
   the plan reconstructed from exported potentials, with sequential marginal
@@ -390,8 +397,15 @@ cannot represent (see Precision).
   describes local stopping and feasibility; different `initialPlan`s can
   reach different stationary points.
 - `sinkhornDivergence` reports `converged`, `marginalError` and
-  `iterations` for its three solves together. Inspect them before using
-  the value.
+  `iterations` for its three solves together; `converged` also needs a
+  finite `divergence`. Inspect them before using the value.
+- `sinkhornUnbalanced` stops when a sweep at the final ε moves no potential
+  by more than `tol · ε`; `converged` also needs a finite `cost`, `mass`,
+  `f` and `g`, and potentials that resolve ε (`max |f_i| + max |g_j| <
+  2⁵² · reg` over the points of positive weight), which fails for
+  `reg / max(M)` below about 1e-16 and for a very large `regM` with unequal
+  masses. Such a run returns its last iterate with `converged: false`, as
+  `sinkhorn` does.
 - `sinkhornUnbalanced` with `regM: Infinity` is balanced Sinkhorn and
   needs equal masses. It does not restart a stalled cold start on the
   ε-scaling schedule as `sinkhorn` does; use `sinkhorn` for balanced problems.
@@ -424,8 +438,8 @@ buffers exceed the device's storage limits; also integer controls that are
 not u32 integers (`maxIter`, `checkEvery`, `levelSweeps`) and, for balanced OT
 (`regM: Infinity`), masses that differ by more than a relative 1e-9 plus the
 f32 rounding of weights given as a `Float32Array` (2⁻²⁴ of that side's
-total). Weights that are not numbers and unknown option keys are
-`TypeError`s. Points have at most four coordinates (`x.d` from 1 to 4). The
+total). Weights that are not numbers and unknown keys of the options or of
+the problem are `TypeError`s. Points have at most four coordinates (`x.d` from 1 to 4). The
 ε-scaling schedule has at most 1024 levels (as on the CPU); a ratio so close
 to 1 that it would need more throws and names the cap. The weights are copied
 when `solve` is called, and buffers are released on every exit path,

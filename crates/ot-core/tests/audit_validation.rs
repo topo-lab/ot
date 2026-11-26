@@ -15,7 +15,10 @@ fn symmetric_entry_rejects_invalid_scaling_without_looping() {
         };
         assert!(matches!(
             symmetric_sinkhorn(&H, &C, &opts),
-            Err(OtError::InvalidParameter("epsilon_scaling", _))
+            Err(OtError::InvalidParameter {
+                name: "epsilon_scaling",
+                ..
+            })
         ));
     }
     for reg in [f64::NAN, f64::INFINITY] {
@@ -28,7 +31,7 @@ fn symmetric_entry_rejects_invalid_scaling_without_looping() {
                     ..Default::default()
                 }
             ),
-            Err(OtError::InvalidParameter("reg", _))
+            Err(OtError::InvalidParameter { name: "reg", .. })
         ));
     }
 }
@@ -44,10 +47,7 @@ fn epsilon_schedules_are_bounded_for_every_cpu_path() {
     ] {
         assert!(matches!(
             result,
-            Err(OtError::InvalidParameter(
-                "epsilon_scaling_schedule_exceeds_1024",
-                _
-            ))
+            Err(OtError::InvalidParameter { name: "epsilon_scaling", valid, .. }) if valid.contains("1024 ε levels")
         ));
     }
     assert!(matches!(
@@ -60,10 +60,7 @@ fn epsilon_schedules_are_bounded_for_every_cpu_path() {
                 ..Default::default()
             }
         ),
-        Err(OtError::InvalidParameter(
-            "epsilon_scaling_schedule_exceeds_1024",
-            _
-        ))
+        Err(OtError::InvalidParameter { name: "epsilon_scaling", valid, .. }) if valid.contains("1024 ε levels")
     ));
 }
 #[test]
@@ -75,11 +72,11 @@ fn stopping_tolerances_and_unbalanced_penalties_are_finite() {
         };
         assert!(matches!(
             sinkhorn(&H, &[0.4, 0.6], &C, &opts),
-            Err(OtError::InvalidParameter("tol", _))
+            Err(OtError::InvalidParameter { name: "tol", .. })
         ));
         assert!(matches!(
             symmetric_sinkhorn(&H, &C, &opts),
-            Err(OtError::InvalidParameter("tol", _))
+            Err(OtError::InvalidParameter { name: "tol", .. })
         ));
         assert!(matches!(
             sinkhorn_unbalanced(
@@ -91,7 +88,7 @@ fn stopping_tolerances_and_unbalanced_penalties_are_finite() {
                     ..Default::default()
                 }
             ),
-            Err(OtError::InvalidParameter("tol", _))
+            Err(OtError::InvalidParameter { name: "tol", .. })
         ));
     }
     assert!(matches!(
@@ -104,7 +101,7 @@ fn stopping_tolerances_and_unbalanced_penalties_are_finite() {
                 ..Default::default()
             }
         ),
-        Err(OtError::InvalidParameter("reg", _))
+        Err(OtError::InvalidParameter { name: "reg", .. })
     ));
     // An infinite reach is balanced OT since the 2026-10-04 performance work
     // (it used to produce NaN, which the audit rejected): with equal masses it

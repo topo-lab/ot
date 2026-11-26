@@ -155,13 +155,15 @@ pub fn barycenter(
     }
     let sw = check_weights(weights, "weights")?;
     check_cost(cost, n, n)?;
-    if !(opts.reg > 0.0) || !opts.reg.is_finite() {
-        return Err(OtError::InvalidParameter("reg", opts.reg));
-    }
+    crate::kernel::check_reg(opts.reg)?;
     check_tolerance(opts.tol)?;
     // With no iteration there is no iterate to return (it would be NaN).
     if opts.max_iter == 0 {
-        return Err(OtError::InvalidParameter("max_iter", 0.0));
+        return Err(OtError::InvalidParameter {
+            name: "max_iter",
+            value: 0.0,
+            valid: "at least 1",
+        });
     }
     let lam: Vec<f64> = memory_phase::capacity_collect!(weights.iter().map(|w| w / sw));
     // The histograms must carry one mass: the barycenter has it, and the
@@ -172,7 +174,11 @@ pub fn barycenter(
     }
     // The kernels and their logarithms are built from `C/ε` and `1/ε`.
     if !(max_abs(cost).max(1.0) / opts.reg).is_finite() {
-        return Err(OtError::InvalidParameter("reg_numerical_range", opts.reg));
+        return Err(OtError::InvalidParameter {
+            name: "reg",
+            value: opts.reg,
+            valid: "large enough that the largest cost (at least 1) over reg is finite",
+        });
     }
     let mut p = memory_phase::capacity_repeat!(f64::NAN, n, (n) as u64);
     let mut iters = 0;

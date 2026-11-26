@@ -8,7 +8,9 @@ status before using a budget-exhausted result as a solution.
 ## Returned quantities and stopping rules
 
 For balanced `sinkhorn`, `converged` is true exactly when the reported finite
-L1 `marginalError` is at most the requested `tol`. Cheap iteration residuals
+L1 `marginalError` is at most the requested `tol` and `cost` and `dualValue`
+are finite (`sinkhornDivergence` and `sinkhornUnbalanced` never report a
+result that is not finite as converged either). Cheap iteration residuals
 only trigger a full two-marginal check; a failed check resumes iteration within
 the existing budget. The same certification applies to symmetric solves and
 the log fallback of the dense method. A feasible initial plan can therefore
@@ -29,14 +31,14 @@ materialized plan it returns, and continues if that plan fails certification.
 | API | Quantity | How to assess the result |
 |---|---|---|
 | `emd` | Unregularized transport cost `cost`, the plan (non-zero entries `support`/`mass` and the dense `plan`) and dual potentials `u`, `v` | `emdVerify` checks feasibility (each marginal within `tol · Σa` of the target), complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves; it returns `ok: true` only for a valid certificate at the supplied `tol`, and otherwise names the first violated condition in `reason`. `emd`'s plan, whose marginals are within 2⁻⁵² Σa of `a` and `b`, passes at the default `tol` at every scale of the masses, and its cost is optimal for those marginals |
-| `sinkhorn` | Transport cost `cost = ⟨P, M⟩` under the entropic plan (no entropy term); separate dual objective `dualValue` and potentials | Check `converged` and L1 `marginalError`; regularization changes the problem |
-| `sinkhornDivergence` | `divergence = costXY − ½ costXX − ½ costYY`, the transport costs of the three solves | This is the transport-cost form, not the dual-objective form; `converged` requires all three solves to pass, `marginalError` is their maximum (`NaN` if any is `NaN`), and `iterations` their sum |
+| `sinkhorn` | Transport cost `cost = ⟨P, M⟩` under the entropic plan (no entropy term); separate dual objective `dualValue` and potentials | Check `converged` (the L1 `marginalError` within `tol`, and `cost` and `dualValue` finite) and `marginalError`; regularization changes the problem |
+| `sinkhornDivergence` | `divergence = costXY − ½ costXX − ½ costYY`, the transport costs of the three solves | This is the transport-cost form, not the dual-objective form; `converged` requires all three solves to pass and `divergence` to be finite, `marginalError` is their maximum (`NaN` if any is `NaN`), and `iterations` their sum |
 | `wasserstein1d` | `W_p^p`, with `p = 1` by default (POT's `wasserstein_1d`) | Take the p-th root when a distance is needed |
 | `slicedWasserstein` | `W_p`: the p-th root of the mean of `W_p^p` over the supplied projections, with `p = 2` by default (POT's `sliced_wasserstein_distance`) | Supplied directions determine the approximation; `randomDirections` has a deterministic seed and gives the same bits for it wherever it runs (fdlibm's logarithm, not the host's `Math.log`) |
-| `sinkhornUnbalanced` | Transport cost `cost` and resulting `mass` under KL marginal penalties `regM` | Check status; relaxed marginal equality is part of the problem. `regM = Infinity` is balanced OT and needs equal masses |
+| `sinkhornUnbalanced` | Transport cost `cost` and resulting `mass` under KL marginal penalties `regM` | Check status; relaxed marginal equality is part of the problem. `regM = Infinity` is balanced OT and needs equal masses. `converged` also requires a finite `cost`, `mass`, `f` and `g` and potentials that resolve ε (`max \|f_i\| + max \|g_j\| < 2⁵² · reg` over the points of positive weight), which fails for `reg / max(M)` below about 1e-16 and for a very large `regM` with unequal masses |
 | `barycenter` | Last fixed-support histogram | `converged` requires the L1 histogram `change` and the largest L1 coupling `residual` (rows against each histogram, columns against the barycenter, and for debiasing the self-coupling) to meet `tol`; `maxIter` must be at least 1 |
 | `gromovWasserstein` | Square-loss quadratic objective `cost` and local plan | `change` is the Frobenius plan change; `marginalError` is the maximum L1 marginal error. Success also requires the last inner Sinkhorn solve to converge, to a tenth of the previous outer step but not below `tol` (at least 1e-12, at most 1e-4), and the returned plan to be within that tolerance, so a converged plan is feasible to `tol` (to 1e-12 for a smaller `tol`). The value is not a square-root distance or proof of a global minimum |
-| `diagramWasserstein`, `diagramBottleneck` | Exact Wasserstein distance of order `order` (no default) and bottleneck distance between two persistence diagrams of one homology dimension, with a matching | Exact (no tolerance); `Infinity` when the essential parts cannot be matched. Distances between points and to the diagonal are computed without overflow or underflow wherever they are representable; a distance to the power `order` that overflows, or a sum of powers below 2⁻⁹⁴⁰ while the diagrams differ, is a `RangeError` that says so (scale the diagrams, or lower `order`). Powers are musl's `pow` (crate `musl-math`), so `diagramWasserstein` gives the bits and matching of `@topolab/tda`'s (`test/fixtures/diagram_wasserstein_bits.json`, checked natively and in the wasm) |
+| `diagramWasserstein`, `diagramBottleneck` | Exact Wasserstein distance of order `order` (no default) and bottleneck distance between two persistence diagrams of one homology dimension, with a matching | Exact (no tolerance); `Infinity` only when the essential parts cannot be matched (a finite distance that overflows, such as matched essential points about `1e308` apart, is a `RangeError` for both). Distances between points and to the diagonal are computed without overflow or underflow wherever they are representable; a distance to the power `order` that overflows, or a sum of powers below 2⁻⁹⁴⁰ while the diagrams differ, is a `RangeError` that says so (scale the diagrams, or lower `order`). Powers are musl's `pow` (crate `musl-math`), so `diagramWasserstein` gives the bits and matching of `@topolab/tda`'s (`test/fixtures/diagram_wasserstein_bits.json`, checked natively and in the wasm) |
 
 The wasm exports under `pkg/` are private to the package (no `./pkg/*`
 export): the TypeScript API is the only interface, and the JS and wasm of one
@@ -109,8 +111,8 @@ budgets, check intervals and level sweeps, finite nonnegative stopping
 tolerances, a scaling ratio of 0 or in (0,1), a positive KL penalty `regM`
 (or Infinity for balanced OT), and relaxation in [1,2); each failure is a
 `RangeError` naming the option, as are a squared diameter whose ratio to `reg`
-overflows f32 and buffers above the device's limits. An unknown option key is
-a `TypeError`. Balanced source/target masses must agree within the same
+overflows f32 and buffers above the device's limits. An unknown key of the
+options or of the problem is a `TypeError`. Balanced source/target masses must agree within the same
 relative 1e-9 input tolerance as the CPU, plus the f32 rounding of
 `Float32Array` weights (2⁻²⁴ of that side's total); a finite `regM` permits
 unequal masses. For balanced OT, `converged` also requires the plan's mass to
@@ -157,14 +159,16 @@ correctness; it complements the independent comparisons and certificates.
 References: [POT barycenters](https://pythonot.github.io/gen_modules/ot.bregman.html),
 [POT Gromov–Wasserstein](https://pythonot.github.io/gen_modules/ot.gromov.html).
 
-## Diagram Wasserstein memory budget
+## Diagram Wasserstein size limit
 
 The dense finite-point problem requires `(n + 1) * (m + 1)` cost entries.
 At most 16,777,216 entries are accepted (128 MiB of f64 costs, plus solver
-workspace). Larger requests throw `RangeError` before the matrix allocation.
+workspace; about 4,096 finite points per side). Larger requests throw a
+`RangeError` before the matrix allocation, whose message gives the count and
+the limit and says to use fewer points or `diagramBottleneck`.
 Essential-only and one-sided diagrams do not allocate that matrix and are
 not subject to this dense limit. Exactness is unchanged for accepted inputs.
-This is a fixed memory budget (the error is a `RangeError` without a code, not
+This is a fixed size limit (the error is a `RangeError` without a code, not
 `TOO_LARGE`), not a promise that all accepted inputs fit on every device; use `unload()` to release an instance's high-water memory.
 
 ## WebAssembly allocation failure and recovery

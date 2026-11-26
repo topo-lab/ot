@@ -267,7 +267,7 @@ pub(crate) fn schedule_for(
 
 /// The ε schedule shared by the scaling solvers: `max |C|` (or `reg` if
 /// larger) decreasing geometrically by `ratio`, then `reg` itself, at most
-/// [`MAX_LEVELS`] levels (`InvalidParameter("epsilon_scaling_schedule_exceeds_1024")`).
+/// [`MAX_LEVELS`] levels ([`schedule_too_long`]).
 pub(crate) fn schedule(cost: &[f64], reg: f64, ratio: Option<f64>) -> Result<Vec<f64>, OtError> {
     match ratio {
         Some(r) => geometric(crate::util::max_abs(cost), reg, r),
@@ -288,6 +288,41 @@ fn geometric(top: f64, reg: f64, r: f64) -> Result<Vec<f64>, OtError> {
     Ok(s)
 }
 
+/// The refusal of a ratio `r` whose schedule would exceed [`MAX_LEVELS`].
+pub(crate) fn schedule_too_long(r: f64) -> OtError {
+    OtError::InvalidParameter {
+        name: "epsilon_scaling",
+        value: r,
+        valid: "a ratio that reaches reg from the largest cost in at most 1024 ε levels \
+                (use a smaller ratio, a larger reg, or no ε-scaling)",
+    }
+}
+
+/// `reg` (ε) must be positive and finite: the check of every entropic
+/// solver, and of a plan built from potentials.
+pub fn check_reg(reg: f64) -> Result<(), OtError> {
+    if !(reg > 0.0) || !reg.is_finite() {
+        return Err(OtError::InvalidParameter {
+            name: "reg",
+            value: reg,
+            valid: "positive and finite",
+        });
+    }
+    Ok(())
+}
+
+/// An ε-scaling ratio must lie in (0, 1).
+pub(crate) fn check_ratio(ratio: Option<f64>) -> Result<(), OtError> {
+    match ratio {
+        Some(r) if !(r > 0.0 && r < 1.0) => Err(OtError::InvalidParameter {
+            name: "epsilon_scaling",
+            value: r,
+            valid: "in (0, 1)",
+        }),
+        _ => Ok(()),
+    }
+}
+
 /// How many levels lie above `reg` on the way down from `top` by `r`
 /// (`0 < r < 1`, checked by the callers), refusing more than
 /// `MAX_LEVELS − 1` without building them.
@@ -296,10 +331,7 @@ fn coarse_levels(top: f64, reg: f64, r: f64) -> Result<usize, OtError> {
     let mut k = 0;
     while e > reg * (1.0 + 1e-12) {
         if k + 1 >= MAX_LEVELS {
-            return Err(OtError::InvalidParameter(
-                "epsilon_scaling_schedule_exceeds_1024",
-                r,
-            ));
+            return Err(schedule_too_long(r));
         }
         k += 1;
         e *= r;
@@ -408,19 +440,13 @@ mod tests {
             schedule(&[1.0], 0.5f64.powi(1023), Some(0.5)).map(|s| s.len()),
             Ok(MAX_LEVELS)
         );
-        let refused = Err(OtError::InvalidParameter(
-            "epsilon_scaling_schedule_exceeds_1024",
-            0.5,
-        ));
+        let refused = Err(schedule_too_long(0.5));
         assert_eq!(schedule(&[2.0], 0.5f64.powi(1023), Some(0.5)), refused);
         let near_one = 1.0 - 1e-12;
         for relaxed in [false, true] {
             assert_eq!(
                 schedule_for(&[0.0, 1.0], 0.1, Some(near_one), relaxed),
-                Err(OtError::InvalidParameter(
-                    "epsilon_scaling_schedule_exceeds_1024",
-                    near_one
-                ))
+                Err(schedule_too_long(near_one))
             );
         }
     }

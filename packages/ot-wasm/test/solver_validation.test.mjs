@@ -124,12 +124,12 @@ test("a Vec is a Float64Array or an array of numbers: other typed arrays are Typ
 });
 
 test("derived numerical overflow is rejected by experimental solvers", () => {
-  assert.throws(() => barycenter(H, 2, [1e308, 1e308, 1e308, 1e308], [1], { reg: 1e-308 }), { name: "RangeError", message: /^invalid parameter reg \(M\/reg overflows\)=/ });
-  assert.throws(() => gromovWasserstein([0, 1e308, 1e308, 0], C, H, H, { reg: 0.5 }), { name: "RangeError", message: "cost matrix must be finite" });
+  assert.throws(() => barycenter(H, 2, [1e308, 1e308, 1e308, 1e308], [1], { reg: 1e-308 }), { name: "RangeError", message: /^reg must be large enough that the largest cost \(at least 1\) over reg is finite, got / });
+  assert.throws(() => gromovWasserstein([0, 1e308, 1e308, 0], C, H, H, { reg: 0.5 }), { name: "RangeError", message: "the gradient of the objective overflows: rescale the structure matrices" });
 });
 
 test("CPU wasm rejects unbounded scaling schedules, invalid ratios and nonfinite stopping tolerances", () => {
-  for (const a of [H, [0.4, 0.6]]) assert.throws(() => sinkhorn(a, H, C, { reg: 0.1, epsilonScaling: 1 - 1e-12 }), { name: "RangeError", message: /^invalid parameter epsilonScaling \(from the cost spread down to reg the ε schedule exceeds 1024 levels; use a larger reg, a smaller epsilonScaling or 0\)=/ });
+  for (const a of [H, [0.4, 0.6]]) assert.throws(() => sinkhorn(a, H, C, { reg: 0.1, epsilonScaling: 1 - 1e-12 }), { name: "RangeError", message: /^epsilonScaling must be a ratio that reaches reg from the largest cost in at most 1024 ε levels \(use a smaller ratio, a larger reg, or no ε-scaling\), got / });
   assert.throws(() => sinkhornUnbalanced(H, H, C, { reg: 0.1, regM: 1, epsilonScaling: 1 - 1e-12 }), { name: "RangeError", message: /1024/ });
   // a ratio of 1 or more, or a negative or NaN one, was silently "no scaling" before 0.2.0
   for (const epsilonScaling of [-0.5, 1, 2, NaN, Infinity]) {
@@ -138,7 +138,7 @@ test("CPU wasm rejects unbounded scaling schedules, invalid ratios and nonfinite
     assert.throws(() => sinkhornUnbalanced(H, H, C, { reg: 0.1, regM: 1, epsilonScaling }), { name: "RangeError", message: /^epsilonScaling/ });
   }
   for (const tol of [NaN, Infinity, -1]) {
-    assert.throws(() => sinkhorn(H, H, C, { reg: 0.1, tol }), { name: "RangeError", message: `invalid parameter tol=${tol}` });
+    assert.throws(() => sinkhorn(H, H, C, { reg: 0.1, tol }), { name: "RangeError", message: `tol must be finite and non-negative, got ${tol}` });
     assert.throws(() => sinkhornUnbalanced(H, H, C, { reg: 0.1, regM: 1, tol }), { name: "RangeError", message: /tol/ });
   }
 });

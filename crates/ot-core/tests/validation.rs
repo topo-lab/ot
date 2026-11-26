@@ -11,6 +11,21 @@ use ot_core::sinkhorn::{
 use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use ot_core::OtError;
 
+/// `InvalidParameter` of `name` with `value`, and the range its message states.
+fn invalid(name: &'static str, value: f64) -> OtError {
+    let valid = match name {
+        "reg" => "positive and finite",
+        "reg_m" => "positive (Infinity for balanced OT)",
+        "p" | "order" => "finite and ≥ 1",
+        "internal_p" => "≥ 1 or Infinity",
+        "tol" => "finite and non-negative",
+        "epsilon_scaling" => "in (0, 1)",
+        "d" | "count" | "max_iter" => "at least 1",
+        _ => panic!("no range for {name}"),
+    };
+    OtError::InvalidParameter { name, value, valid }
+}
+
 const C2: [f64; 4] = [0.0, 1.0, 1.0, 0.0];
 const H: [f64; 2] = [0.5, 0.5];
 
@@ -19,24 +34,26 @@ fn cost_validation() {
     for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         assert!(matches!(
             pairwise(&[value], &[0.0], 1, Metric::SqEuclidean),
-            Err(OtError::InvalidParameter("x", _))
+            Err(OtError::InvalidEntry { what: "x", .. })
         ));
         assert!(matches!(
             pairwise(&[0.0], &[value], 1, Metric::SqEuclidean),
-            Err(OtError::InvalidParameter("y", _))
+            Err(OtError::InvalidEntry { what: "y", .. })
         ));
         assert!(matches!(
             pairwise(&[0.0], &[1.0], 1, Metric::Minkowski(value)),
-            Err(OtError::InvalidParameter("p", _))
+            Err(OtError::InvalidParameter { name: "p", .. })
         ));
     }
     assert_eq!(
-        pairwise(&[1e200], &[0.0], 1, Metric::SqEuclidean).unwrap_err(),
-        OtError::InvalidCost
+        pairwise(&[1e200], &[0.0], 1, Metric::SqEuclidean)
+            .unwrap_err()
+            .to_string(),
+        "a squared distance between points of x and y overflows: rescale the points"
     );
     assert_eq!(
         pairwise(&[1.0], &[1.0], 0, Metric::SqEuclidean).unwrap_err(),
-        OtError::InvalidParameter("d", 0.0)
+        invalid("d", 0.0)
     );
     assert!(matches!(
         pairwise(&[1.0, 2.0, 3.0], &[1.0, 2.0], 2, Metric::SqEuclidean),
@@ -56,7 +73,7 @@ fn cost_validation() {
     );
     assert_eq!(
         pairwise(&[1.0], &[2.0], 1, Metric::Minkowski(0.5)).unwrap_err(),
-        OtError::InvalidParameter("p", 0.5)
+        invalid("p", 0.5)
     );
     // the p-norm distance, not its p-th power: |(1,1) − (3,1)|_3 = 2
     assert_eq!(
@@ -74,7 +91,7 @@ fn sinkhorn_validation() {
     };
     assert_eq!(
         sinkhorn(&H, &H, &C2, &bad_scaling).unwrap_err(),
-        OtError::InvalidParameter("epsilon_scaling", 1.5)
+        invalid("epsilon_scaling", 1.5)
     );
     assert!(matches!(
         sinkhorn(
@@ -86,7 +103,7 @@ fn sinkhorn_validation() {
                 ..Default::default()
             }
         ),
-        Err(OtError::InvalidParameter("reg", _))
+        Err(OtError::InvalidParameter { name: "reg", .. })
     ));
     assert!(matches!(
         sinkhorn(
@@ -98,7 +115,7 @@ fn sinkhorn_validation() {
                 ..Default::default()
             }
         ),
-        Err(OtError::InvalidParameter("reg", _))
+        Err(OtError::InvalidParameter { name: "reg", .. })
     ));
     assert!(matches!(
         sinkhorn(&H, &H, &[1.0, 2.0, 3.0], &SinkhornOptions::default()),
@@ -133,7 +150,7 @@ fn sinkhorn_validation() {
             }
         )
         .unwrap_err(),
-        OtError::InvalidParameter("reg", 0.0)
+        invalid("reg", 0.0)
     );
     assert!(matches!(
         symmetric_sinkhorn(&H, &[1.0], &SinkhornOptions::default()),
@@ -322,11 +339,13 @@ fn one_d_validation() {
     ));
     assert_eq!(
         wasserstein_1d(&[1.0], &[1.0], &[1.0], &[1.0], 0.5).unwrap_err(),
-        OtError::InvalidParameter("p", 0.5)
+        invalid("p", 0.5)
     );
     assert_eq!(
-        wasserstein_1d(&[f64::NAN], &[1.0], &[1.0], &[1.0], 2.0).unwrap_err(),
-        OtError::InvalidCost
+        wasserstein_1d(&[f64::NAN], &[1.0], &[1.0], &[1.0], 2.0)
+            .unwrap_err()
+            .to_string(),
+        "x[0] must be finite, got NaN"
     );
     assert_eq!(
         wasserstein_1d(&[1.0], &[1.0], &[0.0], &[1.0], 2.0).unwrap_err(),
@@ -348,7 +367,7 @@ fn one_d_validation() {
     let p = [1.0, 0.0];
     assert_eq!(
         sliced_wasserstein(&[1.0], &[1.0], 0, &[1.0], &[1.0], &p, 2.0).unwrap_err(),
-        OtError::InvalidParameter("d", 0.0)
+        invalid("d", 0.0)
     );
     assert!(matches!(
         sliced_wasserstein(&[1.0], &[1.0, 2.0], 2, &[1.0], &[1.0], &p, 2.0),
@@ -374,7 +393,7 @@ fn one_d_validation() {
     ));
     assert_eq!(
         sliced_wasserstein(&[1.0, 2.0], &[1.0, 2.0], 2, &[1.0], &[1.0], &p, 0.0).unwrap_err(),
-        OtError::InvalidParameter("p", 0.0)
+        invalid("p", 0.0)
     );
     assert_eq!(
         sliced_wasserstein(&[1.0, 2.0], &[1.0, 2.0], 2, &[0.0], &[1.0], &p, 2.0).unwrap_err(),
@@ -406,7 +425,7 @@ fn unbalanced_validation() {
             }
         )
         .unwrap_err(),
-        OtError::InvalidParameter("reg", 0.0)
+        invalid("reg", 0.0)
     );
     assert_eq!(
         sinkhorn_unbalanced(
@@ -419,7 +438,7 @@ fn unbalanced_validation() {
             }
         )
         .unwrap_err(),
-        OtError::InvalidParameter("reg_m", -1.0)
+        invalid("reg_m", -1.0)
     );
     assert_eq!(
         sinkhorn_unbalanced(
@@ -432,7 +451,7 @@ fn unbalanced_validation() {
             }
         )
         .unwrap_err(),
-        OtError::InvalidParameter("epsilon_scaling", 0.0)
+        invalid("epsilon_scaling", 0.0)
     );
     assert!(matches!(
         sinkhorn_unbalanced(&H, &H, &[1.0], &UnbalancedOptions::default()),
@@ -527,7 +546,7 @@ fn barycenter_validation() {
             }
         )
         .unwrap_err(),
-        OtError::InvalidParameter("reg", -1.0)
+        invalid("reg", -1.0)
     );
     assert_eq!(
         barycenter(&[0.0, 0.0], 2, &c, &[1.0], &BarycenterOptions::default()).unwrap_err(),
@@ -547,7 +566,7 @@ fn barycenter_validation() {
             }
         )
         .unwrap_err(),
-        OtError::InvalidParameter("max_iter", 0.0)
+        invalid("max_iter", 0.0)
     );
     // max_iter hit
     let r = barycenter(
@@ -581,7 +600,7 @@ fn gromov_validation() {
             }
         )
         .unwrap_err(),
-        OtError::InvalidParameter("reg", 0.0)
+        invalid("reg", 0.0)
     );
     assert!(matches!(
         entropic_gromov_wasserstein(&[1.0], &H, &d, &H, &GromovOptions::default()),
@@ -665,13 +684,16 @@ fn persistence_validation() {
     for q in [0.5, f64::NAN, inf, -1.0] {
         assert!(matches!(
             wasserstein(&x, &x, q, 2.0),
-            Err(OtError::InvalidParameter("order", _))
+            Err(OtError::InvalidParameter { name: "order", .. })
         ));
     }
     for p in [0.9, f64::NAN, -inf] {
         assert!(matches!(
             wasserstein(&x, &x, 1.0, p),
-            Err(OtError::InvalidParameter("internal_p", _))
+            Err(OtError::InvalidParameter {
+                name: "internal_p",
+                ..
+            })
         ));
     }
     // a point's distance to the diagonal overflowing at this order: refused
@@ -697,6 +719,30 @@ fn persistence_validation() {
     assert_eq!(
         wasserstein(&[-1e308, 1e308], &[], 1.0, 1.0).unwrap_err(),
         OtError::Unrepresentable("a distance overflows: scale the diagrams down")
+    );
+    // matched essential points 2e308 apart: a finite bottleneck distance that
+    // overflows, refused like W_1's, not the +∞ of unmatched essential parts
+    for (d, e) in [
+        ([-1e308, inf], [1e308, inf]),
+        ([-inf, -1e308], [-inf, 1e308]),
+    ] {
+        assert_eq!(
+            bottleneck(&d, &e).unwrap_err(),
+            OtError::Unrepresentable("a distance overflows: scale the diagrams down")
+        );
+        assert_eq!(
+            wasserstein(&d, &e, 1.0, inf).unwrap_err(),
+            OtError::Unrepresentable("a distance overflows: scale the diagrams down")
+        );
+    }
+    let unmatched = bottleneck(&[0.0, inf], &[]).unwrap();
+    assert!(unmatched.distance == inf && unmatched.matching.is_empty());
+    // finite points never overflow: the diagonal distance is halved first
+    assert_eq!(
+        bottleneck(&[-1.7e308, 1.7e308], &[1.7e308, 1.7e308])
+            .unwrap()
+            .distance,
+        1.7e308
     );
     // powers that underflow while the diagrams differ: refused, not 0
     // (the distances are 0.005 and 5e-201)

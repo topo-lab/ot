@@ -124,7 +124,9 @@ pub struct SinkhornResult {
     pub marginal_error: f64,
     /// Total sweeps performed (all ε levels).
     pub iterations: usize,
-    /// Whether `marginal_error ≤ tol` at the final ε.
+    /// Whether `marginal_error ≤ tol` at the final ε, with a finite
+    /// `transport_cost` and `dual_value` (a cost that overflows is not a
+    /// result).
     pub converged: bool,
 }
 
@@ -138,7 +140,8 @@ impl SinkhornResult {
 /// The dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)` defined by
 /// potentials `f` (n), `g` (m) in the convention of every solver here, with
 /// the vectorised `exp` (the private module `fastmath`). Shapes: `a`, `f` have length
-/// n, `b`, `g` length m, `cost` n×m (the caller checks them).
+/// n, `b`, `g` length m, `cost` n×m (the caller checks them). An entry is
+/// `+∞` where it overflows, for potentials too large for this cost and `reg`.
 pub fn plan_from_potentials(
     a: &[f64],
     b: &[f64],
@@ -187,15 +190,8 @@ fn weighted_exp(w: f64, x: f64, ek: &ExpK) -> f64 {
 /// built, [`kernel::MAX_LEVELS`]).
 fn check_reg_and_scaling(opts: &SinkhornOptions) -> Result<(), OtError> {
     check_tolerance(opts.tol)?;
-    if !(opts.reg > 0.0) || !opts.reg.is_finite() {
-        return Err(OtError::InvalidParameter("reg", opts.reg));
-    }
-    if let Some(r) = opts.epsilon_scaling {
-        if !(r > 0.0 && r < 1.0) {
-            return Err(OtError::InvalidParameter("epsilon_scaling", r));
-        }
-    }
-    Ok(())
+    kernel::check_reg(opts.reg)?;
+    kernel::check_ratio(opts.epsilon_scaling)
 }
 
 /// Solve entropic OT between histograms `a` (n) and `b` (m) with cost `C` (n×m).
@@ -267,7 +263,7 @@ pub fn sinkhorn(
         dual_value: dual,
         marginal_error,
         iterations,
-        converged: marginal_error <= opts.tol,
+        converged: marginal_error <= opts.tol && transport_cost.is_finite() && dual.is_finite(),
     })
 }
 
@@ -339,7 +335,7 @@ pub fn symmetric_sinkhorn(
         dual_value: dual,
         marginal_error,
         iterations: result.iterations,
-        converged: marginal_error <= opts.tol,
+        converged: marginal_error <= opts.tol && transport_cost.is_finite() && dual.is_finite(),
     })
 }
 

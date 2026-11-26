@@ -11,7 +11,7 @@ test("pairwise costs reject nonfinite coordinates and overflow", () => {
     assert.throws(() => pairwiseCost(cloud([value]), cloud([0])), (e) => e instanceof RangeError && /x/.test(e.message));
     assert.throws(() => pairwiseCost(cloud([0]), cloud([value])), (e) => e instanceof RangeError && /y/.test(e.message));
   }
-  assert.throws(() => pairwiseCost(cloud([1e200]), cloud([0])), (e) => e instanceof RangeError && /cost matrix must be finite/.test(e.message));
+  assert.throws(() => pairwiseCost(cloud([1e200]), cloud([0])), { name: "RangeError", message: "a squared distance between points of x and y overflows: rescale the points" });
 });
 
 test("pairwise costs reject invalid dimensions, metrics and Minkowski exponents", () => {
@@ -20,7 +20,7 @@ test("pairwise costs reject invalid dimensions, metrics and Minkowski exponents"
   assert.throws(() => pairwiseCost(cloud([0, 1, 2], 2), cloud([0, 1], 2)), { name: "RangeError", message: /^x\.coords must hold a positive whole number of points/ });
   assert.throws(() => pairwiseCost(cloud([]), cloud([0])), { name: "RangeError", message: /^x\.coords/ });
   assert.throws(() => pairwiseCost(cloud([0]), cloud([1]), { metric: "unknown" }), { name: "RangeError", message: 'metric must be "sqeuclidean" or "euclidean" or "minkowski", got "unknown"' });
-  for (const p of [NaN, Infinity, 0.5]) assert.throws(() => pairwiseCost(cloud([0]), cloud([1]), { metric: "minkowski", p }), { name: "RangeError", message: /^invalid parameter p=/ });
+  for (const p of [NaN, Infinity, 0.5]) assert.throws(() => pairwiseCost(cloud([0]), cloud([1]), { metric: "minkowski", p }), { name: "RangeError", message: /^p must be finite and ≥ 1, got / });
 });
 
 test("pairwise costs take point clouds, not bare arrays", () => {

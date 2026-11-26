@@ -132,25 +132,9 @@ pub fn entropic_gromov_wasserstein(
     let sp = check_weights(p, "p")?;
     let sq = check_weights(q, "q")?;
     check_balanced(sp, sq)?;
-    check_cost(d1, n, n)?;
-    check_cost(d2, m, m)?;
-    // The gradient below is that of the square loss for symmetric D, D'.
-    for (d, size) in [(d1, n), (d2, m)] {
-        for i in 0..size {
-            for j in 0..i {
-                let (x, y) = (d[i * size + j], d[j * size + i]);
-                if (x - y).abs() > 1e-12 * x.abs().max(y.abs()).max(1.0) {
-                    return Err(OtError::InvalidParameter(
-                        "GW_requires_symmetric_structures",
-                        x,
-                    ));
-                }
-            }
-        }
-    }
-    if !(opts.reg > 0.0) || !opts.reg.is_finite() {
-        return Err(OtError::InvalidParameter("reg", opts.reg));
-    }
+    check_structure(d1, n, "d1")?;
+    check_structure(d2, m, "d2")?;
+    crate::kernel::check_reg(opts.reg)?;
     check_tolerance(opts.tol)?;
     // Constant part: [D² p]_i + [D'² q]_j
     let mut const_c = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64);
@@ -176,7 +160,7 @@ pub fn entropic_gromov_wasserstein(
         }
     }
     // D² p and D'² q overflow before the gradient does
-    check_cost(&const_c, n, m)?;
+    finite_gradient(&const_c)?;
     let d2t = transpose(d2, m, m);
     let mut plan: Vec<f64> = match &opts.initial_plan {
         None => memory_phase::capacity_collect!((0..n * m).map(|e| (p[e / m] / sp) * q[e % m])),
@@ -188,9 +172,22 @@ pub fn entropic_gromov_wasserstein(
                     what: "initial_plan",
                 });
             }
+            if let Some(e) = initial.iter().position(|&x| !(x >= 0.0 && x.is_finite())) {
+                return Err(OtError::InvalidEntry {
+                    what: "initial_plan",
+                    index: e as u64,
+                    value: initial[e],
+                    valid: "finite and non-negative",
+                });
+            }
             let err = marginal_error(initial, p, q);
-            if initial.iter().any(|&x| !(x >= 0.0)) || !(err <= 1e-10 * sp.max(1.0)) {
-                return Err(OtError::InvalidParameter("initial_plan_marginals", err));
+            if !(err <= 1e-10 * sp.max(1.0)) {
+                return Err(OtError::InvalidParameter {
+                    name: "initial_plan_marginal_error",
+                    value: err,
+                    valid: "at most 1e-10 times the larger of the total mass and 1 \
+                            (a coupling of the two weight vectors)",
+                });
             }
             initial.clone()
         }
@@ -227,7 +224,7 @@ pub fn entropic_gromov_wasserstein(
             Phase::Increment => lo.increment(d1, &d2t, &plan, &const_c, &mut tmp, &mut tens),
             Phase::F64 => gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut tmp, &mut tens),
         }
-        check_cost(&tens, n, m)?;
+        finite_gradient(&tens)?;
         // the inner solve to a tenth of the last outer step, but not below
         // `tol`: a step far within `tol` must not demand a plan more feasible
         // than `tol` (1e-12 at least, for `tol = 0`; 1e-4 at most)
@@ -273,6 +270,54 @@ fn inner_tol(step: f64, tol: f64) -> f64 {
 }
 
 /// `max(‖P1 − p‖₁, ‖Pᵀ1 − q‖₁)`, `∞` if `P` has a non-finite entry.
+/// The gradient (or its constant part) must be finite (`check_cost`'s
+/// vectorised scan).
+fn finite_gradient(g: &[f64]) -> Result<(), OtError> {
+    check_cost(g, 1, g.len()).map_err(|_| {
+        OtError::Unrepresentable(
+            "the gradient of the objective overflows: rescale the structure matrices",
+        )
+    })
+}
+
+/// A structure matrix (`size × size`, row-major) must have that shape,
+/// finite entries and be symmetric (within a relative 1e-12): the gradient
+/// is that of the square loss for symmetric matrices.
+fn check_structure(d: &[f64], size: usize, what: &'static str) -> Result<(), OtError> {
+    let expected = crate::util::matrix_len(size, size);
+    if d.len() as u64 != expected {
+        return Err(OtError::Shape {
+            expected,
+            got: d.len(),
+            what,
+        });
+    }
+    if let Some(e) = d.iter().position(|x| !x.is_finite()) {
+        return Err(OtError::InvalidEntry {
+            what,
+            index: e as u64,
+            value: d[e],
+            valid: "finite",
+        });
+    }
+    for i in 0..size {
+        for j in 0..i {
+            let (x, y) = (d[i * size + j], d[j * size + i]);
+            if (x - y).abs() > 1e-12 * x.abs().max(y.abs()).max(1.0) {
+                return Err(OtError::InvalidEntry {
+                    what,
+                    index: (i * size + j) as u64,
+                    value: x,
+                    valid:
+                        "equal to the entry at the transposed position, within a relative 1e-12 \
+                            (the structure matrices must be symmetric)",
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 fn marginal_error(plan: &[f64], p: &[f64], q: &[f64]) -> f64 {
     let m = q.len();
     if !plan.iter().all(|x| x.is_finite()) {

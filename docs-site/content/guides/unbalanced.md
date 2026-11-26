@@ -31,18 +31,19 @@ const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
 
 ## The result
 
-| Field        | Meaning                                                                    |
-| ------------ | -------------------------------------------------------------------------- |
-| `f`, `g`     | Dual potentials on the sources and targets.                                |
-| `cost`       | Transport cost `⟨P, M⟩` of the plan, without the entropy or penalty terms. |
-| `mass`       | Total mass of the plan; it need not equal the total of `a` or `b`.         |
-| `iterations` | Sweeps over all ε levels.                                                  |
-| `converged`  | Whether a sweep at the final ε met `tol` within `maxIter`.                 |
+| Field        | Meaning                                                                                                                                         |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `f`, `g`     | Dual potentials on the sources and targets.                                                                                                     |
+| `cost`       | Transport cost `⟨P, M⟩` of the plan, without the entropy or penalty terms.                                                                      |
+| `mass`       | Total mass of the plan; it need not equal the total of `a` or `b`.                                                                              |
+| `iterations` | Sweeps over all ε levels.                                                                                                                       |
+| `converged`  | Whether a sweep at the final ε met `tol` within `maxIter`, with a finite `cost`, `mass`, `f` and `g` and potentials that resolve ε (see below). |
 
 ## Behaviour
 
 - As ρ → ∞ the problem becomes balanced Sinkhorn; as ρ → 0 the potentials go to zero and the plan to `P_ij = a_i b_j exp(−M_ij / ε)`.
 - `tol` bounds the change of the potentials, not a marginal error: the marginals are not prescribed. There is no `marginalError` field.
+- `converged` is `false` when `cost`, `mass` or a potential (that of a zero-weight point included) is not finite, and when the potentials no longer resolve ε: `max |f_i| + max |g_j| ≥ 2⁵² · reg` over the points of positive weight. Their rounding alone is then of the order of `reg`, so the plan `a_i b_j exp((f_i + g_j − M_ij) / reg)` is not determined, and a sweep can stop moving the potentials far from the solution. This happens for `reg / max(M)` below about 1e-16, and for a very large `regM` (1e100) with unequal masses. The run returns its last iterate, as `sinkhorn` does at such scales; raise `reg` or lower `regM`.
 - `regM: Infinity` is balanced Sinkhorn and needs equal masses. It does not restart a stalled cold start on the ε-scaling schedule as `sinkhorn` does; use [`sinkhorn`](/guides/sinkhorn-cpu/) for balanced problems.
 - `method` and `overrelaxation` are not options of `sinkhornUnbalanced`.
 - On WebGPU, [`GpuSinkhorn`](/guides/sinkhorn-webgpu/) with a finite `regM` solves the same problem for point clouds in f32.

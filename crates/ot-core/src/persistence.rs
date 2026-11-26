@@ -62,16 +62,24 @@ use crate::OtError;
 const MAX_WASSERSTEIN_COST_ENTRIES: u64 = 1 << 24;
 
 /// `rows · cols` in `u64` (a 32-bit `usize` would cap it), refused above the
-/// budget with the true count.
+/// limit with the true count ([`OtError::TooLarge`]).
 fn dense_cost_entries(rows: usize, cols: usize) -> Result<usize, OtError> {
     let count = crate::util::matrix_len(rows, cols);
     if count > MAX_WASSERSTEIN_COST_ENTRIES {
-        return Err(OtError::InvalidParameter(
-            "diagramWasserstein cost entries exceed memory budget (16777216)",
-            count as f64,
-        ));
+        return Err(too_many_cost_entries(count));
     }
     Ok(count as usize)
+}
+
+/// The refusal of a dense problem of `count` cost entries.
+fn too_many_cost_entries(count: u64) -> OtError {
+    OtError::TooLarge {
+        what: "diagramWasserstein",
+        needed: count,
+        unit: "cost entries",
+        limit: MAX_WASSERSTEIN_COST_ENTRIES,
+        hint: "(about 4096 finite points per side); use fewer points or diagramBottleneck",
+    }
 }
 
 #[cfg(test)]
@@ -86,18 +94,20 @@ mod memory_budget_tests {
         // the true count, not one capped at usize::MAX of wasm32
         assert_eq!(
             dense_cost_entries(65536, 65536),
-            Err(OtError::InvalidParameter(
-                "diagramWasserstein cost entries exceed memory budget (16777216)",
-                4294967296.0
-            ))
+            Err(too_many_cost_entries(4294967296))
+        );
+        assert_eq!(
+            too_many_cost_entries(4295098369).to_string(),
+            "diagramWasserstein needs 4295098369 cost entries, above the limit of 16777216 \
+             (about 4096 finite points per side); use fewer points or diagramBottleneck"
         );
         let d: Vec<f64> = (0..12000)
             .flat_map(|i| [i as f64, i as f64 + 1.0])
             .collect();
-        assert!(matches!(
+        assert_eq!(
             wasserstein(&d, &d, 2.0, f64::INFINITY),
-            Err(OtError::InvalidParameter(_, _))
-        ));
+            Err(too_many_cost_entries(12001 * 12001))
+        );
     }
 }
 
@@ -280,6 +290,9 @@ fn pow_q(x: f64, q: f64) -> f64 {
 /// differ, where powers that underflowed could have changed the distance.
 /// The message says so and what to do: `W_q(kX, kY) = k · W_q(X, Y)`, so
 /// scaling the diagrams, or a lower `order`, brings the powers into range.
+/// The dense problem of `n` and `m` finite points has `(n + 1)(m + 1)` cost
+/// entries; above 2²⁴ of them it is [`OtError::TooLarge`], before any is
+/// allocated.
 pub fn wasserstein(
     dgm1: &[f64],
     dgm2: &[f64],
@@ -291,10 +304,18 @@ pub fn wasserstein(
     let x = split(dgm1, "dgm1")?;
     let y = split(dgm2, "dgm2")?;
     if !(order >= 1.0) || !order.is_finite() {
-        return Err(OtError::InvalidParameter("order", order));
+        return Err(OtError::InvalidParameter {
+            name: "order",
+            value: order,
+            valid: "finite and ≥ 1",
+        });
     }
     if !(internal_p >= 1.0) {
-        return Err(OtError::InvalidParameter("internal_p", internal_p));
+        return Err(OtError::InvalidParameter {
+            name: "internal_p",
+            value: internal_p,
+            valid: "≥ 1 or Infinity",
+        });
     }
     let Some((gaps, mut matching)) = essential(&x, &y) else {
         return Ok(DiagramMatching {
@@ -384,6 +405,12 @@ fn power_overflow(order: f64) -> OtError {
 pub const POWER_SUM_FLOOR: f64 = f64::from_bits((1023 - 940) << 52);
 
 /// Exact bottleneck distance between two diagrams (`L_∞` ground metric).
+///
+/// `+∞` means only that the essential parts cannot be matched (different
+/// numbers of essential points of a kind). A finite distance that a double
+/// cannot hold (essential points about `1e308` apart) is
+/// [`OtError::Unrepresentable`], as in [`wasserstein`]; distances between
+/// finite points and to the diagonal never overflow.
 pub fn bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<DiagramMatching, OtError> {
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(11);
@@ -396,6 +423,11 @@ pub fn bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<DiagramMatching, OtError
         });
     };
     let ess = gaps.iter().fold(0.0_f64, |a, &g| a.max(g));
+    // a gap between matched essential points that overflows is a finite
+    // distance, not the +∞ of unmatched essential parts
+    if !ess.is_finite() {
+        return Err(power_overflow(1.0));
+    }
     let (fin, pairs) = Bottleneck::new(&x.pts, &y.pts).solve();
     for (i, j) in pairs {
         matching.push((i.map(|i| x.idx[i]), j.map(|j| y.idx[j])));

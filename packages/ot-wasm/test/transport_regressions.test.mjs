@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { load, wasserstein1d, slicedWasserstein, emd, emdVerify, pointCloud, pairwiseCost, sinkhorn, sinkhornUnbalanced, barycenter, diagramWasserstein, diagramBottleneck } from "../dist/src/index.js";
+import { load, wasserstein1d, slicedWasserstein, emd, emdVerify, pointCloud, pairwiseCost, sinkhorn, sinkhornDivergence, sinkhornUnbalanced, barycenter, diagramWasserstein, diagramBottleneck } from "../dist/src/index.js";
 
 await load(readFileSync(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url)));
 
@@ -37,11 +37,16 @@ test("EMD certificate enforces the solver mass contract before target correction
 
 test("real wasm rejects unsupported exponents and overflowing 1-D costs", () => {
   for (const p of [NaN, Infinity, -Infinity]) {
-    assert.throws(() => wasserstein1d([0], [2], { p }), { name: "RangeError", message: /^invalid parameter p=/ });
-    assert.throws(() => slicedWasserstein(line(0), line(2), { projections: [1], p }), { name: "RangeError", message: /^invalid parameter p=/ });
+    assert.throws(() => wasserstein1d([0], [2], { p }), { name: "RangeError", message: /^p must be finite and ≥ 1, got / });
+    assert.throws(() => slicedWasserstein(line(0), line(2), { projections: [1], p }), { name: "RangeError", message: /^p must be finite and ≥ 1, got / });
   }
-  assert.throws(() => wasserstein1d([0], [1e308], { p: 2 }), { name: "RangeError", message: "cost matrix must be finite" });
-  assert.throws(() => slicedWasserstein(line(0), line(1e308), { projections: [1] }), { name: "RangeError", message: "cost matrix must be finite" });
+  const overflow = { name: "RangeError", message: "a cost |x − y|^p overflows: rescale the points or lower p" };
+  assert.throws(() => wasserstein1d([0], [1e308], { p: 2 }), overflow);
+  assert.throws(() => slicedWasserstein(line(0), line(1e308), { projections: [1] }), overflow);
+  assert.throws(() => slicedWasserstein({ coords: Float64Array.of(1e308, 1e308), d: 2 }, { coords: Float64Array.of(0, 0), d: 2 }, { projections: [1, 1] }), {
+    name: "RangeError",
+    message: "a projection of the points overflows: rescale the points or the projections",
+  });
   assert.equal(slicedWasserstein(line(0), line(1e154), { projections: [1, 1] }), 1e154);
 });
 
@@ -78,6 +83,14 @@ test("real wasm diagram distances return a value only when its powers are repres
   assert.equal(diagramWasserstein([0, 1e-200], [0, 1e-200], { order: 2 }).distance, 0);
   // The bottleneck distance of a point whose death − birth overflows.
   assert.equal(diagramBottleneck([-1e308, 1e308], []).distance, 1e308);
+  // Matched essential points 2e308 apart: refused as in W_1, not the Infinity of unmatched essential parts.
+  const far = { name: "RangeError", message: "a distance overflows: scale the diagrams down" };
+  assert.throws(() => diagramBottleneck([-1e308, Infinity], [1e308, Infinity]), far);
+  assert.throws(() => diagramBottleneck([-Infinity, -1e308], [-Infinity, 1e308]), far);
+  assert.throws(() => diagramWasserstein([-1e308, Infinity], [1e308, Infinity], { order: 1 }), far);
+  const unmatched = diagramBottleneck([0, Infinity], []);
+  assert.equal(unmatched.distance, Infinity);
+  assert.equal(unmatched.matching.length, 0);
   // The same point in W_1: its distance to the diagonal is scaled, not refused.
   assert.equal(diagramWasserstein([-1e308, 1e308], [], { order: 1 }).distance, 1e308);
 });
@@ -146,4 +159,33 @@ test("barycenter: a histogram of weight zero changes nothing, bit for bit", () =
     assert.equal(a.iterations, b.iterations, `${c0} ${reg} ${debiased}`);
     assert.ok(a.barycenter.every((x, i) => Object.is(x, b.barycenter[i])));
   }
+});
+
+test("a result that is not finite, or whose potentials do not resolve reg, is never converged", () => {
+  // from a fuzz run (20000 cases): before, each was converged with an infinite or meaningless cost
+  const a = [1.604761271737516, 0.0035926827951334415, 79.79908278211951, 0.0006054338861722499, 5.023856242187321, 0.015599958295933903];
+  const b = [0.0007585093434900045, 0.8160474228207022];
+  const M = [6.2544029159471395e-28, 1.702335923910141e-28, 6.474245158024132e-28, 9.094808669760823e-28, 3.2958354195579888e-28,
+    4.911425951868296e-28, 1.9843452284112573e-28, 8.036000197753311e-28, 9.20436780434102e-28, 3.0342972651124e-28, 3.237813566811383e-28,
+    8.85337726213038e-18];
+  let r = sinkhornUnbalanced(a, b, M, { reg: 1e-35, regM: 1e9, maxIter: 69 });
+  assert.equal(r.cost, Infinity);
+  assert.equal(r.mass, Infinity);
+  assert.equal(r.converged, false);
+  // finite, but the mass is 5e165 where the optimum's is about 8
+  r = sinkhornUnbalanced(a, b, M, { reg: 1e-33, regM: 1e9, maxIter: 69 });
+  assert.ok(Number.isFinite(r.mass) && r.mass > 1e100);
+  assert.equal(r.converged, false);
+  // the same problem at an ordinary scale converges
+  r = sinkhornUnbalanced(a, b, M.map((x) => x * 1e17), { reg: 0.1, regM: 1 });
+  assert.ok(r.converged && Number.isFinite(r.mass));
+  // a cost that overflows with a feasible plan: balanced, divergence, unbalanced
+  const big = [1e300, 1e300, 1e300, 1e300], w = [1e10, 1e10];
+  const s = sinkhorn(w, w, big, { reg: 1e299, tol: 1e-3 });
+  assert.ok(s.marginalError <= 1e-3 && s.cost === Infinity);
+  assert.equal(s.converged, false);
+  assert.equal(sinkhornDivergence(w, w, big, big, big, { reg: 1e299, tol: 1 }).converged, false);
+  r = sinkhornUnbalanced(w, w, big, { reg: 1e299, regM: 1e300 });
+  assert.ok(Number.isFinite(r.mass) && r.cost === Infinity);
+  assert.equal(r.converged, false);
 });

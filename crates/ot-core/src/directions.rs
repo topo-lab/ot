@@ -130,7 +130,7 @@ impl Directions {
     /// dimensions.
     pub fn new(d: usize, seed: i64) -> Result<Self, OtError> {
         if d == 0 {
-            return Err(OtError::InvalidParameter("d", 0.0));
+            return Err(at_least_one("d"));
         }
         Ok(Self {
             rng: Xoshiro128::new(fold_seed(seed)),
@@ -225,20 +225,30 @@ pub fn random_directions(count: usize, d: usize, seed: i64) -> Result<Vec<f64>, 
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(14);
     if count == 0 {
-        return Err(OtError::InvalidParameter("count", 0.0));
+        return Err(at_least_one("count"));
     }
     let mut stream = Directions::new(d, seed)?;
     let len =
         count
             .checked_mul(d)
             .filter(|&l| l <= MAX_VALUES)
-            .ok_or(OtError::InvalidParameter(
-                "count · d",
-                count as f64 * d as f64,
-            ))?;
+            .ok_or(OtError::InvalidParameter {
+                name: "count · d",
+                value: count as f64 * d as f64,
+                valid: "at most 2147483647",
+            })?;
     let mut out = memory_phase::capacity_repeat!(0.0, len, (len) as u64);
     stream.fill(&mut out);
     Ok(out)
+}
+
+/// A count that must be at least 1 was 0.
+fn at_least_one(name: &'static str) -> OtError {
+    OtError::InvalidParameter {
+        name,
+        value: 0.0,
+        valid: "at least 1",
+    }
 }
 
 #[cfg(test)]
@@ -294,24 +304,24 @@ mod tests {
 
     #[test]
     fn rejects_bad_arguments() {
-        assert_eq!(
-            random_directions(0, 3, 1),
-            Err(OtError::InvalidParameter("count", 0.0))
-        );
-        assert_eq!(
-            random_directions(3, 0, 1),
-            Err(OtError::InvalidParameter("d", 0.0))
-        );
+        assert_eq!(random_directions(0, 3, 1), Err(at_least_one("count")));
+        assert_eq!(random_directions(3, 0, 1), Err(at_least_one("d")));
+        let too_many = |value| OtError::InvalidParameter {
+            name: "count · d",
+            value,
+            valid: "at most 2147483647",
+        };
         assert_eq!(
             random_directions(65536, 32768, 1),
-            Err(OtError::InvalidParameter("count · d", 2147483648.0))
+            Err(too_many(2147483648.0))
         );
         assert_eq!(
             random_directions(usize::MAX, 2, 1),
-            Err(OtError::InvalidParameter(
-                "count · d",
-                usize::MAX as f64 * 2.0
-            ))
+            Err(too_many(usize::MAX as f64 * 2.0))
+        );
+        assert_eq!(
+            random_directions(65536, 32768, 1).unwrap_err().to_string(),
+            "count · d must be at most 2147483647, got 2147483648"
         );
         assert_eq!(Directions::new(5, 1).unwrap().dimension(), 5);
     }

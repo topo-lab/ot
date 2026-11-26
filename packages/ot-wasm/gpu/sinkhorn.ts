@@ -21,7 +21,7 @@
  * is destroyed on every exit path.
  */
 import { SINKHORN_WGSL } from "./sinkhorn_wgsl.js";
-import { cloud, kind, num, options, sized, typedName, u32 } from "../src/check.js";
+import { cloud, kind, known, num, options, sized, typedName, u32 } from "../src/check.js";
 import type { PointCloud } from "../src/check.js";
 
 // The declarations name GPUDevice. A program without @webgpu/types (a Node app,
@@ -32,7 +32,7 @@ declare global {
   interface GPUDevice {}
 }
 
-/** The problem {@link GpuSinkhorn.solve} solves: two point clouds of the same dimension d ≤ 4 and their weights. */
+/** The problem {@link GpuSinkhorn.solve} solves: two point clouds of the same dimension d ≤ 4 and their weights (no other keys). */
 export interface GpuSinkhornProblem {
   /** Source points (n points, `x.d` from 1 to 4). */
   x: PointCloud;
@@ -154,6 +154,8 @@ const weights = (v: unknown, name: string): { w: Float64Array; f32: boolean } =>
   throw new TypeError(`${name} must be a Float32Array, a Float64Array or an array of numbers, got ${kind(v)}`);
 };
 
+/** The keys of a {@link GpuSinkhornProblem}. */
+const PROBLEM_KEYS = ["x", "y", "a", "b"] as const;
 /** The option keys of {@link GpuSinkhorn.solve}. */
 const SOLVE_KEYS = ["reg", "maxIter", "tol", "epsilonScaling", "checkEvery", "levelSweeps", "regM", "omega"] as const;
 /** Unit roundoff of f32. */
@@ -236,8 +238,9 @@ export class GpuSinkhorn {
   /** Validate the problem and derive host-side data (no GPU access). */
   private prepare(problem: GpuSinkhornProblem, opts: GpuSinkhornOptions): PreparedSolve {
     if (problem === null || typeof problem !== "object") throw new TypeError(`problem must be an object { x, y, a, b }, got ${kind(problem)}`);
-    const n = cloud(problem.x, "x");
-    const m = cloud(problem.y, "y");
+    known(problem, "problem", "GpuSinkhorn.solve", PROBLEM_KEYS);
+    const n = cloud(problem.x, "x", "GpuSinkhorn.solve");
+    const m = cloud(problem.y, "y", "GpuSinkhorn.solve");
     const d = problem.x.d;
     if (d > 4) throw new RangeError(`x.d must be from 1 to 4 (the kernels hold four coordinates), got ${d}`);
     if (problem.y.d !== d) throw new RangeError(`y.d must equal x.d (${d}), got ${problem.y.d}`);

@@ -28,8 +28,44 @@ pub enum OtError {
         /// Sum of the target weights.
         sum_b: f64,
     },
-    /// A parameter is out of range (name, value).
-    InvalidParameter(&'static str, f64),
+    /// A parameter is out of range.
+    InvalidParameter {
+        /// The parameter.
+        name: &'static str,
+        /// Its value.
+        value: f64,
+        /// The values it may take, as the message says them after "must
+        /// be" ("finite and ≥ 1").
+        valid: &'static str,
+    },
+    /// An entry of a vector or matrix argument is out of range.
+    InvalidEntry {
+        /// The argument.
+        what: &'static str,
+        /// The entry's index in the flat (row-major) slice.
+        index: u64,
+        /// Its value.
+        value: f64,
+        /// The values it may take, as the message says them after "must
+        /// be" ("finite").
+        valid: &'static str,
+    },
+    /// The input needs more of something than a fixed limit allows; refused
+    /// before anything that size is allocated.
+    TooLarge {
+        /// Who refuses it, as the message names it ("diagramWasserstein").
+        what: &'static str,
+        /// How many the input needs, in `u64` (the true count where `usize`
+        /// has 32 bits).
+        needed: u64,
+        /// What is counted ("cost entries").
+        unit: &'static str,
+        /// The most accepted.
+        limit: u64,
+        /// After the limit: what it means for the input and what to do
+        /// instead.
+        hint: &'static str,
+    },
     /// The exact solver hit its pivot limit before optimality.
     IterationLimit,
     /// The problem is infeasible. Not returned: the exact solver starts from
@@ -70,9 +106,30 @@ impl OtError {
                 num(*sum_a),
                 num(*sum_b)
             ),
-            OtError::InvalidParameter(name, v) => {
-                format!("invalid parameter {name}={}", num(*v))
+            OtError::InvalidParameter { name, value, valid } => {
+                format!("{name} must be {valid}, got {}", num(*value))
             }
+            OtError::InvalidEntry {
+                what,
+                index,
+                value,
+                valid,
+            } => format!(
+                "{what}[{}] must be {valid}, got {}",
+                num(*index as f64),
+                num(*value)
+            ),
+            OtError::TooLarge {
+                what,
+                needed,
+                unit,
+                limit,
+                hint,
+            } => format!(
+                "{what} needs {} {unit}, above the limit of {} {hint}",
+                num(*needed as f64),
+                num(*limit as f64)
+            ),
             OtError::IterationLimit => "iteration limit reached before optimality".to_string(),
             OtError::Infeasible => "problem is infeasible".to_string(),
             OtError::InvalidDiagram(what) => format!(
@@ -120,8 +177,32 @@ mod tests {
                 "balanced OT needs equal mass: sum(a)=1, sum(b)=2",
             ),
             (
-                OtError::InvalidParameter("reg", 0.0),
-                "invalid parameter reg=0",
+                OtError::InvalidParameter {
+                    name: "reg",
+                    value: 0.0,
+                    valid: "positive and finite",
+                },
+                "reg must be positive and finite, got 0",
+            ),
+            (
+                OtError::InvalidEntry {
+                    what: "C1",
+                    index: 3,
+                    value: f64::NAN,
+                    valid: "finite",
+                },
+                "C1[3] must be finite, got NaN",
+            ),
+            (
+                OtError::TooLarge {
+                    what: "diagramWasserstein",
+                    needed: 4_295_098_369,
+                    unit: "cost entries",
+                    limit: 1 << 24,
+                    hint: "(about 4096 points per side); use fewer points or diagramBottleneck",
+                },
+                "diagramWasserstein needs 4295098369 cost entries, above the limit of 16777216 \
+                 (about 4096 points per side); use fewer points or diagramBottleneck",
             ),
             (
                 OtError::IterationLimit,
@@ -161,9 +242,14 @@ mod tests {
                 format!("{v:e}")
             }
         };
+        let tol = |value| OtError::InvalidParameter {
+            name: "tol",
+            value,
+            valid: "finite and non-negative",
+        };
         assert_eq!(
-            OtError::InvalidParameter("tol", f64::INFINITY).message_with(js),
-            "invalid parameter tol=Infinity"
+            tol(f64::INFINITY).message_with(js),
+            "tol must be finite and non-negative, got Infinity"
         );
         assert_eq!(
             OtError::MassMismatch {
@@ -174,8 +260,8 @@ mod tests {
             "balanced OT needs equal mass: sum(a)=1e-7, sum(b)=2e-7"
         );
         assert_eq!(
-            OtError::InvalidParameter("tol", 1e-7).to_string(),
-            "invalid parameter tol=0.0000001"
+            tol(1e-7).to_string(),
+            "tol must be finite and non-negative, got 0.0000001"
         );
     }
 }

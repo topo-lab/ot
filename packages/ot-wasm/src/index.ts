@@ -6,14 +6,15 @@
  * row-major flat arrays (`M[i·m + j]`), point clouds are `{ coords, d }`.
  * Results are plain objects of typed arrays, numbers and booleans, so they
  * survive `postMessage` and `structuredClone` whole. A bad argument throws a
- * `TypeError` (wrong type) or a `RangeError` (out of range) whose message
- * names the parameter; a failure inside the engine throws an `Error`.
+ * `TypeError` (wrong type, or an unknown key of an options or input object)
+ * or a `RangeError` (out of range) whose message names the parameter; a
+ * failure inside the engine throws an `Error`.
  *
  * @packageDocumentation
  */
 import * as raw from "../pkg/ot_wasm.js";
 import { need, onUnload, wasmMemory } from "./load.js";
-import { bool, cloud, f64, finite, kind, num, oneOf, options, sized, typedName, u32, vec } from "./check.js";
+import { bool, cloud, f64, finite, kind, known, num, oneOf, options, sized, typedName, u32, vec } from "./check.js";
 import type { PointCloud, Vec } from "./check.js";
 
 export { load, unload, isLoaded } from "./load.js";
@@ -83,8 +84,8 @@ const METRICS = ["sqeuclidean", "euclidean", "minkowski"] as const;
  */
 export function pairwiseCost(x: PointCloud, y: PointCloud, opts?: PairwiseCostOptions): Float64Array {
   need();
-  cloud(x, "x");
-  cloud(y, "y");
+  cloud(x, "x", "pairwiseCost");
+  cloud(y, "y", "pairwiseCost");
   if (y.d !== x.d) throw new RangeError(`y.d must equal x.d (${x.d}), got ${y.d}`);
   finite(x.coords, "x.coords");
   finite(y.coords, "y.coords");
@@ -139,7 +140,8 @@ export interface SinkhornResult {
   marginalError: number;
   /** Sweeps over all ε levels. */
   iterations: number;
-  /** True exactly when the finite reported `marginalError` is at most `tol`.
+  /** True exactly when the finite reported `marginalError` is at most `tol` and `cost` and `dualValue` are finite
+   * (a cost that overflows is not a result).
    * The residual uses `sinkhornPlan` arithmetic and sequential marginal sums.
    * `tol: 0` requires an evaluated floating-point zero, not exact real feasibility. */
   converged: boolean;
@@ -176,7 +178,9 @@ export function sinkhorn(a: Vec, b: Vec, M: Vec, opts: SinkhornOptions): Sinkhor
 
 /**
  * The dense entropic plan `P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg)` from the potentials of {@link sinkhorn} or
- * {@link sinkhornUnbalanced}. The potentials and `M` must be finite (a `RangeError` names the first entry that is not).
+ * {@link sinkhornUnbalanced}. The potentials and `M` must be finite (a `RangeError` names the first entry that is not),
+ * `a` and `b` finite and non-negative, and `reg` positive and finite, as for the solvers. A plan entry that overflows (finite potentials too large for this `M` and
+ * `reg`, such as `f = [1e300, 0]`) is a `RangeError` too, not `Infinity`.
  */
 export function sinkhornPlan(a: Vec, b: Vec, M: Vec, f: Vec, g: Vec, reg: number): Float64Array {
   need();
@@ -213,7 +217,7 @@ export interface SinkhornDivergenceResult {
   costXX: number;
   /** Transport cost of the solve of `b` with itself. */
   costYY: number;
-  /** True only if all three solves converged. */
+  /** True only if all three solves converged and `divergence` is finite. */
   converged: boolean;
   /** The largest L¹ marginal error of the three solves (`NaN` if any is `NaN`). */
   marginalError: number;
@@ -261,7 +265,14 @@ export interface UnbalancedResult {
   mass: number;
   /** Sweeps over all ε levels. */
   iterations: number;
-  /** Whether a sweep at the final ε moved no potential by more than `tol · ε` within `maxIter` sweeps there. */
+  /**
+   * Whether a sweep at the final ε moved no potential by more than `tol · ε` within `maxIter` sweeps there, with a
+   * finite `cost`, `mass`, `f` and `g`, and potentials that resolve ε: `max |f_i| + max |g_j| < 2⁵² · reg` over the
+   * points of positive weight. Beyond that the rounding of the potentials alone is of the order of `reg`, so the plan is not
+   * determined and a sweep can stop moving them far from the solution; this happens for `reg / max(M)` below about
+   * 1e-16, and for a very large `regM` with unequal masses. Such a run returns its last iterate with `converged: false`,
+   * as {@link sinkhorn} does.
+   */
   converged: boolean;
 }
 
@@ -407,6 +418,9 @@ export interface EmdVerification {
   reason: string;
 }
 
+/** The keys `result` may hold: those of {@link EmdResult}, of which {@link EmdPlan}'s are read. */
+const RESULT_KEYS = ["cost", "pivots", "support", "mass", "u", "v", "plan"] as const;
+
 /** An array-like of numbers (a field of the result under test): an array or a typed array, from any realm. */
 const arrayLike = (v: unknown): v is ArrayLike<number> => Array.isArray(v) || typedName(v) !== undefined;
 
@@ -453,8 +467,8 @@ function numbers(v: ArrayLike<unknown>): Float64Array {
  * `RangeError`. A defect of `result`'s values (an entry that is not finite
  * or not a number, a `cost` that is not a number, a wrong length, a
  * negative plan entry) is a violation, never an exception; only a `result`
- * that is not an object, or a `plan`, `u` or `v` that is not an array or a
- * typed array, is a `TypeError`.
+ * that is not an object or holds a key an {@link emd} result does not, or a
+ * `plan`, `u` or `v` that is not an array or a typed array, is a `TypeError`.
  */
 export function emdVerify(a: Vec, b: Vec, M: Vec, result: EmdPlan, opts?: EmdVerifyOptions): EmdVerification {
   need();
@@ -466,6 +480,7 @@ export function emdVerify(a: Vec, b: Vec, M: Vec, result: EmdPlan, opts?: EmdVer
   // checked before the result's types, as the Rust check does before the weights
   if (!(tol >= 0) || !Number.isFinite(tol)) throw new RangeError(`tol must be finite and non-negative, got ${tol}`);
   if (result === null || typeof result !== "object") throw new TypeError(`result must be an emd result, got ${kind(result)}`);
+  known(result, "result", "emdVerify", RESULT_KEYS);
   for (const f of ["plan", "u", "v"] as const)
     if (!arrayLike(result[f])) throw new TypeError(`result.${f} must be an array of numbers, got ${kind(result[f])}`);
   // a cost that is not a number fails where a non-finite one does, and is named as what it is
@@ -529,7 +544,7 @@ export interface SlicedWassersteinOptions {
  */
 export function slicedWasserstein(x: PointCloud, y: PointCloud, opts: SlicedWassersteinOptions): number {
   need();
-  const n = cloud(x, "x"), m = cloud(y, "y");
+  const n = cloud(x, "x", "slicedWasserstein"), m = cloud(y, "y", "slicedWasserstein");
   if (y.d !== x.d) throw new RangeError(`y.d must equal x.d (${x.d}), got ${y.d}`);
   const o = options<SlicedWassersteinOptions>(opts, "opts", "slicedWasserstein", ["projections", "a", "b", "p"]);
   const P = f64(o.projections, "projections");
@@ -705,7 +720,7 @@ export interface DiagramWassersteinOptions {
 
 /** Result of the diagram distances. */
 export interface DiagramMatching {
-  /** The distance; `Infinity` when the essential parts cannot be matched. */
+  /** The distance; `Infinity` only when the essential parts cannot be matched. */
   distance: number;
   /** Matched pairs as `[i0, j0, i1, j1, …]` (indices of points of `D` and `E`), `-1` for the diagonal. Empty when `distance` is `Infinity`. */
   matching: Int32Array;
@@ -735,7 +750,9 @@ function diagram(v: Vec, name: string): Float64Array {
  * `W_q(kD, kE) = k · W_q(D, E)`, scaling the diagrams (down for an
  * overflow, up for an underflow) or a lower `order` brings the powers into
  * range. Dense finite-point costs are limited to 16,777,216 entries
- * (128 MiB); larger requests throw a `RangeError` before allocation.
+ * (128 MiB, about 4,096 finite points per side); larger requests throw a
+ * `RangeError` before allocation that gives the count and the limit (use
+ * fewer points, or {@link diagramBottleneck}, which builds no matrix).
  */
 export function diagramWasserstein(D: Vec, E: Vec, opts: DiagramWassersteinOptions): DiagramMatching {
   need();
@@ -745,7 +762,15 @@ export function diagramWasserstein(D: Vec, E: Vec, opts: DiagramWassersteinOptio
   return unpackMatching(raw.persistence_wasserstein(diagram(D, "D"), diagram(E, "E"), order, internalP));
 }
 
-/** The exact bottleneck distance (L∞ ground metric) between two persistence diagrams of one homology dimension, with an optimal matching. */
+/**
+ * The exact bottleneck distance (L∞ ground metric) between two persistence
+ * diagrams of one homology dimension, with an optimal matching. Essential
+ * points are matched as by {@link diagramWasserstein}, and differing counts
+ * give `Infinity`. Distances between finite points and to the diagonal
+ * never overflow; a finite distance that a double cannot hold (matched
+ * essential points about `1e308` apart) throws a `RangeError`, as
+ * {@link diagramWasserstein} does.
+ */
 export function diagramBottleneck(D: Vec, E: Vec): DiagramMatching {
   need();
   return unpackMatching(raw.persistence_bottleneck(diagram(D, "D"), diagram(E, "E")));

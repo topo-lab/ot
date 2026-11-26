@@ -33,14 +33,16 @@ const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
 
 ## The result
 
-| Field           | Meaning                                                                 |
-| --------------- | ----------------------------------------------------------------------- |
-| `f`, `g`        | Dual potentials on the sources (length n) and targets (length m).       |
-| `cost`          | Transport cost `⟨P, M⟩` of the entropic plan, without the entropy term. |
-| `dualValue`     | Value of the dual objective.                                            |
-| `marginalError` | L¹ error of the plan's marginals at the end.                            |
-| `iterations`    | Sweeps over all ε levels.                                               |
-| `converged`     | True exactly when the finite reported `marginalError` is at most `tol`. |
+| Field           | Meaning                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| `f`, `g`        | Dual potentials on the sources (length n) and targets (length m).                                             |
+| `cost`          | Transport cost `⟨P, M⟩` of the entropic plan, without the entropy term.                                       |
+| `dualValue`     | Value of the dual objective.                                                                                  |
+| `marginalError` | L¹ error of the plan's marginals at the end.                                                                  |
+| `iterations`    | Sweeps over all ε levels.                                                                                     |
+| `converged`     | True exactly when the finite reported `marginalError` is at most `tol` and `cost` and `dualValue` are finite. |
+
+`sinkhornPlan(a, b, M, f, g, reg)` needs finite potentials and `M` (a `RangeError` names the first entry that is not), finite, non-negative weights and a positive, finite `reg`, as the solvers do. A plan entry that overflows, from finite potentials too large for this `M` and `reg` (such as `f = [1e300, 0]`), is a `RangeError` too, not `Infinity`.
 
 ## When `converged` is true
 
@@ -72,7 +74,7 @@ const { divergence, costXY, costXX, costYY, converged, marginalError, iterations
 ```
 
 - `OT_ε` here is the transport cost `⟨P_ε, M⟩` of the entropic plan (as POT's `sinkhorn2`), not the objective with the entropy term that Feydy et al. (2019) use. Values differ from GeomLoss, and their positivity and metrisation results are not claimed for it.
-- `converged` is true only if all three solves converged; `marginalError` is their largest (`NaN` if any is `NaN`) and `iterations` their sum. Inspect them before using the value.
+- `converged` is true only if all three solves converged and `divergence` is finite; `marginalError` is their largest (`NaN` if any is `NaN`) and `iterations` their sum. Inspect them before using the value.
 - The self-terms are solved with a symmetric fixed point (one potential, f = g). `sinkhorn()` sends a symmetric problem (a = b, M = Mᵀ) to the same fixed point, so three `sinkhorn()` calls give the same value in the same number of sweeps and about the same time: `sinkhornDivergence` is a convenience, not a speed-up.
 - `method` and `overrelaxation` are not options of `sinkhornDivergence`.
 

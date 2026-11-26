@@ -21,17 +21,21 @@ pub enum Metric {
 /// Dense `n × m` cost matrix between `x` (`n` points, row-major, `d` columns)
 /// and `y` (`m` points). The output has `n*m` entries, `C[i*m + j] = c(x_i, y_j)`.
 ///
-/// Coordinates must be finite (`InvalidParameter("x" | "y", value)`), a
+/// Coordinates must be finite ([`OtError::InvalidEntry`] of `x` or `y`), a
 /// Minkowski exponent finite and at least 1, and every cost representable:
-/// a cost that overflows is `InvalidCost`, not `∞` (squared distances of
-/// points 10²⁰⁰ apart; the Euclidean distance there too, since it is the root
-/// of that square; a Minkowski distance only when the distance itself
-/// exceeds `f64::MAX`).
+/// a cost that overflows is [`OtError::Unrepresentable`], not `∞` (squared
+/// distances of points 10²⁰⁰ apart; the Euclidean distance there too, since
+/// it is the root of that square; a Minkowski distance only when the
+/// distance itself exceeds `f64::MAX`).
 pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f64>, OtError> {
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(9);
     if d == 0 {
-        return Err(OtError::InvalidParameter("d", 0.0));
+        return Err(OtError::InvalidParameter {
+            name: "d",
+            value: 0.0,
+            valid: "at least 1",
+        });
     }
     if x.len() % d != 0 {
         return Err(OtError::Shape {
@@ -54,7 +58,11 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
     }
     if let Metric::Minkowski(p) = metric {
         if !(p >= 1.0 && p.is_finite()) {
-            return Err(OtError::InvalidParameter("p", p));
+            return Err(OtError::InvalidParameter {
+                name: "p",
+                value: p,
+                valid: "finite and ≥ 1",
+            });
         }
     }
     // Every coordinate difference is at most reach = 2 max |coordinate|. The
@@ -99,15 +107,25 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
             Metric::Minkowski(p) => minkowski_row(xi, &yt, p, row),
         }
         if check_rows && row.iter().any(|v| !v.is_finite()) {
-            return Err(OtError::InvalidCost);
+            return Err(overflow(metric));
         }
         c.extend_from_slice(row);
     }
     Ok(c)
 }
 
+/// The refusal of a cost that overflows.
+fn overflow(metric: Metric) -> OtError {
+    OtError::Unrepresentable(match metric {
+        Metric::Minkowski(_) => {
+            "a distance between points of x and y overflows: rescale the points"
+        }
+        _ => "a squared distance between points of x and y overflows: rescale the points",
+    })
+}
+
 /// `max |v|` when every entry of `v` is finite, else
-/// `InvalidParameter(what, first non-finite entry)`. Four independent lanes,
+/// [`OtError::InvalidEntry`] at the first entry that is not. Four independent lanes,
 /// so the scan vectorises (`x · 0` is 0 for a finite `x` and NaN otherwise).
 /// Out of line: inlined for `x` and for `y` it cost 1.1 KB more wasm.
 #[inline(never)]
@@ -127,8 +145,13 @@ fn coordinate_bound(v: &[f64], what: &'static str) -> Result<f64, OtError> {
         t += x * 0.0;
     }
     if (z[0] + z[1] + z[2] + z[3] + t).is_nan() {
-        let bad = v.iter().find(|x| !x.is_finite()).copied();
-        return Err(OtError::InvalidParameter(what, bad.unwrap_or(f64::NAN)));
+        let i = v.iter().position(|x| !x.is_finite()).unwrap_or(0);
+        return Err(OtError::InvalidEntry {
+            what,
+            index: i as u64,
+            value: v[i],
+            valid: "finite",
+        });
     }
     Ok(b)
 }
@@ -326,22 +349,21 @@ mod tests {
             let mut xb = x.clone();
             xb[at] = bad;
             let e = pairwise(&xb, &x, 3, Metric::Euclidean).unwrap_err();
-            assert!(matches!(e, OtError::InvalidParameter("x", v) if v.to_bits() == bad.to_bits()));
+            assert!(
+                matches!(e, OtError::InvalidEntry { what: "x", index, value, valid: "finite" } if index == at as u64 && value.to_bits() == bad.to_bits())
+            );
             let e = pairwise(&x, &xb, 3, Metric::Euclidean).unwrap_err();
-            assert!(matches!(e, OtError::InvalidParameter("y", _)));
+            assert!(matches!(e, OtError::InvalidEntry { what: "y", .. }));
         }
         // squared distances that overflow, and the Euclidean distance formed
         // from them; the same points scaled down are fine
         x[0] = 1e200;
+        let squared = OtError::Unrepresentable(
+            "a squared distance between points of x and y overflows: rescale the points",
+        );
         for metric in [Metric::SqEuclidean, Metric::Euclidean] {
-            assert_eq!(
-                pairwise(&x, &[0.0; 3], 3, metric).unwrap_err(),
-                OtError::InvalidCost
-            );
-            assert_eq!(
-                pairwise(&[0.0; 3], &x, 3, metric).unwrap_err(),
-                OtError::InvalidCost
-            );
+            assert_eq!(pairwise(&x, &[0.0; 3], 3, metric).unwrap_err(), squared);
+            assert_eq!(pairwise(&[0.0; 3], &x, 3, metric).unwrap_err(), squared);
         }
         let h = 2f64.powi(500);
         assert_eq!(
@@ -355,15 +377,18 @@ mod tests {
         let m = Metric::Minkowski(2.5);
         assert_eq!(pairwise(&x, &[0.0; 3], 3, m).unwrap()[0], 1e200);
         let big = |d: usize| pairwise(&vec![1e308; d], &vec![0.0; d], d, m);
-        assert_eq!(big(8).unwrap_err(), OtError::InvalidCost);
+        let distance = OtError::Unrepresentable(
+            "a distance between points of x and y overflows: rescale the points",
+        );
+        assert_eq!(big(8).unwrap_err(), distance);
         assert!((big(4).unwrap()[0] / 1e308 - 4f64.powf(0.4)).abs() < 1e-15);
         assert_eq!(
             pairwise(&[1.5e308], &[-1.5e308], 1, m).unwrap_err(),
-            OtError::InvalidCost
+            distance
         );
         assert_eq!(
             pairwise(&[1.5e308, 0.0], &[-1.5e308, 0.0], 2, m).unwrap_err(),
-            OtError::InvalidCost
+            distance
         );
     }
 }

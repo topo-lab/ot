@@ -27,7 +27,9 @@ promises no compatibility.
   `sinkhornDivergence`, KL-unbalanced `sinkhornUnbalanced`, fixed-support
   `barycenter` (`debiased: true` experimental) and entropic
   `gromovWasserstein` (experimental). Zero weights are allowed; their plan
-  entries are exactly 0.
+  entries are exactly 0. `sinkhorn`, `sinkhornDivergence` and
+  `sinkhornUnbalanced` never report a result that is not finite as
+  converged.
 - **WebGPU.** `GpuSinkhorn`: log-domain Sinkhorn in f32 between point clouds of
   at most four coordinates, with the cost computed on the fly (no n×m matrix),
   balanced or unbalanced. `GpuMatmul` (experimental): f32 matrix products.
@@ -38,9 +40,13 @@ promises no compatibility.
   `diagramBottleneck` between the pairs of one homology dimension, with the
   matching.
 - **Errors.** `TypeError` or `RangeError` naming the parameter for a bad
-  argument, `Error` for a failure inside the engine or a call before `load()`.
-  An unknown option key and an entry of a number array that is not a number
-  are `TypeError`s; typed arrays from another realm are accepted.
+  argument (for a value out of range, with the values it may take; for an
+  entry of an array, with its index), `Error` for a failure inside the engine
+  or a call before `load()`.
+  An unknown key of an options object or of an input object (a point cloud,
+  the problem of `GpuSinkhorn.solve`, the result `emdVerify` checks) and an
+  entry of a number array that is not a number are `TypeError`s; typed arrays
+  from another realm are accepted.
   An input too large for the module's memory is a `RangeError` with
   `code: 'TOO_LARGE'` and a `details` object (types `CapacityError`,
   `CapacityDetails`); the instance is replaced before the error is thrown, so

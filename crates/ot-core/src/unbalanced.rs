@@ -104,7 +104,10 @@ pub struct UnbalancedResult {
     /// Sweeps performed.
     pub iterations: usize,
     /// Whether a sweep at the final ε moved no potential by more than
-    /// `tol · ε` within `max_iter` sweeps there.
+    /// `tol · ε` within `max_iter` sweeps there, with a finite
+    /// `transport_cost`, `mass` and potentials (all of them), and potentials
+    /// that resolve ε (`max |f_i| + max |g_j| < 2⁵² ε` over the points of
+    /// positive weight; see `resolves`).
     pub converged: bool,
 }
 
@@ -131,22 +134,20 @@ pub fn sinkhorn_unbalanced(
     let sb = check_weights(b, "b")?;
     check_cost(cost, n, m)?;
     check_tolerance(opts.tol)?;
-    if !(opts.reg > 0.0) || !opts.reg.is_finite() {
-        return Err(OtError::InvalidParameter("reg", opts.reg));
-    }
+    kernel::check_reg(opts.reg)?;
     if !(opts.reg_m > 0.0) {
-        return Err(OtError::InvalidParameter("reg_m", opts.reg_m));
+        return Err(OtError::InvalidParameter {
+            name: "reg_m",
+            value: opts.reg_m,
+            valid: "positive (Infinity for balanced OT)",
+        });
     }
     // ρ = ∞ is balanced Sinkhorn, which has no fixed point for unequal
     // masses: the potentials drift by a constant every sweep.
     if opts.reg_m == f64::INFINITY {
         check_balanced(sa, sb)?;
     }
-    if let Some(r) = opts.epsilon_scaling {
-        if !(r > 0.0 && r < 1.0) {
-            return Err(OtError::InvalidParameter("epsilon_scaling", r));
-        }
-    }
+    kernel::check_ratio(opts.epsilon_scaling)?;
     // The skipped schedule is not run if the single level stalls (as balanced
     // `crate::sinkhorn` does): a finite ρ contracts at rate at most ρ/(ρ+ε)
     // (module notes); for ρ = ∞, call the balanced solver.
@@ -156,10 +157,11 @@ pub fn sinkhorn_unbalanced(
     let mut f = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
     let mut g = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
     let mut s = Unbalanced::new(&state, opts.reg_m);
-    let (iterations, converged) = s.run(&mut f, &mut g, &schedule, opts);
+    let (iterations, stopped) = s.run(&mut f, &mut g, &schedule, opts);
     let (transport_cost, _, mass) = plan_stats(&s.k, cost, a, &s.u, b, &s.v, &mut s.bv, &mut s.t);
     kernel::absorb(&mut f, &mut s.u, opts.reg);
     kernel::absorb(&mut g, &mut s.v, opts.reg);
+    let converged = certified(stopped, transport_cost, mass, a, &f, b, &g, opts.reg);
     Ok(UnbalancedResult {
         f,
         g,
@@ -354,6 +356,47 @@ impl<'s, 'a> Unbalanced<'s, 'a> {
     }
 }
 
+/// Potentials at least this many times ε (2⁵²) no longer resolve ε.
+const RESOLUTION: f64 = 4_503_599_627_370_496.0;
+
+/// A sweep that moved no potential (`stopped`) is a solution only if the
+/// result is a number (the cost, the mass and every potential, those of
+/// zero-weight points included) and the potentials resolve ε.
+#[allow(clippy::too_many_arguments)]
+fn certified(
+    stopped: bool,
+    cost: f64,
+    mass: f64,
+    a: &[f64],
+    f: &[f64],
+    b: &[f64],
+    g: &[f64],
+    eps: f64,
+) -> bool {
+    stopped
+        && cost.is_finite()
+        && mass.is_finite()
+        && f.iter().chain(g).all(|x| x.is_finite())
+        && resolves(a, f, b, g, eps)
+}
+
+/// Whether the potentials still resolve ε: `max |f_i| + max |g_j| <
+/// 2⁵² ε` over the points of positive weight (`false` for a NaN). Beyond it the rounding of
+/// `f_i + g_j` alone is of the order of ε, so the plan's exponent
+/// `(f_i + g_j − C_ij)/ε` is not known to within one and a sweep can stop
+/// moving the potentials (a rounding fixed point) far from the solution.
+/// This happens for `ε / max C` below about 2⁻⁵², and when a very large
+/// `ρ` with unequal masses drives the potentials far from the costs.
+fn resolves(a: &[f64], f: &[f64], b: &[f64], g: &[f64], eps: f64) -> bool {
+    let top = |w: &[f64], p: &[f64]| {
+        w.iter()
+            .zip(p)
+            .filter(|&(&w, _)| w > 0.0)
+            .fold(0.0_f64, |t, (_, &x)| max_or_nan(t, x.abs()))
+    };
+    top(a, f) + top(b, g) < RESOLUTION * eps
+}
+
 /// `a.max(b)`, but NaN if `b` is (`f64::max` drops a NaN operand, which
 /// would let a NaN residual pass for convergence).
 #[inline]
@@ -517,6 +560,60 @@ mod tests {
             assert!(dp < 1e-11, "ρ {reg_m}: plan diff {dp}");
             assert!((r0.mass - r1.mass).abs() < 1e-11);
         }
+    }
+
+    #[test]
+    fn convergence_needs_every_potential_finite_and_resolving_eps() {
+        let inf = f64::INFINITY;
+        let ok = |f: &[f64], g: &[f64]| certified(true, 1.0, 1.0, &[1.0, 0.0], f, &[1.0], g, 1.0);
+        assert!(ok(&[0.5, -3.0], &[0.25]));
+        // a zero-weight potential that is not finite (the plan and the
+        // statistics skip that point, so nothing else would notice)
+        assert!(!ok(&[0.5, inf], &[0.25]));
+        assert!(!ok(&[0.5, f64::NAN], &[0.25]));
+        assert!(!ok(&[0.5, 0.0], &[-inf]));
+        // a NaN at a positive weight fails the resolution test itself
+        assert!(!resolves(&[1.0], &[f64::NAN], &[1.0], &[0.0], 1.0));
+        assert!(!resolves(
+            &[1.0, 1.0],
+            &[f64::NAN, 1.0],
+            &[1.0],
+            &[0.0],
+            1.0
+        ));
+        assert!(resolves(&[1.0], &[1e15], &[1.0], &[-1e15], 1.0));
+        assert!(!resolves(&[1.0], &[3e15], &[1.0], &[-3e15], 1.0));
+        // and the result itself
+        assert!(!certified(
+            false,
+            1.0,
+            1.0,
+            &[1.0],
+            &[0.0],
+            &[1.0],
+            &[0.0],
+            1.0
+        ));
+        assert!(!certified(
+            true,
+            inf,
+            1.0,
+            &[1.0],
+            &[0.0],
+            &[1.0],
+            &[0.0],
+            1.0
+        ));
+        assert!(!certified(
+            true,
+            1.0,
+            f64::NAN,
+            &[1.0],
+            &[0.0],
+            &[1.0],
+            &[0.0],
+            1.0
+        ));
     }
 
     #[test]
