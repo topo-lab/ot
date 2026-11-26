@@ -205,6 +205,35 @@ fn an_unbalanced_scaling_that_overflows_takes_the_log_domain_step() {
     let r = run(10000);
     assert!(r.converged && r.mass > 0.0 && r.mass < 1e-160, "{r:?}");
     assert!(r.f[0].is_finite() && r.g[0].is_finite());
+    // a column scaling that overflows (2 × 3, costs ~1e2, ε ~1e-3): NaN with
+    // converged true after 30 sweeps before
+    let a = [0.012862394905986308, 0.01822006723462438];
+    let b = [0.7153435761277063, 1.866537923749373, 2.912240369353688];
+    let c = [
+        233.00969088450074,
+        691.7874964419752,
+        818.583051674068,
+        190.15575083903968,
+        237.23332537338138,
+        36.98510047979653,
+    ];
+    let opts = |max_iter| UnbalancedOptions {
+        reg: 0.0009481810182334414,
+        reg_m: 0.5599520788906398,
+        epsilon_scaling: None,
+        max_iter,
+        ..Default::default()
+    };
+    let short = sinkhorn_unbalanced(&a, &b, &c, &opts(60)).unwrap();
+    assert!(short.transport_cost.is_finite() && short.mass.is_finite() && !short.converged);
+    let full = sinkhorn_unbalanced(&a, &b, &c, &opts(10000)).unwrap();
+    assert!(full.converged, "{full:?}");
+    assert!(full
+        .f
+        .iter()
+        .chain(&full.g)
+        .chain([&full.transport_cost, &full.mass])
+        .all(|x| x.is_finite()));
 }
 
 #[test]
@@ -226,9 +255,11 @@ fn a_histogram_of_weight_zero_changes_nothing() {
     let three = [h0, h1.clone(), h2.clone()].concat();
     let two = [h1, h2].concat();
     for debiased in [false, true] {
-        for reg in [0.003, 0.03] {
+        for (reg, max_iter) in [(0.003, 10000), (0.03, 10000), (0.003, 5)] {
+            // (a budget of 5 ends unconverged, where the last iterate's residual is computed)
             let opts = BarycenterOptions {
                 reg,
+                max_iter,
                 debiased,
                 ..Default::default()
             };

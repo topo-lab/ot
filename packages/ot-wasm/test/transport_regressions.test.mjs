@@ -129,6 +129,11 @@ test("sinkhornUnbalanced: a scaling that would overflow takes the log-domain ste
   }
   const r = call(10000);
   assert.ok(r.converged && r.mass > 0 && r.mass < 1e-160);
+  // a column scaling that overflows: NaN with converged true after 30 sweeps before
+  const a = [0.012862394905986308, 0.01822006723462438], b = [0.7153435761277063, 1.866537923749373, 2.912240369353688];
+  const M = [233.00969088450074, 691.7874964419752, 818.583051674068, 190.15575083903968, 237.23332537338138, 36.98510047979653];
+  const full = sinkhornUnbalanced(a, b, M, { reg: 0.0009481810182334414, regM: 0.5599520788906398, epsilonScaling: 0 });
+  assert.ok(full.converged && [full.cost, full.mass, ...full.f, ...full.g].every(Number.isFinite), JSON.stringify(full));
 });
 
 test("barycenter: a histogram of weight zero changes nothing, bit for bit", () => {
