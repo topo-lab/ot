@@ -189,15 +189,8 @@ fn weighted_exp(w: f64, x: f64, ek: &ExpK) -> f64 {
 /// built, [`kernel::MAX_LEVELS`]).
 fn check_reg_and_scaling(opts: &SinkhornOptions) -> Result<(), OtError> {
     check_tolerance(opts.tol)?;
-    if !(opts.reg > 0.0) || !opts.reg.is_finite() {
-        return Err(OtError::InvalidParameter("reg", opts.reg));
-    }
-    if let Some(r) = opts.epsilon_scaling {
-        if !(r > 0.0 && r < 1.0) {
-            return Err(OtError::InvalidParameter("epsilon_scaling", r));
-        }
-    }
-    Ok(())
+    kernel::check_reg(opts.reg)?;
+    kernel::check_ratio(opts.epsilon_scaling)
 }
 
 /// Solve entropic OT between histograms `a` (n) and `b` (m) with cost `C` (n×m).

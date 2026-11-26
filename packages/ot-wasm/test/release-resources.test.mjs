@@ -22,7 +22,7 @@ test("a refused large EMD releases scratch and the next solve succeeds", () => {
 test("oversized finite diagrams throw RangeError and leave WASM usable", () => {
   const d = new Float64Array(2 * 12000);
   for (let i = 0; i < 12000; i++) { d[2 * i] = i; d[2 * i + 1] = i + 1; }
-  assert.throws(() => api.diagramWasserstein(d, d, { order: 2 }), { name: "RangeError", message: /cost entries|memory budget/ });
+  assert.throws(() => api.diagramWasserstein(d, d, { order: 2 }), { name: "RangeError", message: /^diagramWasserstein needs [0-9]+ cost entries, above the limit of 16777216 / });
   assert.equal(api.diagramWasserstein([0, 1], [0, 1], { order: 2 }).distance, 0);
   // Essential-only and one-sided diagrams need no dense cost matrix.
   const essential = new Float64Array(2 * 12000);

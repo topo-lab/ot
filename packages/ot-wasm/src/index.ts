@@ -743,7 +743,9 @@ function diagram(v: Vec, name: string): Float64Array {
  * `W_q(kD, kE) = k · W_q(D, E)`, scaling the diagrams (down for an
  * overflow, up for an underflow) or a lower `order` brings the powers into
  * range. Dense finite-point costs are limited to 16,777,216 entries
- * (128 MiB); larger requests throw a `RangeError` before allocation.
+ * (128 MiB, about 4,096 finite points per side); larger requests throw a
+ * `RangeError` before allocation that gives the count and the limit (use
+ * fewer points, or {@link diagramBottleneck}, which builds no matrix).
  */
 export function diagramWasserstein(D: Vec, E: Vec, opts: DiagramWassersteinOptions): DiagramMatching {
   need();

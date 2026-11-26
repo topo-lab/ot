@@ -134,22 +134,20 @@ pub fn sinkhorn_unbalanced(
     let sb = check_weights(b, "b")?;
     check_cost(cost, n, m)?;
     check_tolerance(opts.tol)?;
-    if !(opts.reg > 0.0) || !opts.reg.is_finite() {
-        return Err(OtError::InvalidParameter("reg", opts.reg));
-    }
+    kernel::check_reg(opts.reg)?;
     if !(opts.reg_m > 0.0) {
-        return Err(OtError::InvalidParameter("reg_m", opts.reg_m));
+        return Err(OtError::InvalidParameter {
+            name: "reg_m",
+            value: opts.reg_m,
+            valid: "positive (Infinity for balanced OT)",
+        });
     }
     // ρ = ∞ is balanced Sinkhorn, which has no fixed point for unequal
     // masses: the potentials drift by a constant every sweep.
     if opts.reg_m == f64::INFINITY {
         check_balanced(sa, sb)?;
     }
-    if let Some(r) = opts.epsilon_scaling {
-        if !(r > 0.0 && r < 1.0) {
-            return Err(OtError::InvalidParameter("epsilon_scaling", r));
-        }
-    }
+    kernel::check_ratio(opts.epsilon_scaling)?;
     // The skipped schedule is not run if the single level stalls (as balanced
     // `crate::sinkhorn` does): a finite ρ contracts at rate at most ρ/(ρ+ε)
     // (module notes); for ρ = ∞, call the balanced solver.

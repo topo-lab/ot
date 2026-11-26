@@ -280,8 +280,9 @@ The WebAssembly binary, for `load(url)` when an app serves it itself.
 
 A bad argument throws a `TypeError` (a value of the wrong type) or a
 `RangeError` (a value out of range); the message names the parameter as the API
-calls it (`invalid parameter regM=0`, `M: expected length 4, got 3`, `maxIter must
-be an integer from 0 to 4294967295, got 1.5`). A failure inside the engine
+calls it and the values it may take (`regM must be positive (Infinity for
+balanced OT), got 0`, `M: expected length 4, got 3`, `maxIter must be an integer
+from 0 to 4294967295, got 1.5`). A failure inside the engine
 throws an `Error` with the engine's message (the exact solver's pivot guard, a
 WebGPU adapter that is missing, a shader that does not compile), and so does a
 call that needs the module before `load`. Numbers in a message are spelled as
@@ -351,9 +352,11 @@ device's limit is a `RangeError` without a code). The record is for single-threa
 unshared-memory builds.
 
 Two limits are not `TOO_LARGE`. `diagramWasserstein` between two diagrams with
-`(n + 1)(m + 1)` cost entries above 16,777,216 (128 MiB of f64 costs) throws a
-`RangeError` without a code, before the matrix is allocated; diagrams with only
-essential points or only one side do not build that matrix. And `GpuSinkhorn.solve`
+`(n + 1)(m + 1)` cost entries above 16,777,216 (128 MiB of f64 costs, about
+4,096 finite points per side) throws a `RangeError` without a code, before the
+matrix is allocated; its message gives the count and the limit, and says to use
+fewer points or `diagramBottleneck`. Diagrams with only essential points or only
+one side do not build that matrix. And `GpuSinkhorn.solve`
 rejects with a `RangeError`, before it allocates a GPU buffer, input that f32
 cannot represent (see Precision).
 

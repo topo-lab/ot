@@ -7,14 +7,14 @@ description: The error types every function throws, the TOO_LARGE memory error a
 
 Every public function checks its arguments before it computes anything.
 
-| Error                                 | When                                                                                                                                                                    | Example message                                                                                                       |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Error                                 | When                                                                                                                                                                    | Example message                                                                                                                                                                 |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TypeError`                           | A value of the wrong type, an entry of a number array that is not a number, or an unknown option key                                                                    | `x must be a point cloud { coords: Float64Array, d: number }, got an object`, `a[1] must be a number, got null`, `sinkhorn: unknown option "maxiter" (did you mean "maxIter"?)` |
-| `RangeError`                          | A value out of range                                                                                                                                                    | `invalid parameter regM=0`, `M: expected length 4, got 3`, `maxIter must be an integer from 0 to 4294967295, got 1.5` |
-| `RangeError` with `code: "TOO_LARGE"` | An input too large for the module's memory                                                                                                                              | see below                                                                                                             |
-| `Error`                               | A failure inside the engine (the exact solver's pivot guard, a missing WebGPU adapter, a shader that does not compile), or a call that needs the module before `load()` | `@topolab/ot is not loaded: await load() first`                                                                  |
+| `RangeError`                          | A value out of range                                                                                                                                                    | `regM must be positive (Infinity for balanced OT), got 0`, `M: expected length 4, got 3`, `maxIter must be an integer from 0 to 4294967295, got 1.5`                            |
+| `RangeError` with `code: "TOO_LARGE"` | An input too large for the module's memory                                                                                                                              | see below                                                                                                                                                                       |
+| `Error`                               | A failure inside the engine (the exact solver's pivot guard, a missing WebGPU adapter, a shader that does not compile), or a call that needs the module before `load()` | `@topolab/ot is not loaded: await load() first`                                                                                                                                 |
 
-The message names the parameter as the API calls it. Numbers in a message are spelled as JavaScript spells them (`String(x)`: `Infinity`, `1e-7`). Test the type and the code, not the message.
+The message names the parameter as the API calls it and, for a value out of range, the values it may take. Numbers in a message are spelled as JavaScript spells them (`String(x)`: `Infinity`, `1e-7`). Test the type and the code, not the message.
 
 ```ts
 import { load, sinkhorn } from "@topolab/ot";
@@ -27,7 +27,7 @@ const M = [0]; // 1 × 1
 try {
   sinkhorn(a, b, M, { reg: -1 });
 } catch (error) {
-  console.log(error instanceof RangeError, error.message); // true 'invalid parameter reg=-1'
+  console.log(error instanceof RangeError, error.message); // true 'reg must be positive and finite, got -1'
 }
 ```
 
@@ -90,7 +90,7 @@ The package replaces the failed WebAssembly instance from its already compiled m
 
 ### Two limits that are not `TOO_LARGE`
 
-- `diagramWasserstein` between two diagrams with `(n + 1)(m + 1)` cost entries above 16,777,216 (128 MiB of f64 costs) throws a `RangeError` without a code, before the matrix is allocated. It also throws a `RangeError` when a distance to the power `order` overflows, or the sum of powers underflows while the diagrams differ (see [Persistence-diagram distances](/guides/persistence-diagrams/#diagramwasserstein)).
+- `diagramWasserstein` between two diagrams with `(n + 1)(m + 1)` cost entries above 16,777,216 (128 MiB of f64 costs, about 4,096 finite points per side) throws a `RangeError` without a code, before the matrix is allocated: `diagramWasserstein needs 25010001 cost entries, above the limit of 16777216 (about 4096 finite points per side); use fewer points or diagramBottleneck`. It also throws a `RangeError` when a distance to the power `order` overflows, or the sum of powers underflows while the diagrams differ (see [Persistence-diagram distances](/guides/persistence-diagrams/#diagramwasserstein)).
 - `GpuSinkhorn.solve` rejects with a `RangeError`, before it allocates a GPU buffer, input that f32 cannot represent (see [Sinkhorn on WebGPU](/guides/sinkhorn-webgpu/#precision-and-input-limits)).
 
 ## Memory estimates
@@ -117,12 +117,12 @@ The package replaces the failed WebAssembly instance from its already compiled m
 
 The largest successful calls of a doubling ladder, run with a fresh process per size, a 60-second call budget after the input was generated, and a 10,000,000 ceiling for sample and point counts in the native build (native processes were stopped above 64 GiB resident memory). Machine: one Apple M2 Ultra, with Node v24.4.0, Chrome for Testing, Playwright WebKit and native Rust. These are measured largest successful calls, not guaranteed limits.
 
-| Workload and parameters                                                                                                  |  Node 24 |   Chrome |   WebKit | Native Rust |
-| ------------------------------------------------------------------------------------------------------------------------ | -------: | -------: | -------: | ----------: |
-| `emd`, n × n, weights 1/n, squared Euclidean cost between two independent uniform clouds in [0, 1]², default `maxPivots` |     8192 |     8192 |     8192 |       32768 |
-| `sinkhorn`, the same cost and weights, reg 0.1, tol 1e-6, other options default                                          |     8192 |     8192 |     8192 |       32768 |
-| `slicedWasserstein`, two uniform clouds in [0, 1]², p 2, four axis directions; points per side                           | 33554432 | 33554432 | 33554432 |    10000000 |
-| `wasserstein1d`, two independent uniform samples in [0, 1], p 1, uniform weights; sample length                          | 67108864 | 67108864 | 67108864 |    10000000 |
+| Workload and parameters                                                                                                  | Node 24  | Chrome   | WebKit   | Native Rust |
+| ------------------------------------------------------------------------------------------------------------------------ | -------- | -------- | -------- | ----------- |
+| `emd`, n × n, weights 1/n, squared Euclidean cost between two independent uniform clouds in [0, 1]², default `maxPivots` | 8192     | 8192     | 8192     | 32768       |
+| `sinkhorn`, the same cost and weights, reg 0.1, tol 1e-6, other options default                                          | 8192     | 8192     | 8192     | 32768       |
+| `slicedWasserstein`, two uniform clouds in [0, 1]², p 2, four axis directions; points per side                           | 33554432 | 33554432 | 33554432 | 10000000    |
+| `wasserstein1d`, two independent uniform samples in [0, 1], p 1, uniform weights; sample length                          | 67108864 | 67108864 | 67108864 | 10000000    |
 
 The next size tested, and what stopped it:
 

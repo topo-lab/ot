@@ -40,7 +40,10 @@ fn every_export_runs_and_errors_are_js_errors() {
     let e = sinkhorn_solve(&H, &H, &C2, 0.0, 10, 1e-9, 0.5, 0)
         .err()
         .unwrap();
-    assert_eq!(thrown(e), (true, "invalid parameter reg=0".to_string()));
+    assert_eq!(
+        thrown(e),
+        (true, "reg must be positive and finite, got 0".to_string())
+    );
     let e = sinkhorn_solve(&H, &H, &[1.0], 0.5, 10, 1e-9, 0.5, 0)
         .err()
         .unwrap();
@@ -96,7 +99,13 @@ fn every_export_runs_and_errors_are_js_errors() {
     let e = unbalanced_solve(&H, &H, &C2, 0.5, 0.0, 10, 1e-9, 0.5)
         .err()
         .unwrap();
-    assert_eq!(thrown(e), (true, "invalid parameter regM=0".to_string()));
+    assert_eq!(
+        thrown(e),
+        (
+            true,
+            "regM must be positive (Infinity for balanced OT), got 0".to_string()
+        )
+    );
 
     let pw = persistence_wasserstein(&[0.0, 2.0], &[0.0, 4.0], 1.0, f64::INFINITY).unwrap();
     assert_eq!(pw, vec![2.0, 0.0, 0.0]);
@@ -204,7 +213,10 @@ fn detailed_exports_report_convergence_and_errors() {
     let e = barycenter_detailed(&H, 2, &C2, &[1.0], 0.5, 0, 1e-12, false)
         .err()
         .unwrap();
-    assert_eq!(thrown(e), (true, "invalid parameter maxIter=0".to_string()));
+    assert_eq!(
+        thrown(e),
+        (true, "maxIter must be at least 1, got 0".to_string())
+    );
     // gromovWasserstein(C1, C2, a, b)
     let g = gromov_detailed(
         &C2,
@@ -277,7 +289,7 @@ fn emd_verify_spells_numbers_as_javascript() {
 #[wasm_bindgen_test]
 fn directions_are_filled_in_wasm_memory() {
     assert_eq!(directions_first(3, 0.5, 4), -1.0);
-    assert_eq!(directions_error(), "invalid parameter seed=0.5");
+    assert_eq!(directions_error(), "seed must be a safe integer, got 0.5");
     let address = directions_first(3, -1.0, 4);
     assert!(address > 0.0 && address % 8.0 == 0.0);
     let want = ot_core::directions::random_directions(6, 3, -1).unwrap();

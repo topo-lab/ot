@@ -29,15 +29,11 @@ pub type Names = &'static [(&'static str, &'static str)];
 pub const COMMON: Names = &[
     ("max_iter", "maxIter"),
     ("epsilon_scaling", "epsilonScaling"),
-    (
-        "epsilon_scaling_schedule_exceeds_1024",
-        "epsilonScaling (from the cost spread down to reg the ε schedule exceeds 1024 levels; \
-         use a larger reg, a smaller epsilonScaling or 0)",
-    ),
-    ("reg_numerical_range", "reg (M/reg overflows)"),
 ];
 /// No names of its own (the TypeScript names are `ot-core`'s).
 pub const SAME: Names = &[];
+/// `pairwiseCost(x, y)`: `ot-core`'s `x` and `y` are the clouds' `coords`.
+pub const PAIRWISE: Names = &[("x", "x.coords"), ("y", "y.coords")];
 /// Exports with one cost matrix, `M`.
 pub const TRANSPORT: Names = &[("cost", "M")];
 /// `sinkhornUnbalanced`.
@@ -51,13 +47,14 @@ pub const DIVERGENCE_XX: Names = &[("cost", "MXX")];
 pub const DIVERGENCE_YY: Names = &[("cost", "MYY"), ("a", "b")];
 /// `gromovWasserstein(C1, C2, a, b)`: `ot-core` calls the weights `p`, `q`.
 pub const GROMOV: Names = &[
+    ("d1", "C1"),
+    ("d2", "C2"),
     ("p", "a"),
     ("q", "b"),
     ("initial_plan", "initialPlan"),
-    ("initial_plan_marginals", "initialPlan (marginal error)"),
     (
-        "GW_requires_symmetric_structures",
-        "C1 or C2 (not symmetric)",
+        "initial_plan_marginal_error",
+        "the marginal error of initialPlan",
     ),
 ];
 /// `diagramWasserstein(D, E)` and `diagramBottleneck(D, E)`.
@@ -107,7 +104,22 @@ impl Failure {
             },
             OtError::Empty(w) => OtError::Empty(r(w)),
             OtError::InvalidWeights(w) => OtError::InvalidWeights(r(w)),
-            OtError::InvalidParameter(w, v) => OtError::InvalidParameter(r(w), v),
+            OtError::InvalidParameter { name, value, valid } => OtError::InvalidParameter {
+                name: r(name),
+                value,
+                valid,
+            },
+            OtError::InvalidEntry {
+                what,
+                index,
+                value,
+                valid,
+            } => OtError::InvalidEntry {
+                what: r(what),
+                index,
+                value,
+                valid,
+            },
             OtError::InvalidDiagram(w) => OtError::InvalidDiagram(r(w)),
             OtError::InvalidCost if r("cost") != "cost" => {
                 return format!("{}: cost matrix must be finite", r("cost"));
@@ -141,7 +153,7 @@ pub fn pairwise_cost(
     metric: u32,
     p: f64,
 ) -> Result<Vec<f64>, Failure> {
-    pairwise(x, y, d, metric_from(metric, p)).map_err(named(SAME))
+    pairwise(x, y, d, metric_from(metric, p)).map_err(named(PAIRWISE))
 }
 
 fn sinkhorn_options(
@@ -237,7 +249,11 @@ pub fn sinkhorn_plan(
         }));
     }
     if !(reg > 0.0) {
-        return Err(fail(OtError::InvalidParameter("reg", reg)));
+        return Err(fail(OtError::InvalidParameter {
+            name: "reg",
+            value: reg,
+            valid: "positive",
+        }));
     }
     Ok(plan_from_potentials(a, b, cost, f, g, reg))
 }
@@ -501,7 +517,11 @@ impl DirectionsScratch {
     pub fn start(&mut self, d: usize, seed: f64) -> Result<(), Failure> {
         let fail = named(SAME);
         if !(seed.fract() == 0.0 && seed.abs() <= 9_007_199_254_740_991.0) {
-            return Err(fail(OtError::InvalidParameter("seed", seed)));
+            return Err(fail(OtError::InvalidParameter {
+                name: "seed",
+                value: seed,
+                valid: "a safe integer",
+            }));
         }
         // exact: seed is an integer of at most 53 bits
         self.stream = Some(Directions::new(d, seed as i64).map_err(fail)?);
@@ -517,20 +537,22 @@ impl DirectionsScratch {
     /// be allocated.
     pub fn fill(&mut self, rows: usize) -> Result<usize, Failure> {
         let Some(stream) = self.stream.as_mut() else {
-            return Err(named(SAME)(OtError::InvalidParameter(
-                "rows (no directions_start before)",
-                rows as f64,
-            )));
+            return Err(named(SAME)(OtError::InvalidParameter {
+                name: "rows",
+                value: rows as f64,
+                valid: "requested after the stream is started",
+            }));
         };
         let len = rows.saturating_mul(stream.dimension());
         if self.buf.len() < len {
             // a RangeError rather than a trap when the piece cannot be held
             // (one direction of a huge d, in 32-bit wasm memory)
             if self.buf.try_reserve_exact(len - self.buf.len()).is_err() {
-                return Err(named(SAME)(OtError::InvalidParameter(
-                    "d (a piece of directions does not fit in memory)",
-                    stream.dimension() as f64,
-                )));
+                return Err(named(SAME)(OtError::InvalidParameter {
+                    name: "d",
+                    value: stream.dimension() as f64,
+                    valid: "small enough that one piece of directions fits in memory",
+                }));
             }
             self.buf.resize(len, 0.0);
         }
@@ -643,8 +665,7 @@ pub fn barycenter_detailed(
 /// Entropic GW between `(C1, a)` and `(C2, b)` (POT's argument order),
 /// packed as `[cost, iterations, converged, change, marginal_error,
 /// plan...]`, with the inner budget and an initial coupling (empty: the
-/// product start `a bᵀ / Σa`). `ot-core` reports a structure matrix of the
-/// wrong length as `cost`, so the lengths are checked here first, by name.
+/// product start `a bᵀ / Σa`).
 pub fn gromov_detailed(
     c1: &[f64],
     c2: &[f64],
@@ -656,16 +677,6 @@ pub fn gromov_detailed(
     inner_max_iter: usize,
     initial_plan: &[f64],
 ) -> Result<Vec<f64>, Failure> {
-    let fail = named(GROMOV);
-    for (c, size, what) in [(c1, a.len(), "C1"), (c2, b.len(), "C2")] {
-        if c.len() as u64 != ot_core::matrix_len(size, size) {
-            return Err(fail(OtError::Shape {
-                expected: ot_core::matrix_len(size, size),
-                got: c.len(),
-                what,
-            }));
-        }
-    }
     let r = entropic_gromov_wasserstein(
         c1,
         a,
@@ -680,7 +691,7 @@ pub fn gromov_detailed(
             initial_plan: (!initial_plan.is_empty()).then(|| initial_plan.to_vec()),
         },
     )
-    .map_err(fail)?;
+    .map_err(named(GROMOV))?;
     let mut out = Vec::with_capacity(5 + r.plan.len());
     out.extend_from_slice(&[
         r.gw_dist,

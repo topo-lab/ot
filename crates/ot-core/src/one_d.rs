@@ -16,7 +16,8 @@ use crate::OtError;
 /// Weights are normalised to probability measures internally, so `a` and `b`
 /// need not sum to one (they must have positive mass). Returns the transport
 /// *cost* (`W_p` to the power `p`), matching POT's `wasserstein_1d`. `p` must
-/// be finite and at least 1, and a cost that overflows is `InvalidCost`.
+/// be finite and at least 1, the points finite ([`OtError::InvalidEntry`]),
+/// and a cost that overflows is [`OtError::Unrepresentable`].
 pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Result<f64, OtError> {
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(12);
@@ -34,19 +35,38 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
             what: "y",
         });
     }
-    if !(p >= 1.0 && p.is_finite()) {
-        return Err(OtError::InvalidParameter("p", p));
-    }
+    check_exponent(p)?;
     let sa = check_weights(a, "a")?;
     let sb = check_weights(b, "b")?;
-    if x.iter().chain(y).any(|v| !v.is_finite()) {
-        return Err(OtError::InvalidCost);
+    for (v, what) in [(x, "x"), (y, "y")] {
+        if let Some(i) = v.iter().position(|v| !v.is_finite()) {
+            return Err(OtError::InvalidEntry {
+                what,
+                index: i as u64,
+                value: v[i],
+                valid: "finite",
+            });
+        }
     }
     let cost = sorted_cost(&argsort(x), &argsort(y), x, y, a, b, sa, sb, p);
     if !cost.is_finite() {
-        return Err(OtError::InvalidCost);
+        return Err(OtError::Unrepresentable(
+            "a cost |x − y|^p overflows: rescale the points or lower p",
+        ));
     }
     Ok(cost)
+}
+
+/// `p` must be finite and at least 1.
+fn check_exponent(p: f64) -> Result<(), OtError> {
+    if !(p >= 1.0 && p.is_finite()) {
+        return Err(OtError::InvalidParameter {
+            name: "p",
+            value: p,
+            valid: "finite and ≥ 1",
+        });
+    }
+    Ok(())
 }
 
 /// Indices of `v` in increasing order (ties by index, i.e. a stable argsort).
@@ -136,7 +156,11 @@ pub fn sliced_wasserstein(
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(13);
     if d == 0 {
-        return Err(OtError::InvalidParameter("d", 0.0));
+        return Err(OtError::InvalidParameter {
+            name: "d",
+            value: 0.0,
+            valid: "at least 1",
+        });
     }
     let n = a.len();
     let m = b.len();
@@ -161,9 +185,7 @@ pub fn sliced_wasserstein(
             what: "projections",
         });
     }
-    if !(p >= 1.0 && p.is_finite()) {
-        return Err(OtError::InvalidParameter("p", p));
-    }
+    check_exponent(p)?;
     check_weights(a, "a")?;
     check_weights(b, "b")?;
     let l = projections.len() / d;
@@ -177,6 +199,11 @@ pub fn sliced_wasserstein(
         }
         for j in 0..m {
             py[j] = dot(&y[j * d..(j + 1) * d], dir);
+        }
+        if px.iter().chain(&py).any(|v| !v.is_finite()) {
+            return Err(OtError::Unrepresentable(
+                "a projection of the points overflows: rescale the points or the projections",
+            ));
         }
         // each W_p^p is finite (else the `?` returned), and so is their mean
         acc += (wasserstein_1d(&px, &py, a, b, p)? - acc) / (k + 1) as f64;

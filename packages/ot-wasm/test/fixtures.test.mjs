@@ -308,26 +308,26 @@ test("errors name the parameter: RangeError from every export", () => {
   const H = [0.5, 0.5], C = [0, 1, 1, 0];
   const range = (f, message) => assert.throws(f, (e) => e instanceof RangeError && (message instanceof RegExp ? message.test(e.message) : e.message === message), String(message));
   range(() => api.pairwiseCost({ coords: Float64Array.of(1), d: 0 }, { coords: Float64Array.of(1), d: 1 }), "x.d must be an integer from 1 to 4294967295, got 0");
-  range(() => api.sinkhorn(H, H, C, { reg: 0 }), "invalid parameter reg=0");
+  range(() => api.sinkhorn(H, H, C, { reg: 0 }), "reg must be positive and finite, got 0");
   range(() => api.sinkhornPlan(H, H, C, [0], [0, 0], 1), "f: expected length 2, got 1");
   range(() => api.sinkhornDivergence(H, H, C, C, [1], { reg: 1 }), "MYY: expected length 4, got 1");
   range(() => api.sinkhornDivergence(H, H, C, [1], C, { reg: 1 }), "MXX: expected length 4, got 1");
   range(() => api.sinkhornDivergence(H, H, [1], C, C, { reg: 1 }), "MXY: expected length 4, got 1");
   range(() => api.emd([1], [2], [1]), /^balanced OT needs equal mass/);
-  range(() => api.wasserstein1d([0], [1], { p: 0 }), "invalid parameter p=0");
+  range(() => api.wasserstein1d([0], [1], { p: 0 }), "p must be finite and ≥ 1, got 0");
   range(() => api.wasserstein1d([0], [1], { a: [1, 1] }), "a must have one weight per value of x (1), got length 2");
   range(() => api.slicedWasserstein({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(0, 1), d: 2 }, { projections: [1] }), "y.d must equal x.d (1), got 2");
   range(() => api.slicedWasserstein({ coords: Float64Array.of(0, 1), d: 2 }, { coords: Float64Array.of(0, 1), d: 2 }, { projections: [1] }), "projections must hold a positive whole number of directions of 2 coordinates, got length 1");
   range(() => api.slicedWasserstein({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(0), d: 1 }, { projections: [1], b: [1, 2] }), "b must have one weight per point of y (1), got length 2");
-  range(() => api.sinkhornUnbalanced(H, H, C, { reg: 1, regM: 0 }), "invalid parameter regM=0");
+  range(() => api.sinkhornUnbalanced(H, H, C, { reg: 1, regM: 0 }), "regM must be positive (Infinity for balanced OT), got 0");
   range(() => api.barycenter([1], 2, C, [1], { reg: 1 }), "hists must hold whole histograms of n = 2 bins (a positive multiple of 2 entries), got length 1");
   range(() => api.barycenter([1, 0, 0, 1], 2, C, [1], { reg: 1 }), "weights must have one weight per histogram (2), got length 1");
-  range(() => api.gromovWasserstein(C, C, H, H, { reg: 0 }), "invalid parameter reg=0");
+  range(() => api.gromovWasserstein(C, C, H, H, { reg: 0 }), "reg must be positive and finite, got 0");
   range(() => api.gromovWasserstein(C, [0], H, H, { reg: 1 }), "C2: expected length 4, got 1");
   range(() => api.diagramWasserstein([2, 1], [], { order: 1 }), /^D: diagram points/);
   range(() => api.diagramWasserstein([], [2, 1], { order: 1 }), /^E: diagram points/);
-  range(() => api.diagramWasserstein([], [], { order: 0.5 }), "invalid parameter order=0.5");
-  range(() => api.diagramWasserstein([], [], { order: 1, internalP: 0.5 }), "invalid parameter internalP=0.5");
+  range(() => api.diagramWasserstein([], [], { order: 0.5 }), "order must be finite and ≥ 1, got 0.5");
+  range(() => api.diagramWasserstein([], [], { order: 1, internalP: 0.5 }), "internalP must be ≥ 1 or Infinity, got 0.5");
   range(() => api.diagramBottleneck([], [0]), "E must hold (birth, death) pairs, an even number of entries, got length 1");
   range(() => api.wasserstein1d([], [1]), "x is empty");
   range(() => api.sinkhornPlan(H, H, C, [0, NaN], [0, 0], 1), "f[1] must be finite, got NaN");
@@ -335,7 +335,7 @@ test("errors name the parameter: RangeError from every export", () => {
   range(() => api.wasserstein1d([0, NaN], [1]), "x[1] must be finite, got NaN");
   range(() => api.pairwiseCost({ coords: Float64Array.of(0, 1, NaN, 2), d: 2 }, { coords: Float64Array.of(1, 1), d: 2 }), "x.coords[2] must be finite, got NaN");
   range(() => api.slicedWasserstein({ coords: Float64Array.of(0), d: 1 }, { coords: Float64Array.of(0), d: 1 }, { projections: [NaN] }), "projections[0] must be finite, got NaN");
-  range(() => api.sinkhorn([0.25, 0.25, 0.25, 0.25], [0.25, 0.25, 0.25, 0.25], new Float64Array(16).map((_, i) => ((i >> 2) - (i & 3)) ** 2 / 9), { reg: 5e-324 }), /^invalid parameter epsilonScaling \(from the cost spread down to reg the ε schedule exceeds 1024 levels; use a larger reg, a smaller epsilonScaling or 0\)=0\.5$/);
+  range(() => api.sinkhorn([0.25, 0.25, 0.25, 0.25], [0.25, 0.25, 0.25, 0.25], new Float64Array(16).map((_, i) => ((i >> 2) - (i & 3)) ** 2 / 9), { reg: 5e-324 }), /^epsilonScaling must be a ratio that reaches reg from the largest cost in at most 1024 ε levels \(use a smaller ratio, a larger reg, or no ε-scaling\), got 0\.5$/);
   assert.match(api.version(), /^\d+\.\d+\.\d+/);
   // number[] inputs are accepted everywhere (f64 conversion path)
   assert.ok(Math.abs(api.wasserstein1d([0], [3], { a: [1], b: [1], p: 2 }) - 9) < 1e-14);
@@ -347,8 +347,8 @@ test("errors name the parameter: RangeError from every export", () => {
 test("wasm errors spell numbers as JavaScript's String(x), with OtError's wording", () => {
   const H = [0.5, 0.5], C = [0, 1, 1, 0];
   // a non-finite value (Rust's spelling was `inf`)
-  assert.throws(() => api.sinkhorn(H, H, C, { reg: Infinity }), { name: "RangeError", message: "invalid parameter reg=Infinity" });
+  assert.throws(() => api.sinkhorn(H, H, C, { reg: Infinity }), { name: "RangeError", message: "reg must be positive and finite, got Infinity" });
   // a small value (Rust's spelling was `-0.0000001`), and the same through emd's scratch exports
-  assert.throws(() => api.sinkhorn(H, H, C, { reg: 0.1, tol: -1e-7 }), { name: "RangeError", message: "invalid parameter tol=-1e-7" });
+  assert.throws(() => api.sinkhorn(H, H, C, { reg: 0.1, tol: -1e-7 }), { name: "RangeError", message: "tol must be finite and non-negative, got -1e-7" });
   assert.throws(() => api.emd([1e-7], [2e-7], [1]), { name: "RangeError", message: "balanced OT needs equal mass: sum(a)=1e-7, sum(b)=2e-7" });
 });

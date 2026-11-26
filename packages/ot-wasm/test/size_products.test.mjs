@@ -32,12 +32,12 @@ test("an n · m of 2³² is the true length in every size check", () => {
   assert.deepEqual(Array.from(ot.pairwiseCost(ot.pointCloud([[0, 0]]), ot.pointCloud([[3, 4]]))), [25]);
 });
 
-test("diagramWasserstein reports the true number of cost entries above its budget", () => {
+test("diagramWasserstein reports the true number of cost entries above its limit", () => {
   // 65535 finite points per diagram: (65535 + 1)² = 2³² entries, which a 32-bit count capped at 2³² − 1
   const D = new Float64Array(2 * 65535);
   for (let i = 0; i < 65535; i++) { D[2 * i] = i; D[2 * i + 1] = i + 1; }
   assert.throws(() => ot.diagramWasserstein(D, D, { order: 1 }), {
     name: "RangeError",
-    message: "invalid parameter diagramWasserstein cost entries exceed memory budget (16777216)=4294967296",
+    message: "diagramWasserstein needs 4294967296 cost entries, above the limit of 16777216 (about 4096 finite points per side); use fewer points or diagramBottleneck",
   });
 });

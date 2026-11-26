@@ -30,7 +30,11 @@ pub fn check_weights(w: &[f64], what: &'static str) -> Result<f64, OtError> {
 #[inline(never)]
 pub fn check_tolerance(tol: f64) -> Result<(), OtError> {
     if !(tol >= 0.0 && tol.is_finite()) {
-        return Err(OtError::InvalidParameter("tol", tol));
+        return Err(OtError::InvalidParameter {
+            name: "tol",
+            value: tol,
+            valid: "finite and non-negative",
+        });
     }
     Ok(())
 }
@@ -160,7 +164,7 @@ mod tests {
         for tol in [-1e-12, f64::NAN, f64::INFINITY] {
             assert!(matches!(
                 check_tolerance(tol),
-                Err(OtError::InvalidParameter("tol", _))
+                Err(OtError::InvalidParameter { name: "tol", .. })
             ));
         }
         assert_eq!(

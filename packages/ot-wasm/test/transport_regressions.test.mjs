@@ -37,11 +37,16 @@ test("EMD certificate enforces the solver mass contract before target correction
 
 test("real wasm rejects unsupported exponents and overflowing 1-D costs", () => {
   for (const p of [NaN, Infinity, -Infinity]) {
-    assert.throws(() => wasserstein1d([0], [2], { p }), { name: "RangeError", message: /^invalid parameter p=/ });
-    assert.throws(() => slicedWasserstein(line(0), line(2), { projections: [1], p }), { name: "RangeError", message: /^invalid parameter p=/ });
+    assert.throws(() => wasserstein1d([0], [2], { p }), { name: "RangeError", message: /^p must be finite and ≥ 1, got / });
+    assert.throws(() => slicedWasserstein(line(0), line(2), { projections: [1], p }), { name: "RangeError", message: /^p must be finite and ≥ 1, got / });
   }
-  assert.throws(() => wasserstein1d([0], [1e308], { p: 2 }), { name: "RangeError", message: "cost matrix must be finite" });
-  assert.throws(() => slicedWasserstein(line(0), line(1e308), { projections: [1] }), { name: "RangeError", message: "cost matrix must be finite" });
+  const overflow = { name: "RangeError", message: "a cost |x − y|^p overflows: rescale the points or lower p" };
+  assert.throws(() => wasserstein1d([0], [1e308], { p: 2 }), overflow);
+  assert.throws(() => slicedWasserstein(line(0), line(1e308), { projections: [1] }), overflow);
+  assert.throws(() => slicedWasserstein({ coords: Float64Array.of(1e308, 1e308), d: 2 }, { coords: Float64Array.of(0, 0), d: 2 }, { projections: [1, 1] }), {
+    name: "RangeError",
+    message: "a projection of the points overflows: rescale the points or the projections",
+  });
   assert.equal(slicedWasserstein(line(0), line(1e154), { projections: [1, 1] }), 1e154);
 });
 

@@ -76,20 +76,45 @@ fn one_d_rejects_unsupported_exponents_and_unrepresentable_costs() {
     for p in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         assert!(matches!(
             wasserstein_1d(&[0.0], &[2.0], &[1.0], &[1.0], p),
-            Err(OtError::InvalidParameter("p", _))
+            Err(OtError::InvalidParameter { name: "p", .. })
         ));
         assert!(matches!(
             sliced_wasserstein(&[0.0], &[2.0], 1, &[1.0], &[1.0], &[1.0], p),
-            Err(OtError::InvalidParameter("p", _))
+            Err(OtError::InvalidParameter { name: "p", .. })
         ));
     }
+    let overflow = Err(OtError::Unrepresentable(
+        "a cost |x − y|^p overflows: rescale the points or lower p",
+    ));
     assert_eq!(
         wasserstein_1d(&[0.0], &[1e308], &[1.0], &[1.0], 2.0),
-        Err(OtError::InvalidCost)
+        overflow
     );
     assert_eq!(
         sliced_wasserstein(&[0.0], &[1e308], 1, &[1.0], &[1.0], &[1.0], 2.0),
-        Err(OtError::InvalidCost)
+        overflow
+    );
+    // a projection that overflows, of finite points
+    assert_eq!(
+        sliced_wasserstein(
+            &[1e308, 1e308],
+            &[0.0, 0.0],
+            2,
+            &[1.0],
+            &[1.0],
+            &[1.0, 1.0],
+            1.0
+        ),
+        Err(OtError::Unrepresentable(
+            "a projection of the points overflows: rescale the points or the projections"
+        ))
+    );
+    // points that are not finite are named with their index
+    assert_eq!(
+        wasserstein_1d(&[0.0, f64::INFINITY], &[1.0], &[1.0, 1.0], &[1.0], 1.0)
+            .unwrap_err()
+            .to_string(),
+        "x[1] must be finite, got inf"
     );
     // Averaging finite costs must not overflow at the intermediate sum.
     assert_eq!(

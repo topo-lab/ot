@@ -40,7 +40,9 @@ promises no compatibility.
   `diagramBottleneck` between the pairs of one homology dimension, with the
   matching.
 - **Errors.** `TypeError` or `RangeError` naming the parameter for a bad
-  argument, `Error` for a failure inside the engine or a call before `load()`.
+  argument (for a value out of range, with the values it may take; for an
+  entry of an array, with its index), `Error` for a failure inside the engine
+  or a call before `load()`.
   An unknown option key and an entry of a number array that is not a number
   are `TypeError`s; typed arrays from another realm are accepted.
   An input too large for the module's memory is a `RangeError` with
