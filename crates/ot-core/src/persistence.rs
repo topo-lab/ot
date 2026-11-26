@@ -179,51 +179,43 @@ fn essential(x: &Split, y: &Split) -> Option<(Vec<f64>, Vec<Pair>)> {
     Some((gaps, pairs))
 }
 
-/// `L_p` distance between two finite points (`p = ∞` allowed). For `p = 2`
-/// and finite `p ≠ 1`, the sum of powers is used when it is finite and normal
-/// (the bits of every ordinary distance); otherwise, when a coordinate gap
-/// is so large that its power overflows (above about `1.3e154` for `p = 2`)
-/// or so small that it underflows, the distance is computed from the gaps
-/// scaled by the larger one, so it is exact up to rounding wherever it is
-/// representable.
+/// `L_p` distance between two finite points (`p = ∞` allowed).
 #[inline]
 fn ground(u: [f64; 2], v: [f64; 2], p: f64) -> f64 {
-    let (a, b) = ((u[0] - v[0]).abs(), (u[1] - v[1]).abs());
-    if p == f64::INFINITY {
-        a.max(b)
-    } else if p == 1.0 {
-        a + b
-    } else if p == 2.0 {
-        let s = a * a + b * b;
-        if s.is_finite() && s >= f64::MIN_POSITIVE {
-            s.sqrt()
-        } else {
-            scaled_lp(a, b, p)
-        }
-    } else {
-        let s = musl_math::pow(a, p) + musl_math::pow(b, p);
-        if s.is_finite() && s >= f64::MIN_POSITIVE {
-            musl_math::pow(s, 1.0 / p)
-        } else {
-            scaled_lp(a, b, p)
-        }
-    }
+    lp_norm((u[0] - v[0]).abs(), (u[1] - v[1]).abs(), p)
 }
 
-/// `(aᵖ + bᵖ)^(1/p)` as `h · ((a/h)ᵖ + (b/h)ᵖ)^(1/p)` with `h = max(a, b)`:
-/// the terms are at most 1, so nothing overflows and the larger does not
-/// underflow (within about one unit in the last place).
-#[cold]
-fn scaled_lp(a: f64, b: f64, p: f64) -> f64 {
+/// `‖(a, b)‖_p` for `a, b ≥ 0`. For `p = 2` and finite `p ≠ 1` the sum of
+/// powers is used when it is finite and normal (the bits of every ordinary
+/// distance); when a power overflows (a gap above about `1.3e154` for
+/// `p = 2`) or underflows, the norm is `h · ‖(a/h, b/h)‖_p` with
+/// `h = max(a, b)`, whose terms are at most 1, so it is accurate wherever
+/// it is representable.
+fn lp_norm(a: f64, b: f64, p: f64) -> f64 {
+    if p == f64::INFINITY {
+        return a.max(b);
+    }
+    if p == 1.0 {
+        return a + b;
+    }
+    let s = if p == 2.0 {
+        a * a + b * b
+    } else {
+        musl_math::pow(a, p) + musl_math::pow(b, p)
+    };
+    if s.is_finite() && s >= f64::MIN_POSITIVE {
+        return if p == 2.0 {
+            s.sqrt()
+        } else {
+            musl_math::pow(s, 1.0 / p)
+        };
+    }
     let h = a.max(b);
     if h == 0.0 || h == f64::INFINITY {
-        return h;
-    }
-    let (x, y) = (a / h, b / h);
-    h * if p == 2.0 {
-        (x * x + y * y).sqrt()
+        h
     } else {
-        musl_math::pow(musl_math::pow(x, p) + musl_math::pow(y, p), 1.0 / p)
+        // a/h or b/h is 1, so the sum is in [1, 2]: one level of recursion
+        h * lp_norm(a / h, b / h, p)
     }
 }
 
@@ -357,8 +349,7 @@ pub fn wasserstein(
         && wasserstein(dgm1, dgm2, 1.0, internal_p)?.distance != 0.0
     {
         return Err(OtError::Unrepresentable(
-            "the distances to the power order underflow (their sum is below 2^-940): scale the \
-             diagrams up or lower order",
+            "the distances to the power order underflow: scale the diagrams up or lower order",
         ));
     }
     Ok(DiagramMatching {

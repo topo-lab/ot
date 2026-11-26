@@ -701,8 +701,7 @@ fn persistence_validation() {
     // powers that underflow while the diagrams differ: refused, not 0
     // (the distances are 0.005 and 5e-201)
     let underflow = OtError::Unrepresentable(
-        "the distances to the power order underflow (their sum is below 2^-940): scale the \
-         diagrams up or lower order",
+        "the distances to the power order underflow: scale the diagrams up or lower order",
     );
     assert_eq!(
         wasserstein(&[0.0, 0.01], &[], 200.0, inf).unwrap_err(),

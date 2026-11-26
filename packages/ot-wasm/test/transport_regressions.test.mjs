@@ -66,7 +66,7 @@ test("real wasm diagram distances return a value only when its powers are repres
   assert.equal(diagramWasserstein([0, 0.01], [], { order: 1 }).distance, 0.005);
   assert.equal(diagramWasserstein([0, 0.01], [], { order: 2 }).distance, 0.005);
   // 0.005^200 and (5e-201)^2 underflow: refused, not 0, with what to do.
-  const underflow = { name: "RangeError", message: "the distances to the power order underflow (their sum is below 2^-940): scale the diagrams up or lower order" };
+  const underflow = { name: "RangeError", message: "the distances to the power order underflow: scale the diagrams up or lower order" };
   assert.throws(() => diagramWasserstein([0, 0.01], [], { order: 200 }), underflow);
   assert.throws(() => diagramWasserstein([0, 1e-200], [], { order: 2 }), underflow);
   assert.equal(diagramWasserstein([0, 1e-200], [], { order: 1 }).distance, 5e-201);
