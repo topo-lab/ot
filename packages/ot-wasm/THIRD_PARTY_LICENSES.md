@@ -455,7 +455,7 @@ code to a build like this one:
 | Component | Licence | Copyright |
 |---|---|---|
 | `core`, `alloc`, `std` | Apache-2.0 OR MIT | The Rust Project Developers (see https://thanks.rust-lang.org) |
-| `core::unicode` tables | Unicode-3.0 | 1991-2024 Unicode, Inc. (the Unicode-3.0 text reproduced above, with this copyright line) |
+| `core::unicode` tables | Unicode-3.0 | Copyright © 1991-2024 Unicode, Inc. (the licence text is the Unicode-3.0 text above) |
 | `compiler_builtins` 0.1.160 (integer and floating-point helpers such as `__multi3`, `__powidf2` and `memcmp`) | MIT AND Apache-2.0 WITH LLVM-exception | The Rust Project Developers; for the parts derived from LLVM's compiler-rt, Copyright (c) 2009-2016 by the contributors listed in compiler-rt's CREDITS.TXT |
 | `libm` 0.2.16, bundled in `compiler_builtins` | MIT | Copyright (c) 2018 Jorge Aparicio; the Sun Microsystems and musl notices in the section on fdlibm in the Rust standard library above |
 | `dlmalloc` 0.2.13 (the allocator) | MIT OR Apache-2.0 | Copyright (c) 2014 Alex Crichton |

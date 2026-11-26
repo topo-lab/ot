@@ -418,13 +418,21 @@ CPU is f64. WebGPU is f32: scale coordinates to O(1) and keep
 `GpuSinkhorn.solve` rejects with a `RangeError`, before allocating any GPU
 buffer, input the f32 kernels cannot represent: a coordinate that is not
 finite as f32 (NaN, ±∞, or |v| > 3.4e38, so `1e40` is an error), a squared
-point-cloud diameter above 3.4e38, and a `reg` that is not finite or is below
-the smallest normal f32 (1.2e-38); also integer controls that are not u32
-integers (`maxIter`, `checkEvery`, `levelSweeps`) and, for balanced OT
-(`regM: Infinity`), masses that differ by more than a relative 1e-9. Points
-have at most four coordinates (`x.d` from 1 to 4). The ε-scaling schedule has at most 1024 levels (as on
-the CPU); a ratio so close to 1 that it would need more throws and names the
-cap. Buffers are released on every exit path, including failures.
+point-cloud diameter above 3.4e38 or whose ratio to `reg` is, a `reg` that is
+not finite or is below the smallest normal f32 (1.2e-38), and points whose
+buffers exceed the device's storage limits; also integer controls that are
+not u32 integers (`maxIter`, `checkEvery`, `levelSweeps`) and, for balanced OT
+(`regM: Infinity`), masses that differ by more than a relative 1e-9 plus the
+f32 rounding of weights given as a `Float32Array` (2⁻²⁴ of that side's
+total). Weights that are not numbers and unknown option keys are
+`TypeError`s. Points have at most four coordinates (`x.d` from 1 to 4). The
+ε-scaling schedule has at most 1024 levels (as on the CPU); a ratio so close
+to 1 that it would need more throws and names the cap. The weights are copied
+when `solve` is called, and buffers are released on every exit path,
+including failures. For balanced OT, `converged` also requires the plan's
+mass to be within `tol` of the total of `a`. With `maxIter: 0`, balanced OT
+checks the starting plan once, as `sinkhorn` does; unbalanced OT runs no
+sweep and reports `converged: false`, as `sinkhornUnbalanced` does.
 
 ## Input size limits
 
