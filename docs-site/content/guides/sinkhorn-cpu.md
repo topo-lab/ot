@@ -26,9 +26,9 @@ const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
 
 ## The algorithm
 
-- **`method: "log"`** (default) is stabilised kernel scaling with absorption of the scalings into the log potentials (Schmitzer 2019), with safeguarded over-relaxation (Thibault et al. 2021), a log-domain fallback and ε-scaling for a large cost spread relative to ε.
-- **`method: "dense"`** is the multiplicative iteration on the unstabilised kernel (Cuturi 2013), over-relaxed the same way; it falls back to the log domain on underflow.
-- **ε-scaling** solves a decreasing sequence of ε levels, each started from the previous one's potentials (Kosowsky and Yuille 1994; Schmitzer 2019). The schedule has at most 1024 levels; a ratio so close to 1 that it would need more throws and names the cap.
+- **`method: "log"`** (default) is stabilised kernel scaling with absorption of the scalings into the log potentials [@schmitzer-2019], with safeguarded over-relaxation [@thibault-et-al-2021], a log-domain fallback and ε-scaling for a large cost spread relative to ε.
+- **`method: "dense"`** is the multiplicative iteration on the unstabilised kernel [@cuturi-2013], over-relaxed the same way; it falls back to the log domain on underflow.
+- **ε-scaling** solves a decreasing sequence of ε levels, each started from the previous one's potentials [@kosowsky-and-yuille-1994; @schmitzer-2019]. The schedule has at most 1024 levels; a ratio so close to 1 that it would need more throws and names the cap.
 - **Over-relaxation start.** With over-relaxation on and a cost spread below 1500 ε, `sinkhorn` first runs at the target ε from zero, without the ε-scaling levels. When that stalls (the marginal error does not halve over 50 sweeps), it starts again from zero on the ε-scaling schedule, within the same `maxIter`. With `epsilonScaling: 0` there is no schedule to return to, and such a run reports `converged: false`.
 
 ## The result
@@ -73,7 +73,7 @@ const { divergence, costXY, costXX, costYY, converged, marginalError, iterations
 );
 ```
 
-- `OT_ε` here is the transport cost `⟨P_ε, M⟩` of the entropic plan (as POT's `sinkhorn2`), not the objective with the entropy term that Feydy et al. (2019) use. Values differ from GeomLoss, and their positivity and metrisation results are not claimed for it.
+- `OT_ε` here is the transport cost `⟨P_ε, M⟩` of the entropic plan (as POT's `sinkhorn2`), not the objective with the entropy term [@feydy-et-al-2019]. Values differ from GeomLoss, and those positivity and metrisation results are not claimed for it.
 - `converged` is true only if all three solves converged and `divergence` is finite; `marginalError` is their largest (`NaN` if any is `NaN`) and `iterations` their sum. Inspect them before using the value.
 - The self-terms are solved with a symmetric fixed point (one potential, f = g). `sinkhorn()` sends a symmetric problem (a = b, M = Mᵀ) to the same fixed point, so three `sinkhorn()` calls give the same value in the same number of sweeps and about the same time: `sinkhornDivergence` is a convenience, not a speed-up.
 - `method` and `overrelaxation` are not options of `sinkhornDivergence`.

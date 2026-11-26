@@ -28,6 +28,6 @@
       ]
     },
     { "label": "API reference", "generated": "api" },
-    { "label": "Sources", "items": ["references"] }
+    { "label": "Sources", "items": ["references", "licences"] }
   ]
 }

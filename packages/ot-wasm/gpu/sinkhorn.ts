@@ -8,8 +8,8 @@
  *
  * The CPU solver (`sinkhorn`, f64) is the reference. This runs in f32; the
  * usable floor is roughly ε / max|C| ≥ 1e-4. Points must have d ≤ 4. The
- * unbalanced penalty `regM` is the ρ of Chizat et al. 2018 (POT's `reg_m`):
- * each update is damped by ρ / (ρ + ε).
+ * unbalanced penalty `regM` is the marginal penalty ρ ([reference](https://topolab.ai/ot/docs/references/#chizat-et-al-2018))
+ * (POT's `reg_m`): each update is damped by ρ / (ρ + ε).
  *
  * Input that f32 cannot hold is rejected before any GPU allocation: a
  * coordinate that is not finite as f32 (|v| > 3.4e38 included), a squared

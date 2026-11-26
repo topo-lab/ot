@@ -57,4 +57,4 @@ The versions actually tested are listed under [Platforms tested](/concepts/platf
 
 ## Licence
 
-MIT, © topolab. The network simplex pivot of `emd` is derived from LEMON 1.3.1 under the Boost Software License 1.0; the details and the other notices are under [References and licences](/references/#licences).
+MIT, © topolab. The network simplex pivot of `emd` is derived from LEMON 1.3.1 under the Boost Software License 1.0; the details and the other notices are under [Licences](/licences/).

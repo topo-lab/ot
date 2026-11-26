@@ -23,7 +23,7 @@ if (GpuSinkhorn.available) {
 
 ## The kernel
 
-Each half-step is a log-sum-exp reduction over the other side's points, with 64 threads per output row and a workgroup-memory reduction (no subgroups needed), following the online log-sum-exp pattern of KeOps (Charlier et al. 2021) and tiled log-domain Sinkhorn on GPUs (FlashSinkhorn, Ye et al. 2026). ε levels above the target run `levelSweeps` sweeps each as warm starts; the target level is checked every `checkEvery` sweeps, each check being one GPU readback. A final dispatch computes `⟨P, C⟩` and the mass. No n × m buffer exists at any point.
+Each half-step is a log-sum-exp reduction over the other side's points, with 64 threads per output row and a workgroup-memory reduction (no subgroups needed), following the online log-sum-exp pattern of KeOps [@charlier-et-al-2021] and tiled log-domain Sinkhorn on GPUs [@ye-et-al-2026]. ε levels above the target run `levelSweeps` sweeps each as warm starts; the target level is checked every `checkEvery` sweeps, each check being one GPU readback. A final dispatch computes `⟨P, C⟩` and the mass. No n × m buffer exists at any point.
 
 ## Options
 
@@ -38,7 +38,7 @@ Each half-step is a log-sum-exp reduction over the other side's points, with 64 
 | `regM`           | KL penalty ρ > 0 on each marginal, as `regM` of `sinkhornUnbalanced`; `Infinity` is balanced OT. | `Infinity` |
 | `omega`          | Over-relaxation ω in [1, 2).                                                                     | 1          |
 
-With a finite `regM` each update is damped by ρ / (ρ + ε), the unbalanced scaling of Chizat et al. (2018).
+With a finite `regM` each update is damped by ρ / (ρ + ε), the unbalanced scaling [@chizat-et-al-2018].
 
 ## The result
 

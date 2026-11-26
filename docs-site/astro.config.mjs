@@ -11,6 +11,7 @@ import starlightLinksValidator from "starlight-links-validator";
 import starlightTypeDoc, { typeDocSidebarGroup } from "starlight-typedoc";
 import { mainSkipTarget } from "./src/integrations/main-skip-target.mjs";
 import { codeBlockNames } from "./src/plugins/code-block-names.mjs";
+import { remarkCitations } from "./src/plugins/remark-citations.mjs";
 import { sharedContent } from "./src/integrations/shared-content.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -120,7 +121,12 @@ export default defineConfig({
   ],
   markdown: {
     // Starlight's own plugins (asides, headings) are added to this processor by the integration.
-    processor: unified({ remarkPlugins: [[remarkDocsLinks, { prefix: base, trailingSlash: true }]] }),
+    processor: unified({
+      remarkPlugins: [
+        remarkCitations({ bibliography: path.join(CONTENT, "references.md") }),
+        [remarkDocsLinks, { prefix: base, trailingSlash: true }],
+      ],
+    }),
   },
   vite: {
     plugins: [tailwindcss()],

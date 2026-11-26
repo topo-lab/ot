@@ -331,11 +331,11 @@ const KEEP = 1 << 16;
 /**
  * Exact OT (the transportation LP) by network simplex, at any cost scale;
  * square problems up to n = 512 with equal masses are first solved as
- * assignments (Jonker–Volgenant shortest augmenting paths) and come with an
- * exact certificate of optimality (`pivots` is then 0). `a` and `b` need
- * equal total mass (relative 1e-9). The plan's marginals are `a` and `b`
- * when every mass is a whole multiple of the smallest positive one (uniform
- * masses), else within 2⁻⁵² Σa of them.
+ * assignments (shortest augmenting paths ([reference](https://topolab.ai/ot/docs/references/#jonker-and-volgenant-1987)))
+ * and come with an exact certificate of optimality (`pivots` is then 0). `a`
+ * and `b` need equal total mass (relative 1e-9). The plan's marginals are `a`
+ * and `b` when every mass is a whole multiple of the smallest positive one
+ * (uniform masses), else within 2⁻⁵² Σa of them.
  *
  * One call writes `a`, `b` and `M` into a scratch region of wasm memory that
  * the module keeps (no allocation once it has the size), runs the solver
@@ -569,13 +569,14 @@ export interface RandomDirectionsOptions {
  * `count` unit directions in `d` dimensions, uniform on the sphere and
  * reproducible from `seed`, as a `count × d` row-major array (the
  * `projections` of {@link slicedWasserstein}). d = 2 normalises a uniform
- * point of the unit disc; d = 3 maps it to the sphere by Marsaglia's method
- * (Marsaglia 1972, Ann. Math. Stat. 43(2):645); d ≥ 4 normalises standard
- * normals from the polar method (Marsaglia & Bray 1964); d = 1 gives ±1.
- * Disc points are drawn by rejection from pairs of 32-bit outputs of
- * xoshiro128** (Blackman & Vigna 2021, ACM TOMS 47(4):36) scaled to
- * [−1, 1), seeded by splitmix32. The logarithm is fdlibm's, not the host's,
- * so a seed gives the same bits wherever it runs.
+ * point of the unit disc; d = 3 maps it to the sphere by the disc-to-sphere
+ * map ([reference](https://topolab.ai/ot/docs/references/#marsaglia-1972)); d ≥ 4
+ * normalises standard normals from the polar method ([reference](https://topolab.ai/ot/docs/references/#marsaglia-and-bray-1964));
+ * d = 1 gives ±1. Disc points are drawn by rejection from pairs of 32-bit
+ * outputs of xoshiro128** ([reference](https://topolab.ai/ot/docs/references/#blackman-and-vigna-2021))
+ * scaled to [−1, 1), seeded by splitmix32 ([reference](https://topolab.ai/ot/docs/references/#steele-lea-and-flood-2014)).
+ * The logarithm is fdlibm's ([reference](https://topolab.ai/ot/docs/references/#sun-microsystems-1993)),
+ * not the host's, so a seed gives the same bits wherever it runs.
  * `count · d` must be at most 2³¹ − 1.
  */
 export function randomDirections(count: number, d: number, opts?: RandomDirectionsOptions): Float64Array {
@@ -614,7 +615,7 @@ export interface BarycenterOptions {
   maxIter?: number;
   /** Tolerance on both the histogram change and the coupling residual, finite and ≥ 0. Default 1e-10. */
   tol?: number;
-  /** **Experimental**: debiased barycenter (Janati et al. 2020). Default `false` (plain IBP). */
+  /** **Experimental**: debiased barycenter ([reference](https://topolab.ai/ot/docs/references/#janati-cuturi-and-gramfort-2020)). Default `false` (plain IBP). */
   debiased?: boolean;
 }
 

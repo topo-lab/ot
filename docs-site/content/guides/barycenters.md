@@ -27,11 +27,11 @@ if (!r.converged) throw new Error(`barycenter did not converge: residual ${r.res
 
 ## Plain IBP (stable)
 
-The default is iterative Bregman projection (Benamou et al. 2015; Cuturi and Doucet 2014) on the kernel `exp(−C/ε)` with the counting reference measure, POT's convention, in the geometric-mean form of POT's `bregman.barycenter`. Each problem runs on a stabilised kernel as in `sinkhorn` (Schmitzer 2019), with over-relaxation and a log-domain fallback. On the package's committed fixtures, barycenters agree with POT `bregman.barycenter` to less than 1e-7 in absolute value.
+The default is iterative Bregman projection [@benamou-et-al-2015; @cuturi-and-doucet-2014] on the kernel `exp(−C/ε)` with the counting reference measure, POT's convention, in the geometric-mean form of POT's `bregman.barycenter`. Each problem runs on a stabilised kernel as in `sinkhorn` [@schmitzer-2019], with over-relaxation and a log-domain fallback. On the package's committed fixtures, barycenters agree with POT `bregman.barycenter` to less than 1e-7 in absolute value.
 
 ## Debiased (experimental)
 
-`debiased: true` computes the debiased barycenter of Janati et al. (2020), which removes the entropic shrinkage, in the log domain.
+`debiased: true` computes the debiased barycenter [@janati-cuturi-and-gramfort-2020], which removes the entropic shrinkage, in the log domain.
 
 :::caution[Experimental]
 The debiased barycenter is outside the 1e-7 agreement with POT stated for plain IBP. It agrees with POT's `barycenter_debiased` to 1e-7 on small smooth 1-D cases (3 and 5 support points, ε = 0.01 and 0.05) that converge, and differs by up to about 2e-4 on cases that do not converge within the budget. Check `converged` on your data.
