@@ -13,7 +13,7 @@
  */
 import * as raw from "../pkg/ot_wasm.js";
 import { need, onUnload, wasmMemory } from "./load.js";
-import { bool, cloud, f64, kind, num, oneOf, options, sized, u32, vec } from "./check.js";
+import { bool, cloud, f64, kind, num, oneOf, options, sized, typedName, u32, vec } from "./check.js";
 import type { PointCloud, Vec } from "./check.js";
 
 export { load, unload, isLoaded } from "./load.js";
@@ -45,7 +45,11 @@ export function pointCloud(rows: ArrayLike<ArrayLike<number>>): PointCloud {
     if (row === null || typeof row !== "object" || typeof row.length !== "number")
       throw new TypeError(`rows[${i}] must be an array of numbers, got ${kind(row)}`);
     if (row.length !== d) throw new RangeError(`rows[${i}] has ${row.length} coordinates, rows[0] has ${d}`);
-    for (let c = 0; c < d; c++) coords[i * d + c] = row[c];
+    for (let c = 0; c < d; c++) {
+      const x: unknown = row[c];
+      if (typeof x !== "number") throw new TypeError(`rows[${i}][${c}] must be a number, got ${c in (row as object) ? kind(x) : "a hole"}`);
+      coords[i * d + c] = x;
+    }
   }
   return { coords, d };
 }
@@ -82,7 +86,7 @@ export function pairwiseCost(x: PointCloud, y: PointCloud, opts?: PairwiseCostOp
   cloud(x, "x");
   cloud(y, "y");
   if (y.d !== x.d) throw new RangeError(`y.d must equal x.d (${x.d}), got ${y.d}`);
-  const o = options<PairwiseCostOptions>(opts, "opts");
+  const o = options<PairwiseCostOptions>(opts, "opts", "pairwiseCost", ["metric", "p"]);
   const metric = o.metric === undefined ? "sqeuclidean" : oneOf(o.metric, "metric", METRICS);
   const p = o.p === undefined ? 2 : num(o.p, "p");
   return raw.pairwise_cost(x.coords, y.coords, x.d, METRICS.indexOf(metric), metric === "minkowski" ? p : 2);
@@ -158,7 +162,7 @@ function entropic(o: Partial<EntropicOptions>, tol: number): [number, number, nu
  */
 export function sinkhorn(a: Vec, b: Vec, M: Vec, opts: SinkhornOptions): SinkhornResult {
   need();
-  const o = options<SinkhornOptions>(opts, "opts");
+  const o = options<SinkhornOptions>(opts, "opts", "sinkhorn", ["reg", "maxIter", "tol", "epsilonScaling", "method", "overrelaxation"]);
   const [reg, maxIter, tol, scaling] = entropic(o, 1e-9);
   const method = o.method === undefined ? "log" : oneOf(o.method, "method", METHODS);
   const over = o.overrelaxation === undefined || bool(o.overrelaxation, "overrelaxation");
@@ -219,7 +223,7 @@ export interface SinkhornDivergenceResult {
  */
 export function sinkhornDivergence(a: Vec, b: Vec, MXY: Vec, MXX: Vec, MYY: Vec, opts: EntropicOptions): SinkhornDivergenceResult {
   need();
-  const [reg, maxIter, tol, scaling] = entropic(options<EntropicOptions>(opts, "opts"), 1e-9);
+  const [reg, maxIter, tol, scaling] = entropic(options<EntropicOptions>(opts, "opts", "sinkhornDivergence", ["reg", "maxIter", "tol", "epsilonScaling"]), 1e-9);
   const [divergence, costXY, costXX, costYY, converged, marginalError, iterations] = raw.sinkhorn_divergence_detailed(
     f64(a, "a"), f64(b, "b"), f64(MXY, "MXY"), f64(MXX, "MXX"), f64(MYY, "MYY"), reg, maxIter, tol, scaling,
   );
@@ -256,7 +260,7 @@ export interface UnbalancedResult {
 /** KL-unbalanced entropic OT: the marginals of the plan are penalised by `regM` instead of fixed. */
 export function sinkhornUnbalanced(a: Vec, b: Vec, M: Vec, opts: UnbalancedOptions): UnbalancedResult {
   need();
-  const o = options<UnbalancedOptions>(opts, "opts");
+  const o = options<UnbalancedOptions>(opts, "opts", "sinkhornUnbalanced", ["reg", "maxIter", "tol", "epsilonScaling", "regM"]);
   const [reg, maxIter, tol, scaling] = entropic(o, 1e-10);
   const regM = num(o.regM, "regM");
   // [cost, mass, iterations, converged, f (n), g (m)]
@@ -323,7 +327,7 @@ export function emd(a: Vec, b: Vec, M: Vec, opts?: EmdOptions): EmdResult {
   vec(a, "a");
   vec(b, "b");
   vec(M, "M");
-  const o = options<EmdOptions>(opts, "opts");
+  const o = options<EmdOptions>(opts, "opts", "emd", ["maxPivots"]);
   const maxPivots = o.maxPivots === undefined ? 0 : u32(o.maxPivots, "maxPivots", 0);
   const n = a.length, m = b.length, l = M.length, len = n + m + l + 3 * (n + m) + 1;
   if (len > scratchLen) {
@@ -394,8 +398,8 @@ export interface EmdVerification {
   reason: string;
 }
 
-/** An array-like of numbers (a field of the result under test). */
-const arrayLike = (v: unknown): v is ArrayLike<number> => Array.isArray(v) || (ArrayBuffer.isView(v) && !(v instanceof DataView));
+/** An array-like of numbers (a field of the result under test): an array or a typed array, from any realm. */
+const arrayLike = (v: unknown): v is ArrayLike<number> => Array.isArray(v) || typedName(v) !== undefined;
 
 /**
  * The values of an array or typed array as a `Float64Array` (a
@@ -404,7 +408,7 @@ const arrayLike = (v: unknown): v is ArrayLike<number> => Array.isArray(v) || (A
  * certificate's finiteness checks as it did before it was converted.
  */
 function numbers(v: ArrayLike<unknown>): Float64Array {
-  if (v instanceof Float64Array) return v;
+  if (typedName(v) === "Float64Array") return v as Float64Array;
   const out = new Float64Array(v.length);
   for (let i = 0; i < v.length; i++) {
     const x = v[i];
@@ -447,7 +451,7 @@ export function emdVerify(a: Vec, b: Vec, M: Vec, result: EmdPlan, opts?: EmdVer
   vec(a, "a");
   vec(b, "b");
   vec(M, "M");
-  const o = options<EmdVerifyOptions>(opts, "opts");
+  const o = options<EmdVerifyOptions>(opts, "opts", "emdVerify", ["tol"]);
   const tol = o.tol === undefined ? 1e-9 : num(o.tol, "tol");
   // checked before the result's types, as ot-core checks it before the weights
   if (!(tol >= 0) || !Number.isFinite(tol)) throw new RangeError(`tol must be finite and non-negative, got ${tol}`);
@@ -484,7 +488,7 @@ const uniform = (n: number): Float64Array => new Float64Array(n).fill(1);
 export function wasserstein1d(x: Vec, y: Vec, opts?: Wasserstein1dOptions): number {
   need();
   const X = f64(x, "x"), Y = f64(y, "y");
-  const o = options<Wasserstein1dOptions>(opts, "opts");
+  const o = options<Wasserstein1dOptions>(opts, "opts", "wasserstein1d", ["a", "b", "p"]);
   const A = o.a === undefined ? uniform(X.length) : f64(o.a, "a");
   const B = o.b === undefined ? uniform(Y.length) : f64(o.b, "b");
   sized(A.length, X.length, "a", "one weight per value of x");
@@ -513,7 +517,7 @@ export function slicedWasserstein(x: PointCloud, y: PointCloud, opts: SlicedWass
   need();
   const n = cloud(x, "x"), m = cloud(y, "y");
   if (y.d !== x.d) throw new RangeError(`y.d must equal x.d (${x.d}), got ${y.d}`);
-  const o = options<SlicedWassersteinOptions>(opts, "opts");
+  const o = options<SlicedWassersteinOptions>(opts, "opts", "slicedWasserstein", ["projections", "a", "b", "p"]);
   const P = f64(o.projections, "projections");
   if (P.length === 0 || P.length % x.d !== 0) throw new RangeError(`projections must hold a positive whole number of directions of ${x.d} coordinates, got length ${P.length}`);
   const A = o.a === undefined ? uniform(n) : f64(o.a, "a");
@@ -546,7 +550,7 @@ export function randomDirections(count: number, d: number, opts?: RandomDirectio
   need();
   u32(count, "count", 1);
   u32(d, "d", 1);
-  const o = options<RandomDirectionsOptions>(opts, "opts");
+  const o = options<RandomDirectionsOptions>(opts, "opts", "randomDirections", ["seed"]);
   const seed = o.seed === undefined ? 1 : num(o.seed, "seed");
   if (!Number.isSafeInteger(seed)) throw new RangeError(`seed must be a safe integer, got ${seed}`);
   if (count * d > 0x7fffffff) throw new RangeError(`count · d must be at most 2147483647, got ${count} · ${d}`);
@@ -606,7 +610,7 @@ export interface BarycenterResult {
 export function barycenter(hists: Vec, n: number, M: Vec, weights: Vec, opts: BarycenterOptions): BarycenterResult {
   need();
   u32(n, "n", 1);
-  const o = options<BarycenterOptions>(opts, "opts");
+  const o = options<BarycenterOptions>(opts, "opts", "barycenter", ["reg", "maxIter", "tol", "debiased"]);
   const reg = num(o.reg, "reg");
   const maxIter = o.maxIter === undefined ? 10000 : u32(o.maxIter, "maxIter", 1);
   const tol = o.tol === undefined ? 1e-10 : num(o.tol, "tol");
@@ -655,7 +659,7 @@ export interface GromovResult {
  */
 export function gromovWasserstein(C1: Vec, C2: Vec, a: Vec, b: Vec, opts: GromovOptions): GromovResult {
   need();
-  const o = options<GromovOptions>(opts, "opts");
+  const o = options<GromovOptions>(opts, "opts", "gromovWasserstein", ["reg", "maxIter", "tol", "innerMaxIter", "initialPlan"]);
   const reg = num(o.reg, "reg");
   const maxIter = o.maxIter === undefined ? 1000 : u32(o.maxIter, "maxIter", 0);
   const tol = o.tol === undefined ? 1e-9 : num(o.tol, "tol");
@@ -705,7 +709,7 @@ const unpackMatching = (out: Float64Array): DiagramMatching => ({ distance: out[
  */
 export function diagramWasserstein(D: Vec, E: Vec, opts: DiagramWassersteinOptions): DiagramMatching {
   need();
-  const o = options<DiagramWassersteinOptions>(opts, "opts");
+  const o = options<DiagramWassersteinOptions>(opts, "opts", "diagramWasserstein", ["order", "internalP"]);
   const order = num(o.order, "order");
   const internalP = o.internalP === undefined ? Infinity : num(o.internalP, "internalP");
   return unpackMatching(raw.persistence_wasserstein(f64(D, "D"), f64(E, "E"), order, internalP));

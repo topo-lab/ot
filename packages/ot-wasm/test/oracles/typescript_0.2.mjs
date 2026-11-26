@@ -51,7 +51,7 @@ export function emdVerify(a, b, M, result, opts) {
   vec(a, "a");
   vec(b, "b");
   vec(M, "M");
-  const o = options(opts, "opts");
+  const o = options(opts, "opts", "emdVerify", ["tol"]);
   const tol = o.tol === undefined ? 1e-9 : num(o.tol, "tol");
   if (!(tol >= 0) || !Number.isFinite(tol)) throw new RangeError(`tol must be finite and non-negative, got ${tol}`);
   if (result === null || typeof result !== "object") throw new TypeError(`result must be an emd result, got ${kind(result)}`);
@@ -115,7 +115,7 @@ function violation(a, b, M, r, tol, mass, scale) {
 export function randomDirections(count, d, opts, log = Math.log) {
   u32(count, "count", 1);
   u32(d, "d", 1);
-  const o = options(opts, "opts");
+  const o = options(opts, "opts", "randomDirections", ["seed"]);
   const seed = o.seed === undefined ? 1 : num(o.seed, "seed");
   if (!Number.isSafeInteger(seed)) throw new RangeError(`seed must be a safe integer, got ${seed}`);
   if (count * d > 0x7fffffff) throw new RangeError(`count · d must be at most 2147483647, got ${count} · ${d}`);

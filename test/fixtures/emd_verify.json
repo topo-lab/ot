@@ -67368,8 +67368,8 @@
     ]
    },
    "expected": {
-    "throws": "RangeError",
-    "message": "a: weights must be finite and non-negative with a positive finite total"
+    "throws": "TypeError",
+    "message": "a[0] must be a number, got string 0.26563179020216526"
    }
   },
   {
@@ -67461,8 +67461,8 @@
     ]
    },
    "expected": {
-    "throws": "RangeError",
-    "message": "a: weights must be finite and non-negative with a positive finite total"
+    "throws": "TypeError",
+    "message": "a[0] must be a number, got null"
    }
   },
   {
@@ -67554,8 +67554,8 @@
     ]
    },
    "expected": {
-    "throws": "RangeError",
-    "message": "M: cost matrix must be finite"
+    "throws": "TypeError",
+    "message": "M[0] must be a number, got string 0.705484704580158"
    }
   }
  ]

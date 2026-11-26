@@ -18,25 +18,72 @@ export interface PointCloud {
 /** Largest value of an integer control: the wasm boundary takes u32. */
 export const U32_MAX = 0xffffffff;
 
+/** `%TypedArray%.prototype[Symbol.toStringTag]`: a typed array's own name, from any realm; `undefined` for anything else. */
+const typedArrayTag = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
+
+/**
+ * The kind of a typed array (`"Float64Array"`, …) whatever realm made it (a
+ * Node `vm` context, an iframe, a test runner's sandbox), where `instanceof`
+ * sees only this realm's; `undefined` for anything that is not a typed array
+ * (a `DataView` included).
+ */
+export function typedName(v: unknown): string | undefined {
+  return typedArrayTag.call(v) as string | undefined;
+}
+
 /** How a wrong value is described in a message. */
 export function kind(v: unknown): string {
   if (v === null || v === undefined) return String(v);
   if (Array.isArray(v)) return "an array";
-  if (ArrayBuffer.isView(v)) return `a ${v.constructor.name}`;
+  if (ArrayBuffer.isView(v)) return `a ${typedName(v) ?? "DataView"}`;
   return typeof v === "object" ? "an object" : `${typeof v} ${String(v)}`;
 }
 
-/** A `Float64Array` as it is, an array converted; anything else is a `TypeError`. */
+/** A `TypeError` unless every entry of the array `v` is a number (a string, `null`, a boolean or a hole is not). */
+function numbers(v: readonly unknown[], name: string): void {
+  for (let i = 0; i < v.length; i++) {
+    if (typeof v[i] !== "number") throw new TypeError(`${name}[${i}] must be a number, got ${i in v ? kind(v[i]) : "a hole"}`);
+  }
+}
+
+/** A `Float64Array` as it is, an array of numbers converted; anything else is a `TypeError`. */
 export function f64(v: unknown, name: string): Float64Array {
-  if (v instanceof Float64Array) return v;
-  if (Array.isArray(v)) return Float64Array.from(v);
+  if (typedName(v) === "Float64Array") return v as Float64Array;
+  if (Array.isArray(v)) {
+    numbers(v, name);
+    return Float64Array.from(v as number[]);
+  }
   throw new TypeError(`${name} must be a Float64Array or an array of numbers, got ${kind(v)}`);
 }
 
-/** A `Float64Array` or an array, unconverted (for callers that copy it into wasm memory themselves). */
+/** A `Float64Array` or an array of numbers, unconverted (for callers that copy it into wasm memory themselves). */
 export function vec(v: unknown, name: string): Vec {
-  if (v instanceof Float64Array || Array.isArray(v)) return v;
+  if (typedName(v) === "Float64Array") return v as Float64Array;
+  if (Array.isArray(v)) {
+    numbers(v, name);
+    return v as number[];
+  }
   throw new TypeError(`${name} must be a Float64Array or an array of numbers, got ${kind(v)}`);
+}
+
+/**
+ * The entries of an array-like of numbers as a `Float32Array` (a
+ * `Float32Array` as it is); an entry that is not a number is a `TypeError`.
+ */
+export function f32(v: unknown, name: string): Float32Array {
+  const t = typedName(v);
+  if (t === "Float32Array") return v as Float32Array;
+  if (t !== undefined && !t.startsWith("Big")) return Float32Array.from(v as ArrayLike<number>);
+  if (v === null || typeof v !== "object" || typeof (v as ArrayLike<unknown>).length !== "number" || ArrayBuffer.isView(v))
+    throw new TypeError(`${name} must be an array of numbers or a typed array, got ${kind(v)}`);
+  const a = v as ArrayLike<unknown>;
+  const out = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    if (typeof x !== "number") throw new TypeError(`${name}[${i}] must be a number, got ${i in (a as object) ? kind(x) : "a hole"}`);
+    out[i] = x;
+  }
+  return out;
 }
 
 /** A number (any value; ranges are the engine's to check). */
@@ -66,16 +113,26 @@ export function oneOf<T extends string>(v: unknown, name: string, allowed: reado
   return v as T;
 }
 
-/** An options object (`undefined` reads as `{}`). */
-export function options<T extends object>(v: unknown, name: string): Partial<T> {
+/**
+ * An options object (`undefined` reads as `{}`) of the function `fn`, whose
+ * option keys are `keys`: another own key is a `TypeError` that names it,
+ * with the known key it differs from only in case, if one does. A known
+ * key set to `undefined` reads as absent.
+ */
+export function options<T extends object>(v: unknown, name: string, fn: string, keys: readonly (keyof T & string)[]): Partial<T> {
   if (v === undefined) return {};
   if (v === null || typeof v !== "object" || Array.isArray(v)) throw new TypeError(`${name} must be an object, got ${kind(v)}`);
+  for (const k of Object.keys(v)) {
+    if ((keys as readonly string[]).includes(k)) continue;
+    const near = keys.find((q) => q.toLowerCase() === k.toLowerCase());
+    throw new TypeError(`${fn}: unknown option "${k}"${near === undefined ? "" : ` (did you mean "${near}"?)`}`);
+  }
   return v as Partial<T>;
 }
 
 /** A point cloud with at least one point; returns its number of points. */
 export function cloud(v: unknown, name: string): number {
-  if (v === null || typeof v !== "object" || !((v as PointCloud).coords instanceof Float64Array))
+  if (v === null || typeof v !== "object" || typedName((v as PointCloud).coords) !== "Float64Array")
     throw new TypeError(`${name} must be a point cloud { coords: Float64Array, d: number }, got ${kind(v)}`);
   const { coords, d } = v as PointCloud;
   u32(d, `${name}.d`, 1);

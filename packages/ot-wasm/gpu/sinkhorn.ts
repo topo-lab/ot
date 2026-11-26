@@ -204,7 +204,7 @@ export class GpuSinkhorn {
     const b = weights(problem.b, "b");
     sized(a.length, n, "a", "one weight per point of x");
     sized(b.length, m, "b", "one weight per point of y");
-    const o = options<GpuSinkhornOptions>(opts, "opts");
+    const o = options<GpuSinkhornOptions>(opts, "opts", "GpuSinkhorn.solve", ["reg", "maxIter", "tol", "epsilonScaling", "checkEvery", "levelSweeps", "regM", "omega"]);
     const reg = num(o.reg, "reg");
     // ε lives in f32 on the device: NaN, ±Infinity, a value that rounds to 0 or
     // a subnormal would make the kernels divide by zero.

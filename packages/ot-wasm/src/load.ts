@@ -3,6 +3,7 @@
  * (index.ts) and GpuMatmul's wasm path (gpu/matmul.ts).
  */
 import init, { __ot_unload, __oom_on_recover } from "../pkg/ot_wasm.js";
+import { typedName } from "./check.js";
 
 /**
  * A compiled `WebAssembly.Module` where the environment's types declare one
@@ -18,7 +19,8 @@ type ModuleBytes = ArrayBuffer | ArrayBufferView;
 
 /**
  * Where {@link load} reads the module from: a URL (or its string) or request,
- * a fetch `Response` (or a promise of one), the bytes, or a compiled
+ * a fetch `Response` (or a promise of one), the bytes (an `ArrayBuffer`, a
+ * typed array or a `DataView`, from any realm), or a compiled
  * `WebAssembly.Module`.
  */
 export type LoadSource =
@@ -64,14 +66,32 @@ async function nodeReadFile(): Promise<ReadFile> {
  */
 const packagedWasm = (): URL => new URL(["..", "..", "pkg", "ot_wasm_bg.wasm"].join("/"), import.meta.url);
 
+/** Whether `s` parses as an absolute URL. */
+const isUrl = (s: string): boolean => {
+  try {
+    new URL(s);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /**
- * In Node, where `fetch` does not read `file:` URLs, the bytes of a `file:`
- * source (and of the packaged binary when there is no source); anything else
- * is passed on to wasm-bindgen's loader as it is.
+ * The source as wasm-bindgen's loader takes it: the bytes of a `DataView`
+ * as a `Uint8Array` over the same memory (`WebAssembly.instantiate` takes
+ * typed arrays and `ArrayBuffer`s only); in Node, where `fetch` does not
+ * read `file:` URLs, the bytes of a `file:` source (and of the packaged
+ * binary when there is no source), and a `TypeError` for a string that is
+ * not a URL (a file path); anything else as it is.
  */
 async function resolveSource(source: LoadSource | undefined): Promise<LoadSource | undefined> {
-  if (!isNode) return source;
   const s = await source;
+  if (ArrayBuffer.isView(s) && typedName(s) === undefined) return new Uint8Array(s.buffer, s.byteOffset, s.byteLength);
+  if (!isNode) return s;
+  if (typeof s === "string" && !s.startsWith("file:") && !isUrl(s))
+    throw new TypeError(
+      `load: in Node a string source must be a URL, got "${s}"; pass a URL (for a file path, pathToFileURL(path) of node:url) or the module's bytes (for example from fs.readFile)`,
+    );
   const url = s === undefined ? packagedWasm() : s instanceof URL ? s : typeof s === "string" && s.startsWith("file:") ? new URL(s) : undefined;
   if (url === undefined || url.protocol !== "file:") return s;
   return (await nodeReadFile())(url);
@@ -93,7 +113,8 @@ const resets: (() => void)[] = [];
  * package's code (`@topolab/ot/ot.wasm`): from the file in Node, by
  * `fetch` in a browser, where bundlers that understand
  * `new URL(…, import.meta.url)` resolve it. In Node a `file:` URL (or its
- * string) is read from the file too.
+ * string) is read from the file too; a file path is not a URL and rejects
+ * with a `TypeError` (pass `pathToFileURL(path)` or the bytes).
  *
  * Calling `load` again while a load is in progress or done returns the same
  * promise and ignores `source`; a failed load is not kept, so a later call

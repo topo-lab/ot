@@ -140,7 +140,7 @@ export class GpuMatmul {
    * first if it needs a custom source).
    */
   static async create(device?: GPUDevice, options?: GpuMatmulOptions): Promise<GpuMatmul> {
-    const o = checkOptions<GpuMatmulOptions>(options, "options");
+    const o = checkOptions<GpuMatmulOptions>(options, "options", "GpuMatmul.create", ["cpuMaxFlops"]);
     if (o.cpuMaxFlops !== undefined && !(num(o.cpuMaxFlops, "cpuMaxFlops") >= 0)) throw new RangeError(`cpuMaxFlops must be ≥ 0 (or Infinity), got ${o.cpuMaxFlops}`);
     await load();
     const owns = !device;
