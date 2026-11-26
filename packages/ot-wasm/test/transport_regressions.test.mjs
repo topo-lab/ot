@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { load, wasserstein1d, slicedWasserstein, emd, emdVerify, pointCloud, pairwiseCost, sinkhorn, diagramWasserstein, diagramBottleneck } from "../dist/src/index.js";
+import { load, wasserstein1d, slicedWasserstein, emd, emdVerify, pointCloud, pairwiseCost, sinkhorn, sinkhornUnbalanced, barycenter, diagramWasserstein, diagramBottleneck } from "../dist/src/index.js";
 
 await load(readFileSync(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url)));
 
@@ -95,4 +95,27 @@ test("diagram ground distances whose squares overflow or underflow keep the dire
     const r = diagramWasserstein([0, 2 * s], [s, 3 * s], { order: 1, internalP: 3 });
     assert.ok(close(r.distance, Math.cbrt(2) * s), `scale ${s}: ${r.distance}`);
   }
+});
+
+test("sinkhornUnbalanced: a zero weight against a weight above 1 keeps cost and mass finite", () => {
+  // the saturated kernel entry of the zero-weight point times 2 · v overflowed, and 0 · ∞ = NaN
+  const r = sinkhornUnbalanced([1, 0], [0, 2], [0, 5000, 5000, 0], { reg: 1, regM: 1 });
+  assert.equal(r.converged, true);
+  assert.deepEqual([r.cost, r.mass], [0, 0]);
+  const m = sinkhornUnbalanced([0, 3], [4, 8], [61087, 0.1123, 0.0102, 8.67], { reg: 3e-4, regM: 2e-3 });
+  assert.ok(Number.isFinite(m.cost) && Number.isFinite(m.mass) && m.mass > 0);
+});
+
+test("barycenter: zero or tiny histogram weights and zero-mass bins converge", () => {
+  // a subnormal column sum of the zero-weight coupling made v = p / t overflow
+  const x = pointCloud([[0], [26.6], [-1]]);
+  const C = pairwiseCost(x, x);
+  const H = Float64Array.from([0.01, 0, 0.99, 1 / 3, 1 / 3, 1 / 3]);
+  for (const w of [[0, 1], [1e-3, 1]]) {
+    const r = barycenter(H, 3, C, w, { reg: 1 });
+    assert.ok(r.converged && r.residual <= 1e-10, `${w}: ${JSON.stringify(r)}`);
+  }
+  const z = barycenter([1, 0], 2, [0, 0, -1000, -1000], [1], { reg: 1, maxIter: 100 });
+  assert.equal(z.converged, true);
+  assert.equal(z.residual, 0);
 });

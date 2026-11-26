@@ -1,6 +1,8 @@
+use ot_core::barycenter::{barycenter, BarycenterOptions};
 use ot_core::certificate::verify;
 use ot_core::emd::{emd, EmdOptions, EmdResult};
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
+use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use ot_core::OtError;
 
 #[test]
@@ -94,4 +96,77 @@ fn one_d_rejects_unsupported_exponents_and_unrepresentable_costs() {
         sliced_wasserstein(&[0.0], &[1e154], 1, &[1.0], &[1.0], &[1.0, 1.0], 2.0),
         Ok(1e154)
     );
+}
+
+#[test]
+fn a_zero_weight_against_a_weight_above_one_keeps_the_unbalanced_statistics_finite() {
+    // The kernel entry between the zero-weight source and the target of
+    // weight 2 saturates at f64::MAX; the plan statistics multiplied it by
+    // the target's 2 · v and the zero row weight, 0 · ∞ = NaN.
+    let opts = UnbalancedOptions {
+        reg: 1.0,
+        reg_m: 1.0,
+        ..Default::default()
+    };
+    let r =
+        sinkhorn_unbalanced(&[1.0, 0.0], &[0.0, 2.0], &[0.0, 5000.0, 5000.0, 0.0], &opts).unwrap();
+    assert!(r.converged);
+    assert_eq!((r.transport_cost, r.mass), (0.0, 0.0));
+    let alone = sinkhorn_unbalanced(&[1.0], &[2.0], &[5000.0], &opts).unwrap();
+    assert_eq!((alone.transport_cost, alone.mass), (0.0, 0.0));
+    let r = sinkhorn_unbalanced(
+        &[0.0, 3.0],
+        &[4.0, 8.0],
+        &[61087.0, 0.1123, 0.0102, 8.67],
+        &UnbalancedOptions {
+            reg: 3e-4,
+            reg_m: 2e-3,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(r.transport_cost.is_finite() && r.mass.is_finite() && r.mass > 0.0);
+    // the plan of a zero-weight point is 0 where its kernel overflows
+    assert!(r
+        .plan(
+            &[0.0, 3.0],
+            &[4.0, 8.0],
+            &[61087.0, 0.1123, 0.0102, 8.67],
+            3e-4
+        )
+        .iter()
+        .all(|x| x.is_finite()));
+}
+
+#[test]
+fn barycenters_with_zero_or_tiny_weights_and_zero_mass_bins_converge() {
+    // Points 0, 26.6 and -1 on the line: the first histogram's middle bin is
+    // empty and e^{-707.56} away from its mass, so a column sum of its
+    // coupling is subnormal and v = p / t overflowed; +∞ then reached the
+    // potentials and every later iteration was NaN.
+    let x: [f64; 3] = [0.0, 26.6, -1.0];
+    let c: Vec<f64> = (0..9).map(|e| (x[e / 3] - x[e % 3]).powi(2)).collect();
+    let h = [0.01, 0.0, 0.99, 1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0];
+    let opts = BarycenterOptions {
+        reg: 1.0,
+        ..Default::default()
+    };
+    for w in [[0.0, 1.0], [1e-3, 1.0]] {
+        let r = barycenter(&h, 3, &c, &w, &opts).unwrap();
+        assert!(r.converged && r.residual <= 1e-10, "{w:?}: {r:?}");
+    }
+    // a zero-mass row whose kernel sum overflows: its error is 0, not 0 · ∞
+    let r = barycenter(
+        &[1.0, 0.0],
+        2,
+        &[0.0, 0.0, -1000.0, -1000.0],
+        &[1.0],
+        &BarycenterOptions {
+            reg: 1.0,
+            max_iter: 100,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(r.converged && r.residual == 0.0, "{r:?}");
 }

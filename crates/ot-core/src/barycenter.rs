@@ -485,7 +485,9 @@ impl<'a> KernelIbp<'a> {
             let t = &mut self.t[r.clone()];
             let mut rows = 0.0;
             let ok = kern.fused(&self.v[r], t, |i, s| {
-                rows += (u[i] * s - b[i]).abs();
+                // s saturates at f64::MAX: a zero-mass row (u_i = 0) adds
+                // b_i = 0 where its sum overflows (0 · ∞ would be NaN)
+                rows += (u[i] * s.min(f64::MAX) - b[i]).abs();
                 if b[i] > 0.0 {
                     if !(s > 0.0 && s.is_finite()) {
                         return None;
@@ -496,7 +498,9 @@ impl<'a> KernelIbp<'a> {
                 }
                 Some(u[i])
             });
-            if !ok || !t.iter().all(|&x| x > 0.0 && x.is_finite()) {
+            // a subnormal column sum would overflow v = p / t: the
+            // log-domain iteration takes that step instead
+            if !ok || !t.iter().all(|&x| x >= f64::MIN_POSITIVE && x.is_finite()) {
                 return None;
             }
             worst = max_or_nan(worst, rows);
@@ -575,7 +579,8 @@ impl<'a> KernelIbp<'a> {
             let mut rows = 0.0;
             for i in 0..n {
                 let row = kern.row(i);
-                rows += (u[i] * fastmath::dot(row, v) - b[i]).abs();
+                // a zero-mass row (u_i = 0) adds b_i = 0 where its sum overflows
+                rows += (u[i] * fastmath::dot(row, v).min(f64::MAX) - b[i]).abs();
                 for (c, &x) in col.iter_mut().zip(row) {
                     *c += u[i] * x;
                 }

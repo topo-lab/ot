@@ -397,6 +397,11 @@ pub(crate) fn plan_stats(
     let mut err = 0.0;
     let mut mass = 0.0;
     for i in 0..a.len() {
+        // the row of a zero weight is 0 and adds nothing, also where K̂
+        // saturates against a weight above 1 (0 · ∞ would be NaN)
+        if a[i] == 0.0 {
+            continue;
+        }
         let au = a[i] * u[i];
         let row = k.row(i);
         let c = &cost[i * m..(i + 1) * m];

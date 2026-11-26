@@ -109,18 +109,10 @@ pub struct UnbalancedResult {
 }
 
 impl UnbalancedResult {
-    /// Materialise the dense plan.
+    /// Materialise the dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)`
+    /// (an entry of a zero-weight point is 0).
     pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Vec<f64> {
-        let n = a.len();
-        let m = b.len();
-        let mut p = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64);
-        for i in 0..n {
-            for j in 0..m {
-                p[i * m + j] =
-                    a[i] * b[j] * ((self.f[i] + self.g[j] - cost[i * m + j]) / reg).exp();
-            }
-        }
-        p
+        crate::sinkhorn::plan_from_potentials(a, b, cost, &self.f, &self.g, reg)
     }
 }
 
