@@ -5,14 +5,14 @@
 // register last written by movhlps/vmovhlps or by a VEX vector load (vmovdqu)
 // gets the value the register held before. V8 emits those for
 // f64x2.extract_lane (lane 1, and a lane-0 read of a loaded or reloaded v128).
-// @topolab/tda computed wrong 4D Čech radii there without an error. ot-wasm's module had 191 such reads (96 lane
+// @topolab/tda computed wrong 4D Čech radii there without an error. @topolab/ot's module had 191 such reads (96 lane
 // 0, 95 lane 1) in Sinkhorn, unbalanced, barycenter, EMD, Gromov-Wasserstein
 // and the cost code; no wrong value was observed from it under Rosetta for
 // Linux (1,662 API cases compared bit for bit with arm64, Node 22 and 24,
 // Liftoff and TurboFan), which depends on V8's register allocation, so there
 // is no known-answer case here. scripts/build_wasm.sh rewrites every
 // f64x2.extract_lane k into i64x2.extract_lane k; f64.reinterpret_i64
-// (scripts/f64_lane_reads.mjs, copied from tda-wasm), which V8 moves through
+// (scripts/f64_lane_reads.mjs, copied from tda), which V8 moves through
 // a general-purpose register: the same bits on every engine.
 //
 // This file checks: the shipped module has no floating-point lane read left;

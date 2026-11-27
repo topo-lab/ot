@@ -105,6 +105,16 @@ pub fn log(x: f64) -> f64 {
 mod tests {
     use super::*;
 
+    /// musl sums the low part left to right: `lo + r2 * A[0] + r * r2 *
+    /// (...) + hi`. On this argument the grouping `lo + (r2 * A[0] + ...) +
+    /// hi` rounds the other way:
+    /// musl's result is 0.503 ulp from log(x), the variant's 0.497.
+    #[test]
+    fn the_low_part_is_summed_left_to_right() {
+        let x = f64::from_bits(0x3ff6_8395_977c_4424);
+        assert_eq!(log(x).to_bits(), 0x3fd5_dbee_f972_ff78);
+    }
+
     #[test]
     fn the_constants_are_musls() {
         assert_eq!(LO, asuint64(1.0 - 2f64.powi(-4)));

@@ -2,8 +2,8 @@
 // diagramWasserstein on a grid of orders (1 to 3) and ground metrics (L1 to
 // L-infinity): the distance bit for bit and the same matching. Every result
 // calls pow (the final root at least). The fixture was recorded by scripts/record_diagram_bits.sh
-// from tda-wasm's copy of ot-core's persistence.rs, whose pow is musl's (the
-// libm of tda-wasm's Emscripten module); crates/ot-core/tests/diagram_bits.rs
+// from tda's copy of ot-core's persistence.rs, whose pow is musl's (the
+// libm of tda's Emscripten module); crates/ot-core/tests/diagram_bits.rs
 // checks the same fixture natively.
 import { test } from "node:test";
 import assert from "node:assert/strict";

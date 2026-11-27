@@ -6,6 +6,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { check } from "../../../scripts/sync-f64-lane-reads.mjs";
 
-test("the lane-read rewriter and its probe match the tda-wasm files recorded in f64_lane_reads.UPSTREAM.json", () => {
+test("the lane-read rewriter and its probe match the tda files recorded in f64_lane_reads.UPSTREAM.json", () => {
   assert.deepEqual(check(), []);
 });

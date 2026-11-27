@@ -34,6 +34,50 @@ pub fn excess_bytes<T>(count: u64) -> Option<u64> {
 #[cfg(target_arch = "wasm32")]
 static CAPACITY: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
 
+/// Whether a panic's payload is the standard library's "capacity overflow":
+/// a buffer whose size has no `Layout` on the target (on wasm32, more than
+/// 2,147,483,647 bytes), refused before the allocator sees it.
+pub fn capacity_overflow(payload: &(dyn core::any::Any + Send)) -> bool {
+    const MESSAGE: &str = "capacity overflow";
+    payload
+        .downcast_ref::<&str>()
+        .is_some_and(|m| *m == MESSAGE)
+        || payload
+            .downcast_ref::<String>()
+            .is_some_and(|m| m == MESSAGE)
+}
+
+/// Installs, once, the panic hook that reports a [`capacity_overflow`]
+/// panic, a buffer grown past the ceiling on a path whose size is not
+/// checked, in the capacity record, as a refusal of at least 2^31 bytes
+/// with alignment 0 (size not known) in the current phase: the host then
+/// reports it as it reports a checked refusal. Any other panic leaves the
+/// record empty. A module calls this on entry to every export.
+#[cfg(target_arch = "wasm32")]
+#[inline(always)]
+pub fn install_capacity_hook() {
+    // Unshared wasm runs one thread: a flag is enough (and, unlike
+    // `Once::call_once`, puts no caller location into the module).
+    static INSTALLED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+    if !INSTALLED.swap(true, Ordering::Relaxed) {
+        std::panic::set_hook(Box::new(|info| {
+            if capacity_overflow(info.payload()) {
+                record_capacity_overflow();
+            }
+        }));
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[cold]
+fn record_capacity_overflow() {
+    CAPACITY[0].store(1 << 31, Ordering::Relaxed);
+    CAPACITY[1].store(0, Ordering::Relaxed);
+    CAPACITY[2].store(0, Ordering::Relaxed);
+    CAPACITY[3].store(get(), Ordering::Relaxed);
+    CAPACITY[4].store(core::arch::wasm32::memory_size::<0>(), Ordering::Relaxed);
+}
+
 /// Separate record for Layout refusals: byte low/high words, alignment, phase, pages.
 #[cfg(target_arch = "wasm32")]
 pub fn capacity_record() -> *const AtomicUsize {
@@ -42,7 +86,7 @@ pub fn capacity_record() -> *const AtomicUsize {
 
 /// Refuse before narrowing a capacity or entering Vec's capacity-overflow panic.
 #[cfg(target_arch = "wasm32")]
-#[inline(never)]
+#[inline(always)]
 pub fn checked_count<T>(count: u64) -> usize {
     if let Some(bytes) = excess_bytes::<T>(count) {
         refuse(bytes, core::mem::align_of::<T>());
@@ -201,4 +245,34 @@ macro_rules! capacity_collect {
 pub fn collect<T>(iterator: impl Iterator<Item = T>) -> Vec<T> {
     checked_count::<T>(iterator.size_hint().0 as u64);
     iterator.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::capacity_overflow;
+
+    /// The panic of a buffer too large to lay out is told apart from every
+    /// other panic.
+    #[test]
+    fn a_capacity_overflow_panic_is_told_apart() {
+        let caught = |f: fn() -> usize| std::panic::catch_unwind(f).unwrap_err();
+        let reserved = caught(|| Vec::<u64>::with_capacity(usize::MAX).len());
+        let grown = caught(|| {
+            let mut v = vec![0u32; 4];
+            v.reserve(usize::MAX - 2);
+            v.len()
+        });
+        let repeated = caught(|| vec![0u16; usize::MAX].len());
+        for payload in [&reserved, &grown, &repeated] {
+            assert!(capacity_overflow(payload.as_ref()));
+        }
+        let index = caught(|| {
+            let v: Vec<u8> = Vec::new();
+            v[std::hint::black_box(1)] as usize
+        });
+        assert!(!capacity_overflow(index.as_ref()));
+        assert!(!capacity_overflow(
+            caught(|| panic!("capacity overflows")).as_ref()
+        ));
+    }
 }

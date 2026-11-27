@@ -38,10 +38,15 @@ const TILE_COLS = 64;
 /**
  * Products of at most this many floating-point operations (2·n·k·m, summed
  * over a chain) run in wasm: the default crossover, at square matrices of
- * n = 180, a little below where the two paths took the same time on the
- * machine they were measured on (an Apple M2 Ultra in Chrome).
+ * n = 200, a little below where the two paths of `multiply` took the same
+ * time (about 2·212³ flops; at 2·200³ the wasm path took 0.41 ms and the GPU
+ * path 0.44 to 0.50). Measured on 2026-11-27 on an Apple M2 Ultra in
+ * Chromium 156 on Metal, A/B interleaved, at a 1-minute load average of 11
+ * to 14, with the wasm of 4b56b1c and of 5211c22: the tiles past the last
+ * full panel moved the crossover of sizes that 16 does not divide from
+ * about 2·190³; sizes that 16 divides cross at about 2·224³ with either.
  */
-const CPU_MAX_FLOPS = 2 * 180 ** 3;
+const CPU_MAX_FLOPS = 2 * 200 ** 3;
 
 /** Usage of matrix buffers (a function: GPUBufferUsage does not exist where WebGPU does not, e.g. Node). */
 const storage = (): number => GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
@@ -112,7 +117,7 @@ function disposeThis(this: { dispose(): void }): void {
 export interface GpuMatmulOptions {
   /**
    * Products of at most this many floating-point operations (2·n·k·m) run in
-   * wasm instead of on the GPU. Default: the measured crossover, 2·180³.
+   * wasm instead of on the GPU. Default: the measured crossover, 2·200³.
    * 0 sends every product to the GPU, `Infinity` every product to wasm.
    */
   cpuMaxFlops?: number;
@@ -386,8 +391,9 @@ export class GpuMatmul {
     for (const s of sizes) if (s > dev.limits.maxStorageBufferBindingSize) throw new RangeError("a matrix exceeds the device's storage binding limit");
     // every product's grid, checked before the staging buffer is touched
     for (let i = 1; i < shapes.length; i++) this.groups(shapes[0][0], shapes[i][1]);
-    // Inputs go through one staging buffer, written while mapped (faster than
-    // queue.writeBuffer for large inputs).
+    // Inputs go through one staging buffer, reused across calls and written
+    // while mapped, so each input is written once, straight into memory the
+    // GPU copies from (queue.writeBuffer would take a copy of it first).
     if (!this.staging || this.staging.size < total) {
       this.staging?.destroy();
       this.staging = dev.createBuffer({ size: Math.max(16, Math.ceil(total / 16) * 16), usage: GPUBufferUsage.MAP_WRITE | GPUBufferUsage.COPY_SRC, mappedAtCreation: true });

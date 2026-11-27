@@ -41,7 +41,7 @@ const result = await mm.read(abc); // a host copy, after every product queued be
 | `sync()`                                     | Resolves when every product submitted so far has run on the GPU.                                                                                                                            |
 | `dispose()`                                  | Frees the pooled device buffers, and destroys the device if `create` made it (every matrix on it goes with it). Every later call throws or rejects, `sync()` and calls still waiting included; calling it again does nothing. Works with `using`. |
 
-`cpuMaxFlops` defaults to the measured crossover, 2·180³; 0 sends every product to the GPU and `Infinity` every product to wasm. Calls with host arrays run one at a time, because they share pooled buffers.
+`cpuMaxFlops` defaults to the measured crossover, 2·200³; 0 sends every product to the GPU and `Infinity` every product to wasm. Calls with host arrays run one at a time, because they share pooled buffers.
 
 ## `GpuMatrix`
 

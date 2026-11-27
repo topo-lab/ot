@@ -5,23 +5,23 @@
 # that topolab OT's diagramWasserstein can be held to them bit for bit
 # (it links the same musl pow, crates/musl-math).
 #
-#   scripts/record_diagram_bits.sh <tda-wasm checkout> [ref] [--out file]
+#   scripts/record_diagram_bits.sh <tda checkout> [ref] [--out file]
 #
-# Oracle: tda-wasm's rust/ot-diagram at <ref> (default origin/main), the copy
+# Oracle: tda's rust/ot-diagram at <ref> (default origin/main), the copy
 # of ot-core's persistence.rs whose four pow calls are musl_math::pow (its
-# port of the musl pow that tda-wasm's Emscripten module links), built
+# port of the musl pow that tda's Emscripten module links), built
 # natively. musl-math gives the same bits natively and on wasm32 (its oracle),
-# so these are the bits of tda-wasm's shipped module.
+# so these are the bits of tda's shipped module.
 #
 # Inputs:
-#   - engine_routing: the distance cases of tda-wasm's
+#   - engine_routing: the distance cases of tda's
 #     test/fixtures/engine_routing/inputs.mjs that its tests run at order 1.5,
 #     all dimensions together and each dimension alone, as that test passes
 #     them (birth, death per point, in list order);
-#   - python_oracles: two diagram pairs of tda-wasm's
+#   - python_oracles: two diagram pairs of tda's
 #     test/fixtures/python_oracles.json (run at order 3 there), written below;
 #   - crafted: one pair whose order-2 root tells musl's pow(x, 0.5) from sqrt;
-#   - persistence: the cases of ot-wasm's test/fixtures/persistence.json with
+#   - persistence: the cases of ot's test/fixtures/persistence.json with
 #     at most 60 points per diagram.
 # Orders 1, 1.5, 2, 2.5, 3 and ground metrics L_1, L_1.063, L_1.5, L_2, L_3,
 # L_inf, all 30 pairs. persistence.rs calls pow for the final root
@@ -34,7 +34,7 @@
 #
 # There are seven calls where the
 # wasm-bindgen build's f64::powf (compiler_builtins' libm) gave other bits than
-# tda-wasm's Emscripten build; each is a result here and the script checks
+# tda's Emscripten build; each is a result here and the script checks
 # that the recorded value is the Emscripten value printed there.
 #
 # Needs git, node and cargo; writes only the fixture (and a temporary
@@ -50,14 +50,14 @@ while [ $# -gt 0 ]; do
     *) POS+=("$1"); shift ;;
   esac
 done
-[ ${#POS[@]} -ge 1 ] || { echo "usage: scripts/record_diagram_bits.sh <tda-wasm checkout> [ref] [--out file]" >&2; exit 2; }
+[ ${#POS[@]} -ge 1 ] || { echo "usage: scripts/record_diagram_bits.sh <tda checkout> [ref] [--out file]" >&2; exit 2; }
 TDA=${POS[0]}
 REF=${POS[1]:-origin/main}
 COMMIT=$(git -C "$TDA" rev-parse "$REF^{commit}")
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/diagram-bits.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
-git -C "$TDA" archive "$COMMIT" rust/musl-math rust/ot-diagram test/fixtures/engine_routing/inputs.mjs | tar -x -C "$WORK"
+git -C "$TDA" archive "$COMMIT" rust/memory-phase rust/musl-math rust/ot-diagram test/fixtures/engine_routing/inputs.mjs | tar -x -C "$WORK"
 cp "$ROOT/rust-toolchain.toml" "$WORK/rust/"
 cat > "$WORK/rust/Cargo.toml" <<'EOF'
 [workspace]
@@ -68,7 +68,7 @@ members = ["musl-math", "ot-diagram", "recorder"]
 version = "0.0.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/topo-lab/tda-wasm"
+repository = "https://github.com/topo-lab/tda"
 authors = ["topolab"]
 rust-version = "1.85"
 EOF
@@ -154,7 +154,7 @@ for (const c of distanceCases()) {
     cases.push({ name: `engine_routing/${c.name}/H${d}`, x: pairsOf(c.a, d), y: pairsOf(c.b, d) });
   }
 }
-// tda-wasm test/fixtures/python_oracles.json, Wasserstein cases at order 3
+// tda's test/fixtures/python_oracles.json, Wasserstein cases at order 3
 // (the fingerprints 94b06e4f and 8a5f7318).
 cases.push({ name: 'python_oracles/94b06e4f',
   x: [1.5297319820744886, 2.4970569926215918, 1.7612492085055347, 4.786394640911664, 0.3552836454074877, 'inf'],
@@ -199,7 +199,7 @@ for (const [fp, name, q, value] of emscriptenPow) {
   r.emscripten_pow = fp;
 }
 const fixture = {
-  oracle: `diagramWasserstein of @topolab/tda: rust/ot-diagram of tda-wasm ${commit} (ot-core's persistence.rs with musl_math::pow, the port of Emscripten 4.0.15's musl pow), built natively (${rustc}, ${host}) by scripts/record_diagram_bits.sh on ${new Date().toISOString().slice(0, 10)}. bits: the distance's IEEE-754 bit pattern; matching: [i, j] per matched pair as the API returns it (-1 = the diagonal). emscripten_pow: the seven calls where compiler_builtins' pow (the wasm-bindgen build's f64::powf) gave other bits than tda-wasm's Emscripten build; each recorded value equals the Emscripten module's value printed there.`,
+  oracle: `diagramWasserstein of @topolab/tda: rust/ot-diagram of tda ${commit} (ot-core's persistence.rs with musl_math::pow, the port of Emscripten 4.0.15's musl pow), built natively (${rustc}, ${host}) by scripts/record_diagram_bits.sh on ${new Date().toISOString().slice(0, 10)}. bits: the distance's IEEE-754 bit pattern; matching: [i, j] per matched pair as the API returns it (-1 = the diagonal). emscripten_pow: the seven calls where compiler_builtins' pow (the wasm-bindgen build's f64::powf) gave other bits than tda's Emscripten build; each recorded value equals the Emscripten module's value printed there.`,
   cases,
 };
 fs.writeFileSync(out, JSON.stringify(fixture) + '\n');

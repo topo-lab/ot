@@ -326,15 +326,15 @@ Fields of `error.details`:
 
 | Field | Meaning |
 |---|---|
-| `function`, `phase` | The call, and the structure being built when memory ran out (`cost matrix`, `transport plan`, `input-copy`, `output-copy`, `allocator` when the exact structure is unknown). |
+| `function`, `phase` | The call, and the structure being built when memory ran out (`cost matrix`, `transport plan`, `matrix product`, `input-copy`, `output-copy`, `allocator` when the exact structure is unknown). |
 | `input`, `parameters` | The sizes and options of the failing call. |
-| `requestedBytes` | The buffer capacity that was requested (the total, on a resize). |
+| `requestedBytes` | The buffer capacity that was requested (the total, on a resize); 2,147,483,648, a lower bound, when the message says `at least`. |
 | `memoryBytes`, `committedBytes` | Linear memory committed at the failure, including free allocator space. Live usage is unknown. |
 | `limitBytes`, `allocationLimitBytes` | The module's maximum memory, and the largest single allocation (2,147,483,647 bytes). |
 | `estimatedMaxInput`, `estimateUnit`, `estimatedInputShape`, `estimateMethod` | Where a growth model exists: a rounded-down size to retry in a fresh instance, its unit, the matrix shape and how it was derived. An estimate, not a guarantee. [FIT_ESTIMATES.md](docs/FIT_ESTIMATES.md) lists the law of each function. |
 | `capacityEstimate` | A ceiling for one buffer (`maximumElements`), and for `pairwiseCost` the largest equal sample count that fits. Not a whole-input estimate. |
 | `capacityReference` | When present, the largest size a benchmark run completed at the stated uniform-data parameters. Not a universal limit. |
-| `capacityOverflow`, `alignment`, `elements`, `elementBytes` | Set when a checked size computation refused the request before the allocator was asked. |
+| `capacityOverflow`, `alignment`, `elements`, `elementBytes` | Set when the request was refused before the allocator was asked: by a checked size computation, or by Rust's standard library for a buffer whose growth is not checked (`alignment` 0). |
 
 `functionId`, `phaseId`, `recoveryMilliseconds` and `inUseBytes` (always `null`)
 are diagnostics for bug reports and are not part of the stable API.
@@ -486,7 +486,12 @@ Large up-front vector reservations, repeated buffers, resizes and known-length
 collections check their byte count before Rust builds a wasm32 layout, using
 wide arithmetic. A refusal records the requested bytes, alignment, phase and
 committed pages without allocating, and takes the same recovery path
-(`details.capacityOverflow: true`). The checked ceiling describes one buffer, not
+(`details.capacityOverflow: true`). A buffer that grows past the ceiling where
+its growth is not checked is refused by Rust's standard library before any
+allocation, without its size. A panic hook in the module records it, and it is
+reported the same way, with `details.capacityOverflow: true`, `alignment` 0 and
+`requestedBytes` 2,147,483,648, the smallest size refused; the message says
+`at least 2.00 GiB requested`. The checked ceiling describes one buffer, not
 the whole working set, and it does not promise survival of host heap exhaustion
 or an operating-system kill.
 

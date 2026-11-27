@@ -386,6 +386,6 @@ pub fn persistence_bottleneck(dgm1: &[f64], dgm2: &[f64]) -> Result<Vec<f64>, Js
 #[wasm_bindgen]
 pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<Vec<f32>, JsValue> {
     #[cfg(target_arch = "wasm32")]
-    crate::oom::enter(21, 15);
+    crate::oom::enter(21, 16);
     api::matmul_f32(a, b, n, k, m).map_err(err)
 }
