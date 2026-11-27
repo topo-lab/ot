@@ -226,7 +226,7 @@ try {
     const rand = (len) => new Float64Array(len).map(() => r() - 0.25);
     const ref = (a, b, n, k, m) => { const c = new Float64Array(n * m); for (let i = 0; i < n; i++) for (let kk = 0; kk < k; kk++) { const x = a[i * k + kk]; for (let j = 0; j < m; j++) c[i * m + j] += x * b[kk * m + j]; } return c; };
     const relErr = (g, c) => { if (g.length !== c.length) return Infinity; let e = 0, s = 0; for (let i = 0; i < c.length; i++) { e = Math.max(e, Math.abs(g[i] - c[i])); s = Math.max(s, Math.abs(c[i])); } return e / s; };
-    // [n, k, m, input kind]: wasm below 2·180³ flops, GPU above; k or m not multiples of 4 exercise the padded rows
+    // [n, k, m, input kind]: wasm below 2·200³ flops, GPU above; k or m not multiples of 4 exercise the padded rows
     for (const [n, k, m, kind] of [[64, 80, 96, "f32"], [1, 1, 1, "f32"], [37, 61, 23, "array"], [300, 257, 129, "f64"], [256, 256, 256, "f32"], [513, 70, 130, "f32"]]) {
       const a = rand(n * k), b = rand(k * m);
       const conv = (x) => (kind === "f32" ? Float32Array.from(x) : kind === "array" ? Array.from(x) : x);
@@ -235,7 +235,7 @@ try {
       const g = await mm.multiply(conv(a), conv(b), n, k, m);
       const ms = performance.now() - t0;
       const gg = await mmGpu.multiply(conv(a), conv(b), n, k, m);
-      results.push({ kind: "matmul", n, k, m, input: kind, path: 2 * n * k * m <= 2 * 180 ** 3 ? "wasm" : "gpu", relErr: relErr(g, exact), gpuRelErr: relErr(gg, exact), ms: +ms.toFixed(2) });
+      results.push({ kind: "matmul", n, k, m, input: kind, path: 2 * n * k * m <= 2 * 200 ** 3 ? "wasm" : "gpu", relErr: relErr(g, exact), gpuRelErr: relErr(gg, exact), ms: +ms.toFixed(2) });
     }
     // the GW chain D1 · P · D2ᵀ on GW-like data (distance matrices, a coupling), on the GPU and in wasm
     const n = 256, pts = (d) => ({ coords: new Float64Array(n * d).map(() => r()), d });
