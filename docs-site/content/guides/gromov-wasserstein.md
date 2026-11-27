@@ -13,7 +13,7 @@ description: Entropic Gromov–Wasserstein between two spaces given by symmetric
 
 over couplings `P` of `a` and `b` [@mémoli-2011], by a projected-gradient scheme [@peyré-cuturi-and-solomon-2016]: each outer step solves an entropic OT problem whose cost is the gradient of the objective, computed with two matrix products instead of O(n²m²) work.
 
-```ts
+```js
 import { gromovWasserstein, load, pairwiseCost, pointCloud } from "@topolab/ot";
 
 await load();
@@ -32,6 +32,7 @@ const b = [1 / 3, 1 / 3, 1 / 3];
 const gw = gromovWasserstein(C1, C2, a, b, { reg: 0.2 }); // POT's argument order
 // { cost, plan, iterations, converged, change, marginalError }
 if (!gw.converged) throw new Error(`not converged: change ${gw.change}`);
+console.log(gw.converged, gw.cost.toFixed(4)); // true, '0.1303'
 ```
 
 ## Options

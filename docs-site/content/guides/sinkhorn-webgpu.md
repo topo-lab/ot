@@ -5,18 +5,30 @@ description: GpuSinkhorn, log-domain Sinkhorn in f32 between point clouds of at 
 
 `GpuSinkhorn` solves entropic optimal transport between two point clouds on WebGPU, in f32, for the squared Euclidean cost. The cost is computed on the fly and never stored, so memory is O(n + m) instead of O(n·m). It is balanced by default and unbalanced with a finite `regM`.
 
-```ts
+```js
 import { GpuSinkhorn, pointCloud } from "@topolab/ot";
 
-if (GpuSinkhorn.available) {
-  // navigator.gpu exists; no adapter guarantee
-  const gpu = await GpuSinkhorn.create(); // or create(device) to reuse a GPUDevice
-  const r = await gpu.solve(
-    { x: pointCloud(xs), y: pointCloud(ys), a, b }, // d = x.d = y.d, from 1 to 4
-    { reg: 0.01, tol: 1e-5 },
-  );
-  // { f, g, cost, mass, marginalError, iterations, converged, timeMs }
-}
+const x = pointCloud([
+  [0, 0],
+  [1, 0],
+  [0, 1],
+]);
+const y = pointCloud([
+  [1, 1],
+  [2, 0],
+  [0, 2],
+]);
+const a = [1 / 3, 1 / 3, 1 / 3];
+const b = [1 / 3, 1 / 3, 1 / 3];
+
+// GpuSinkhorn.available is true when navigator.gpu exists (no adapter guarantee)
+const gpu = await GpuSinkhorn.create(); // or create(device) to reuse a GPUDevice
+const r = await gpu.solve(
+  { x, y, a, b }, // d = x.d = y.d, from 1 to 4
+  { reg: 0.05, tol: 1e-4 },
+);
+// { f, g, cost, mass, marginalError, iterations, converged, timeMs }
+console.log(r.converged, r.cost.toFixed(4));
 ```
 
 `GpuSinkhorn` does not need `load()`. It keeps no buffer between solves, so it has no `dispose`; every buffer a solve creates is destroyed on every exit path, including failures.

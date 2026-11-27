@@ -5,15 +5,33 @@ description: What emdVerify checks about an exact transport plan, what it certif
 
 `emdVerify(a, b, M, result, { tol })` checks the LP-duality certificate of an exact transport result: that the plan is feasible, that it and the dual potentials satisfy complementary slackness, and that the potentials are dual feasible, with tolerances scaled by the costs the plan moves. It runs a check in the Rust core that is separate from the solver's code, and returns `{ ok, reason }`.
 
-```ts
-import { emd, emdVerify } from "@topolab/ot";
+```js
+import { load, pointCloud, pairwiseCost, emd, emdVerify } from "@topolab/ot";
+
+await load();
+
+const x = pointCloud([
+  [0, 0],
+  [1, 0],
+  [0, 1],
+]);
+const y = pointCloud([
+  [1, 1],
+  [2, 0],
+  [0, 2],
+]);
+const a = [1 / 3, 1 / 3, 1 / 3];
+const b = [1 / 3, 1 / 3, 1 / 3];
+const M = pairwiseCost(x, y);
 
 const r = emd(a, b, M);
 const { ok, reason } = emdVerify(a, b, M, r); // tol defaults to 1e-9
 if (!ok) throw new Error(`certificate failed: ${reason}`);
+console.log(ok); // true
 
 // any { plan, cost, u, v } can be checked, for example a result from another solver
-emdVerify(a, b, M, { plan, cost, u, v }, { tol: 1e-7 });
+const { plan, cost, u, v } = r;
+console.log(emdVerify(a, b, M, { plan, cost, u, v }, { tol: 1e-7 }).ok); // true
 ```
 
 ## What is checked

@@ -5,8 +5,24 @@ description: sinkhorn, sinkhornPlan and sinkhornDivergence in f64, with their op
 
 `sinkhorn(a, b, M, options)` solves entropic optimal transport between the weights `a` (length n) and `b` (length m) for the cost matrix `M` (n × m), in f64. `a` and `b` need equal total mass (relative 1e-9); they need not sum to 1.
 
-```ts
-import { sinkhorn, sinkhornPlan } from "@topolab/ot";
+```js
+import { load, pointCloud, pairwiseCost, sinkhorn, sinkhornPlan } from "@topolab/ot";
+
+await load();
+
+const x = pointCloud([
+  [0, 0],
+  [1, 0],
+  [0, 1],
+]);
+const y = pointCloud([
+  [1, 1],
+  [2, 0],
+  [0, 2],
+]);
+const a = [1 / 3, 1 / 3, 1 / 3];
+const b = [1 / 3, 1 / 3, 1 / 3];
+const M = pairwiseCost(x, y);
 
 const r = sinkhorn(a, b, M, {
   reg: 0.05, // entropic regularisation ε > 0, in cost units; required
@@ -19,9 +35,11 @@ const r = sinkhorn(a, b, M, {
 // { f, g, cost, dualValue, marginalError, iterations, converged }
 
 if (!r.converged) throw new Error(`not converged: marginal error ${r.marginalError}`);
+console.log(r.converged, r.cost.toFixed(4)); // true, '1.3333'
 
 // the dense n×m plan P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg)
 const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
+console.log(P.length); // 9
 ```
 
 ## The algorithm
@@ -60,8 +78,23 @@ const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
 
 from the cost matrices between the supports of `a` and `b` (`MXY`, n × m), of `a` with itself (`MXX`, n × n) and of `b` with itself (`MYY`, m × m). Each `OT_ε` is the transport cost `⟨P, C⟩` of the entropic plan (not the entropic dual), matching POT's `sinkhorn2`.
 
-```ts
-import { pairwiseCost, sinkhornDivergence } from "@topolab/ot";
+```js
+import { load, pointCloud, pairwiseCost, sinkhornDivergence } from "@topolab/ot";
+
+await load();
+
+const x = pointCloud([
+  [0, 0],
+  [1, 0],
+  [0, 1],
+]);
+const y = pointCloud([
+  [1, 1],
+  [2, 0],
+  [0, 2],
+]);
+const a = [1 / 3, 1 / 3, 1 / 3];
+const b = [1 / 3, 1 / 3, 1 / 3];
 
 const { divergence, costXY, costXX, costYY, converged, marginalError, iterations } = sinkhornDivergence(
   a,
@@ -71,6 +104,7 @@ const { divergence, costXY, costXX, costYY, converged, marginalError, iterations
   pairwiseCost(y, y),
   { reg: 0.05 },
 );
+console.log(converged, divergence.toFixed(4)); // true, '1.3333'
 ```
 
 - `OT_ε` here is the transport cost `⟨P_ε, M⟩` of the entropic plan (as POT's `sinkhorn2`), not the objective with the entropy term [@feydy-et-al-2019]. Values differ from GeomLoss, and those positivity and metrisation results are not claimed for it.

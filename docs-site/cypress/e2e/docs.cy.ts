@@ -21,6 +21,15 @@ function assertNoOverflow() {
   });
 }
 
+/** Visit with the reader's live-examples choice already made (src/scripts/live-setting.ts). */
+const visitWith = (path: string, mode: "auto" | "manual", extra?: (win: Cypress.AUTWindow) => void) =>
+  cy.visit(path, {
+    onBeforeLoad: (win) => {
+      win.localStorage.setItem("topolab-docs:live-examples", mode);
+      extra?.(win);
+    },
+  });
+
 for (const vp of VIEWPORTS) {
   describe(`docs at ${vp.width}×${vp.height}`, () => {
     beforeEach(() => cy.viewport(vp.width, vp.height));
@@ -38,7 +47,7 @@ for (const vp of VIEWPORTS) {
     });
 
     it("runs the live example with the real wasm", () => {
-      cy.visit("/getting-started/");
+      visitWith("/getting-started/", "manual");
       cy.get("astro-island").should("not.have.attr", "ssr"); // hydrated
       cy.get("#run-example").scrollIntoView().contains("button", "Run example").click();
       cy.get('[data-testid="run-example-output"]', { timeout: 30000 })
@@ -61,6 +70,103 @@ for (const vp of VIEWPORTS) {
     });
   });
 }
+
+describe("live examples", () => {
+  it("run by themselves when they scroll into view, and print what the comments say", () => {
+    visitWith("/getting-started/", "auto");
+    cy.get("#run-example").scrollIntoView();
+    cy.get('[data-testid="run-example-output"]', { timeout: 30000 })
+      .should("contain.text", "emd cost         1.333333")
+      .and("contain.text", "converged        true");
+
+    visitWith("/guides/sinkhorn-cpu/", "auto");
+    cy.get(".live-ex").should("have.length", 2).first().scrollIntoView();
+    cy.get(".live-ex__out", { timeout: 30000 })
+      .first()
+      .should("contain.text", "true 1.3333")
+      .and("contain.text", "9");
+    cy.get(".live-ex__status").first().should("contain.text", "Ran in this browser in");
+    cy.get(".live-ex__toggle").first().should("have.text", "Hide output").click();
+    cy.get(".live-ex__out").first().should("not.be.visible");
+    cy.get(".live-ex__toggle").first().should("have.text", "Show output").click();
+    cy.get(".live-ex__out").first().should("be.visible");
+
+    cy.get(".live-ex").eq(1).scrollIntoView();
+    cy.get(".live-ex__out", { timeout: 30000 }).eq(1).should("contain.text", "true 1.3333");
+  });
+
+  it("load no WebAssembly with the switch off until a Run button is pressed", () => {
+    let wasm = 0;
+    cy.intercept("**/*.wasm", () => {
+      wasm++;
+    });
+    visitWith("/guides/sinkhorn-cpu/", "manual");
+    cy.get("[data-live-switch]").first().should("have.attr", "aria-pressed", "false");
+    cy.get(".live-ex").first().scrollIntoView();
+    cy.get(".live-ex").eq(1).scrollIntoView();
+    cy.wait(1000).then(() => expect(wasm).to.eq(0));
+    cy.get(".live-ex__out").first().should("not.be.visible");
+    cy.get(".live-ex__run").first().click();
+    cy.get(".live-ex__out", { timeout: 30000 }).first().should("contain.text", "true 1.3333");
+    cy.get(".live-ex__run").first().should("have.text", "Run again");
+  });
+
+  it("toggles auto-run from the header switch and saves the choice", () => {
+    visitWith("/guides/exact-ot/", "manual");
+    cy.get(".live-ex__out").first().should("not.be.visible");
+    cy.get("[data-live-switch]").filter(":visible").first().should("have.attr", "aria-pressed", "false").click();
+    cy.get("[data-live-switch]").filter(":visible").first().should("have.attr", "aria-pressed", "true");
+    cy.window().then((win) => {
+      expect(win.localStorage.getItem("topolab-docs:live-examples")).to.eq("auto");
+    });
+    cy.get(".live-ex__out", { timeout: 30000 })
+      .first()
+      .should("contain.text", "1.333333 0")
+      .and("contain.text", "[0, 4, 8]");
+  });
+
+  it("collapses the Getting started live example and computes nothing while hidden", () => {
+    visitWith("/getting-started/", "auto", (win) => {
+      win.localStorage.setItem("topolab-docs:live-figures-collapsed", "1");
+    });
+    cy.get("astro-island").should("not.have.attr", "ssr");
+    cy.get("#run-example").scrollIntoView();
+    cy.get("#run-example .run-example__toggle").should("have.text", "Show").and("have.attr", "aria-expanded", "false");
+    cy.get("#run-example .run-example__body").should("not.be.visible");
+    cy.wait(500);
+    cy.get('[data-testid="run-example-output"]').should("not.exist");
+    cy.get("#run-example .run-example__toggle").click();
+    cy.get("#run-example .run-example__toggle").should("have.text", "Hide").and("have.attr", "aria-expanded", "true");
+    cy.get('[data-testid="run-example-output"]', { timeout: 30000 }).should("contain.text", "emd cost         1.333333");
+  });
+
+  it("shows the package's WebGPU error without failing when WebGPU is unavailable", () => {
+    visitWith("/guides/sinkhorn-webgpu/", "manual");
+    cy.get(".live-ex").should("have.length", 1).and("have.attr", "data-gpu", "true");
+    cy.get(".live-ex__status").first().should("have.text", "Needs WebGPU");
+    cy.get(".live-ex__run").first().click();
+    cy.window().then(async (win) => {
+      const gpu = (win.navigator as Navigator & { gpu?: { requestAdapter?: () => Promise<unknown> } }).gpu;
+      const adapter = gpu?.requestAdapter ? await gpu.requestAdapter() : null;
+      return Boolean(adapter);
+    }).then((hasAdapter) => {
+      if (!hasAdapter) {
+        cy.get(".live-ex__out", { timeout: 30000 })
+          .first()
+          .should("be.visible")
+          .and("contain.text", "WebGPU adapter not available")
+          .and("not.have.class", "live-ex__out--error");
+        cy.get(".live-ex__status").first().should("have.text", "Needs WebGPU (not available in this browser)");
+      } else {
+        cy.get(".live-ex__out", { timeout: 30000 })
+          .first()
+          .should("be.visible")
+          .and("contain.text", "true")
+          .and("not.have.class", "live-ex__out--error");
+      }
+    });
+  });
+});
 
 describe("chrome", () => {
   it("draws no divider after the empty social-icons slot of the header", () => {

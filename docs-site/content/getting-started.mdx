@@ -126,11 +126,13 @@ const b = [1 / 3, 1 / 3, 1 / 3]; // weights of y
 const M = ot.pairwiseCost(x, y); // 3×3 squared Euclidean costs, row-major
 const exact = ot.emd(a, b, M); // exact optimal transport
 console.log(exact.cost.toFixed(6)); // '1.333333'
-console.log(ot.emdVerify(a, b, M, exact).ok); // true: the LP-duality certificate holds
+// The LP-duality certificate holds:
+console.log(ot.emdVerify(a, b, M, exact).ok); // true
 
 const soft = ot.sinkhorn(a, b, M, { reg: 0.1 }); // entropic transport
-console.log(soft.converged, soft.cost.toFixed(4)); // true '1.3334'
-console.log(soft.marginalError <= 1e-9); // true: converged means marginalError ≤ tol (default 1e-9)
+console.log(soft.converged, soft.cost.toFixed(4)); // true, '1.3334'
+// converged means marginalError ≤ tol (default 1e-9):
+console.log(soft.marginalError <= 1e-9); // true
 ```
 
 The entropic `cost` is the transport cost `⟨P, M⟩` of the entropic plan, without the entropy term: 1.3334 here against the exact 1.333333. Use `ot.sinkhornPlan(a, b, M, soft.f, soft.g, 0.1)` for the dense plan.

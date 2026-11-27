@@ -12,9 +12,9 @@ await ot.load();
 
 const D = [0, 1, 0.2, 0.5]; // two pairs: (0, 1) and (0.2, 0.5)
 const E = [0, 0.8, 0.3, 0.6];
-ot.diagramWasserstein(D, E, { order: 2 }).distance.toFixed(6); // '0.223607'
-ot.diagramBottleneck(D, E).distance.toFixed(6); // '0.200000'
-ot.diagramBottleneck(D, E).matching; // Int32Array [0, 0, 1, -1, -1, 1]
+console.log(ot.diagramWasserstein(D, E, { order: 2 }).distance.toFixed(6)); // '0.223607'
+console.log(ot.diagramBottleneck(D, E).distance.toFixed(6)); // '0.200000'
+console.log(ot.diagramBottleneck(D, E).matching); // [0, 0, 1, -1, -1, 1]
 ```
 
 ## Input

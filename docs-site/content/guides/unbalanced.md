@@ -9,14 +9,24 @@ description: sinkhornUnbalanced, entropic transport with KL penalties on the mar
 
 with `ε = reg` and `ρ = regM` (POT's `reg_m`). `regM` sets how expensive it is to create or destroy mass rather than move it. The solver is the unbalanced scaling algorithm [@chizat-et-al-2018]: the balanced log-domain update damped by ρ / (ρ + ε), on the same stabilised kernel as `sinkhorn`, over-relaxed.
 
-```ts
-import { sinkhornUnbalanced, sinkhornPlan } from "@topolab/ot";
+```js
+import { load, pointCloud, pairwiseCost, sinkhornUnbalanced, sinkhornPlan } from "@topolab/ot";
+
+await load();
+
+const x = pointCloud([[0], [1]]);
+const y = pointCloud([[0.2], [1.2]]);
+const a = [0.6, 0.4]; // total mass 1.0
+const b = [0.5, 0.3]; // total mass 0.8
+const M = pairwiseCost(x, y);
 
 const r = sinkhornUnbalanced(a, b, M, { reg: 0.05, regM: 1.0 });
 // { f, g, cost, mass, iterations, converged }
+console.log(r.converged, r.cost.toFixed(4), r.mass.toFixed(4)); // true, '0.0344', '0.8604'
 
 // the dense plan, from the same potentials
 const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
+console.log(P.length); // 4
 ```
 
 ## Options

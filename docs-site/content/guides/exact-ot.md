@@ -5,7 +5,7 @@ description: The transportation LP by network simplex, with square equal-mass pr
 
 `emd(a, b, M, { maxPivots })` solves the transportation LP exactly: the minimum of `⟨P, M⟩` over the plans `P ≥ 0` whose row sums are `a` and column sums are `b`. It works at any cost scale and returns the plan, its cost and the dual potentials.
 
-```ts
+```js
 import { load, pointCloud, pairwiseCost, emd, emdVerify } from "@topolab/ot";
 
 await load();
@@ -26,12 +26,14 @@ const M = pairwiseCost(x, y);
 
 const r = emd(a, b, M);
 // { cost, pivots, support, mass, u, v, plan }
-r.cost; // 1.3333333333333333
-r.pivots; // 0: n = m with equal weights, solved as an assignment
-r.support; // Uint32Array [0, 4, 8]: flat indices i·m + j of the non-zero entries
+// pivots is 0: n = m with equal weights, solved as an assignment
+console.log(r.cost.toFixed(6), r.pivots); // '1.333333', 0
+// flat indices i·m + j of the non-zero entries
+console.log(r.support); // [0, 4, 8]
 
 const { ok, reason } = emdVerify(a, b, M, r); // LP-duality certificate, tol 1e-9 by default
 if (!ok) throw new Error(`emd result failed certification: ${reason}`);
+console.log(ok); // true
 ```
 
 ## Two algorithms, one result

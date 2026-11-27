@@ -9,23 +9,31 @@ description: GpuMatmul and GpuMatrix from @topolab/ot/experimental, f32 matrix p
 
 `GpuMatmul` computes f32 matrix products on WebGPU, the building block of a Gromov–Wasserstein gradient. Products of at most `cpuMaxFlops` floating-point operations (2·n·k·m) run in wasm instead, where the GPU round trip would dominate; matrices can stay on the GPU between products.
 
-```ts
+```js
 import { GpuMatmul } from "@topolab/ot/experimental";
 
-// a new device, destroyed by dispose() at the end of the block; create() also loads
+// a new device, destroyed by dispose() below (or `using` where supported); create() also loads
 // the wasm module for small products (call load(source) first for a custom source)
-using mm = await GpuMatmul.create();
+const mm = await GpuMatmul.create();
+try {
+  // host arrays in, host array out: C = A · B, A 2×2, B 2×2, row-major
+  const A = [1, 2, 3, 4];
+  const B = [5, 6, 7, 8];
+  const D = [1, 0, 0, 1];
+  const C = await mm.multiply(A, B, 2, 2, 2); // Float32Array
+  console.log(C); // [19, 22, 43, 50]
 
-// host arrays in, host array out: C = A · B, A n×k, B k×m, row-major
-const C = await mm.multiply(A, B, n, k, m); // Float32Array
-
-// resident matrices: the intermediate stays on the device
-using a = mm.upload(A, n, k);
-using b = mm.upload(B, k, m);
-using c = mm.upload(D, m, p);
-using ab = mm.product(a, b); // queued, not awaited
-using abc = mm.product(ab, c); // usable in further products at once
-const result = await mm.read(abc); // a host copy, after every product queued before it
+  // resident matrices: the intermediate stays on the device
+  const a = mm.upload(A, 2, 2);
+  const b = mm.upload(B, 2, 2);
+  const c = mm.upload(D, 2, 2);
+  const ab = mm.product(a, b); // queued, not awaited
+  const abc = mm.product(ab, c); // usable in further products at once
+  const result = await mm.read(abc); // a host copy, after every product queued before it
+  console.log(result); // [19, 22, 43, 50]
+} finally {
+  mm.dispose();
+}
 ```
 
 ## `GpuMatmul`
