@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { figuresCollapsed, liveMode, onLiveMode, setFiguresCollapsed, whenVisible } from "../scripts/live-setting";
+import {
+  figuresCollapsed,
+  liveMode,
+  onLiveMode,
+  setFiguresCollapsed,
+  whenVisible,
+} from "../scripts/live-setting";
 import "./run-example.css";
 
 const STRINGS = {
@@ -7,14 +13,15 @@ const STRINGS = {
   headerPrefix: "live:",
   headerFn: "emd & sinkhorn",
   pkgName: "@topolab/ot",
-  hide: "Hide",
-  show: "Show",
+  hideLabel: "Hide example",
+  showLabel: "Show example",
   run: "Run example",
   runAgain: "Run again",
   running: "Running…",
   tryAgain: "Try again",
   statusRunning: "Loading the module and computing…",
-  statusDone: (ms: number) => `Ran in this browser in ${ms < 1 ? ms.toFixed(2) : ms.toFixed(1)} ms`,
+  statusDone: (ms: number) =>
+    `Ran in this browser in ${ms < 1 ? ms.toFixed(2) : ms.toFixed(1)} ms`,
   statusError: "Threw an error",
   statusIdle: "Loads the WebAssembly module on the first run.",
   exploreLink: "Explore with your own points",
@@ -40,7 +47,9 @@ function useHydrated(): boolean {
  */
 export default function RunExample() {
   const hydrated = useHydrated();
-  const [status, setStatus] = useState<"idle" | "running" | "done" | "error">("idle");
+  const [status, setStatus] = useState<"idle" | "running" | "done" | "error">(
+    "idle",
+  );
   const [output, setOutput] = useState("");
   const [version, setVersion] = useState("");
   const [elapsedMs, setElapsedMs] = useState<number | null>(null);
@@ -58,7 +67,10 @@ export default function RunExample() {
     const arm = (mode: string) => {
       cancelRef.current();
       cancelRef.current =
-        mode === "auto" && root.current && !figuresCollapsed() && !hasRunRef.current
+        mode === "auto" &&
+        root.current &&
+        !figuresCollapsed() &&
+        !hasRunRef.current
           ? whenVisible(root.current, () => void run())
           : () => {};
     };
@@ -141,17 +153,27 @@ export default function RunExample() {
           : STRINGS.statusIdle;
 
   return (
-    <section id="run-example" aria-label={STRINGS.regionLabel} className="not-content run-example" ref={root}>
+    <section
+      id="run-example"
+      aria-label={STRINGS.regionLabel}
+      className="not-content run-example"
+      ref={root}
+    >
       <div className="run-example__bar-top">
         <span>
-          {STRINGS.headerPrefix} <span className="run-example__id">{STRINGS.headerFn}</span>
+          {STRINGS.headerPrefix}{" "}
+          <span className="run-example__id">{STRINGS.headerFn}</span>
         </span>
         <span className="run-example__right">
-          <span className="run-example__id">{version ? `${STRINGS.pkgName} ${version}` : STRINGS.pkgName}</span>
+          <span className="run-example__id">
+            {version ? `${STRINGS.pkgName} ${version}` : STRINGS.pkgName}
+          </span>
           <button
             type="button"
             className="run-example__toggle"
             aria-expanded={!collapsed}
+            aria-label={collapsed ? STRINGS.showLabel : STRINGS.hideLabel}
+            title={collapsed ? STRINGS.showLabel : STRINGS.hideLabel}
             onClick={() => {
               const next = !collapsed;
               setCollapsed(next);
@@ -163,7 +185,23 @@ export default function RunExample() {
               }
             }}
           >
-            {collapsed ? STRINGS.show : STRINGS.hide}
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              style={{
+                width: 18,
+                height: 18,
+                fill: "none",
+                stroke: "currentColor",
+                strokeWidth: 2,
+                strokeLinecap: "round",
+                strokeLinejoin: "round",
+              }}
+            >
+              <rect width="18" height="18" x="3" y="3" rx="2" />
+              <path d="M8 12h8" />
+              {collapsed ? <path d="M12 8v8" /> : null}
+            </svg>
           </button>
         </span>
       </div>
@@ -187,7 +225,11 @@ export default function RunExample() {
         {output ? (
           <pre
             data-testid="run-example-output"
-            className={status === "error" ? "run-example__output run-example__output--error" : "run-example__output"}
+            className={
+              status === "error"
+                ? "run-example__output run-example__output--error"
+                : "run-example__output"
+            }
             tabIndex={0}
             role={status === "error" ? "alert" : "region"}
             aria-label={STRINGS.outputLabel}

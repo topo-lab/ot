@@ -58,7 +58,10 @@ export function codeBlockNames() {
         if (!pre) return;
         const langId = codeBlock.language || "text";
         const lang = LANGUAGE[langId] ?? langId;
-        const title = typeof codeBlock.props?.title === "string" ? codeBlock.props.title.trim() : "";
+        const title =
+          typeof codeBlock.props?.title === "string"
+            ? codeBlock.props.title.trim()
+            : "";
         const base = title ? `${title} (${lang})` : `${lang} code`;
         pre.properties ??= {};
         pre.properties.ariaLabel = nextLabel(codeBlock, base);

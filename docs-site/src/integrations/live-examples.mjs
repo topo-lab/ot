@@ -56,7 +56,9 @@ export function runnableBlocks(text) {
 /** A block as a module whose default export runs it with the console it is given. */
 export function moduleOf(code) {
   const lines = code.split("\n");
-  const imports = lines.filter((l) => /^import .* from ["'][^"']+["'];?\s*$/.test(l));
+  const imports = lines.filter((l) =>
+    /^import .* from ["'][^"']+["'];?\s*$/.test(l),
+  );
   const body = lines.filter((l) => !imports.includes(l));
   return `${imports.join("\n")}\nexport default async function (console) {\n${body.join("\n")}\n}\n`;
 }
@@ -78,7 +80,10 @@ export function allBlocks(contentDir) {
   const byId = new Map();
   for (const file of docsFiles(contentDir)) {
     for (const b of runnableBlocks(fs.readFileSync(file, "utf8"))) {
-      byId.set(blockId(b.code), { ...b, file: path.relative(contentDir, file) });
+      byId.set(blockId(b.code), {
+        ...b,
+        file: path.relative(contentDir, file),
+      });
     }
   }
   return byId;
@@ -98,7 +103,8 @@ export function liveExamples(contentDir) {
     load(id) {
       if (id === `\0${REGISTRY}`) {
         const entries = [...allBlocks(contentDir).entries()].map(
-          ([k, b]) => `  "${k}": { load: () => import("${PREFIX}${k}.js"), gpu: ${b.gpu} },`,
+          ([k, b]) =>
+            `  "${k}": { load: () => import("${PREFIX}${k}.js"), gpu: ${b.gpu} },`,
         );
         return `export default {\n${entries.join("\n")}\n};\n`;
       }
