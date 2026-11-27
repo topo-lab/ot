@@ -391,8 +391,9 @@ export class GpuMatmul {
     for (const s of sizes) if (s > dev.limits.maxStorageBufferBindingSize) throw new RangeError("a matrix exceeds the device's storage binding limit");
     // every product's grid, checked before the staging buffer is touched
     for (let i = 1; i < shapes.length; i++) this.groups(shapes[0][0], shapes[i][1]);
-    // Inputs go through one staging buffer, written while mapped (faster than
-    // queue.writeBuffer for large inputs).
+    // Inputs go through one staging buffer, reused across calls and written
+    // while mapped, so each input is written once, straight into memory the
+    // GPU copies from (queue.writeBuffer would take a copy of it first).
     if (!this.staging || this.staging.size < total) {
       this.staging?.destroy();
       this.staging = dev.createBuffer({ size: Math.max(16, Math.ceil(total / 16) * 16), usage: GPUBufferUsage.MAP_WRITE | GPUBufferUsage.COPY_SRC, mappedAtCreation: true });

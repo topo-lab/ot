@@ -9,9 +9,10 @@
 //! accumulated in increasing `k` starting from zero, exactly like the naive
 //! triple loop, so the result is bit-identical to it (and to itself on every
 //! target); the speed comes from register reuse, not from reassociation.
-//! Measured on 256×256: 24.6 GFLOP/s in wasm against 9 for the row-axpy
-//! loop; the f32 variant (twice the lanes) 41–47 GFLOP/s from n = 32 up when
-//! 16 divides `m` (Node 24, M2 Ultra).
+//! Measured on 256×256 in Node 24 on an Apple M2 Ultra: 24.6 GFLOP/s in
+//! wasm against 9 for the row-axpy loop (2026-10-05, the wasm of 147b767);
+//! the f32 variant (twice the lanes) 41–47 GFLOP/s from n = 32 up when 16
+//! divides `m` (2026-10-06, the wasm of eeae969).
 //!
 //! Columns past the last full panel (all of them when m < 16): in f64 the
 //! row-axpy loop, in the same k order. In f32 (the `GpuMatmul` path), with 8
@@ -47,10 +48,11 @@
 use crate::OtError;
 
 /// `c = a · b` (`a` n×k, `b` k×m, `c` n×m, row-major) for one float type,
-/// with `$mr × $nr` register tiles. Measured in wasm on 256³ (f64 / f32):
-/// 2×16 24.6 / 45.7 GFLOP/s, 3×16 – / 45.7, 4×8 23.2 / 41.1, 6×8 23.1 / 41.0,
-/// 4×12 23.3 / 34.7, 4×16 11.5 / 17.6, 8×8 9.4 / 15.0 (the last two spill
-/// their accumulators).
+/// with `$mr × $nr` register tiles. Measured in wasm on 256³ (f64 / f32;
+/// Node 24 on an Apple M2 Ultra, 2026-10-05 and 2026-10-06, the wasm of
+/// 147b767 and eeae969): 2×16 24.6 / 45.7 GFLOP/s, 3×16 – / 45.7, 4×8 23.2 /
+/// 41.1, 6×8 23.1 / 41.0, 4×12 23.3 / 34.7, 4×16 11.5 / 17.6, 8×8 9.4 / 15.0
+/// (the last two spill their accumulators).
 macro_rules! matmul_impl {
     ($name:ident, $tile:ident, $t:ty, $mr:expr, $nr:expr, $rest:ident) => {
         pub(crate) fn $name(a: &[$t], b: &[$t], c: &mut [$t], n: usize, k: usize, m: usize) {
