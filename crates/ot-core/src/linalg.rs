@@ -244,7 +244,7 @@ fn store<const R: usize, const NR: usize>(
 /// `k·m` (`b`).
 pub fn matmul_f32(a: &[f32], b: &[f32], n: usize, k: usize, m: usize) -> Result<Vec<f32>, OtError> {
     #[cfg(target_arch = "wasm32")]
-    memory_phase::set(10);
+    memory_phase::set(16);
     if n == 0 || k == 0 || m == 0 {
         return Err(OtError::Empty("matrix"));
     }

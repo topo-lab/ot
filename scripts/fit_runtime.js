@@ -3,7 +3,7 @@
 // The phases the Rust code sets (memory_phase::set, oom::enter); 0 and an
 // unset phase read as the allocator.
 const __oomPhases = {9:'cost matrix', 10:'transport plan', 11:'transport solver',
-    12:'sorted samples', 13:'projections', 14:'directions', 15:'result'};
+    12:'sorted samples', 13:'projections', 14:'directions', 15:'result', 16:'matrix product'};
 function __oomSize(bytes) {
     const units=['bytes','KiB','MiB','GiB'];
     let u=0; while(bytes>=1024 && u<3) {bytes/=1024;u++;}

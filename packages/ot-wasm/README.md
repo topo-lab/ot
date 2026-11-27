@@ -326,7 +326,7 @@ Fields of `error.details`:
 
 | Field | Meaning |
 |---|---|
-| `function`, `phase` | The call, and the structure being built when memory ran out (`cost matrix`, `transport plan`, `input-copy`, `output-copy`, `allocator` when the exact structure is unknown). |
+| `function`, `phase` | The call, and the structure being built when memory ran out (`cost matrix`, `transport plan`, `matrix product`, `input-copy`, `output-copy`, `allocator` when the exact structure is unknown). |
 | `input`, `parameters` | The sizes and options of the failing call. |
 | `requestedBytes` | The buffer capacity that was requested (the total, on a resize); 2,147,483,648, a lower bound, when the message says `at least`. |
 | `memoryBytes`, `committedBytes` | Linear memory committed at the failure, including free allocator space. Live usage is unknown. |

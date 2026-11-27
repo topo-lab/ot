@@ -196,7 +196,7 @@ replacement instance. Already copied results survive.
 Phase `allocator` means the precise internal structure is unknown; the named
 phases are `input-copy`, `output-copy`, `input validation`, `cost matrix`,
 `transport plan`, `transport solver`, `sorted samples`, `projections`,
-`directions` and `result`. `requestedBytes` is the requested total buffer
+`directions`, `matrix product` (the wasm path of `GpuMatmul`) and `result`. `requestedBytes` is the requested total buffer
 capacity, including on realloc. `memoryBytes` and `committedBytes` are committed
 linear memory, including freed allocator space; live usage is unknown. The error
 message states both the module maximum (4 GiB in this build) and, when relevant,

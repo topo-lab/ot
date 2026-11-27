@@ -42,7 +42,9 @@ test("a checked refusal knows its size: no 'at least'", async () => {
     assert.equal(e.details.capacityOverflow, true);
     assert.equal(e.details.alignment, 4);
     assert.equal(e.details.requestedBytes, 4 * n * n);
-    assert.match(e.message, /; 3\.35 GiB requested;/);
+    // the product's own phase, not another solver's
+    assert.equal(e.details.phase, "matrix product");
+    assert.match(e.message, /^GpuMatmul: input too large for WebAssembly memory while building matrix product; 3\.35 GiB requested;/);
     assert.doesNotMatch(e.message, /at least/);
     return true;
   });
