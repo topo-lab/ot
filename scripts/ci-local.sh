@@ -20,8 +20,9 @@
 #   - binaryen at the version ci.yml downloads. When wasm-opt on PATH is another
 #     version, the release is downloaded once into ~/.cache/ot-wasm-ci-local and
 #     checked against its SHA-256 (arm64 macOS and x86_64 Linux).
-#   - Node 22: CI_LOCAL_NODE22 names its bin directory; otherwise the newest
-#     v22.* under $NVM_DIR (default ~/.nvm) is used.
+#   - Node 22 and 24: CI_LOCAL_NODE22 and CI_LOCAL_NODE24 name their bin
+#     directories; otherwise the newest v22.* and v24.* under $NVM_DIR
+#     (default ~/.nvm) are used (Node 24 runs the docs site and its tests).
 #
 # Prints one line per step and exits non-zero when a step fails. The logs stay
 # in the directory printed at the start; the clone is deleted after a clean
@@ -101,9 +102,19 @@ if ! wasm-opt --version 2>/dev/null | grep -qE "version $BINARYEN_VERSION([^0-9]
   export PATH="$CACHE/bin:$PATH"
 fi
 
-# Node 22.
-NODE22=${CI_LOCAL_NODE22:-$(ls -d "${NVM_DIR:-$HOME/.nvm}"/versions/node/v22.*/bin 2>/dev/null | sort -V | tail -1)}
-[ -n "$NODE22" ] && "$NODE22/node" --version 2>/dev/null | grep -q '^v22\.' || die "Node 22 not found; set CI_LOCAL_NODE22 to its bin directory"
+# Node 22 and 24.
+node_dir() {
+  local var=CI_LOCAL_NODE$1 dir
+  dir=${!var:-}
+  if [ -z "$dir" ]; then
+    dir=$(ls -d "${NVM_DIR:-$HOME/.nvm}"/versions/node/v"$1".*/bin 2>/dev/null | sort -V | tail -1)
+  fi
+  [ -n "$dir" ] && "$dir/node" --version 2>/dev/null | grep -q "^v$1\." || die "Node $1 not found; set CI_LOCAL_NODE$1 to its bin directory"
+  echo "$dir"
+}
+NODE22=$(node_dir 22) || exit 2
+NODE24=$(node_dir 24) || exit 2
+export CYPRESS_INSTALL_BINARY=0   # CI never runs Cypress; skip its binary download
 
 fail=0
 step() {
@@ -113,10 +124,11 @@ step() {
   echo "$name $status ($(( $(date +%s) - t0 ))s)"
 }
 on22() { env PATH="$NODE22:$PATH" "$@"; }
+on24() { env PATH="$NODE24:$PATH" "$@"; }
 
 echo "commit: $(git log --oneline -1)"
 echo "logs:   $LOGS"
-echo "rustc $(rustc --version | cut -d' ' -f2), $(wasm-bindgen --version), wasm-opt $(wasm-opt --version | sed -E 's/.*version ([0-9]+).*/\1/'), cargo-llvm-cov $LLVM_COV_VERSION, node $("$NODE22/node" --version)"
+echo "rustc $(rustc --version | cut -d' ' -f2), $(wasm-bindgen --version), wasm-opt $(wasm-opt --version | sed -E 's/.*version ([0-9]+).*/\1/'), cargo-llvm-cov $LLVM_COV_VERSION, node $("$NODE22/node" --version) and $("$NODE24/node" --version)"
 
 # Job "Rust native".
 step fmt cargo fmt --all -- --check
@@ -132,6 +144,14 @@ step build_ts on22 npm run build:ts --prefix packages/ot-wasm
 step npm_test on22 npm test --prefix packages/ot-wasm
 step consumer on22 npm run test:consumer --prefix packages/ot-wasm
 step no_local_paths on22 node scripts/check_wasm_paths.mjs packages/ot-wasm/pkg packages/ot-wasm/dist
+# The docs site, on its vendored package: unit tests of the live examples, the site's checks and
+# build, integration tests against the package, and the Cypress suite against the build.
+step docs_site_ci on24 bash -c 'cd docs-site && npm ci --no-audit --no-fund'
+step docs_site_unit on24 bash -c 'cd docs-site && npm run test:unit'
+step docs_site_check on24 bash -c 'cd docs-site && npm run check'
+step docs_site_build on24 bash -c 'cd docs-site && npm run build'
+step docs_site_integration on24 bash -c 'cd docs-site && npm run test:integration'
+step docs_site_e2e on24 bash -c 'cd docs-site && npm run test:e2e'
 # Job "WebGPU parity" (manual in CI).
 if [ "${CI_LOCAL_GPU:-0}" = 1 ]; then
   step gpu on22 npm run test:gpu --prefix packages/ot-wasm

@@ -10,7 +10,11 @@
     "check": "astro check",
     "build": "astro build",
     "preview": "astro preview --port 58961",
-    "test:e2e": "cypress run --e2e"
+    "cy:run": "cypress run --e2e",
+    "test:unit": "node --test \"test/unit/**/*.test.ts\"",
+    "test:integration": "node --test \"test/integration/**/*.test.ts\"",
+    "test:e2e": "bash scripts/e2e.sh",
+    "gate": "npm run check && npm run test:unit && npm run build && npm run test:integration && npm run test:e2e"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.4",
