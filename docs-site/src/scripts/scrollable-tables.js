@@ -3,9 +3,13 @@
  * focusable cell still has to be reachable when it actually scrolls.
  */
 function update(table) {
-  const overflows = table.scrollWidth > table.clientWidth + 1 || table.scrollHeight > table.clientHeight + 1;
+  const overflows =
+    table.scrollWidth > table.clientWidth + 1 ||
+    table.scrollHeight > table.clientHeight + 1;
   const owned = table.dataset.scrollFocus === "1";
-  const inner = table.querySelector("a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])");
+  const inner = table.querySelector(
+    "a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])",
+  );
   if (overflows && !inner) {
     table.setAttribute("tabindex", "0");
     table.dataset.scrollFocus = "1";
@@ -21,7 +25,9 @@ function scan(root) {
 
 scan(document);
 const observer = new ResizeObserver((entries) => {
-  for (const entry of entries) if (entry.target instanceof HTMLTableElement) update(entry.target);
+  for (const entry of entries)
+    if (entry.target instanceof HTMLTableElement) update(entry.target);
 });
-for (const table of document.querySelectorAll("main table")) observer.observe(table);
+for (const table of document.querySelectorAll("main table"))
+  observer.observe(table);
 window.addEventListener("resize", () => scan(document));

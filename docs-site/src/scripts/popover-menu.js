@@ -20,7 +20,11 @@ pane?.addEventListener("toggle", (event) => {
   const trigger = document.querySelector("button.sl-menu-button");
   if (!(trigger instanceof HTMLElement)) return;
   const active = document.activeElement;
-  if (active === document.body || active === pane || (active instanceof Node && pane.contains(active))) {
+  if (
+    active === document.body ||
+    active === pane ||
+    (active instanceof Node && pane.contains(active))
+  ) {
     trigger.focus();
   }
 });

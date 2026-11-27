@@ -9,7 +9,14 @@
  * which this sync leaves alone. In `astro dev` the shared folder is watched and changed files are copied
  * again, so Astro's own watcher picks them up.
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, watch } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  watch,
+} from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,7 +24,9 @@ const isPage = (name) => /\.(md|mdx)$/.test(name) && !name.startsWith("_");
 
 function syncPages(from, to) {
   mkdirSync(to, { recursive: true });
-  for (const name of readdirSync(to)) if (name !== "api") rmSync(path.join(to, name), { recursive: true, force: true });
+  for (const name of readdirSync(to))
+    if (name !== "api")
+      rmSync(path.join(to, name), { recursive: true, force: true });
   cpSync(from, to, {
     recursive: true,
     filter: (src) => {
@@ -36,7 +45,9 @@ export function sharedContent({ from }) {
       "astro:config:setup": ({ config, command, logger }) => {
         const root = fileURLToPath(config.root);
         if (!existsSync(path.join(from, "nav.json")))
-          throw new Error(`OT_DOCS_CONTENT=${from} is not the shared docs content (no nav.json)`);
+          throw new Error(
+            `OT_DOCS_CONTENT=${from} is not the shared docs content (no nav.json)`,
+          );
         const pages = path.join(root, "src/content/docs");
         const typedoc = path.join(root, ".typedoc");
         syncPages(from, pages);
@@ -45,7 +56,12 @@ export function sharedContent({ from }) {
         logger.info(`shared content from ${from}`);
         if (command === "dev") {
           watch(from, { recursive: true }, (_event, rel) => {
-            if (!rel || !isPage(path.basename(rel)) || rel.split(path.sep).some((p) => p.startsWith("_"))) return;
+            if (
+              !rel ||
+              !isPage(path.basename(rel)) ||
+              rel.split(path.sep).some((p) => p.startsWith("_"))
+            )
+              return;
             const src = path.join(from, rel);
             const dest = path.join(pages, rel);
             if (existsSync(src)) {

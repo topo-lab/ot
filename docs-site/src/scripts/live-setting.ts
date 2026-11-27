@@ -15,7 +15,9 @@ export function liveMode(): LiveMode {
   } catch {
     // Storage blocked: fall through to the default.
   }
-  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  const saveData = (
+    navigator as Navigator & { connection?: { saveData?: boolean } }
+  ).connection?.saveData;
   return saveData ? "manual" : "auto";
 }
 
@@ -50,7 +52,9 @@ export function whenVisible(el: Element, fn: () => void): () => void {
       if (done || !entries.some((e) => e.isIntersecting)) return;
       done = true;
       io.disconnect();
-      const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+      const idle = (
+        window as Window & { requestIdleCallback?: (cb: () => void) => number }
+      ).requestIdleCallback;
       if (idle) idle(fn);
       else setTimeout(fn, 50);
     },

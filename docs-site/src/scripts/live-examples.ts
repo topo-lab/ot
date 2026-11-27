@@ -12,7 +12,8 @@ const STRINGS = {
   run: "Run",
   runAgain: "Run again",
   running: "Running…",
-  ran: (ms: number) => `Ran in this browser in ${ms < 1 ? ms.toFixed(2) : ms.toFixed(1)} ms`,
+  ran: (ms: number) =>
+    `Ran in this browser in ${ms < 1 ? ms.toFixed(2) : ms.toFixed(1)} ms`,
   error: "Threw an error",
   empty: "(nothing printed)",
   hideOutput: "Hide output",
@@ -21,6 +22,15 @@ const STRINGS = {
   needsWebGpu: "Needs WebGPU",
   webGpuUnavailable: "Needs WebGPU (not available in this browser)",
 } as const;
+
+/** Square-minus while the output shows (the button hides it), square-plus while it is hidden. */
+function setToggle(toggle: HTMLButtonElement, open: boolean): void {
+  const label = open ? STRINGS.hideOutput : STRINGS.showOutput;
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.setAttribute("aria-label", label);
+  toggle.title = label;
+  toggle.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/>${open ? "" : '<path d="M12 8v8"/>'}</svg>`;
+}
 
 function blockId(code: string): string {
   let h = 0x811c9dc5;
@@ -47,7 +57,10 @@ function show(v: unknown): string {
 }
 
 function hasWebGpu(): boolean {
-  return typeof navigator !== "undefined" && Boolean((navigator as Navigator & { gpu?: unknown }).gpu);
+  return (
+    typeof navigator !== "undefined" &&
+    Boolean((navigator as Navigator & { gpu?: unknown }).gpu)
+  );
 }
 
 function setUp(figure: HTMLElement, entry: LiveExampleEntry) {
@@ -71,9 +84,8 @@ function setUp(figure: HTMLElement, entry: LiveExampleEntry) {
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "live-ex__toggle";
-  toggle.setAttribute("aria-expanded", "true");
   toggle.hidden = true;
-  toggle.textContent = STRINGS.hideOutput;
+  setToggle(toggle, true);
 
   const out = document.createElement("pre");
   out.className = "live-ex__out";
@@ -87,8 +99,7 @@ function setUp(figure: HTMLElement, entry: LiveExampleEntry) {
 
   toggle.addEventListener("click", () => {
     const open = toggle.getAttribute("aria-expanded") !== "true";
-    toggle.setAttribute("aria-expanded", String(open));
-    toggle.textContent = open ? STRINGS.hideOutput : STRINGS.showOutput;
+    setToggle(toggle, open);
     out.hidden = !open;
   });
 
@@ -105,24 +116,27 @@ function setUp(figure: HTMLElement, entry: LiveExampleEntry) {
     try {
       const mod = await entry.load();
       const start = performance.now();
-      await mod.default({ log: (...args: unknown[]) => lines.push(args.map(show).join(" ")) });
+      await mod.default({
+        log: (...args: unknown[]) => lines.push(args.map(show).join(" ")),
+      });
       const ms = performance.now() - start;
       out.textContent = lines.join("\n") || STRINGS.empty;
       out.hidden = false;
       toggle.hidden = false;
-      toggle.setAttribute("aria-expanded", "true");
-      toggle.textContent = STRINGS.hideOutput;
+      setToggle(toggle, true);
       out.classList.remove("live-ex__out--error");
       status.textContent = STRINGS.ran(ms);
       button.textContent = STRINGS.runAgain;
     } catch (e) {
-      const message = String(e instanceof Error ? `${e.name}: ${e.message}` : e);
-      const webGpuMissing = entry.gpu && (!hasWebGpu() || /WebGPU/i.test(message));
+      const message = String(
+        e instanceof Error ? `${e.name}: ${e.message}` : e,
+      );
+      const webGpuMissing =
+        entry.gpu && (!hasWebGpu() || /WebGPU/i.test(message));
       out.textContent = message;
       out.hidden = false;
       toggle.hidden = false;
-      toggle.setAttribute("aria-expanded", "true");
-      toggle.textContent = STRINGS.hideOutput;
+      setToggle(toggle, true);
       if (webGpuMissing) {
         out.classList.remove("live-ex__out--error");
         status.textContent = STRINGS.webGpuUnavailable;
@@ -145,7 +159,9 @@ function setUp(figure: HTMLElement, entry: LiveExampleEntry) {
   });
 }
 
-for (const copy of document.querySelectorAll<HTMLButtonElement>(".expressive-code .copy button[data-code]")) {
+for (const copy of document.querySelectorAll<HTMLButtonElement>(
+  ".expressive-code .copy button[data-code]",
+)) {
   const code = copy.dataset.code!.replace(/\u007f/g, "\n");
   const entry = registry[blockId(code)];
   const figure = copy.closest<HTMLElement>(".expressive-code");

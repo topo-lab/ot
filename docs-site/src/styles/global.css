@@ -36,9 +36,14 @@
 :root {
   /* ot-site's product hue for mass in motion; DESIGN.md uses it for interactive state. */
   --plan: var(--violet-9);
-  --font-sans: "Space Grotesk Variable", "Space Grotesk Fallback", ui-sans-serif, sans-serif;
-  --font-display: "Space Grotesk Variable", "Space Grotesk Fallback", ui-sans-serif, sans-serif;
-  --font-mono: "IBM Plex Mono", "IBM Plex Mono Fallback", ui-monospace, monospace;
+  --font-sans:
+    "Space Grotesk Variable", "Space Grotesk Fallback", ui-sans-serif,
+    sans-serif;
+  --font-display:
+    "Space Grotesk Variable", "Space Grotesk Fallback", ui-sans-serif,
+    sans-serif;
+  --font-mono:
+    "IBM Plex Mono", "IBM Plex Mono Fallback", ui-monospace, monospace;
   --sl-font: var(--font-sans);
   --sl-font-mono: var(--font-mono);
   /* Light only: the theme script pins data-theme="light" and there is no dark palette in use. */
@@ -242,7 +247,8 @@ body {
 .sl-menu-button:not(:has(~ :is(:popover-open, .\:popover-open))) .close-menu {
   display: none;
 }
-[data-theme="light"] .sl-menu-button:has(~ :is(:popover-open, .\:popover-open)) {
+[data-theme="light"]
+  .sl-menu-button:has(~ :is(:popover-open, .\:popover-open)) {
   background-color: var(--sl-color-gray-5);
   box-shadow: none;
 }
@@ -255,9 +261,17 @@ body:has(#starlight__sidebar:is(:popover-open, .\:popover-open)) {
   }
 }
 
-.pagefind-ui__result-tag:is([data-pagefind-ui-meta="concept"], [data-pagefind-ui-meta="symbol"]),
+.pagefind-ui__result-tag:is(
+  [data-pagefind-ui-meta="concept"],
+  [data-pagefind-ui-meta="symbol"]
+),
 .pagefind-ui__result-tags:not(
-  :has(.pagefind-ui__result-tag:not([data-pagefind-ui-meta="concept"], [data-pagefind-ui-meta="symbol"]))
+  :has(
+    .pagefind-ui__result-tag:not(
+      [data-pagefind-ui-meta="concept"],
+      [data-pagefind-ui-meta="symbol"]
+    )
+  )
 ) {
   display: none;
 }
