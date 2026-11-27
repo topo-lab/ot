@@ -16,7 +16,7 @@ Every public function checks its arguments before it computes anything.
 
 The message names the parameter as the API calls it and, for a value out of range, the values it may take. Numbers in a message are spelled as JavaScript spells them (`String(x)`: `Infinity`, `1e-7`). Test the type and the code, not the message.
 
-```ts
+```js
 import { load, sinkhorn } from "@topolab/ot";
 
 await load();
@@ -27,7 +27,7 @@ const M = [0]; // 1 × 1
 try {
   sinkhorn(a, b, M, { reg: -1 });
 } catch (error) {
-  console.log(error instanceof RangeError, error.message); // true 'reg must be positive and finite, got -1'
+  console.log(error instanceof RangeError, error.message); // true, 'reg must be positive and finite, got -1'
 }
 ```
 
@@ -58,8 +58,8 @@ try {
   ot.pairwiseCost(cloud, cloud);
 } catch (error) {
   if (error.code !== "TOO_LARGE") throw error;
-  console.log(error instanceof RangeError, error.details.function, error.details.phase); // true 'pairwiseCost' 'cost matrix'
-  console.log(typeof error.details.estimatedMaxInput, error.details.estimateUnit); // 'number' 'points per side'
+  console.log(error instanceof RangeError, error.details.function, error.details.phase); // true, 'pairwiseCost', 'cost matrix'
+  console.log(typeof error.details.estimatedMaxInput, error.details.estimateUnit); // 'number', 'points per side'
 }
 
 // The next call works as it is: no load() is needed.

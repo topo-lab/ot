@@ -10,6 +10,7 @@ import tailwindcss from "@tailwindcss/vite";
 import starlightLinksValidator from "starlight-links-validator";
 import starlightTypeDoc, { typeDocSidebarGroup } from "starlight-typedoc";
 import { mainSkipTarget } from "./src/integrations/main-skip-target.mjs";
+import { liveExamples } from "./src/integrations/live-examples.mjs";
 import { codeBlockNames } from "./src/plugins/code-block-names.mjs";
 import { remarkCitations } from "./src/plugins/remark-citations.mjs";
 import { sharedContent } from "./src/integrations/shared-content.mjs";
@@ -126,7 +127,7 @@ export default defineConfig({
     }),
   },
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [tailwindcss(), liveExamples(CONTENT)],
     resolve: {
       alias: {
         // The one component the content imports.

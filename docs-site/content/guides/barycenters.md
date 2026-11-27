@@ -9,7 +9,7 @@ description: Fixed-support entropic barycenters by iterative Bregman projection,
 
 where `hists` holds the histograms `b_1 … b_k` as a k × n row-major array, all of one mass, `M` is the n × n cost matrix between the support points and `weights` holds `λ_1 … λ_k`: non-negative with a positive total, and normalised to sum 1, so only their ratios matter (`[1, 1]` gives the same barycenter as `[0.5, 0.5]`).
 
-```ts
+```js
 import { barycenter, load, pairwiseCost, pointCloud } from "@topolab/ot";
 
 await load();
@@ -23,6 +23,8 @@ const hists = new Float64Array([...b1, ...b2]); // k × n = 2 × 4, row-major
 const r = barycenter(hists, 4, M, [0.5, 0.5], { reg: 0.1, tol: 1e-6 });
 // { barycenter, iterations, converged, change, residual }
 if (!r.converged) throw new Error(`barycenter did not converge: residual ${r.residual}`);
+console.log(r.converged, r.iterations); // true, 2805
+console.log(Array.from(r.barycenter, (v) => Number(v.toFixed(4)))); // [0, 0.5, 0.5, 0]
 ```
 
 ## Plain IBP (stable)

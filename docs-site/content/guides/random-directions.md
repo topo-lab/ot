@@ -5,7 +5,7 @@ description: Seeded unit directions on the sphere, reproducible bit for bit from
 
 `randomDirections(count, d, { seed })` returns `count` unit directions in `d` dimensions, uniform on the sphere, as a `count × d` row-major `Float64Array`: the `projections` that [`slicedWasserstein`](/guides/one-d-and-sliced/) takes. A seed gives the same bits on every host.
 
-```ts
+```js
 import { load, pointCloud, randomDirections, slicedWasserstein } from "@topolab/ot";
 
 await load();
@@ -20,8 +20,9 @@ const y = pointCloud([
 ]);
 const projections = randomDirections(128, 3, { seed: 7 }); // 128 × 3
 const sw = slicedWasserstein(x, y, { projections });
+console.log(sw.toFixed(6)); // '0.627922'
 
-randomDirections(2, 3, { seed: 42 }).length; // 6
+console.log(randomDirections(2, 3, { seed: 42 }).length); // 6
 ```
 
 ## Arguments

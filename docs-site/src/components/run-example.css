@@ -1,0 +1,110 @@
+/* The live example of Getting started (RunExample.tsx). Theme variables only. */
+.run-example {
+  margin-top: 1.5rem;
+  border: 0.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  min-width: 0;
+  overflow: hidden;
+}
+.run-example__bar-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  background: var(--night-surface);
+  color: var(--night-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+/* Package and function names keep their case. */
+.run-example__id {
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+.run-example__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.run-example__toggle {
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  border: 0.5px solid var(--night-line);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--night-text);
+  font: inherit;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.run-example__toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.run-example__body {
+  padding: 1rem;
+}
+.run-example__body[hidden] {
+  display: none;
+}
+.run-example__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+.run-example__button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 0.5px solid var(--kicker);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--kicker);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 180ms ease;
+}
+.run-example__button:hover {
+  background: color-mix(in oklab, var(--kicker) 8%, transparent);
+}
+.run-example__button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.run-example__button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.run-example__link {
+  color: var(--foreground);
+  text-underline-offset: 4px;
+}
+.run-example__status {
+  margin: 0.75rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.run-example__output {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  color-scheme: dark;
+  background: var(--night);
+  color: var(--night-text);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  line-height: 1.7;
+  white-space: pre;
+}
+.run-example__output--error {
+  color: var(--chart-3);
+}

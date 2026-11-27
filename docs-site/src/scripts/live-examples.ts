@@ -1,0 +1,153 @@
+/**
+ * Runs the code blocks of the page in this browser. A block is runnable when the build made a module of
+ * it (src/integrations/live-examples.mjs); it is found by the id of its code, which Expressive Code's copy
+ * button carries (newlines as U+007F). Under each runnable block: a Run button, then what the block
+ * printed, one line per console.log, and the time it took. In "auto" mode a block runs when it scrolls into
+ * view; the first run loads the WebAssembly module, which the browser then keeps for every page.
+ */
+import registry, { type LiveExampleEntry } from "virtual:live-examples";
+import { liveMode, onLiveMode, whenVisible } from "./live-setting";
+
+const STRINGS = {
+  run: "Run",
+  runAgain: "Run again",
+  running: "Running…",
+  ran: (ms: number) => `Ran in this browser in ${ms < 1 ? ms.toFixed(2) : ms.toFixed(1)} ms`,
+  error: "Threw an error",
+  empty: "(nothing printed)",
+  hideOutput: "Hide output",
+  showOutput: "Show output",
+  outputLabel: "Output",
+  needsWebGpu: "Needs WebGPU",
+  webGpuUnavailable: "Needs WebGPU (not available in this browser)",
+} as const;
+
+function blockId(code: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < code.length; i++) {
+    h ^= code.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+
+/** A printed value as the console would show it: typed arrays as arrays, ∞ as Infinity. */
+function show(v: unknown): string {
+  if (ArrayBuffer.isView(v) && !(v instanceof DataView))
+    return show(Array.from(v as unknown as ArrayLike<number>));
+  if (Array.isArray(v)) return `[${v.map(show).join(", ")}]`;
+  if (typeof v === "string") return v;
+  if (typeof v === "number") return Object.is(v, -0) ? "-0" : String(v);
+  if (v && typeof v === "object") {
+    return `{ ${Object.entries(v)
+      .map(([k, x]) => `${k}: ${typeof x === "string" ? `'${x}'` : show(x)}`)
+      .join(", ")} }`;
+  }
+  return String(v);
+}
+
+function hasWebGpu(): boolean {
+  return typeof navigator !== "undefined" && Boolean((navigator as Navigator & { gpu?: unknown }).gpu);
+}
+
+function setUp(figure: HTMLElement, entry: LiveExampleEntry) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "live-ex not-content";
+  if (entry.gpu) wrapper.dataset.gpu = "true";
+
+  const bar = document.createElement("div");
+  bar.className = "live-ex__bar";
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "live-ex__run";
+  button.textContent = STRINGS.run;
+
+  const status = document.createElement("span");
+  status.className = "live-ex__status";
+  status.setAttribute("role", "status");
+  if (entry.gpu) status.textContent = STRINGS.needsWebGpu;
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "live-ex__toggle";
+  toggle.setAttribute("aria-expanded", "true");
+  toggle.hidden = true;
+  toggle.textContent = STRINGS.hideOutput;
+
+  const out = document.createElement("pre");
+  out.className = "live-ex__out";
+  out.hidden = true;
+  out.tabIndex = 0;
+  out.setAttribute("aria-label", STRINGS.outputLabel);
+
+  bar.append(button, status, toggle);
+  wrapper.append(bar, out);
+  figure.after(wrapper);
+
+  toggle.addEventListener("click", () => {
+    const open = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.textContent = open ? STRINGS.hideOutput : STRINGS.showOutput;
+    out.hidden = !open;
+  });
+
+  let running = false;
+  let hasRun = false;
+
+  async function run() {
+    if (running) return;
+    running = true;
+    hasRun = true;
+    button.disabled = true;
+    status.textContent = STRINGS.running;
+    const lines: string[] = [];
+    try {
+      const mod = await entry.load();
+      const start = performance.now();
+      await mod.default({ log: (...args: unknown[]) => lines.push(args.map(show).join(" ")) });
+      const ms = performance.now() - start;
+      out.textContent = lines.join("\n") || STRINGS.empty;
+      out.hidden = false;
+      toggle.hidden = false;
+      toggle.setAttribute("aria-expanded", "true");
+      toggle.textContent = STRINGS.hideOutput;
+      out.classList.remove("live-ex__out--error");
+      status.textContent = STRINGS.ran(ms);
+      button.textContent = STRINGS.runAgain;
+    } catch (e) {
+      const message = String(e instanceof Error ? `${e.name}: ${e.message}` : e);
+      const webGpuMissing = entry.gpu && (!hasWebGpu() || /WebGPU/i.test(message));
+      out.textContent = message;
+      out.hidden = false;
+      toggle.hidden = false;
+      toggle.setAttribute("aria-expanded", "true");
+      toggle.textContent = STRINGS.hideOutput;
+      if (webGpuMissing) {
+        out.classList.remove("live-ex__out--error");
+        status.textContent = STRINGS.webGpuUnavailable;
+        button.textContent = STRINGS.runAgain;
+      } else {
+        out.classList.add("live-ex__out--error");
+        status.textContent = STRINGS.error;
+      }
+    } finally {
+      running = false;
+      button.disabled = false;
+    }
+  }
+
+  button.addEventListener("click", run);
+  let cancel = liveMode() === "auto" ? whenVisible(figure, run) : () => {};
+  onLiveMode((mode) => {
+    cancel();
+    cancel = mode === "auto" && !hasRun ? whenVisible(figure, run) : () => {};
+  });
+}
+
+for (const copy of document.querySelectorAll<HTMLButtonElement>(".expressive-code .copy button[data-code]")) {
+  const code = copy.dataset.code!.replace(/\u007f/g, "\n");
+  const entry = registry[blockId(code)];
+  const figure = copy.closest<HTMLElement>(".expressive-code");
+  if (entry && figure && !figure.closest(".not-runnable")) setUp(figure, entry);
+}
