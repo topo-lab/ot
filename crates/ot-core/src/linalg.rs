@@ -459,9 +459,9 @@ mod tests {
     /// Every remainder class of m modulo 16, 8 and 4, m < 16, odd sizes and
     /// 1, with n and k from 1 to 300: the kernels give the previous kernel's
     /// bits (the same products, summed in the same order), and so the naive
-    /// loop's. Entries that overflow to infinity are included; with an
-    /// infinite or NaN entry the results agree as numbers (NaN payloads are
-    /// not specified).
+    /// loop's. The random entries stay below 2^31 in magnitude, so with k ≤
+    /// 300 no product or sum overflows there; infinities, NaN and overflow
+    /// are in `f32_kernels_agree_on_infinities_nan_and_overflow`.
     #[test]
     fn f32_kernels_are_bit_identical_to_the_previous_kernel() {
         let mut s: u64 = 0x9E37_79B9_7F4A_7C15;
@@ -523,24 +523,87 @@ mod tests {
                 }
             }
         }
-        // infinities and NaN in the operands, the padded columns included
-        for &(n, k, m) in &[(5, 7, 3), (9, 4, 13), (3, 17, 21), (33, 5, 47), (2, 1, 1)] {
+    }
+
+    /// Operands with infinities, NaN, f32::MAX and sums that overflow: ±∞ ·
+    /// 0 in a real column (and, through the zero padding, in the padded
+    /// ones), products past f32::MAX, a sum of finite products past it, NaN
+    /// in A's last row and in one of B's columns. Every kernel path: the
+    /// row-axpy loop (n < 8), the 2×16 tiles on a padded panel (9 to 15
+    /// columns left), the 8×4 tiles (1 to 4 left after a full panel) and the
+    /// 4×8 tiles (m ≤ 8, or 5 to 8 left). The results agree with the previous
+    /// kernel and the naive loop bit for bit, or are NaN in all three (NaN
+    /// payloads are not specified).
+    #[test]
+    fn f32_kernels_agree_on_infinities_nan_and_overflow() {
+        let mut s: u64 = 0x2545_F491_4F6C_DD1D;
+        let shapes = [
+            (5, 7, 3),
+            (2, 1, 1),
+            (3, 17, 21),
+            (9, 4, 13),
+            (33, 5, 47),
+            (12, 5, 12),
+            (10, 4, 30),
+            (9, 4, 17),
+            (16, 4, 20),
+            (17, 6, 36),
+            (9, 4, 5),
+            (8, 3, 8),
+            (9, 4, 21),
+            (16, 7, 24),
+        ];
+        for &(n, k, m) in &shapes {
             let mut a = entries(n * k, &mut s);
             let mut b = entries(k * m, &mut s);
+            // +∞ · 0 in column 0 and, in rows 0 and 1, ±∞ times the padding
             a[0] = f32::INFINITY;
+            b[0] = 0.0;
+            if n > 1 {
+                a[k + k - 1] = f32::NEG_INFINITY;
+                b[(k - 1) * m + m - 1] = 0.0;
+            }
+            if n > 3 && m > 1 {
+                // f32::MAX times entries up to 2^31: products overflow; and
+                // in column 1 sums of f32::MAX / 2 overflow when k ≥ 3
+                for kk in 0..k {
+                    a[2 * k + kk] = f32::MAX;
+                    a[3 * k + kk] = f32::MAX / 2.0;
+                    b[kk * m + 1] = 1.0;
+                }
+            }
             a[n * k - 1] = f32::NAN;
+            b[(k / 2) * m + m - 1] = f32::NAN;
             b[k * m / 2] = f32::NEG_INFINITY;
-            b[k * m - 1] = f32::from_bits(0x7f7f_ffff);
+            if k * m > 2 {
+                b[k * m - 2] = f32::MAX;
+            }
             let mut got = vec![0.0f32; n * m];
             let mut want = vec![0.0f32; n * m];
             matmul_f32_into(&a, &b, &mut got, n, k, m);
             previous_f32(&a, &b, &mut want, n, k, m);
-            for (g, w) in got.iter().zip(&want) {
-                assert!(
-                    g.to_bits() == w.to_bits() || (g.is_nan() && w.is_nan()),
-                    "({n},{k},{m}): {g} vs {w}"
-                );
+            let (mut infinite, mut nan) = (0, 0);
+            for i in 0..n {
+                for j in 0..m {
+                    let mut x = 0.0f32;
+                    for kk in 0..k {
+                        x += a[i * k + kk] * b[kk * m + j];
+                    }
+                    let (g, w) = (got[i * m + j], want[i * m + j]);
+                    let same =
+                        |p: f32, q: f32| p.to_bits() == q.to_bits() || (p.is_nan() && q.is_nan());
+                    assert!(
+                        same(g, w) && same(g, x),
+                        "({n},{k},{m}) at ({i},{j}): {g} vs {w} vs naive {x}"
+                    );
+                    infinite += usize::from(g.is_infinite());
+                    nan += usize::from(g.is_nan());
+                }
             }
+            assert!(
+                infinite > 0 && nan > 0,
+                "({n},{k},{m}): {infinite} infinite, {nan} NaN"
+            );
         }
     }
 }

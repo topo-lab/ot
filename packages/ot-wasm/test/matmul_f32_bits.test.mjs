@@ -51,3 +51,38 @@ test("matmul_f32 gives the naive f32 loop's bits", async () => {
   }
   api.unload();
 });
+
+// Infinities, NaN, f32's largest value and sums that overflow, on every path
+// of the kernel: the row-axpy loop (fewer than 8 rows), the 2×16 tiles on a
+// padded panel (9 to 15 columns left), the 8×4 tiles (1 to 4 left after a
+// full panel) and the 4×8 tiles (m ≤ 8, or 5 to 8 left). ±∞ · 0 falls in a
+// real column and, through the zero padding, in the padded ones. A result is
+// the naive loop's bits, or NaN in both (NaN payloads are not specified).
+test("matmul_f32 agrees with the naive f32 loop on infinities, NaN and overflow", async () => {
+  await api.load();
+  const raw = await import("../pkg/ot_wasm.js");
+  const r = lcg(271828);
+  const MAX = 3.4028234663852886e38; // f32's largest finite value
+  const shapes = [[5, 7, 3], [2, 1, 1], [3, 17, 21], [9, 4, 13], [33, 5, 47], [12, 5, 12], [10, 4, 30], [9, 4, 17], [16, 4, 20], [17, 6, 36], [9, 4, 5], [8, 3, 8], [9, 4, 21], [16, 7, 24]];
+  for (const [n, k, m] of shapes) {
+    const a = entries(n * k, r), b = entries(k * m, r);
+    a[0] = Infinity; b[0] = 0;
+    if (n > 1) { a[k + k - 1] = -Infinity; b[(k - 1) * m + m - 1] = 0; }
+    if (n > 3 && m > 1) for (let kk = 0; kk < k; kk++) { a[2 * k + kk] = MAX; a[3 * k + kk] = MAX / 2; b[kk * m + 1] = 1; }
+    a[n * k - 1] = NaN;
+    b[Math.floor(k / 2) * m + m - 1] = NaN;
+    b[Math.floor((k * m) / 2)] = -Infinity;
+    if (k * m > 2) b[k * m - 2] = MAX;
+    const got = raw.matmul_f32(a, b, n, k, m);
+    const want = naive(a, b, n, k, m);
+    const g = new Uint32Array(got.buffer, got.byteOffset, got.length), w = new Uint32Array(want.buffer);
+    let infinite = 0, nan = 0;
+    for (let i = 0; i < want.length; i++) {
+      assert.ok(g[i] === w[i] || (Number.isNaN(got[i]) && Number.isNaN(want[i])), `(${n}, ${k}, ${m}) at ${i}: ${got[i]} vs ${want[i]}`);
+      if (Math.abs(got[i]) === Infinity) infinite++;
+      if (Number.isNaN(got[i])) nan++;
+    }
+    assert.ok(infinite > 0 && nan > 0, `(${n}, ${k}, ${m}): ${infinite} infinite, ${nan} NaN`);
+  }
+  api.unload();
+});
