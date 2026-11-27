@@ -15,7 +15,7 @@ the f64x2 lane reads. On an Apple-silicon Mac with Docker,
 for Linux (on demand, not in CI). `scripts/f64_lane_reads.mjs`,
 `crates/musl-math` and `crates/memory-phase` are copies of @topolab/tda's:
 change them there and copy them with `node scripts/sync-f64-lane-reads.mjs`,
-`sync-musl-math.mjs` or `sync-memory-phase.mjs --from <tda-wasm checkout>`.
+`sync-musl-math.mjs` or `sync-memory-phase.mjs --from <tda checkout>`.
 
 ```bash
 cargo fmt --all -- --check

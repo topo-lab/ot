@@ -9,10 +9,10 @@
  *
  *   node scripts/sync-memory-phase.mjs --check
  *       exit 1 unless every copy matches its recorded hash (npm test);
- *   node scripts/sync-memory-phase.mjs --compare <tda-wasm checkout> [--ref <git ref>]
+ *   node scripts/sync-memory-phase.mjs --compare <tda checkout> [--ref <git ref>]
  *       exit 1 unless every copy equals tda's file at <ref> (default
  *       origin/main): the drift check, run where tda is checked out;
- *   node scripts/sync-memory-phase.mjs --from <tda-wasm checkout> [--ref <git ref>]
+ *   node scripts/sync-memory-phase.mjs --from <tda checkout> [--ref <git ref>]
  *       copy tda's files at <ref> and record the commit and the hashes.
  */
 import { execFileSync } from 'node:child_process';
@@ -94,13 +94,13 @@ if (process.argv[1] && isMain()) {
     const record = {
       repository: 'https://github.com/topo-lab/tda',
       commit,
-      note: 'Verbatim copies of rust/memory-phase. tda-wasm and tda-ladder-wasm call install_capacity_hook from their enter(); here crates/ot-wasm/src/oom.rs does.',
+      note: 'Verbatim copies of rust/memory-phase. tda\'s crates tda-wasm and tda-ladder-wasm call install_capacity_hook from their enter(); here crates/ot-wasm/src/oom.rs does.',
       files: Object.fromEntries(Object.keys(FILES).map((f) => [f, { copy: FILES[f], sha256: sha256(files[f]) }])),
     };
     writeFileSync(UPSTREAM, JSON.stringify(record, null, 2) + '\n');
     console.log(`copied ${Object.keys(FILES).length} files of tda at ${commit}`);
   } else {
-    console.error('usage: sync-memory-phase.mjs --check | --compare <tda-wasm checkout> [--ref R] | --from <tda-wasm checkout> [--ref R]');
+    console.error('usage: sync-memory-phase.mjs --check | --compare <tda checkout> [--ref R] | --from <tda checkout> [--ref R]');
     process.exit(2);
   }
 }
