@@ -1,19 +1,18 @@
 //! musl's `exp`, `log`, `pow` and `hypot`, ported to Rust operation for
 //! operation, so that the Rust engines give the same bits on every target as
-//! the shipped Emscripten module, which links Emscripten's musl.
+//! musl.
 //!
 //! Why: Rust's `f64::exp`, `ln`, `powf` and `hypot` are the platform's libm
 //! natively and compiler_builtins' libm on `wasm32-unknown-unknown` (the
 //! wasm-bindgen module), and those differ from musl's by 1 ulp on about 10%
 //! (exp, pow), 2% (log) and 13% (hypot) of arguments. For exp, pow and log,
 //! musl's results are the correctly rounded ones in all but about 0.25% of
-//! the differing cases (measured against a 200-bit mpmath reference).
+//! the differing cases.
 //! For hypot it is the other way round: compiler_builtins' result was the
 //! correctly rounded one in 2,000 of 2,000 differing cases in `[-10, 10]²`
-//! (200-bit mpmath); [`hypot`] keeps musl's for bit parity with the C++ it
-//! replaces, not for accuracy.
+//! (200-bit mpmath); [`hypot`] keeps musl's operation order for bit parity.
 //!
-//! The sources (musl 1.2 as Emscripten 4.0.15 ships it, `src/math`):
+//! The sources (musl 1.2, `src/math`):
 //! `exp.c`, `pow.c` and `log.c` are Szabolcs Nagy's routines from Arm
 //! Limited's optimized-routines (MIT), with the tables of `exp_data.c`,
 //! `pow_data.c` and `log_data.c` (`src/data.rs`, generated from them);
@@ -49,7 +48,7 @@ mod hypot;
 mod log;
 mod pow;
 
-pub use exp::exp;
+pub use exp::{exp, Exp};
 pub use hypot::hypot;
 pub use log::log;
 pub use pow::pow;

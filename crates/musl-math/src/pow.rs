@@ -273,6 +273,28 @@ pub fn pow(x: f64, y: f64) -> f64 {
 mod tests {
     use super::*;
 
+    /// musl sums log's low part as `lo1 + lo2 + lo3 + lo4 + p`. `lo2` and
+    /// `lo4` are rounding errors of `t2` and `hi`, multiples of `ulp(arhi2)`
+    /// (`arhi2 = -rhi^2 / 2` is exact), and `lo` is far smaller than `hi`, so
+    /// `lo4` lies on `lo`'s grid and adding it before or after `p` gives the
+    /// same bits, except where `S + p` and `S + p + lo4` (`S = lo1 + lo2 +
+    /// lo3`) lie on either side of a power of two and the order rounds twice.
+    /// `lo` is a smooth function of `x` (mostly `p`, about `r^3 / 3`), so the
+    /// arguments are found by bisecting for the `x` where `lo` crosses
+    /// `+-2^-26 ... 2^-28` (here `lo` is `2^-26` less 2.6e-18), then `y`, which
+    /// is free, among the 2^19 doubles below `+-700 / ln x`, where the tail's
+    /// change reaches the exponent most strongly: 5 to 10 of them separate
+    /// the orders for every such `x`. The variant
+    /// `lo1 + lo2 + lo3 + p + lo4` gives `tail` 1.65e-24 higher and the result
+    /// one ulp higher: musl's is 0.4987 ulp from x^y (mpmath at 400 bits), the
+    /// variant's 0.5013.
+    #[test]
+    fn the_low_part_adds_lo4_before_p() {
+        let x = f64::from_bits(0x4000_2ee0_f746_98e1);
+        let y = f64::from_bits(0x408f_0c97_d56e_695d);
+        assert_eq!(pow(x, y).to_bits(), 0x7f0d_945d_f451_011d);
+    }
+
     #[test]
     fn the_constants_are_musls() {
         assert_eq!(f64::from_bits(0x4330_0000_0000_0000), 2f64.powi(52));

@@ -67,6 +67,19 @@ pub fn hypot(x: f64, y: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    /// `sq`'s low part is musl's left-to-right sum, exact by Dekker's
+    /// argument. Grouping it as `xh * xh - hi + (2 * xh * xl + xl * xl)`
+    /// rounds the inner sum, and on this pair the
+    /// result moves by one ulp: musl's is 0.490 ulp from the exact value,
+    /// the variant's 0.510 (found in a few 10^9 random pairs).
+    #[test]
+    fn the_square_low_part_is_summed_left_to_right() {
+        let x = f64::from_bits(0x3ffd_be3d_c328_9bef);
+        let y = f64::from_bits(0x3e83_1793_3c0f_6024);
+        assert_eq!(super::hypot(x, y).to_bits(), 0x3ffd_be3d_c328_9c08);
+        assert_eq!(super::hypot(y, -x).to_bits(), 0x3ffd_be3d_c328_9c08);
+    }
+
     #[test]
     fn the_scales_are_two_to_the_700() {
         assert_eq!(f64::from_bits(0x6bb0_0000_0000_0000), 2f64.powi(700));

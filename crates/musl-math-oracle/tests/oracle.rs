@@ -1,4 +1,4 @@
-//! musl-math against the recorded results of Emscripten's musl (src/lib.rs
+//! musl-math against the recorded results of musl (src/lib.rs
 //! describes the corpus and the fixtures). Bit for bit; a NaN as "is NaN".
 
 use musl_math_oracle::{check_committed, edges, ranges, Func, Imp, RANGE_CASES};
@@ -12,6 +12,15 @@ fn assert_matches_musl(func: Func) {
 #[test]
 fn exp_is_musls_bit_for_bit() {
     assert_matches_musl(Func::Exp);
+}
+
+/// `musl_math::Exp` (the table's address taken once, for loops) is the same
+/// `exp`.
+#[test]
+fn the_loop_form_of_exp_is_musls_bit_for_bit() {
+    let report = check_committed(Func::Exp, Imp::MuslMathExpLoop).unwrap_or_else(|e| panic!("{e}"));
+    assert!(report.ok(), "{report}");
+    assert_eq!(report.cases, ranges(Func::Exp).len() * RANGE_CASES);
 }
 
 #[test]

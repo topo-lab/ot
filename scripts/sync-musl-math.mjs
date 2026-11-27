@@ -2,13 +2,12 @@
 /**
  * crates/musl-math (musl's exp, log, pow and hypot, ported to Rust) and the
  * check of crates/musl-math-oracle are verbatim copies of @topolab/tda's
- * rust/musl-math and rust/musl-math-oracle, which own them (tda-wasm records
- * the oracle from an Emscripten build of musl: its emscripten/record.sh and
- * examples/record.rs, not copied here). ot-core's persistence.rs calls
- * musl_math::pow, as tda-wasm's copy of it (rust/ot-diagram) does, so that
+ * rust/musl-math and rust/musl-math-oracle, which own them (tda records the
+ * oracle's fixtures from musl). ot-core's persistence.rs calls
+ * musl_math::pow, as tda's copy of it (rust/ot-diagram) does, so that
  * diagramWasserstein gives the same bits in both packages.
- * crates/musl-math/UPSTREAM.json records the tda-wasm commit and the SHA-256
- * of each copied file.
+ * crates/musl-math/UPSTREAM.json records the tda commit and the SHA-256 of
+ * each copied file.
  *
  *   node scripts/sync-musl-math.mjs --check
  *       exit 1 unless every copy matches its recorded hash (npm test);
@@ -106,7 +105,7 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
       repository: 'https://github.com/topo-lab/tda',
       commit,
       path: 'rust',
-      note: 'Paths in the copied doc comments (rust/musl-math-oracle, emscripten/record.sh, run_wasm.mjs, examples/record.rs) are tda-wasm\'s. Here the wasm32 check is crates/ot-wasm/tests/musl_math.rs; the fixtures are re-recorded in tda-wasm and copied with --from.',
+      note: 'Paths in the copied doc comments (archive/cpp:rust/musl-math-oracle/emscripten/gen_tables.sh, run_wasm.mjs) are tda\'s. Here the wasm32 check is crates/ot-wasm/tests/musl_math.rs; the fixtures are recorded in tda and copied with --from.',
       files: Object.fromEntries(FILES.map((f) => [f, sha256(files[f])])),
     };
     writeFileSync(UPSTREAM, JSON.stringify(record, null, 2) + '\n');
