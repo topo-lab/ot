@@ -57,7 +57,7 @@ COMMIT=$(git -C "$TDA" rev-parse "$REF^{commit}")
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/diagram-bits.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
-git -C "$TDA" archive "$COMMIT" rust/musl-math rust/ot-diagram test/fixtures/engine_routing/inputs.mjs | tar -x -C "$WORK"
+git -C "$TDA" archive "$COMMIT" rust/memory-phase rust/musl-math rust/ot-diagram test/fixtures/engine_routing/inputs.mjs | tar -x -C "$WORK"
 cp "$ROOT/rust-toolchain.toml" "$WORK/rust/"
 cat > "$WORK/rust/Cargo.toml" <<'EOF'
 [workspace]
