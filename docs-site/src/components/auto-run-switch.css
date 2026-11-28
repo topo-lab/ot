@@ -1,0 +1,106 @@
+/* Global auto-run switch shared by live figures (AutoRunSwitch.tsx) and code blocks (live-examples.ts). Theme variables only. */
+.auto-run-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.auto-run-switch:hover {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+.auto-run-switch--dark:hover {
+  background: color-mix(in oklab, var(--night-text) 10%, transparent);
+}
+
+.auto-run-switch:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.auto-run-switch__track {
+  position: relative;
+  display: block;
+  width: 34px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--input);
+  transition: background-color 150ms ease;
+}
+
+.auto-run-switch[aria-checked="true"] .auto-run-switch__track {
+  background: color-mix(in oklab, var(--kicker) 45%, var(--background));
+}
+
+.auto-run-switch--dark .auto-run-switch__track {
+  background: var(--night-line);
+}
+
+.auto-run-switch--dark[aria-checked="true"] .auto-run-switch__track {
+  background: color-mix(in oklab, var(--ring) 55%, var(--night));
+}
+
+.auto-run-switch__knob {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--muted-foreground);
+  box-shadow:
+    0 1px 3px color-mix(in oklab, var(--night) 22%, transparent),
+    0 0 0 0.5px color-mix(in oklab, var(--night) 10%, transparent);
+  transform: translate(0, -50%);
+  transition:
+    transform 150ms ease,
+    color 150ms ease;
+}
+
+.auto-run-switch[aria-checked="true"] .auto-run-switch__knob {
+  color: var(--kicker);
+  transform: translate(12px, -50%);
+}
+
+.auto-run-switch--dark .auto-run-switch__knob {
+  background: var(--night);
+  color: var(--night-muted);
+  box-shadow:
+    0 1px 3px color-mix(in oklab, var(--night) 70%, transparent),
+    0 0 0 1px var(--night-line);
+}
+
+.auto-run-switch--dark[aria-checked="true"] .auto-run-switch__knob {
+  color: var(--night-text);
+  box-shadow:
+    0 1px 3px color-mix(in oklab, var(--night) 70%, transparent),
+    0 0 0 1px color-mix(in oklab, var(--ring) 65%, var(--night-line));
+}
+
+.auto-run-switch__icon {
+  display: block;
+  width: 11px;
+  height: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auto-run-switch,
+  .auto-run-switch__track,
+  .auto-run-switch__knob {
+    transition: none;
+  }
+}

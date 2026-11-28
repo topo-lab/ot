@@ -139,9 +139,17 @@ describe("live examples", () => {
       wasm++;
     });
     visitWith("/guides/sinkhorn-cpu/", "manual");
-    cy.get("[data-live-switch]")
-      .first()
-      .should("have.attr", "aria-pressed", "false");
+    cy.get("header [data-live-switch]").should("not.exist");
+    cy.get("header [role='switch']").should("not.exist");
+    cy.get('.live-ex button[role="switch"]')
+      .should("have.length", 2)
+      .each(($btn) => {
+        cy.wrap($btn)
+          .should("be.visible")
+          .and("have.attr", "aria-checked", "false")
+          .and("have.attr", "aria-label", "Run examples automatically")
+          .and("have.attr", "title", "Run examples automatically: off");
+      });
     cy.get(".live-ex").first().scrollIntoView();
     cy.get(".live-ex").eq(1).scrollIntoView();
     cy.wait(1000).then(() => expect(wasm).to.eq(0));
@@ -153,18 +161,20 @@ describe("live examples", () => {
     cy.get(".live-ex__run").first().should("have.text", "Run again");
   });
 
-  it("toggles auto-run from the header switch and saves the choice", () => {
+  it("toggles auto-run from a code-block switch and saves the choice", () => {
     visitWith("/guides/exact-ot/", "manual");
     cy.get(".live-ex__out").first().should("not.be.visible");
-    cy.get("[data-live-switch]")
-      .filter(":visible")
+    cy.get('.live-ex button[role="switch"]')
       .first()
-      .should("have.attr", "aria-pressed", "false")
+      .should("be.visible")
+      .and("have.attr", "aria-checked", "false")
+      .and("have.attr", "aria-label", "Run examples automatically")
+      .and("have.attr", "title", "Run examples automatically: off")
       .click();
-    cy.get("[data-live-switch]")
-      .filter(":visible")
+    cy.get('.live-ex button[role="switch"]')
       .first()
-      .should("have.attr", "aria-pressed", "true");
+      .should("have.attr", "aria-checked", "true")
+      .and("have.attr", "title", "Run examples automatically: on");
     cy.window().then((win) => {
       expect(win.localStorage.getItem("topolab-docs:live-examples")).to.eq(
         "auto",
