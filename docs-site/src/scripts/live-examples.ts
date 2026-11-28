@@ -6,7 +6,21 @@
  * view; the first run loads the WebAssembly module, which the browser then keeps for every page.
  */
 import registry, { type LiveExampleEntry } from "virtual:live-examples";
-import { liveMode, onLiveMode, whenVisible } from "./live-setting";
+import {
+  AUTO_RUN_SWITCH_STRINGS,
+  autoRunIconMarkup,
+  autoRunSwitchClassName,
+  autoRunTitle,
+  nextLiveMode,
+} from "../components/auto-run-switch";
+import "../components/auto-run-switch.css";
+import {
+  liveMode,
+  onLiveMode,
+  setLiveMode,
+  whenVisible,
+  type LiveMode,
+} from "./live-setting";
 
 const STRINGS = {
   run: "Run",
@@ -30,6 +44,48 @@ function setToggle(toggle: HTMLButtonElement, open: boolean): void {
   toggle.setAttribute("aria-label", label);
   toggle.title = label;
   toggle.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/>${open ? "" : '<path d="M12 8v8"/>'}</svg>`;
+}
+
+function setAutoRunSwitch(
+  el: HTMLButtonElement,
+  knob: HTMLSpanElement,
+  checked: boolean,
+): void {
+  el.setAttribute("aria-checked", String(checked));
+  el.title = autoRunTitle(checked);
+  knob.innerHTML = autoRunIconMarkup(checked);
+}
+
+function createAutoRunSwitch(): {
+  button: HTMLButtonElement;
+  update: (mode: LiveMode) => void;
+} {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = autoRunSwitchClassName("dark");
+  button.setAttribute("role", "switch");
+  button.setAttribute("aria-label", AUTO_RUN_SWITCH_STRINGS.label);
+
+  const track = document.createElement("span");
+  track.className = "auto-run-switch__track";
+  track.setAttribute("aria-hidden", "true");
+
+  const knob = document.createElement("span");
+  knob.className = "auto-run-switch__knob";
+
+  track.append(knob);
+  button.append(track);
+
+  const update = (mode: LiveMode) =>
+    setAutoRunSwitch(button, knob, mode === "auto");
+  update(liveMode());
+
+  button.addEventListener("click", () => {
+    const checked = button.getAttribute("aria-checked") === "true";
+    setLiveMode(nextLiveMode(checked));
+  });
+
+  return { button, update };
 }
 
 function blockId(code: string): string {
@@ -81,11 +137,17 @@ function setUp(figure: HTMLElement, entry: LiveExampleEntry) {
   status.setAttribute("role", "status");
   if (entry.gpu) status.textContent = STRINGS.needsWebGpu;
 
+  const autoRun = createAutoRunSwitch();
+
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "live-ex__toggle";
   toggle.hidden = true;
   setToggle(toggle, true);
+
+  const actions = document.createElement("span");
+  actions.className = "live-ex__actions";
+  actions.append(autoRun.button, toggle);
 
   const out = document.createElement("pre");
   out.className = "live-ex__out";
@@ -93,7 +155,7 @@ function setUp(figure: HTMLElement, entry: LiveExampleEntry) {
   out.tabIndex = 0;
   out.setAttribute("aria-label", STRINGS.outputLabel);
 
-  bar.append(button, status, toggle);
+  bar.append(button, status, actions);
   wrapper.append(bar, out);
   figure.after(wrapper);
 
@@ -154,6 +216,7 @@ function setUp(figure: HTMLElement, entry: LiveExampleEntry) {
   button.addEventListener("click", run);
   let cancel = liveMode() === "auto" ? whenVisible(figure, run) : () => {};
   onLiveMode((mode) => {
+    autoRun.update(mode);
     cancel();
     cancel = mode === "auto" && !hasRun ? whenVisible(figure, run) : () => {};
   });

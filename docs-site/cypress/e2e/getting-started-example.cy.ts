@@ -175,4 +175,99 @@ describe("Getting started live example (#run-example)", () => {
     cy.get('#run-example button[aria-label="Show example"]').click();
     assertNoOverflow();
   });
+
+  it("syncs the auto-run switch across figure and code bars, computes when toggled on, and persists across navigation", () => {
+    let wasmRequests = 0;
+    cy.intercept("**/*.wasm", () => {
+      wasmRequests++;
+    });
+
+    visitWith("/getting-started/", "manual", (win) => {
+      win.localStorage.setItem("topolab-docs:live-figures-collapsed", "0");
+    });
+    cy.get("astro-island").should("not.have.attr", "ssr");
+    cy.get("header [role='switch']").should("not.exist");
+    cy.get("#run-example").scrollIntoView();
+
+    // The page has both runnable code blocks (.live-ex) and the figure (#run-example).
+    cy.get('.live-ex button[role="switch"]').should("have.length.at.least", 2);
+    cy.get('#run-example button[role="switch"]').should("have.length", 1);
+
+    // Switch sits immediately before Hide/Show on the figure and before the output toggle on code bars.
+    cy.get('#run-example button[role="switch"]').then(($sw) => {
+      expect($sw[0]!.nextElementSibling?.classList.contains("run-example__toggle")).to.eq(true);
+    });
+    cy.get('.live-ex button[role="switch"]').each(($sw) => {
+      expect($sw[0]!.nextElementSibling?.classList.contains("live-ex__toggle")).to.eq(true);
+    });
+
+    // All switches start off in manual mode with the expected role, aria-checked, aria-label, and title.
+    cy.get('button[role="switch"]').each(($sw) => {
+      cy.wrap($sw)
+        .should("be.visible")
+        .and("have.attr", "aria-checked", "false")
+        .and("have.attr", "aria-label", "Run examples automatically")
+        .and("have.attr", "title", "Run examples automatically: off");
+    });
+
+    // Manual mode loads no WebAssembly.
+    cy.wait(500).then(() => {
+      expect(wasmRequests, "wasm requests in manual mode").to.eq(0);
+    });
+
+    // Turning on the figure's switch flips every switch on the page and computes the visible figure.
+    cy.get('#run-example button[role="switch"]').click();
+    cy.get('button[role="switch"]').each(($sw) => {
+      cy.wrap($sw)
+        .should("have.attr", "aria-checked", "true")
+        .and("have.attr", "title", "Run examples automatically: on");
+    });
+    assertExpectedOutput();
+
+    // Flipping off again from the figure flips every switch on the page back to off.
+    cy.get('#run-example button[role="switch"]').click();
+    cy.get('button[role="switch"]').each(($sw) => {
+      cy.wrap($sw)
+        .should("have.attr", "aria-checked", "false")
+        .and("have.attr", "title", "Run examples automatically: off");
+    });
+
+    // The choice survives navigation to another page, where manual mode loads no WebAssembly.
+    let wasmAfterNav = 0;
+    cy.intercept("**/*.wasm", () => {
+      wasmAfterNav++;
+    });
+    cy.get('a[href$="/guides/exact-ot/"]').first().click();
+    cy.location("pathname").should("include", "/guides/exact-ot/");
+    cy.get('.live-ex button[role="switch"]')
+      .should("have.length.at.least", 1)
+      .each(($sw) => {
+        cy.wrap($sw)
+          .should("be.visible")
+          .and("have.attr", "aria-checked", "false")
+          .and("have.attr", "title", "Run examples automatically: off");
+      });
+    cy.get(".live-ex").first().scrollIntoView();
+    cy.wait(500).then(() => {
+      expect(wasmAfterNav, "wasm requests after navigating in manual mode").to.eq(0);
+    });
+    cy.get(".live-ex__out").first().should("not.be.visible");
+  });
+
+  it("has no horizontal overflow at 390 px on code-bar pages with switches on and off", () => {
+    cy.viewport(390, 844);
+    visitWith("/guides/sinkhorn-cpu/", "manual");
+    cy.get('.live-ex button[role="switch"]')
+      .should("have.length", 2)
+      .first()
+      .should("have.attr", "aria-checked", "false");
+    assertNoOverflow();
+
+    cy.get('.live-ex button[role="switch"]').first().click();
+    cy.get('.live-ex button[role="switch"]').each(($sw) => {
+      cy.wrap($sw).should("have.attr", "aria-checked", "true");
+    });
+    cy.get(".live-ex__out", { timeout: 30000 }).first().should("be.visible");
+    assertNoOverflow();
+  });
 });

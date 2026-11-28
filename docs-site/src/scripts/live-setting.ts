@@ -1,5 +1,5 @@
 /**
- * The reader's choice for the live examples, shared by the header switch, the code blocks and the figures:
+ * The reader's choice for the live examples, shared by the auto-run switches, the code blocks and the figures:
  * "auto" runs each example when it scrolls into view, "manual" only on its Run button. Stored in
  * localStorage; the default is "auto", or "manual" when the browser asks to save data.
  */

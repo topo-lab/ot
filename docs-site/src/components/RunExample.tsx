@@ -6,6 +6,7 @@ import {
   setFiguresCollapsed,
   whenVisible,
 } from "../scripts/live-setting";
+import AutoRunSwitch from "./AutoRunSwitch";
 import {
   EXAMPLE_A,
   EXAMPLE_B,
@@ -38,7 +39,7 @@ function useHydrated(): boolean {
  * Runs the "First computation" sample of Getting started with the real package: the module is imported
  * and loaded on the first run (the wasm binary resolves through the package's own
  * `new URL(…, import.meta.url)`, as on ot-site), then the same calls run on the same input. Follows the
- * header switch (live-setting.ts): runs when scrolled into view in "auto" mode unless collapsed.
+ * auto-run switch (live-setting.ts): runs when scrolled into view in "auto" mode unless collapsed.
  */
 export default function RunExample() {
   const hydrated = useHydrated();
@@ -133,41 +134,44 @@ export default function RunExample() {
           <span className="run-example__id">
             {headerPackageLabel(version)}
           </span>
-          <button
-            type="button"
-            className="run-example__toggle"
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? STRINGS.showLabel : STRINGS.hideLabel}
-            title={collapsed ? STRINGS.showLabel : STRINGS.hideLabel}
-            onClick={() => {
-              const next = !collapsed;
-              setCollapsed(next);
-              setFiguresCollapsed(next);
-              if (next) {
-                cancelRef.current();
-              } else if (!hasRunRef.current && liveMode() === "auto") {
-                void run();
-              }
-            }}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              style={{
-                width: 18,
-                height: 18,
-                fill: "none",
-                stroke: "currentColor",
-                strokeWidth: 2,
-                strokeLinecap: "round",
-                strokeLinejoin: "round",
+          <span className="run-example__controls">
+            <AutoRunSwitch variant="dark" />
+            <button
+              type="button"
+              className="run-example__toggle"
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? STRINGS.showLabel : STRINGS.hideLabel}
+              title={collapsed ? STRINGS.showLabel : STRINGS.hideLabel}
+              onClick={() => {
+                const next = !collapsed;
+                setCollapsed(next);
+                setFiguresCollapsed(next);
+                if (next) {
+                  cancelRef.current();
+                } else if (!hasRunRef.current && liveMode() === "auto") {
+                  void run();
+                }
               }}
             >
-              <rect width="18" height="18" x="3" y="3" rx="2" />
-              <path d="M8 12h8" />
-              {collapsed ? <path d="M12 8v8" /> : null}
-            </svg>
-          </button>
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                style={{
+                  width: 18,
+                  height: 18,
+                  fill: "none",
+                  stroke: "currentColor",
+                  strokeWidth: 2,
+                  strokeLinecap: "round",
+                  strokeLinejoin: "round",
+                }}
+              >
+                <rect width="18" height="18" x="3" y="3" rx="2" />
+                <path d="M8 12h8" />
+                {collapsed ? <path d="M12 8v8" /> : null}
+              </svg>
+            </button>
+          </span>
         </span>
       </div>
       <div className="run-example__body" hidden={collapsed}>
