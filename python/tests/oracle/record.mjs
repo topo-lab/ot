@@ -415,6 +415,24 @@ const nm = (a, b) => [a.length, b.length];
   add("diagramBottleneck", [F([-1.7e308, Infinity]), F([1.7e308, Infinity])], {}, "distance overflows");
 }
 
+// engine limits: overflows, the epsilon schedule, sizes refused before allocation
+{
+  const a = uniform(2), C = F([0, 1, 1, 0]);
+  add("sinkhorn", [a, a, F([0, 1, 1, 0]), { reg: 1e-12, epsilonScaling: 0.999 }], {}, "more than 1024 levels");
+  add("sinkhorn", [a, a, F([0, 1e300, 1e300, 0]), { reg: 1e-10, epsilonScaling: 0 }], {}, "largest cost over reg overflows");
+  add("sinkhornUnbalanced", [a, a, F([0, 1e300, 1e300, 0]), { reg: 1e-10, regM: 1, epsilonScaling: 0 }]);
+  add("barycenter", [a, 2, F([1e308, 1e308, 1e308, 1e308]), F([1]), { reg: 1e-308 }], { 0: [1, 2], 2: [2, 2] }, "largest cost over reg overflows");
+  add("slicedWasserstein", [{ coords: F([1.5e308, 1.5e308]), d: 2 }, { coords: F([0, 0]), d: 2 }, { projections: F([1, 1]) }], {}, "a projection overflows");
+  add("gromovWasserstein", [F([0, 1e200, 1e200, 0]), C, a, a, { reg: 0.1 }], {}, "the gradient overflows");
+  const big = uniform(65536);
+  add("emdVerify", [big, big, F([0]), { plan: F([0]), cost: 0, u: F([0]), v: F([0]) }], {}, "a length of 2^32");
+  add("sinkhorn", [big, big, F([0]), { reg: 1 }], {}, "M of 2^32 entries");
+  add("emd", [big, big, F([0])], {}, "M of 2^32 entries");
+  const pts = new Float64Array(2 * 65535);
+  for (let i = 0; i < 65535; i++) { pts[2 * i] = i; pts[2 * i + 1] = i + 1; }
+  add("diagramWasserstein", [pts, pts, { order: 1 }], {}, "too many cost entries");
+}
+
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify({ package: "@topolab/ot", version: api.version(), cases }));
 const errors = cases.filter((c) => c.out.error).length;
