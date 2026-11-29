@@ -1,5 +1,5 @@
 //! Independent marginal sums of the public returned plan, without solver helpers.
-use ot_core::sinkhorn::{sinkhorn, Method, SinkhornOptions};
+use topolab_ot::sinkhorn::{sinkhorn, Method, SinkhornOptions};
 
 #[test]
 fn convergence_certifies_the_plan_returned_to_the_caller() {

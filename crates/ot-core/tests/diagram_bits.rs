@@ -77,7 +77,7 @@ fn diagram_wasserstein_has_tda_wasms_bits() {
         let y: Vec<f64> = c.y.iter().map(|v| v.get()).collect();
         for e in &c.results {
             let p = e.internal_p.get();
-            let r = ot_core::persistence::wasserstein(&x, &y, e.order, p).unwrap();
+            let r = topolab_ot::persistence::wasserstein(&x, &y, e.order, p).unwrap();
             let want = u64::from_str_radix(&e.bits, 16).unwrap();
             let matching: Vec<i64> = r
                 .matching

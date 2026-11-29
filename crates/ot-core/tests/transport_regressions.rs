@@ -1,9 +1,9 @@
-use ot_core::barycenter::{barycenter, BarycenterOptions};
-use ot_core::certificate::verify;
-use ot_core::emd::{emd, EmdOptions, EmdResult};
-use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
-use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
-use ot_core::OtError;
+use topolab_ot::barycenter::{barycenter, BarycenterOptions};
+use topolab_ot::certificate::verify;
+use topolab_ot::emd::{emd, EmdOptions, EmdResult};
+use topolab_ot::one_d::{sliced_wasserstein, wasserstein_1d};
+use topolab_ot::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
+use topolab_ot::OtError;
 
 #[test]
 fn small_residual_mass_keeps_its_transport_cost() {
@@ -290,7 +290,7 @@ fn a_histogram_of_weight_zero_changes_nothing() {
             };
             let with = barycenter(&three, n, &c, &[0.0, 0.5, 0.5], &opts).unwrap();
             let without = barycenter(&two, n, &c, &[0.5, 0.5], &opts).unwrap();
-            let bits = |r: &ot_core::barycenter::BarycenterResult| {
+            let bits = |r: &topolab_ot::barycenter::BarycenterResult| {
                 let mut v: Vec<u64> = r.barycenter.iter().map(|x| x.to_bits()).collect();
                 v.extend([
                     r.change.to_bits(),
@@ -315,7 +315,7 @@ fn a_histogram_of_weight_zero_changes_nothing() {
 /// before the fix each returned `converged: true`.
 #[test]
 fn unbalanced_results_that_cannot_be_represented_do_not_converge() {
-    use ot_core::sinkhorn::{sinkhorn, SinkhornOptions};
+    use topolab_ot::sinkhorn::{sinkhorn, SinkhornOptions};
     let a = [
         1.604761271737516,
         0.0035926827951334415,

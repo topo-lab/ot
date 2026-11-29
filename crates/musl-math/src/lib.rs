@@ -100,3 +100,8 @@ fn invalid(x: f64) -> f64 {
 fn divzero(sign: u32) -> f64 {
     (if sign != 0 { -1.0 } else { 1.0 }) / 0.0
 }
+
+/// The README's examples, run as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
