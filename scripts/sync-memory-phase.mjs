@@ -27,6 +27,8 @@ const UPSTREAM = join(ROOT, 'crates', 'memory-phase', 'UPSTREAM.json');
 export const FILES = {
   'rust/memory-phase/Cargo.toml': 'crates/memory-phase/Cargo.toml',
   'rust/memory-phase/src/lib.rs': 'crates/memory-phase/src/lib.rs',
+  'rust/memory-phase/README.md': 'crates/memory-phase/README.md',
+  'rust/memory-phase/LICENSE': 'crates/memory-phase/LICENSE',
 };
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
