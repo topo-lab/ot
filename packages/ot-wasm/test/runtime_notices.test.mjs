@@ -23,7 +23,7 @@ test("every crate compiled into the wasm has its name, version and licence text"
   const { compiledCrates } = await import(`${ROOT}scripts/runtime_notices.mjs`);
   const { linked } = compiledCrates();
   const names = linked.map((c) => c.name);
-  for (const n of ["wasm-bindgen", "wasm-bindgen-shared", "js-sys", "futures-core", "futures-task", "futures-util", "pin-project-lite", "slab", "once_cell", "cfg-if", "memory-phase", "musl-math", "ot-core", "ot-wasm"]) {
+  for (const n of ["wasm-bindgen", "wasm-bindgen-shared", "js-sys", "futures-core", "futures-task", "futures-util", "pin-project-lite", "slab", "once_cell", "cfg-if", "topolab-memory-phase", "topolab-musl-math", "topolab-ot", "ot-wasm"]) {
     assert.ok(names.includes(n), `${n} is compiled in`);
   }
   for (const c of linked.filter((c) => !c.local)) assert.ok(notices.includes(`| ${c.name} | ${c.version} |`), `${c.name} ${c.version} is listed`);

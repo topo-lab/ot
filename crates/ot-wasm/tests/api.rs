@@ -65,7 +65,7 @@ fn failures_carry_the_typescript_names_and_their_kind() {
         "maxIter must be at least 1, got 0"
     );
     assert_eq!(
-        f(OtError::Infeasible, SAME).public("epsilon_scaling"),
+        f(OtError::IterationLimit, SAME).public("epsilon_scaling"),
         "epsilonScaling"
     );
     // a non-finite cost matrix is named when the export has one
@@ -90,7 +90,6 @@ fn failures_carry_the_typescript_names_and_their_kind() {
     // RangeError for arguments, Error for failures inside the engine
     assert!(f(OtError::InvalidCost, SAME).is_argument());
     assert!(!f(OtError::IterationLimit, SAME).is_argument());
-    assert!(!f(OtError::Infeasible, SAME).is_argument());
     // numbers are spelled by the caller
     assert_eq!(
         f(invalid("reg", f64::INFINITY), TRANSPORT).message_with(|_| "Infinity".into()),

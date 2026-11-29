@@ -1,7 +1,9 @@
-use ot_core::emd::{emd, EmdOptions};
-use ot_core::sinkhorn::{sinkhorn, sinkhorn_divergence_dual, symmetric_sinkhorn, SinkhornOptions};
-use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
-use ot_core::OtError;
+use topolab_ot::emd::{emd, EmdOptions};
+use topolab_ot::sinkhorn::{
+    sinkhorn, sinkhorn_divergence_dual, symmetric_sinkhorn, SinkhornOptions,
+};
+use topolab_ot::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
+use topolab_ot::OtError;
 
 const H: [f64; 2] = [0.5, 0.5];
 const C: [f64; 4] = [0.0, 1.0, 1.0, 0.0];
@@ -159,7 +161,7 @@ fn dual_divergence_agrees_with_independent_entropic_primal_objectives() {
     fn objective(a: &[f64], b: &[f64], c: &[f64], opts: &SinkhornOptions) -> f64 {
         let r = sinkhorn(a, b, c, opts).unwrap();
         assert!(r.converged);
-        let plan = r.plan(a, b, c, opts.reg);
+        let plan = r.plan(a, b, c, opts.reg).unwrap();
         plan.iter()
             .enumerate()
             .map(|(index, &p)| {

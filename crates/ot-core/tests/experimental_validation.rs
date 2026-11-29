@@ -1,5 +1,5 @@
-use ot_core::barycenter::{barycenter, BarycenterOptions};
-use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
+use topolab_ot::barycenter::{barycenter, BarycenterOptions};
+use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
 
 const H: [f64; 2] = [0.5, 0.5];
 const C: [f64; 4] = [0.0, 1.0, 1.0, 0.0];

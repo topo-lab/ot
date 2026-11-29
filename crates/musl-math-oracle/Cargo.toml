@@ -15,4 +15,4 @@ publish = false
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
-musl-math = { path = "../musl-math" }
+musl-math = { package = "topolab-musl-math", path = "../musl-math" }

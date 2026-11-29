@@ -81,6 +81,7 @@ impl<'a> From<&'a crate::emd::EmdResult> for Claim<'a> {
 /// A problem the certificate cannot be checked against (checked in this
 /// order).
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ProblemError {
     /// `tol` is negative, `NaN` or infinite.
     Tolerance(f64),
@@ -108,6 +109,7 @@ pub enum ProblemError {
 
 /// The first condition of the certificate that fails.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Violation {
     /// `plan`, `u` or `v` (named) has the wrong length.
     Length {
@@ -183,6 +185,7 @@ pub enum Violation {
 
 /// Why [`verify`] refused a result.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Rejection {
     /// The problem is invalid (an error, not a verdict).
     Problem(ProblemError),

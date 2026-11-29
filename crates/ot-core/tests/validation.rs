@@ -1,15 +1,15 @@
 //! Every public entry point must reject bad input with a typed error, never panic.
 
-use ot_core::barycenter::{barycenter, BarycenterOptions};
-use ot_core::cost::{pairwise, Metric};
-use ot_core::emd::{emd, EmdOptions};
-use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
-use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
-use ot_core::sinkhorn::{
+use topolab_ot::barycenter::{barycenter, BarycenterOptions};
+use topolab_ot::cost::{pairwise, Metric};
+use topolab_ot::emd::{emd, EmdOptions};
+use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+use topolab_ot::one_d::{sliced_wasserstein, wasserstein_1d};
+use topolab_ot::sinkhorn::{
     sinkhorn, sinkhorn_divergence, symmetric_sinkhorn, Method, SinkhornOptions,
 };
-use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
-use ot_core::OtError;
+use topolab_ot::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
+use topolab_ot::OtError;
 
 /// `InvalidParameter` of `name` with `value`, and the range its message states.
 fn invalid(name: &'static str, value: f64) -> OtError {
@@ -493,7 +493,7 @@ fn unbalanced_validation() {
         },
     )
     .unwrap();
-    let p = r.plan(&H, &H, &C2, 0.5);
+    let p = r.plan(&H, &H, &C2, 0.5).unwrap();
     let mass: f64 = p.iter().sum();
     assert!((mass - r.mass).abs() < 1e-12);
 }
@@ -650,7 +650,7 @@ fn gromov_validation() {
 
 #[test]
 fn persistence_validation() {
-    use ot_core::persistence::{bottleneck, wasserstein};
+    use topolab_ot::persistence::{bottleneck, wasserstein};
     let inf = f64::INFINITY;
     let x = [0.0, 1.0, 0.5, 2.0];
     // shapes
@@ -786,7 +786,7 @@ fn persistence_validation() {
     // a sum just above the floor is returned
     let above = wasserstein(&[0.0, 1e-141], &[], 2.0, inf).unwrap().distance;
     assert!((above / 5e-142 - 1.0).abs() < 1e-15);
-    assert!(ot_core::persistence::POWER_SUM_FLOOR == 2f64.powi(-940));
+    assert!(topolab_ot::persistence::POWER_SUM_FLOOR == 2f64.powi(-940));
     // L_2 and L_p ground distances whose squares (powers) overflow or underflow:
     // computed from scaled gaps, so the direct match is not lost to the diagonal
     let close = |x: f64, y: f64| (x / y - 1.0).abs() < 1e-15;

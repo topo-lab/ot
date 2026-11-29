@@ -1,11 +1,11 @@
-//! # ot-core
+//! # topolab-ot
 //!
-//! Optimal transport (OT) solvers with no crates.io dependencies, written from
+//! Optimal transport (OT) solvers with no dependencies outside topolab, written from
 //! the primary papers; the network simplex pivot in [`emd`] is derived from
 //! LEMON (see its module documentation and `THIRD_PARTY_LICENSES.md`), the
 //! logarithm of [`directions`] is fdlibm's (Sun Microsystems, notice in
 //! `THIRD_PARTY_LICENSES.md`), and [`persistence`] takes its powers from
-//! `musl_math::pow` (this workspace's port of musl's `pow`, MIT), so that its
+//! the `pow` of `topolab-musl-math` (a port of musl's `pow`, MIT), so that its
 //! distances have the bits of @topolab/tda's on every target. Everything here
 //! compiles to `wasm32-unknown-unknown` with no platform dependencies and is
 //! the CPU reference for the WebGPU kernels in the `@topolab/ot` npm package.
@@ -20,8 +20,8 @@
 //! | [`emd`]        | exact OT (transportation LP)              | Orlin 1997 network simplex; Bonneel et al. 2011|
 //! | [`one_d`]      | 1-D closed form, sliced Wasserstein       | Villani 2003 §2.2; Bonneel et al. 2015          |
 //! | [`unbalanced`] | KL-penalised unbalanced entropic OT       | Chizat, Peyré, Schmitzer, Vialard 2018         |
-//! | [`barycenter`] | fixed-support entropic barycenters (IBP)  | Benamou, Carlier, Cuturi, Nenna, Peyré 2015    |
-//! | [`gromov`]     | entropic Gromov–Wasserstein               | Peyré, Cuturi, Solomon 2016                    |
+//! | [`barycenter`] | fixed-support entropic barycenters (IBP; debiased: experimental) | Benamou, Carlier, Cuturi, Nenna, Peyré 2015    |
+//! | [`gromov`]     | entropic Gromov–Wasserstein (experimental) | Peyré, Cuturi, Solomon 2016                    |
 //! | [`linalg`]     | f32 matrix product (register-tiled)        | —                                              |
 //! | [`certificate`]| LP-duality certificate of an exact OT result | —                                            |
 //! | [`directions`] | reproducible unit directions (sliced projections) | Blackman & Vigna 2021; Marsaglia 1972; Marsaglia & Bray 1964 |
@@ -58,3 +58,8 @@ pub(crate) mod util;
 pub use error::OtError;
 pub use kernel::check_reg;
 pub use util::matrix_len;
+
+/// The README's examples, run as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

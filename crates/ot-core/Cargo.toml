@@ -1,27 +1,28 @@
 [package]
-name = "ot-core"
-description = "Optimal transport solvers with no crates.io dependencies (Sinkhorn, exact EMD via network simplex, 1-D/sliced, unbalanced, barycenters, Gromov–Wasserstein), written from the primary papers; the network simplex pivot is derived from LEMON (BSL-1.0), the logarithm of randomDirections from fdlibm (SunPro), and the persistence distances take musl's pow from the musl-math crate (MIT)."
-version.workspace = true
+name = "topolab-ot"
+description = "Optimal transport in pure Rust: exact transport by network simplex, Sinkhorn and its divergence, 1-D and sliced Wasserstein, unbalanced transport, barycenters, Gromov-Wasserstein, and the bottleneck and Wasserstein distances between persistence diagrams"
+version = "0.1.0"
 edition.workspace = true
 # emd.rs holds code derived from LEMON (Boost Software License 1.0), fdlibm.rs
 # code derived from fdlibm (Sun Microsystems' notice, SPDX SunPro).
 license = "MIT AND BSL-1.0 AND SunPro"
-repository.workspace = true
-readme.workspace = true
+readme = "README.md"
+homepage = "https://topolab.ai/ot/"
+documentation = "https://docs.rs/topolab-ot"
+keywords = ["optimal-transport", "wasserstein", "sinkhorn", "earth-movers-distance", "persistence"]
+categories = ["mathematics", "science", "algorithms"]
+include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/LICENSE", "/THIRD_PARTY_LICENSES.md"]
 authors.workspace = true
 rust-version.workspace = true
-# Not released on crates.io; the npm package is the distribution.
-publish = false
-
 [lib]
 crate-type = ["rlib"]
 
 [dependencies]
-memory-phase = { path = "../memory-phase" }
+memory-phase = { package = "topolab-memory-phase", path = "../memory-phase", version = "0.1.0" }
 # No crates.io runtime dependencies: everything compiles to wasm32-unknown-unknown.
 # musl-math ports musl's pow (MIT); persistence.rs takes its powers from it, so that
 # diagramWasserstein has @topolab/tda's bits.
-musl-math = { path = "../musl-math" }
+musl-math = { package = "topolab-musl-math", path = "../musl-math", version = "0.1.0" }
 
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }

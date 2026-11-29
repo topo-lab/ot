@@ -2,14 +2,14 @@
 //! (scripts/gen_fixtures.py). They are used only as references; no POT or
 //! SciPy code is used in ot-core.
 
-use ot_core::barycenter::{barycenter, BarycenterOptions};
-use ot_core::cost::{pairwise, Metric};
-use ot_core::emd::{emd, EmdOptions};
-use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
-use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
-use ot_core::sinkhorn::{sinkhorn, sinkhorn_divergence, SinkhornOptions};
-use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use serde::Deserialize;
+use topolab_ot::barycenter::{barycenter, BarycenterOptions};
+use topolab_ot::cost::{pairwise, Metric};
+use topolab_ot::emd::{emd, EmdOptions};
+use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+use topolab_ot::one_d::{sliced_wasserstein, wasserstein_1d};
+use topolab_ot::sinkhorn::{sinkhorn, sinkhorn_divergence, SinkhornOptions};
+use topolab_ot::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 
 fn load<T: for<'de> Deserialize<'de>>(name: &str) -> T {
     let path = format!(
@@ -106,7 +106,7 @@ fn sinkhorn_matches_pot() {
                 "n={} m={} reg={} did not converge (err {})",
                 c.n, c.m, c.reg, r.marginal_error
             );
-            let plan = r.plan(&c.a, &c.b, &cost, c.reg);
+            let plan = r.plan(&c.a, &c.b, &cost, c.reg).unwrap();
             let dp = max_abs_diff(&plan, &c.plan);
             assert!(
                 dp < 1e-8,
@@ -312,7 +312,7 @@ fn unbalanced_matches_pot() {
             },
         )
         .unwrap();
-        let plan = r.plan(&c.a, &c.b, &c.cost, c.reg);
+        let plan = r.plan(&c.a, &c.b, &c.cost, c.reg).unwrap();
         let dp = max_abs_diff(&plan, &c.plan);
         assert!(dp < 1e-7, "plan diff {dp}");
         assert!((r.transport_cost - c.transport_cost).abs() < 1e-7);
@@ -449,7 +449,7 @@ fn emd_matches_scipy_highs_lp_with_zero_weights() {
             r.cost,
             c.opt
         );
-        assert!(ot_core::certificate::verify(&c.a, &c.b, &c.cost, &r, 1e-9).is_ok());
+        assert!(topolab_ot::certificate::verify(&c.a, &c.b, &c.cost, &r, 1e-9).is_ok());
     }
 }
 
@@ -494,7 +494,7 @@ fn verify_rejects_the_suboptimal_v0_1_1_far_pair_plans_and_accepts_the_optimal_o
             for (i, &j) in s.assignment.iter().enumerate() {
                 plan[i * n + j] = a[i];
             }
-            ot_core::emd::EmdResult {
+            topolab_ot::emd::EmdResult {
                 plan,
                 cost: s.cost,
                 u: s.u.clone(),
@@ -507,16 +507,16 @@ fn verify_rejects_the_suboptimal_v0_1_1_far_pair_plans_and_accepts_the_optimal_o
         assert!((ours.cost - c.optimum_scipy).abs() <= 1e-12 * c.optimum_scipy);
         assert!(old.cost > (1.0 + 1e-3) * c.optimum_scipy);
         for tol in [1e-9, 1e-12] {
-            let e = ot_core::certificate::verify(&a, &a, &cost, &old, tol)
+            let e = topolab_ot::certificate::verify(&a, &a, &cost, &old, tol)
                 .unwrap_err()
                 .to_string();
             assert!(e.starts_with("duality gap"), "n={n} tol={tol}: {e}");
             assert_eq!(
-                ot_core::certificate::verify(&a, &a, &cost, &optimal, tol),
+                topolab_ot::certificate::verify(&a, &a, &cost, &optimal, tol),
                 Ok(())
             );
             assert_eq!(
-                ot_core::certificate::verify(&a, &a, &cost, &ours, tol),
+                topolab_ot::certificate::verify(&a, &a, &cost, &ours, tol),
                 Ok(())
             );
         }
@@ -592,7 +592,7 @@ fn emd_is_exact_at_any_cost_scale_and_cluster_placement() {
             );
         }
         assert_eq!(
-            ot_core::certificate::verify(&a, &b, &cost, &r, 1e-9),
+            topolab_ot::certificate::verify(&a, &b, &cost, &r, 1e-9),
             Ok(()),
             "{}",
             c.name
@@ -639,8 +639,8 @@ fn sinkhorn_with_zero_weights_matches_pot_both_methods() {
     let fx: Fixture<ZeroCase> = load("sinkhorn_zero_weights");
     for c in &fx.cases {
         for method in [
-            ot_core::sinkhorn::Method::Log,
-            ot_core::sinkhorn::Method::Dense,
+            topolab_ot::sinkhorn::Method::Log,
+            topolab_ot::sinkhorn::Method::Dense,
         ] {
             let r = sinkhorn(
                 &c.a,
@@ -656,7 +656,7 @@ fn sinkhorn_with_zero_weights_matches_pot_both_methods() {
             )
             .unwrap();
             assert!(r.converged);
-            let plan = r.plan(&c.a, &c.b, &c.cost, c.reg);
+            let plan = r.plan(&c.a, &c.b, &c.cost, c.reg).unwrap();
             assert!(
                 max_abs_diff(&plan, &c.plan) < 1e-8,
                 "{method:?} vs sinkhorn_log"
@@ -758,7 +758,7 @@ fn persistence_wasserstein_matches_gudhi_pot_and_brute_force() {
         let (x, y) = (nums(&c.x), nums(&c.y));
         for (key, w) in &c.wasserstein {
             let (q, p) = order_p(key);
-            let r = ot_core::persistence::wasserstein(&x, &y, q, p).unwrap();
+            let r = topolab_ot::persistence::wasserstein(&x, &y, q, p).unwrap();
             assert!(
                 close(r.distance, w.get(), 1e-12),
                 "{} n={} m={} (q,p)=({key}): ours {} vs GUDHI {}",
@@ -785,7 +785,7 @@ fn persistence_self_distance_is_zero_across_orders_and_ground_metrics() {
         for d in [nums(&c.x), nums(&c.y)] {
             for q in [1.0, 2.0, 3.0, 5.0] {
                 for p in [1.0, 2.0, f64::INFINITY] {
-                    let r = ot_core::persistence::wasserstein(&d, &d, q, p).unwrap();
+                    let r = topolab_ot::persistence::wasserstein(&d, &d, q, p).unwrap();
                     assert_eq!(r.distance, 0.0, "{} n={} q={q} p={p}", c.kind, d.len() / 2);
                 }
             }
@@ -826,7 +826,7 @@ fn persistence_far_outlier_goes_to_the_diagonal_on_the_gudhi_fixtures() {
                 ([x.as_slice(), &o].concat(), y.clone()),
                 (x.clone(), [y.as_slice(), &o].concat()),
             ] {
-                let r = ot_core::persistence::wasserstein(&a, &b, q, p).unwrap();
+                let r = topolab_ot::persistence::wasserstein(&a, &b, q, p).unwrap();
                 assert!(
                     close(r.distance, want, 1e-12),
                     "{} (q,p)=({key}): ours {} vs GUDHI-derived {want}",
@@ -856,7 +856,7 @@ fn persistence_wasserstein_is_exact_at_tiny_and_huge_scales() {
             for (key, w) in &c.wasserstein {
                 let (q, p) = order_p(key);
                 let want = w.get() * k;
-                let r = ot_core::persistence::wasserstein(&x, &y, q, p).unwrap();
+                let r = topolab_ot::persistence::wasserstein(&x, &y, q, p).unwrap();
                 assert!(
                     r.distance == want || (r.distance - want).abs() <= 1e-12 * want,
                     "{} k={k:e} (q,p)=({key}): ours {:e} vs {want:e}",
@@ -887,11 +887,11 @@ fn persistence_wasserstein_is_exact_for_separated_clusters() {
             let (xx, yy) = ([x.as_slice(), &xs].concat(), [y.as_slice(), &ys].concat());
             for (key, w) in &c.wasserstein {
                 let (q, p) = order_p(key);
-                let far = ot_core::persistence::wasserstein(&xs, &ys, q, p)
+                let far = topolab_ot::persistence::wasserstein(&xs, &ys, q, p)
                     .unwrap()
                     .distance;
                 let want = (w.get().powf(q) + far.powf(q)).powf(1.0 / q);
-                let r = ot_core::persistence::wasserstein(&xx, &yy, q, p).unwrap();
+                let r = topolab_ot::persistence::wasserstein(&xx, &yy, q, p).unwrap();
                 assert!(
                     close(r.distance, want, 1e-12),
                     "{} D={shift:e} (q,p)=({key}): ours {} vs {want}",
@@ -910,7 +910,7 @@ fn persistence_bottleneck_matches_gudhi_hera_and_brute_force() {
     let fx: Fixture<PdCase> = load("persistence");
     for c in &fx.cases {
         let (x, y) = (nums(&c.x), nums(&c.y));
-        let r = ot_core::persistence::bottleneck(&x, &y).unwrap();
+        let r = topolab_ot::persistence::bottleneck(&x, &y).unwrap();
         // exact algorithms: equal up to how the diagonal distance is rounded
         for (name, o) in [("GUDHI", c.bottleneck_gudhi), ("Hera", c.bottleneck_hera)] {
             assert!(

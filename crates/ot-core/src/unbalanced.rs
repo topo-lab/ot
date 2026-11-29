@@ -113,8 +113,11 @@ pub struct UnbalancedResult {
 
 impl UnbalancedResult {
     /// Materialise the dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)`
-    /// (an entry of a zero-weight point is 0).
-    pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Vec<f64> {
+    /// (an entry of a zero-weight point is 0), as
+    /// [`plan_from_potentials`](crate::sinkhorn::plan_from_potentials): an
+    /// [`OtError::Shape`] when `a`, `b` or `cost` do not have the lengths of
+    /// this result's potentials.
+    pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Result<Vec<f64>, OtError> {
         crate::sinkhorn::plan_from_potentials(a, b, cost, &self.f, &self.g, reg)
     }
 }
@@ -552,7 +555,10 @@ mod tests {
                 r1.iterations,
                 r0.iterations
             );
-            let (p0, p1) = (r0.plan(&a, b, &c, reg), r1.plan(&a, b, &c, reg));
+            let (p0, p1) = (
+                r0.plan(&a, b, &c, reg).unwrap(),
+                r1.plan(&a, b, &c, reg).unwrap(),
+            );
             let dp = p0
                 .iter()
                 .zip(&p1)

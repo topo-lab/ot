@@ -1,8 +1,14 @@
 [package]
-name = "memory-phase"
+name = "topolab-memory-phase"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.85"
 license = "MIT"
-description = "Allocation-free unshared wasm stage telemetry"
+description = "Allocation sizes that cannot overflow on wasm32, and the stage a WebAssembly engine was in when an allocation failed; used by topolab-tda and topolab-ot"
+homepage = "https://topolab.ai/"
+documentation = "https://docs.rs/topolab-memory-phase"
+readme = "README.md"
+keywords = ["wasm", "allocation", "capacity"]
+categories = ["memory-management", "wasm"]
 authors = ["topolab <dev@topolab.ai>"]
-publish = false
+include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/LICENSE"]

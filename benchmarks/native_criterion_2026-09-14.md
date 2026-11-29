@@ -5,7 +5,7 @@
 > claim: the reviewed results are the pipeline benchmark report's Stage S and Stage M, summarised in the README
 > (Speed). The ratios below compare with the competitor's settings of the day, which were not always its fastest.
 
-Apple Silicon, `cargo bench -p ot-core --bench solvers` (release, single thread, f64).
+Apple Silicon, `cargo bench -p topolab-ot --bench solvers` (release, single thread, f64).
 Uniform weights, uniform random points in the unit square (d = 2), squared Euclidean cost.
 
 | n = m | Sinkhorn log-domain, ε = 0.01, tol 1e-6, ε-scaling 0.5 | Exact EMD (network simplex) |

@@ -1,0 +1,56 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "topolab-ot"
+version = "0.1.0"
+description = "Optimal transport: exact transport by network simplex, Sinkhorn and its divergence, 1-D and sliced Wasserstein, unbalanced transport, barycenters, Gromov-Wasserstein, and distances between persistence diagrams"
+readme = "README.md"
+requires-python = ">=3.10"
+# The SPDX expression is the licence metadata (PEP 639): no License classifiers beside it.
+license = "MIT AND BSL-1.0 AND SunPro"
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md"]
+authors = [{ name = "topolab", email = "dev@topolab.ai" }]
+keywords = ["optimal-transport", "wasserstein", "sinkhorn", "earth-movers-distance", "persistence-diagrams"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Typing :: Typed",
+]
+dependencies = ["numpy>=1.23"]
+
+[project.urls]
+Homepage = "https://topolab.ai/ot/"
+Documentation = "https://topolab.ai/ot/docs/"
+
+[tool.maturin]
+python-source = "python"
+module-name = "topolab_ot._native"
+features = ["pyo3/extension-module"]
+include = [
+    { path = "LICENSE", format = "sdist" },
+    { path = "THIRD_PARTY_LICENSES.md", format = "sdist" },
+]
+# the package ships its code, README, LICENSE and notices only
+exclude = [
+    { path = "tests/**/*", format = "sdist" },
+    { path = "scripts/**/*", format = "sdist" },
+    { path = ".gitignore", format = "sdist" },
+    { path = "python/**/__pycache__/**", format = ["sdist", "wheel"] },
+]
+
+# the wheel ships the code, README, LICENSE and notices only (no SBOM)
+[tool.maturin.sbom]
+rust = false

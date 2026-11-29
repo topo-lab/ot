@@ -6,17 +6,17 @@
 //! iterative solve may stop on its iteration budget, and then only what holds
 //! for any iterate is checked.
 
-use ot_core::certificate::verify;
-use ot_core::cost::{pairwise, Metric};
-use ot_core::emd::{emd, EmdOptions};
-use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
-use ot_core::sinkhorn::{
-    sinkhorn, sinkhorn_divergence, sinkhorn_divergence_dual, symmetric_sinkhorn, SinkhornOptions,
-};
-use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestCaseError;
+use topolab_ot::certificate::verify;
+use topolab_ot::cost::{pairwise, Metric};
+use topolab_ot::emd::{emd, EmdOptions};
+use topolab_ot::one_d::{sliced_wasserstein, wasserstein_1d};
+use topolab_ot::sinkhorn::{
+    sinkhorn, sinkhorn_divergence, sinkhorn_divergence_dual, symmetric_sinkhorn, SinkhornOptions,
+};
+use topolab_ot::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 
 /// Cases per property: `default`, or `PROPTEST_CASES` when it is set (an
 /// explicit `cases` in a config would otherwise ignore the variable).
@@ -229,7 +229,7 @@ fn check_sinkhorn_case(n: usize, m: usize, reg: f64, seed: u64) -> Result<(), Te
         ..Default::default()
     };
     let r = sinkhorn(&a, &b, &c, &opts).unwrap();
-    let p = r.plan(&a, &b, &c, reg);
+    let p = r.plan(&a, &b, &c, reg).unwrap();
     prop_assert!(p.iter().all(|&x| x >= 0.0 && x.is_finite()));
     for i in 0..n {
         if a[i] == 0.0 {
@@ -288,7 +288,7 @@ fn marginals(p: &[f64], n: usize, m: usize) -> (Vec<f64>, Vec<f64>) {
 
 /// Body of the unbalanced property, callable with a fixed seed for regressions.
 ///
-/// The problem (`ot_core::unbalanced`; Chizat, Peyré, Schmitzer, Vialard 2018,
+/// The problem (`topolab_ot::unbalanced`; Chizat, Peyré, Schmitzer, Vialard 2018,
 /// *Scaling algorithms for unbalanced optimal transport problems*, Math. Comp.
 /// 87, with KL marginal penalties) is
 ///
@@ -347,7 +347,7 @@ fn check_unbalanced_case(n: usize, m: usize, rho: f64, seed: u64) -> Result<(), 
         ..Default::default()
     };
     let r = sinkhorn_unbalanced(&a, &b, &c, &opts).unwrap();
-    let p = r.plan(&a, &b, &c, eps);
+    let p = r.plan(&a, &b, &c, eps).unwrap();
     prop_assert!(p.iter().all(|&x| x >= 0.0 && x.is_finite()));
     let mass: f64 = p.iter().sum();
     prop_assert!(
@@ -557,7 +557,7 @@ fn pd_brute(x: &[[f64; 2]], y: &[[f64; 2]], q: f64, p: f64) -> (f64, f64) {
 
 #[test]
 fn persistence_far_outliers_match_brute_force() {
-    use ot_core::persistence::wasserstein;
+    use topolab_ot::persistence::wasserstein;
     // the case that exposed it (tda-wasm): W_3 came out 1.562, not 1.005
     let x = [1e6, 1e6 + 3.0, 2e6, 2e6 + 0.5];
     let y = [1e6 + 1.0, 1e6 + 2.5];
@@ -620,7 +620,7 @@ proptest! {
         q in prop_oneof![Just(1.0), Just(1.5), Just(2.0), Just(3.0)],
         p in prop_oneof![Just(1.0), Just(2.0), Just(3.0), Just(f64::INFINITY)],
     ) {
-        use ot_core::persistence::{bottleneck, wasserstein};
+        use topolab_ot::persistence::{bottleneck, wasserstein};
         let mut runner = proptest::test_runner::TestRunner::new_with_rng(
             ProptestConfig::default(), proptest::test_runner::TestRng::from_seed(proptest::test_runner::RngAlgorithm::ChaCha, &seed.to_le_bytes().repeat(4)));
         let x = diagram_points(n).new_tree(&mut runner).unwrap().current();
@@ -677,7 +677,7 @@ proptest! {
     fn directions_are_unit_and_depend_on_the_seed_mod_2_32(
         count in 1usize..120, d in 1usize..24, seed in -SAFE..=SAFE, cut in 0usize..120,
     ) {
-        use ot_core::directions::{random_directions, Directions};
+        use topolab_ot::directions::{random_directions, Directions};
         let v = random_directions(count, d, seed).unwrap();
         prop_assert_eq!(v.len(), count * d);
         for row in v.chunks_exact(d) {
@@ -704,7 +704,7 @@ proptest! {
     fn the_certificate_holds_for_optima_and_catches_tampering(
         (n, m) in (2usize..9, 2usize..9), seed in any::<u64>(),
     ) {
-        use ot_core::certificate::{Rejection, Violation};
+        use topolab_ot::certificate::{Rejection, Violation};
         let mut runner = proptest::test_runner::TestRunner::new_with_rng(
             ProptestConfig::default(), proptest::test_runner::TestRng::from_seed(proptest::test_runner::RngAlgorithm::ChaCha, &seed.to_le_bytes().repeat(4)));
         let a = normalise(&prop::collection::vec(0.05f64..1.0, n).new_tree(&mut runner).unwrap().current());

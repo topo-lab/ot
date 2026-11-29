@@ -15,8 +15,8 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-memory-phase = { path = "../memory-phase" }
-ot-core = { path = "../ot-core" }
+memory-phase = { package = "topolab-memory-phase", path = "../memory-phase" }
+ot-core = { package = "topolab-ot", path = "../ot-core" }
 wasm-bindgen = "0.2.129"
 js-sys = "0.3"
 
