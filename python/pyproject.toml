@@ -32,3 +32,14 @@ include = [
     { path = "LICENSE", format = "sdist" },
     { path = "THIRD_PARTY_LICENSES.md", format = "sdist" },
 ]
+# the package ships its code, README, LICENSE and notices only
+exclude = [
+    { path = "tests/**/*", format = "sdist" },
+    { path = "scripts/**/*", format = "sdist" },
+    { path = ".gitignore", format = "sdist" },
+    { path = "python/**/__pycache__/**", format = ["sdist", "wheel"] },
+]
+
+# the wheel ships the code, README, LICENSE and notices only (no SBOM)
+[tool.maturin.sbom]
+rust = false

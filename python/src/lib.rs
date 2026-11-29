@@ -14,7 +14,8 @@
 //! the engine's, with the Python package's parameter names and numbers spelled
 //! as JavaScript's `String(x)` spells them, so that they read as npm's.
 
-#![allow(clippy::too_many_arguments)]
+// Results are the tuples the Python layer unpacks.
+#![allow(clippy::too_many_arguments, clippy::type_complexity)]
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -191,9 +192,8 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
 fn copy(a: &PyReadonlyArray1<'_, f64>, function: &str, what: &str) -> PyResult<Vec<f64>> {
     let s = a.as_slice()?;
     let mut v = Vec::new();
-    v.try_reserve_exact(s.len()).map_err(|_| {
-        CallError::Memory(format!("a copy of {what}")).into_py(function)
-    })?;
+    v.try_reserve_exact(s.len())
+        .map_err(|_| CallError::Memory(format!("a copy of {what}")).into_py(function))?;
     v.extend_from_slice(s);
     Ok(v)
 }
@@ -536,7 +536,11 @@ fn emd_verify<'py>(
 ) -> PyResult<String> {
     const F: &str = "emd_verify";
     let (a, b, c) = (copy(&a, F, "a")?, copy(&b, F, "b")?, copy(&cost, F, "M")?);
-    let (plan, u, v) = (copy(&plan, F, "plan")?, copy(&u, F, "u")?, copy(&v, F, "v")?);
+    let (plan, u, v) = (
+        copy(&plan, F, "plan")?,
+        copy(&u, F, "u")?,
+        copy(&v, F, "v")?,
+    );
     let r = py.detach(move || {
         catch_unwind(AssertUnwindSafe(|| {
             let claim = Claim {
