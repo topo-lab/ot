@@ -62,7 +62,9 @@ dataclasses with the fields of the npm results in snake_case.
 
 A wrong type raises `TypeError`, an argument out of range `ValueError` with
 the npm package's message, the exact solver's pivot limit `RuntimeError`, and
-a buffer that cannot be held `MemoryError`. Every function releases the GIL
+a buffer that cannot be held `MemoryError`. If memory runs out
+while the engine is computing, the Python process ends: native Rust code
+cannot turn that into a `MemoryError`. Every function releases the GIL
 while the engine runs, so threads can solve problems in parallel.
 
 `random_directions` and `diagram_wasserstein` call no host math library, so
