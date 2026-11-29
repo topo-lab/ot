@@ -7,7 +7,7 @@
 #      another with the sdist (built there from source), each with an import, a
 #      smoke test and the full test suite run against the installed package.
 # Needs uv, cargo, and node (on PATH) for the recording. The reference tests
-# (POT, GUDHI) run only when TOPOLAB_REFERENCE_PYTHON is set.
+# (POT, GUDHI) run only when OT_REFERENCE_PYTHON is set.
 set -euo pipefail
 PY=$(cd "$(dirname "$0")/.." && pwd)
 MATURIN=maturin@1.16.0
@@ -23,8 +23,8 @@ echo "== lint"
 python3 "$PY/scripts/notices.py" --check
 
 echo "== oracle recording"
-export TOPOLAB_OT_ORACLE="$WORK/cases.json"
-node "$PY/tests/oracle/record.mjs" "$TOPOLAB_OT_ORACLE"
+export OT_PY_ORACLE="$WORK/cases.json"
+node "$PY/tests/oracle/record.mjs" "$OT_PY_ORACLE"
 
 echo "== build"
 (cd "$PY" && uvx "$MATURIN" build --release --locked -o "$WORK/dist" && uvx "$MATURIN" sdist -o "$WORK/dist")

@@ -13,8 +13,8 @@ runs here through ``topolab_ot`` and is compared:
   platform's libm and can differ in their last bits between a native build and
   the wasm.
 
-The recording is made at test time (``TOPOLAB_OT_ORACLE`` names an existing
-one); ``TOPOLAB_OT_NODE`` names the Node binary (default ``node``). Comparison
+The recording is made at test time (``OT_PY_ORACLE`` names an existing
+one); ``OT_PY_NODE`` names the Node binary (default ``node``). Comparison
 counts go to ``oracle/out/summary.json``.
 """
 
@@ -92,11 +92,11 @@ def python_message(message: str) -> str:
 
 
 def _record() -> Path:
-    given = os.environ.get("TOPOLAB_OT_ORACLE")
+    given = os.environ.get("OT_PY_ORACLE")
     if given:
         return Path(given)
     target = OUT / "cases.json"
-    node = os.environ.get("TOPOLAB_OT_NODE", "node")
+    node = os.environ.get("OT_PY_NODE", "node")
     subprocess.run([node, str(HERE / "oracle" / "record.mjs"), str(target)], check=True)
     return target
 

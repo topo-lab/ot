@@ -1,6 +1,6 @@
 """Computes the references of tests/test_references.py with POT and GUDHI.
 
-Run by the interpreter that ``TOPOLAB_REFERENCE_PYTHON`` names, as
+Run by the interpreter that ``OT_REFERENCE_PYTHON`` names, as
 ``python -I compute.py < problems.json > answers.json``: a list of problems in,
 the list of their answers out, with the library calls of the npm package's
 fixture generators (scripts/gen_fixtures.py, scripts/generate_experimental_oracles.py).

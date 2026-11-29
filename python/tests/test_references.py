@@ -1,6 +1,6 @@
 """Independent references: POT and GUDHI, at the tolerances of the npm package's own comparisons.
 
-The references run in another interpreter, the one ``TOPOLAB_REFERENCE_PYTHON``
+The references run in another interpreter, the one ``OT_REFERENCE_PYTHON``
 names (with POT and GUDHI installed); without it these tests are skipped. They
 are not part of the required set: the oracle tests against the npm package are.
 The library calls are those of the npm package's fixture generators, and the
@@ -21,8 +21,8 @@ import pytest
 
 import topolab_ot as ot
 
-REFERENCE = os.environ.get("TOPOLAB_REFERENCE_PYTHON")
-pytestmark = pytest.mark.skipif(not REFERENCE, reason="TOPOLAB_REFERENCE_PYTHON is not set")
+REFERENCE = os.environ.get("OT_REFERENCE_PYTHON")
+pytestmark = pytest.mark.skipif(not REFERENCE, reason="OT_REFERENCE_PYTHON is not set")
 SCRIPT = Path(__file__).resolve().parent / "reference" / "compute.py"
 
 
