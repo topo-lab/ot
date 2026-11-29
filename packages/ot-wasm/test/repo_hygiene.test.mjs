@@ -63,11 +63,19 @@ test("CITATION.cff names the version the package has", () => {
   assert.match(read("CITATION.cff"), new RegExp(`^version: ${pkg.version.replace(/\./g, "\\.")}$`, "m"));
 });
 
-test("every crate that is not meant for crates.io says publish = false", () => {
+// The crates released on crates.io; every other crate says publish = false.
+const PUBLISHED = ["crates/memory-phase/Cargo.toml", "crates/musl-math/Cargo.toml", "crates/ot-core/Cargo.toml"];
+
+test("only the crates released on crates.io can be published, and they ship only their sources and notices", () => {
   const manifests = tracked.filter((f) => /^crates\/[^/]+\/Cargo\.toml$/.test(f));
   assert.ok(manifests.length >= 5);
-  const open = manifests.filter((f) => !/^publish\s*=\s*false\s*$/m.test(read(f)));
-  assert.deepEqual(open, []);
+  const closed = (f) => /^publish\s*=\s*false\s*$/m.test(read(f));
+  assert.deepEqual(manifests.filter((f) => !PUBLISHED.includes(f) && !closed(f)), []);
+  for (const f of PUBLISHED) {
+    assert.ok(!closed(f), `${f} can be published`);
+    assert.match(read(f), /^include = \["\/src\/\*\*\/\*\.rs", "\/Cargo\.toml", "\/README\.md", "\/LICENSE"(, "\/THIRD_PARTY_LICENSES\.md")?\]$/m, `${f} lists the files it ships`);
+    assert.doesNotMatch(read(f), /^repository/m, `${f} does not link the private repository`);
+  }
 });
 
 const workflows = tracked.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f));
