@@ -370,3 +370,16 @@ body:has(#starlight__sidebar:is(:popover-open, .\:popover-open)) {
 .live-ex__out--error {
   color: var(--chart-3) !important;
 }
+
+/*
+ * Controls answer the pointer (founder, 2026-11-29), as developer docs commonly do (Stripe, Next.js, Docusaurus;
+ * Starlight itself animates only the sidebar's carets): links, buttons, tabs, the search field and menus fade their
+ * colour, background and border in 150 ms instead of switching at once. No press or hover movement. :where() keeps
+ * the rule at zero specificity, so a control with its own transition (the carets, the code blocks' copy button, the
+ * examples' Run button and switch) keeps it; under reduced motion topolab.css stops every transition.
+ */
+:where(a, button, summary, select, input, [role="tab"], [role="button"]) {
+  transition-property: color, background-color, border-color, text-decoration-color, box-shadow, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
