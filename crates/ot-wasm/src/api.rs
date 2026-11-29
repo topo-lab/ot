@@ -258,7 +258,7 @@ pub fn sinkhorn_plan(
             return Err(fail(OtError::InvalidWeights(what)));
         }
     }
-    let plan = plan_from_potentials(a, b, cost, f, g, reg);
+    let plan = plan_from_potentials(a, b, cost, f, g, reg).map_err(&fail)?;
     // With finite inputs an entry is not finite only where it overflows.
     if plan.iter().any(|p| !p.is_finite()) {
         return Err(fail(OtError::Unrepresentable(

@@ -348,7 +348,7 @@ fn sinkhorn_plan<'py>(
                 return Err(fail(OtError::InvalidWeights(what)).into());
             }
         }
-        let plan = plan_from_potentials(&a, &b, &c, &f, &g, reg);
+        let plan = plan_from_potentials(&a, &b, &c, &f, &g, reg).map_err(&fail)?;
         if plan.iter().any(|p| !p.is_finite()) {
             return Err(fail(OtError::Unrepresentable(
                 "a plan entry a_i b_j exp((f_i + g_j − M_ij) / reg) overflows: \

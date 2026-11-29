@@ -131,17 +131,21 @@ pub struct SinkhornResult {
 }
 
 impl SinkhornResult {
-    /// Materialise the dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)`.
-    pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Vec<f64> {
+    /// Materialise the dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)`
+    /// ([`plan_from_potentials`]; an [`OtError::Shape`] when `a`, `b` or
+    /// `cost` do not have the lengths of this result's potentials).
+    pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Result<Vec<f64>, OtError> {
         plan_from_potentials(a, b, cost, &self.f, &self.g, reg)
     }
 }
 
 /// The dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)` defined by
 /// potentials `f` (n), `g` (m) in the convention of every solver here, with
-/// the vectorised `exp` (the private module `fastmath`). Shapes: `a`, `f` have length
-/// n, `b`, `g` length m, `cost` n×m (the caller checks them). An entry is
-/// `+∞` where it overflows, for potentials too large for this cost and `reg`.
+/// the vectorised `exp` (the private module `fastmath`). Shapes: `f` must have
+/// the length n of `a`, `g` the length m of `b`, and `cost` n·m entries, else
+/// [`OtError::Shape`] names the first that does not (`f`, `g`, then `cost`).
+/// The values are not checked: an entry is `+∞` where it overflows, for
+/// potentials too large for this cost and `reg`.
 pub fn plan_from_potentials(
     a: &[f64],
     b: &[f64],
@@ -149,10 +153,26 @@ pub fn plan_from_potentials(
     f: &[f64],
     g: &[f64],
     reg: f64,
-) -> Vec<f64> {
+) -> Result<Vec<f64>, OtError> {
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(10);
     let m = b.len();
+    for (v, len, what) in [(f, a.len(), "f"), (g, m, "g")] {
+        if v.len() != len {
+            return Err(OtError::Shape {
+                expected: len as u64,
+                got: v.len(),
+                what,
+            });
+        }
+    }
+    if cost.len() as u64 != crate::matrix_len(a.len(), m) {
+        return Err(OtError::Shape {
+            expected: crate::matrix_len(a.len(), m),
+            got: cost.len(),
+            what: "cost",
+        });
+    }
     let inv = 1.0 / reg;
     let ek = ExpK::new();
     let mut p = memory_phase::capacity_repeat!(
@@ -170,7 +190,7 @@ pub fn plan_from_potentials(
             *o = weighted_exp(ai * bj, (fi + gj - c) * inv, &ek);
         }
     }
-    p
+    Ok(p)
 }
 
 /// `w · exp(x)`, and exactly zero for `w = 0`: a plan entry of a zero-weight
@@ -1287,6 +1307,55 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_plan_of_mismatched_lengths_is_an_error_not_a_truncated_plan() {
+        let shape = |expected, got, what| {
+            Err(OtError::Shape {
+                expected,
+                got,
+                what,
+            })
+        };
+        // the cost has one entry for a 1 × 2 plan
+        assert_eq!(
+            plan_from_potentials(&[1.0], &[0.5, 0.5], &[0.0], &[0.0], &[0.0, 0.0], 1.0),
+            shape(2, 1, "cost")
+        );
+        // f shorter than a, g longer than b
+        assert_eq!(
+            plan_from_potentials(&[0.5, 0.5], &[1.0], &[0.0, 1.0], &[0.0], &[0.0], 1.0),
+            shape(2, 1, "f")
+        );
+        assert_eq!(
+            plan_from_potentials(&[1.0], &[1.0], &[0.0], &[0.0], &[0.0, 0.0], 1.0),
+            shape(1, 2, "g")
+        );
+        let r = sinkhorn(
+            &[0.5, 0.5],
+            &[0.5, 0.5],
+            &[0.0, 1.0, 1.0, 0.0],
+            &SinkhornOptions {
+                reg: 0.5,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            r.plan(&[0.5, 0.5], &[1.0], &[0.0, 1.0], 0.5),
+            shape(1, 2, "g")
+        );
+        assert_eq!(
+            r.plan(&[0.5, 0.5], &[0.5, 0.5], &[0.0, 1.0, 1.0], 0.5),
+            shape(4, 3, "cost")
+        );
+        assert_eq!(
+            r.plan(&[0.5, 0.5], &[0.5, 0.5], &[0.0, 1.0, 1.0, 0.0], 0.5)
+                .unwrap()
+                .len(),
+            4
+        );
+    }
+
+    #[test]
     fn certified_final_statistics_are_not_recomputed_for_reporting() {
         for &(a, b, cost) in &[
             (&[0.3, 0.7][..], &[0.6, 0.4][..], &[0.0, 0.2, 0.8, 0.1][..]),
@@ -1504,7 +1573,7 @@ mod tests {
             ..Default::default()
         };
         let r = sinkhorn(&a, &a, &c, &opts).unwrap();
-        let p = r.plan(&a, &a, &c, 0.5);
+        let p = r.plan(&a, &a, &c, 0.5).unwrap();
         let sigma = 1.0 / (1.0 + (-1.0f64 / 0.5).exp());
         let (p00, expected) = (p[0], 0.5 * sigma);
         assert!(
@@ -1713,7 +1782,10 @@ mod tests {
                 r1.iterations,
                 r0.iterations
             );
-            let (p0, p1) = (r0.plan(&a, &b, &c, reg), r1.plan(&a, &b, &c, reg));
+            let (p0, p1) = (
+                r0.plan(&a, &b, &c, reg).unwrap(),
+                r1.plan(&a, &b, &c, reg).unwrap(),
+            );
             let dp = p0
                 .iter()
                 .zip(&p1)
@@ -1861,7 +1933,7 @@ mod tests {
             ..Default::default()
         };
         let r0 = sinkhorn(&a, &b, &c, &opts).unwrap();
-        let p0 = r0.plan(&a, &b, &c, opts.reg);
+        let p0 = r0.plan(&a, &b, &c, opts.reg).unwrap();
         for shift in [1e3, -1e3, 1e6] {
             let cs: Vec<f64> = c.iter().map(|&x| x + shift).collect();
             for es in [Some(0.5), None] {
@@ -1870,7 +1942,7 @@ mod tests {
                     ..opts.clone()
                 };
                 let r = sinkhorn(&a, &b, &cs, &o).unwrap();
-                let p = r.plan(&a, &b, &cs, opts.reg);
+                let p = r.plan(&a, &b, &cs, opts.reg).unwrap();
                 let mut residual = 0.0;
                 for (i, &ai) in a.iter().enumerate() {
                     residual += (p[i * b.len()..(i + 1) * b.len()].iter().sum::<f64>() - ai).abs();
@@ -1993,7 +2065,7 @@ mod tests {
                 two.transport_cost
             );
             assert!((r.f[0] - two.f[0]).abs() < 1e-12 && (r.f[2] - two.f[1]).abs() < 1e-12);
-            let plan = r.plan(&z, &z, &c, opts.reg);
+            let plan = r.plan(&z, &z, &c, opts.reg).unwrap();
             assert!(plan.iter().all(|p| p.is_finite()), "plan = {plan:?}");
             assert!(plan[3..6].iter().all(|&p| p == 0.0));
         }
@@ -2014,7 +2086,11 @@ mod tests {
             two.transport_cost
         );
         assert!((r.marginal_error - two.marginal_error).abs() < 1e-12);
-        assert!(r.plan(&z, &b, &c, opts.reg).iter().all(|p| p.is_finite()));
+        assert!(r
+            .plan(&z, &b, &c, opts.reg)
+            .unwrap()
+            .iter()
+            .all(|p| p.is_finite()));
         // With ε-scaling, the halved coarse kernels overflow as well.
         let scaled = SinkhornOptions {
             epsilon_scaling: Some(0.5),

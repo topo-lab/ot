@@ -31,7 +31,7 @@ fn convergence_certifies_the_plan_returned_to_the_caller() {
                                 ..Default::default()
                             };
                             let result = sinkhorn(a, b, cost, &opts).unwrap();
-                            let plan = result.plan(a, b, cost, reg);
+                            let plan = result.plan(a, b, cost, reg).unwrap();
                             let mut residual = 0.0;
                             for (i, &ai) in a.iter().enumerate() {
                                 residual +=

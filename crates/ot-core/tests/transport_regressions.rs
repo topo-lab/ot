@@ -159,6 +159,7 @@ fn a_zero_weight_against_a_weight_above_one_keeps_the_unbalanced_statistics_fini
             &[61087.0, 0.1123, 0.0102, 8.67],
             3e-4
         )
+        .unwrap()
         .iter()
         .all(|x| x.is_finite()));
 }
