@@ -61,18 +61,27 @@ persistence diagram a `(k, 2)` array of `(birth, death)` points, with
 dataclasses with the fields of the npm results in snake_case.
 
 A wrong type raises `TypeError`, an argument out of range `ValueError` with
-the npm package's message, the exact solver's pivot limit `RuntimeError`, and
-a buffer that cannot be held `MemoryError`. If memory runs out
-while the engine is computing, the Python process ends: native Rust code
-cannot turn that into a `MemoryError`. Every function releases the GIL
-while the engine runs, so threads can solve problems in parallel.
+the npm package's message, and the exact solver's pivot limit `RuntimeError`.
+Every function releases the GIL while the engine runs, so threads can solve
+problems in parallel.
 
-`random_directions` and `diagram_wasserstein` call no host math library, so
-they give the same bits as the npm package on every host. The other solvers
-call the platform's `exp`, `log` and `pow`, whose last bits can differ from
-the ones the WebAssembly build links; the package's tests compare their
-results with the npm package's within the tolerances of the npm package's own
-tests.
+Memory, in three cases:
+
+- A buffer that cannot be held raises `MemoryError`: the float64 copy of an
+  input, the engine's copy of it, an output buffer, or a size that has no
+  memory layout (a capacity overflow).
+- Input beyond a fixed limit raises `ValueError`, as any other invalid input
+  does: `diagram_wasserstein` refuses more than 16,777,216 dense cost entries
+  before allocating them.
+- Only an allocation that fails in the middle of a computation, when the system
+  cannot provide memory the engine asks for, ends the Python process.
+
+`random_directions`, `diagram_wasserstein` and `diagram_bottleneck` call no
+host math library, so they give the same bits as the npm package on every
+host. The other solvers call the platform's `exp`, `log` and `pow`, whose last
+bits can differ from the ones the WebAssembly build links; the package's tests
+compare their results with the npm package's within the tolerances of the npm
+package's own tests.
 
 The WebGPU solvers of the npm package (`GpuSinkhorn`, `GpuMatmul`) have no
 counterpart here.
@@ -85,6 +94,8 @@ listed at <https://topolab.ai/ot/docs/references/>.
 
 ## Licence
 
-MIT, with the notices of the code derived from LEMON (Boost Software License
-1.0), fdlibm (Sun Microsystems) and musl, and of the Rust crates compiled
-into the extension, in `THIRD_PARTY_LICENSES.md`.
+`MIT AND BSL-1.0 AND SunPro` (SPDX). `LICENSE` holds the MIT terms of
+topolab's code. `THIRD_PARTY_LICENSES.md`, in the wheel and the sdist, holds
+the Boost Software License 1.0 of the code derived from LEMON, the Sun
+Microsystems notice of the code derived from fdlibm, the musl notice, and the
+notices of the Rust crates compiled into the extension.

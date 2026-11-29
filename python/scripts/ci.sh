@@ -11,6 +11,8 @@
 set -euo pipefail
 PY=$(cd "$(dirname "$0")/.." && pwd)
 MATURIN=maturin@1.16.0
+VERSION=$(sed -nE 's/^version = "([^"]+)"$/\1/p' "$PY/pyproject.toml" | head -1)
+[ -n "$VERSION" ] || { echo "cannot read the version from pyproject.toml" >&2; exit 1; }
 PYTEST=pytest==9.2.0
 PYTHONS=${CI_PYTHON_VERSIONS:-"3.10 3.14"}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/topolab-ot-python.XXXXXX")
@@ -37,7 +39,8 @@ SDIST=$(ls "$WORK"/dist/*.tar.gz)
 echo "wheel: $(basename "$WHEEL") ($(wc -c < "$WHEEL" | tr -d ' ') bytes)"
 # the wheel ships the package, its stubs, the README (METADATA) and the licence files, nothing else
 unzip -Z1 "$WHEEL" | sort > "$WORK/wheel.txt"
-if grep -vE '^topolab_ot/(__init__\.pyi?|_native\.pyi|_native\.abi3\.(so|pyd)|py\.typed)$|^topolab_ot-0\.1\.0\.dist-info/(METADATA|WHEEL|RECORD|licenses/(LICENSE|THIRD_PARTY_LICENSES\.md))$' "$WORK/wheel.txt"; then
+ALLOWED="^topolab_ot/(__init__\\.pyi?|_native\\.pyi|_native\\.abi3\\.(so|pyd)|py\\.typed)\$|^topolab_ot-${VERSION//./\\.}\\.dist-info/(METADATA|WHEEL|RECORD|licenses/(LICENSE|THIRD_PARTY_LICENSES\\.md))\$"
+if grep -vE "$ALLOWED" "$WORK/wheel.txt"; then
   echo "unexpected files in the wheel" >&2; exit 1
 fi
 if tar tzf "$SDIST" | grep -E '/tests/|/scripts/|\.json$|/benches/'; then
