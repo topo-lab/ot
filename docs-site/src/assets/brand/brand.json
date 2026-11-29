@@ -115,22 +115,22 @@
     {
       "file": "topolab-horizontal.svg",
       "ground": "light",
-      "viewBox": "0 0 765.328 206.969"
+      "viewBox": "0 0 765.328 202.858"
     },
     {
       "file": "topolab-horizontal-reversed.svg",
       "ground": "dark",
-      "viewBox": "0 0 765.328 206.969"
+      "viewBox": "0 0 765.328 202.858"
     },
     {
       "file": "topolab-stacked.svg",
       "ground": "light",
-      "viewBox": "0 0 505.328 518.461"
+      "viewBox": "0 0 505.328 511.226"
     },
     {
       "file": "topolab-stacked-reversed.svg",
       "ground": "dark",
-      "viewBox": "0 0 505.328 518.461"
+      "viewBox": "0 0 505.328 511.226"
     },
     {
       "file": "topolab-wordmark.svg",
@@ -145,7 +145,7 @@
     {
       "file": "topolab-symbol.svg",
       "ground": "any",
-      "viewBox": "0 0 440 307.945"
+      "viewBox": "0 0 440 300.71"
     }
   ]
 }
