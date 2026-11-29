@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/topo-lab/tda",
-  "commit": "cb3ae086f24db6a65bac74a4aa546ae1bf1328e3",
+  "commit": "d740041703f03bf919a2ffb2690094f804b04d70",
   "path": "rust",
   "note": "Paths in the copied doc comments (archive/cpp:rust/musl-math-oracle/emscripten/gen_tables.sh, run_wasm.mjs) are tda's. Here the wasm32 check is crates/ot-wasm/tests/musl_math.rs; the fixtures are recorded in tda and copied with --from.",
   "files": {
@@ -11,6 +11,9 @@
     "musl-math/src/hypot.rs": "bdfd295cea7947898fb156116509feedebedcdc00d476ff9c94ad91e93b1d691",
     "musl-math/src/log.rs": "61f60a2b155330a4609e6a0975810cd754355d63706957882a00f7d9935aeed8",
     "musl-math/src/pow.rs": "902f0a9b1b609af44047c61d0b3f23dfcc0fb32517ffb3a587d145777ee1985e",
+    "musl-math/README.md": "69287c7fbc87d7134a554ab3e8bd3096b52568053505d23a58852d0a1824f196",
+    "musl-math/LICENSE": "360ae1a060735d7a4fcf658edc7ad92993a74d7868640aa93c3bdd858244c0bb",
+    "musl-math/THIRD_PARTY_LICENSES.md": "313e6c8d8eec90eeb2acf510563283f803131890f005d1bb623be389f62bb5c7",
     "musl-math-oracle/Cargo.toml": "9b949b1a979f3336e41abbec5dca500810cd87405a87e2bce7feec76d30e05e9",
     "musl-math-oracle/src/lib.rs": "93ebb4862d6b096f4e1402574bb3e2b07ec6b7898a63b0ab1aaccd99631db52e",
     "musl-math-oracle/tests/oracle.rs": "06e65fde988c8d85da80e188bb8f03598f64dd5aa2d58269b0b09f185950fe31",
@@ -21,9 +24,6 @@
     "musl-math-oracle/fixtures/hypot.edges.bin": "8f06db001fdf9bc4144c9c516b8c8c254e33863dab6223137523d35d01088cac",
     "musl-math-oracle/fixtures/random.txt": "d40819bc3898404370da7c068d8014219debe7d7def4b610fade91ad44356c7d",
     "musl-math-oracle/fixtures/sample.txt": "9e9b9c377fadfa6958936f007a46ac8ea8c1b75063bc501f625232ab64056af8",
-    "musl-math-oracle/fixtures/sensitive.txt": "730ccd38f99f2df2c7735c25a1403fcfce0579c5af28cc8ffe12bc90f7482bb1",
-    "musl-math/README.md": "69287c7fbc87d7134a554ab3e8bd3096b52568053505d23a58852d0a1824f196",
-    "musl-math/LICENSE": "360ae1a060735d7a4fcf658edc7ad92993a74d7868640aa93c3bdd858244c0bb",
-    "musl-math/THIRD_PARTY_LICENSES.md": "313e6c8d8eec90eeb2acf510563283f803131890f005d1bb623be389f62bb5c7"
+    "musl-math-oracle/fixtures/sensitive.txt": "730ccd38f99f2df2c7735c25a1403fcfce0579c5af28cc8ffe12bc90f7482bb1"
   }
 }

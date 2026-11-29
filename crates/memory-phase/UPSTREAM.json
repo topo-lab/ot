@@ -1,11 +1,15 @@
 {
   "repository": "https://github.com/topo-lab/tda",
-  "commit": "cb3ae086f24db6a65bac74a4aa546ae1bf1328e3",
+  "commit": "d740041703f03bf919a2ffb2690094f804b04d70",
   "note": "Verbatim copies of rust/memory-phase. tda's crates tda-wasm and tda-ladder-wasm call install_capacity_hook from their enter(); here crates/ot-wasm/src/oom.rs does.",
   "files": {
     "rust/memory-phase/Cargo.toml": {
       "copy": "crates/memory-phase/Cargo.toml",
       "sha256": "b7878cce9fc6d42e7c5cf9f6af2c3b66fc2e3e7cc39fa9ede84b55b33db123c4"
+    },
+    "rust/memory-phase/src/lib.rs": {
+      "copy": "crates/memory-phase/src/lib.rs",
+      "sha256": "b0502c1c803c99f20ce95c1fc29a2ce024561203eb14481981d869429e981909"
     },
     "rust/memory-phase/README.md": {
       "copy": "crates/memory-phase/README.md",
@@ -14,10 +18,6 @@
     "rust/memory-phase/LICENSE": {
       "copy": "crates/memory-phase/LICENSE",
       "sha256": "360ae1a060735d7a4fcf658edc7ad92993a74d7868640aa93c3bdd858244c0bb"
-    },
-    "rust/memory-phase/src/lib.rs": {
-      "copy": "crates/memory-phase/src/lib.rs",
-      "sha256": "b0502c1c803c99f20ce95c1fc29a2ce024561203eb14481981d869429e981909"
     }
   }
 }
