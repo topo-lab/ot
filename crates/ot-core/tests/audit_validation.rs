@@ -1,5 +1,7 @@
 use topolab_ot::emd::{emd, EmdOptions};
-use topolab_ot::sinkhorn::{sinkhorn, sinkhorn_divergence_dual, symmetric_sinkhorn, SinkhornOptions};
+use topolab_ot::sinkhorn::{
+    sinkhorn, sinkhorn_divergence_dual, symmetric_sinkhorn, SinkhornOptions,
+};
 use topolab_ot::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use topolab_ot::OtError;
 

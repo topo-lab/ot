@@ -3,10 +3,10 @@
 //! public API from the TypeScript code (scripts/gen_api_fixtures.mjs), which
 //! ot-core must reproduce bit for bit and message for message.
 
-use topolab_ot::certificate::{verify, Claim, Rejection};
-use topolab_ot::directions::{random_directions, Directions};
 use serde::Deserialize;
 use serde_json::Value;
+use topolab_ot::certificate::{verify, Claim, Rejection};
+use topolab_ot::directions::{random_directions, Directions};
 
 fn load(name: &str) -> Value {
     let path = format!(

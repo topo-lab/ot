@@ -1,9 +1,9 @@
 use criterion::{criterion_group, criterion_main, Criterion};
+use std::hint::black_box;
 use topolab_ot::cost::{pairwise, Metric};
 use topolab_ot::emd::{emd, EmdOptions};
 use topolab_ot::persistence::{bottleneck, wasserstein};
 use topolab_ot::sinkhorn::{sinkhorn, SinkhornOptions};
-use std::hint::black_box;
 
 fn lcg(seed: &mut u64) -> f64 {
     *seed = seed

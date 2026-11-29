@@ -6,6 +6,9 @@
 //! iterative solve may stop on its iteration budget, and then only what holds
 //! for any iterate is checked.
 
+use proptest::prelude::*;
+use proptest::strategy::ValueTree;
+use proptest::test_runner::TestCaseError;
 use topolab_ot::certificate::verify;
 use topolab_ot::cost::{pairwise, Metric};
 use topolab_ot::emd::{emd, EmdOptions};
@@ -14,9 +17,6 @@ use topolab_ot::sinkhorn::{
     sinkhorn, sinkhorn_divergence, sinkhorn_divergence_dual, symmetric_sinkhorn, SinkhornOptions,
 };
 use topolab_ot::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
-use proptest::prelude::*;
-use proptest::strategy::ValueTree;
-use proptest::test_runner::TestCaseError;
 
 /// Cases per property: `default`, or `PROPTEST_CASES` when it is set (an
 /// explicit `cases` in a config would otherwise ignore the variable).

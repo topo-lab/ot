@@ -2,6 +2,7 @@
 //! (scripts/gen_fixtures.py). They are used only as references; no POT or
 //! SciPy code is used in ot-core.
 
+use serde::Deserialize;
 use topolab_ot::barycenter::{barycenter, BarycenterOptions};
 use topolab_ot::cost::{pairwise, Metric};
 use topolab_ot::emd::{emd, EmdOptions};
@@ -9,7 +10,6 @@ use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
 use topolab_ot::one_d::{sliced_wasserstein, wasserstein_1d};
 use topolab_ot::sinkhorn::{sinkhorn, sinkhorn_divergence, SinkhornOptions};
 use topolab_ot::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
-use serde::Deserialize;
 
 fn load<T: for<'de> Deserialize<'de>>(name: &str) -> T {
     let path = format!(
