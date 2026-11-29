@@ -2,7 +2,7 @@
 
 `exp`, `log`, `pow` and `hypot` of musl 1.2, ported to Rust operation for operation, so that they give the same bits on every target.
 
-Rust's `f64::exp`, `ln`, `powf` and `hypot` call the platform's libm natively and compiler_builtins' libm on `wasm32-unknown-unknown`. Those results differ from musl's by one ulp on a few per cent of arguments. topolab-tda and topolab-ot use this crate so that native and WebAssembly builds return identical diagrams and distances.
+Rust's `f64::exp`, `ln`, `powf` and `hypot` call the platform's libm natively and compiler_builtins' libm on `wasm32-unknown-unknown`. Those results differ from musl's by one ulp on about 10 % of arguments for `exp` and `pow`, 2 % for `log` and 13 % for `hypot`. topolab-tda and topolab-ot use this crate so that native and WebAssembly builds return identical diagrams and distances.
 
 ```rust
 use topolab_musl_math::{exp, hypot, log, pow};

@@ -9,7 +9,7 @@
     },
     "rust/memory-phase/README.md": {
       "copy": "crates/memory-phase/README.md",
-      "sha256": "80a37b3500fa2edce4efbf913ad5139bcc666dd19ef17cd1d2566e3df8aab43b"
+      "sha256": "2b3be3958708825efcaa01cc08e2a34694c437507f066a41b05f2f843a0c6fc3"
     },
     "rust/memory-phase/LICENSE": {
       "copy": "crates/memory-phase/LICENSE",
