@@ -1,0 +1,34 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "topolab-ot"
+version = "0.1.0"
+description = "Optimal transport: exact transport by network simplex, Sinkhorn and its divergence, 1-D and sliced Wasserstein, unbalanced transport, barycenters, Gromov-Wasserstein, and distances between persistence diagrams"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT AND BSL-1.0 AND SunPro"
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md"]
+authors = [{ name = "topolab", email = "dev@topolab.ai" }]
+keywords = ["optimal-transport", "wasserstein", "sinkhorn", "earth-movers-distance", "persistence-diagrams"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Typing :: Typed",
+]
+dependencies = ["numpy>=1.23"]
+
+[project.urls]
+Homepage = "https://topolab.ai/ot/"
+Documentation = "https://topolab.ai/ot/docs/"
+
+[tool.maturin]
+python-source = "python"
+module-name = "topolab_ot._native"
+features = ["pyo3/extension-module"]
+include = [
+    { path = "LICENSE", format = "sdist" },
+    { path = "THIRD_PARTY_LICENSES.md", format = "sdist" },
+]

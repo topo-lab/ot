@@ -1,0 +1,8 @@
+# the compiled module of a development install (maturin develop)
+python/topolab_ot/_native*.so
+python/topolab_ot/_native*.pyd
+# oracle recordings, made at test time (tests/oracle/record.mjs)
+tests/oracle/out/
+# wheels and sdists
+dist/
+.pytest_cache/
