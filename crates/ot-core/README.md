@@ -11,7 +11,7 @@ Optimal transport in pure Rust, with no dependencies outside topolab:
 - the exact Wasserstein and bottleneck distances between persistence diagrams.
 
 This is the engine of the npm package [`@topolab/ot`](https://www.npmjs.com/package/@topolab/ot) (0.2.0), compiled natively.
-It builds for every target, `wasm32-unknown-unknown` included, and gives the same bits on each.
+It builds for every target, `wasm32-unknown-unknown` included. Random directions and the persistence-diagram distances give the same bits on every target. The other solvers call the platform's `exp`, `ln` and `powf`, so their last bits can differ between targets.
 
 ```rust
 use topolab_ot::cost::{pairwise, Metric};
