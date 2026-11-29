@@ -20,6 +20,7 @@
 #   - binaryen at the version ci.yml downloads. When wasm-opt on PATH is another
 #     version, the release is downloaded once into ~/.cache/ot-wasm-ci-local and
 #     checked against its SHA-256 (arm64 macOS and x86_64 Linux).
+#   - uv, for the Python package (python/scripts/ci.sh pins maturin and pytest).
 #   - Node 22 and 24: CI_LOCAL_NODE22 and CI_LOCAL_NODE24 name their bin
 #     directories; otherwise the newest v22.* and v24.* under $NVM_DIR
 #     (default ~/.nvm) are used (Node 24 runs the docs site and its tests).
@@ -113,6 +114,7 @@ node_dir() {
   echo "$dir"
 }
 NODE22=$(node_dir 22) || exit 2
+command -v uv >/dev/null || die "uv is not installed (the Python package's step needs it)"
 NODE24=$(node_dir 24) || exit 2
 export CYPRESS_INSTALL_BINARY=0   # CI never runs Cypress; skip its binary download
 
@@ -144,6 +146,9 @@ step build_ts on22 npm run build:ts --prefix packages/ot-wasm
 step npm_test on22 npm test --prefix packages/ot-wasm
 step consumer on22 npm run test:consumer --prefix packages/ot-wasm
 step no_local_paths on22 node scripts/check_wasm_paths.mjs packages/ot-wasm/pkg packages/ot-wasm/dist
+# The Python package (python/): oracle tests against the npm package just built, the
+# wheel and the sdist installed in fresh environments for CPython 3.10 and 3.14 (uv).
+step python on22 python/scripts/ci.sh
 # The docs site, on its vendored package: unit tests of the live examples, the site's checks and
 # build, integration tests against the package, and the Cypress suite against the build.
 step docs_site_ci on24 bash -c 'cd docs-site && npm ci --no-audit --no-fund'
@@ -161,6 +166,7 @@ fi
 echo "cargo: $(grep -h -E '^test result:' "$LOGS/test.log" | awk '{p += $4; f += $6} END {print p " passed, " f " failed"}'); line coverage: $(grep -E '^TOTAL' "$LOGS/coverage.log" | awk '{print $(NF-3)}')"
 echo "npm: $(grep -h -E '^(# |ℹ )(tests|pass|fail) [0-9]+' "$LOGS/npm_test.log" | sed -E 's/^(# |ℹ )//' | tr '\n' ' ')"
 echo "consumer: $(grep -h -E '^consumer: (run in Node|bundle with Vite|all checks passed|FAILED)' "$LOGS/consumer.log" | sed -E 's/^consumer: //' | tr '\n' ' ')"
+echo "python: $(grep -h -E '^[0-9]+ passed' "$LOGS/python.log" | tr '\n' ' ')"
 echo "wasm: $(wc -c < packages/ot-wasm/pkg/ot_wasm_bg.wasm 2>/dev/null | tr -d ' ') bytes"
 if [ "$fail" = 0 ] && [ "${CI_LOCAL_KEEP:-0}" != 1 ]; then cd / && rm -rf "$CLONE"; fi
 if [ "$fail" = 0 ]; then echo "ci-local: all steps passed"; else echo "ci-local: FAILED; the clone is kept at $CLONE"; fi
