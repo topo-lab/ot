@@ -160,15 +160,17 @@ fn engine<T: Send>(
     function: &str,
     f: impl FnOnce() -> Result<T, CallError> + Send,
 ) -> PyResult<T> {
-    let r = py.detach(|| match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(r) => r,
-        Err(payload) => Err(if ot_core_capacity_overflow(&*payload) {
-            CallError::Memory("a buffer".into())
-        } else {
-            CallError::Panic(panic_message(&*payload))
-        }),
-    });
+    let r = py.detach(|| catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|p| Err(caught(&*p))));
     r.map_err(|e| e.into_py(function))
+}
+
+/// The error a caught panic stands for.
+fn caught(payload: &(dyn std::any::Any + Send)) -> CallError {
+    if ot_core_capacity_overflow(payload) {
+        CallError::Memory("a buffer".into())
+    } else {
+        CallError::Panic(panic_message(payload))
+    }
 }
 
 fn ot_core_capacity_overflow(payload: &(dyn std::any::Any + Send)) -> bool {
@@ -541,28 +543,23 @@ fn emd_verify<'py>(
         copy(&u, F, "u")?,
         copy(&v, F, "v")?,
     );
-    let r = py.detach(move || {
-        catch_unwind(AssertUnwindSafe(|| {
-            let claim = Claim {
-                plan: &plan,
-                cost: reported,
-                u: &u,
-                v: &v,
-            };
-            match certificate::verify(&a, &b, &c, claim, tol) {
-                Ok(()) => Ok(String::new()),
-                Err(Rejection::Violation(v)) => Ok(v.message_with(&JsSpelling)),
-                Err(Rejection::Problem(p)) => Err(p.message_with(&JsSpelling)),
-                // a kind of rejection added later: refused, with its message
-                Err(r) => Err(r.message_with(&JsSpelling)),
-            }
-        }))
-    });
-    match r {
-        Ok(Ok(reason)) => Ok(reason),
-        Ok(Err(message)) => Err(PyValueError::new_err(names::python_names(&message))),
-        Err(payload) => Err(CallError::Panic(panic_message(&*payload)).into_py(F)),
-    }
+    // through engine(), so that a panic is classified as for every other call
+    let r = engine(py, F, move || {
+        let claim = Claim {
+            plan: &plan,
+            cost: reported,
+            u: &u,
+            v: &v,
+        };
+        Ok(match certificate::verify(&a, &b, &c, claim, tol) {
+            Ok(()) => Ok(String::new()),
+            Err(Rejection::Violation(v)) => Ok(v.message_with(&JsSpelling)),
+            Err(Rejection::Problem(p)) => Err(p.message_with(&JsSpelling)),
+            // a kind of rejection added later: refused, with its message
+            Err(r) => Err(r.message_with(&JsSpelling)),
+        })
+    })?;
+    r.map_err(|message| PyValueError::new_err(names::python_names(&message)))
 }
 
 /// `count` directions in `d` dimensions for `seed` (checked by the caller to
@@ -774,4 +771,25 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(diagram_wasserstein, m)?)?;
     m.add_function(wrap_pyfunction!(diagram_bottleneck, m)?)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A buffer whose size has no layout panics with "capacity overflow".
+    fn capacity_overflow() -> Box<dyn std::any::Any + Send> {
+        let n = std::hint::black_box(usize::MAX);
+        catch_unwind(|| Vec::<f64>::with_capacity(n)).unwrap_err()
+    }
+
+    #[test]
+    fn a_capacity_overflow_is_a_memory_error_and_other_panics_are_not() {
+        assert!(matches!(
+            caught(&*capacity_overflow()),
+            CallError::Memory(_)
+        ));
+        let other = catch_unwind(|| panic!("index out of bounds")).unwrap_err();
+        assert!(matches!(caught(&*other), CallError::Panic(m) if m == "index out of bounds"));
+    }
 }

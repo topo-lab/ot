@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The Python package's gate (a step of scripts/ci-local.sh, after the npm build):
-#   1. cargo fmt and clippy of python/, and the notices file up to date;
+#   1. cargo fmt, clippy and the unit tests of python/, and the notices file up to date;
 #   2. the oracle recording from the freshly built npm package (packages/ot-wasm/dist, pkg);
 #   3. the wheel and the sdist, built with maturin;
 #   4. for CPython 3.10 and 3.14, a fresh virtual environment with the wheel, then
@@ -20,6 +20,10 @@ unset CONDA_PREFIX VIRTUAL_ENV
 
 echo "== lint"
 (cd "$PY" && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings)
+# the crate's own unit tests link libpython: run them against a uv-managed interpreter
+TEST_PYTHON=$(uv python find "${PYTHONS##* }")
+TEST_LIBDIR=$("$TEST_PYTHON" -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))")
+(cd "$PY" && PYO3_PYTHON="$TEST_PYTHON" DYLD_LIBRARY_PATH="$TEST_LIBDIR" LD_LIBRARY_PATH="$TEST_LIBDIR" cargo test --locked -q)
 python3 "$PY/scripts/notices.py" --check
 
 echo "== oracle recording"
