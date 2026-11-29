@@ -6,8 +6,8 @@ Optimal transport in pure Rust, with no dependencies outside topolab:
 - entropic transport by Sinkhorn, with ε-scaling, and the Sinkhorn divergence;
 - 1-D and sliced Wasserstein distances;
 - unbalanced (KL-penalised) entropic transport;
-- fixed-support entropic barycenters;
-- entropic Gromov–Wasserstein;
+- fixed-support entropic barycenters, plain or debiased (debiased: experimental);
+- entropic Gromov–Wasserstein (experimental);
 - the exact Wasserstein and bottleneck distances between persistence diagrams.
 
 This is the engine of the npm package [`@topolab/ot`](https://www.npmjs.com/package/@topolab/ot) (0.2.0), compiled natively.

@@ -20,8 +20,8 @@
 //! | [`emd`]        | exact OT (transportation LP)              | Orlin 1997 network simplex; Bonneel et al. 2011|
 //! | [`one_d`]      | 1-D closed form, sliced Wasserstein       | Villani 2003 §2.2; Bonneel et al. 2015          |
 //! | [`unbalanced`] | KL-penalised unbalanced entropic OT       | Chizat, Peyré, Schmitzer, Vialard 2018         |
-//! | [`barycenter`] | fixed-support entropic barycenters (IBP)  | Benamou, Carlier, Cuturi, Nenna, Peyré 2015    |
-//! | [`gromov`]     | entropic Gromov–Wasserstein               | Peyré, Cuturi, Solomon 2016                    |
+//! | [`barycenter`] | fixed-support entropic barycenters (IBP; debiased: experimental) | Benamou, Carlier, Cuturi, Nenna, Peyré 2015    |
+//! | [`gromov`]     | entropic Gromov–Wasserstein (experimental) | Peyré, Cuturi, Solomon 2016                    |
 //! | [`linalg`]     | f32 matrix product (register-tiled)        | —                                              |
 //! | [`certificate`]| LP-duality certificate of an exact OT result | —                                            |
 //! | [`directions`] | reproducible unit directions (sliced projections) | Blackman & Vigna 2021; Marsaglia 1972; Marsaglia & Bray 1964 |
