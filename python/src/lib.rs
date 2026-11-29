@@ -103,7 +103,7 @@ impl Failure {
     }
 
     fn is_argument(&self) -> bool {
-        !matches!(self.error, OtError::IterationLimit | OtError::Infeasible)
+        !matches!(self.error, OtError::IterationLimit)
     }
 
     fn into_py(self) -> PyErr {
@@ -553,6 +553,8 @@ fn emd_verify<'py>(
                 Ok(()) => Ok(String::new()),
                 Err(Rejection::Violation(v)) => Ok(v.message_with(&JsSpelling)),
                 Err(Rejection::Problem(p)) => Err(p.message_with(&JsSpelling)),
+                // a kind of rejection added later: refused, with its message
+                Err(r) => Err(r.message_with(&JsSpelling)),
             }
         }))
     });

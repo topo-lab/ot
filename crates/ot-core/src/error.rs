@@ -3,7 +3,9 @@
 use core::fmt;
 
 /// Errors returned by ot-core solvers. Solvers never panic on bad input.
+/// New variants may be added in a minor release: match with a wildcard arm.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum OtError {
     /// A slice had the wrong length.
     Shape {
@@ -68,9 +70,6 @@ pub enum OtError {
     },
     /// The exact solver hit its pivot limit before optimality.
     IterationLimit,
-    /// The problem is infeasible. Not returned: the exact solver starts from
-    /// a feasible basis.
-    Infeasible,
     /// A persistence diagram has an odd length or a point that is not
     /// `birth ≤ death` (NaN, `death < birth`, `birth = +∞` or `death = −∞`).
     InvalidDiagram(&'static str),
@@ -131,7 +130,6 @@ impl OtError {
                 num(*limit as f64)
             ),
             OtError::IterationLimit => "iteration limit reached before optimality".to_string(),
-            OtError::Infeasible => "problem is infeasible".to_string(),
             OtError::InvalidDiagram(what) => format!(
                 "{what}: diagram points need birth <= death, no NaN, birth < +inf and death > -inf"
             ),
@@ -208,7 +206,6 @@ mod tests {
                 OtError::IterationLimit,
                 "iteration limit reached before optimality",
             ),
-            (OtError::Infeasible, "problem is infeasible"),
             (
                 OtError::InvalidDiagram("dgm1"),
                 "dgm1: diagram points need birth <= death, no NaN, birth < +inf and death > -inf",

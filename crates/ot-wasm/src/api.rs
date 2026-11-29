@@ -75,7 +75,7 @@ impl Failure {
     /// for a failure inside the engine (a JS `Error`): the exact solver's
     /// pivot guard.
     pub fn is_argument(&self) -> bool {
-        !matches!(self.error, OtError::IterationLimit | OtError::Infeasible)
+        !matches!(self.error, OtError::IterationLimit)
     }
 
     /// `name` as the export calls it.
@@ -459,6 +459,8 @@ pub fn emd_verify(
         Ok(()) => Ok(String::new()),
         Err(Rejection::Violation(v)) => Ok(v.message_with(sp)),
         Err(Rejection::Problem(p)) => Err(p.message_with(sp)),
+        // a kind of rejection added later: refused, with its message
+        Err(r) => Err(r.message_with(sp)),
     }
 }
 
