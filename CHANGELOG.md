@@ -1,11 +1,60 @@
 # Changelog
 
-Every user-visible change to `@topolab/ot` is listed here. The format
-follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
-follow [Semantic Versioning](https://semver.org/), under which a 0.x version
-promises no compatibility.
+Every user-visible change to the npm package `@topolab/ot`, the Python
+package `topolab-ot` and the Rust crate `topolab-ot` is listed here, under the
+package and version it ships in. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/), under which a 0.x version promises
+no compatibility.
 
-## [0.2.0] — first public release
+## Python package `topolab-ot` [0.1.0] — first release
+
+- **Functions.** The CPU functions of `@topolab/ot` 0.2.0 in snake_case:
+  `pairwise_cost`, `sinkhorn`, `sinkhorn_plan`, `sinkhorn_divergence`,
+  `sinkhorn_unbalanced`, `emd`, `emd_verify`, `wasserstein_1d`,
+  `sliced_wasserstein`, `random_directions`, `barycenter`,
+  `gromov_wasserstein` (experimental), `diagram_wasserstein`,
+  `diagram_bottleneck` and `version`, computed by the same Rust engine,
+  called natively in float64. Arrays are positional arguments; every option
+  is a keyword-only argument with the npm default.
+- **Arrays.** NumPy arrays in and out: a point cloud is an `(n, d)` array, a
+  cost matrix `(n, m)` (or its `n * m` entries), a persistence diagram
+  `(k, 2)`; `barycenter` takes the histograms as a `(k, n)` array.
+- **Results.** Frozen dataclasses with the npm result's fields in snake_case
+  (`SinkhornResult`, `SinkhornDivergenceResult`, `UnbalancedResult`,
+  `EmdResult`, `EmdVerification`, `BarycenterResult`, `GromovResult`,
+  `DiagramMatching`).
+- **Errors.** `TypeError` for a value of the wrong type, `ValueError` for one
+  out of range (the npm message in this package's names), `RuntimeError` for
+  the exact solver's pivot limit, `MemoryError` for a buffer that cannot be
+  held.
+- **Threads.** Every function releases the GIL while the engine runs.
+- **Platforms.** CPython 3.10 or later with NumPy 1.23 or later; abi3 wheels
+  for macOS (arm64, x86_64), Linux (manylinux_2_28, x86_64 and aarch64) and
+  Windows (x86_64), and a source distribution that builds with Rust 1.86 or
+  later. Type stubs ship with the package.
+- **Licence.** MIT, with the BSL-1.0 and SunPro notices of the engine
+  (LICENSE, THIRD_PARTY_LICENSES.md).
+
+## Rust crate `topolab-ot` [0.1.0] — first release
+
+- **Modules.** `cost` (pairwise cost matrices), `sinkhorn` (entropic
+  transport, its plan and the Sinkhorn divergence), `unbalanced`, `emd`
+  (exact transport, dense or sparse, and `EmdSolver`, which keeps its
+  buffers between solves), `certificate` (the LP-duality certificate of a
+  plan), `one_d` (1-D and sliced Wasserstein), `directions` (reproducible
+  unit directions), `barycenter`, `gromov` (experimental), `persistence`
+  (the Wasserstein and bottleneck distances between persistence diagrams)
+  and `linalg` (an f32 matrix product): the engine of `@topolab/ot` 0.2.0
+  and of the Python package.
+- **Errors.** Invalid input returns `Err(OtError)` instead of panicking;
+  `OtError` is `#[non_exhaustive]`. `certificate::verify` returns
+  `Err(Rejection)`.
+- **Targets.** No dependencies outside topolab, no unsafe code; it builds for
+  every target, `wasm32-unknown-unknown` included. Rust 1.86 or later.
+- **Licence.** MIT AND BSL-1.0 AND SunPro (LICENSE, THIRD_PARTY_LICENSES.md).
+
+## `@topolab/ot` [0.2.0] — first public release
 
 - **Entry points.** `@topolab/ot` (the root), `@topolab/ot/experimental`
   (`GpuMatmul`, `GpuMatrix`), the binary `@topolab/ot/ot.wasm` for
