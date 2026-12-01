@@ -7,7 +7,10 @@
  * option there): a guide's title as "concept", an API page's symbol lowercased as "symbol". Pagefind splits
  * a camelCase title such as alphaComplex into alpha + complex and counts the whole word as a third match,
  * so with the title field an API page outranked the guide of the same name for "alpha complex". Lowercased,
- * the symbol is one word: an exact query for it matches in full, a concept query only as a prefix.
+ * the symbol is one word: an exact query for it matches in full, a concept query only as a prefix. The API
+ * reference is one page with an entry per function and class: its symbol field holds the names of more than one
+ * word (emdVerify, sinkhorn_divergence), so that such a name finds the reference first, while a one-word name
+ * that is also a concept (sinkhorn, barycenter) finds the guide first.
  *
  * The inline script sets the reader's code language before the first paint (src/scripts/code-language.ts):
  * from `?lang=` (which it also stores), else the stored choice, else JavaScript. It also writes the
@@ -19,13 +22,20 @@ import grotesk from "@fontsource-variable/space-grotesk/files/space-grotesk-lati
 import plexMono from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2?url";
 import { applyShareHead } from "../lib/share-head";
 
-const { id, entry } = Astro.locals.starlightRoute;
+const { id, entry, headings } = Astro.locals.starlightRoute;
 const title = entry.data.title;
 // The share card: a full title and the product image (src/lib/share-head.ts).
 applyShareHead(Astro.locals.starlightRoute.head, id, title);
-const search = id.startsWith("api/")
-  ? { field: "symbol", value: title.toLowerCase() }
-  : { field: "concept", value: title.replace(/\s*\([^)]*\)$/, "") };
+const search =
+  id === "api"
+    ? {
+        field: "symbol",
+        value: headings
+          .filter((h) => h.depth === 3 && /[a-z0-9][A-Z_]|[a-z][0-9]|_/.test(h.text))
+          .map((h) => h.text.toLowerCase())
+          .join(" "),
+      }
+    : { field: "concept", value: title.replace(/\s*\([^)]*\)$/, "") };
 ---
 
 <meta name="color-scheme" content="light" />

@@ -356,7 +356,12 @@ function fromPython(text, pyAnchors) {
 }
 
 const code = (s) => `\`${s}\``;
-const table = (head, rows) => [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.map((r) => `| ${r.join(" | ")} |`)];
+/** A GFM table; a `|` in a cell (a union type in a code span, too) is escaped. */
+const table = (head, rows) => [
+  `| ${head.join(" | ")} |`,
+  `| ${head.map(() => "---").join(" | ")} |`,
+  ...rows.map((r) => `| ${r.map((c) => c.replace(/(?<!\\)\|/g, "\\|")).join(" | ")} |`),
+];
 const fence = (lang, text) => ["```" + lang, text, "```"];
 
 function tabs(panels) {

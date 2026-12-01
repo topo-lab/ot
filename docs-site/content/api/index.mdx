@@ -1344,8 +1344,8 @@ Entropic OT between two point clouds on WebGPU, f32, with the squared Euclidean 
 | --- | --- |
 | `x: PointCloud` | Source points (n points, `x.d` from 1 to 4). |
 | `y: PointCloud` | Target points (m points, `y.d === x.d`). |
-| `a: Float32Array | Float64Array | number[]` | Source weights (length n). |
-| `b: Float32Array | Float64Array | number[]` | Target weights (length m). |
+| `a: Float32Array \| Float64Array \| number[]` | Source weights (length n). |
+| `b: Float32Array \| Float64Array \| number[]` | Target weights (length m). |
 
 **`GpuSinkhornOptions`**: Options of [`GpuSinkhorn.solve`](#gpusinkhorn).
 

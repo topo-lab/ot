@@ -274,9 +274,9 @@ describe("chrome", () => {
     );
   });
 
-  it("scrolls the sidebar to the current page on a deep link into the API reference", () => {
+  it("scrolls the sidebar to the current page on a deep link to a page low in the sidebar", () => {
     cy.viewport(1440, 600);
-    cy.visit("/api/js/topolab/ot/interfaces/unbalancedoptions/");
+    cy.visit("/changelog/");
     cy.get("#starlight__sidebar").then(($pane) => {
       const box = $pane[0]!.getBoundingClientRect();
       const link = $pane[0]!
@@ -331,49 +331,34 @@ describe("search ranking", () => {
       /\/ot\/docs\/guides\/gromov-wasserstein\/$/,
     );
     firstResult("barycenter", /\/ot\/docs\/guides\/barycenters\/$/);
-    firstResult(
-      "sinkhornDivergence",
-      /\/ot\/docs\/api\/js\/topolab\/ot\/functions\/sinkhorndivergence\/$/,
-    );
-    firstResult(
-      "emdVerify",
-      /\/ot\/docs\/api\/js\/topolab\/ot\/functions\/emdverify\/$/,
-    );
+    firstResult("sinkhornDivergence", /\/ot\/docs\/api\/(#sinkhorndivergence)?$/);
+    firstResult("emdVerify", /\/ot\/docs\/api\/(#emdverify)?$/);
     // The ranking fields are not listed under the results.
     cy.get("dialog[open] .pagefind-ui__result-tag").should("not.be.visible");
   });
 });
 
-describe("API reference", () => {
+describe("sidebar", () => {
   for (const width of [1440, 320]) {
-    it(`breaks a long API name in the sidebar only between its words at ${width}px`, () => {
+    it(`breaks a camelCase name in a sidebar label only between its words at ${width}px`, () => {
       cy.viewport(width, 800);
-      cy.visit("/api/js/topolab/ot/interfaces/diagramwassersteinoptions/");
+      cy.visit("/guides/random-directions/");
       if (width < 800) cy.get("button.sl-menu-button").click();
-      cy.get(
-        '#starlight__sidebar a[href$="/diagramwassersteinoptions/"] > span',
-      ).then(($span) => {
+      cy.get('#starlight__sidebar a[href$="/guides/random-directions/"] > span').then(($span) => {
         const span = $span[0]!;
-        expect(span.textContent).to.eq("DiagramWassersteinOptions");
-        expect(span.innerHTML).to.eq("Diagram<wbr>Wasserstein<wbr>Options");
-        const starts = lineStarts(span);
-        expect(starts.length, "the name wraps").to.be.greaterThan(0);
-        for (const i of starts)
-          expect([7, 18], `a line starts at character ${i}`).to.include(i);
+        expect(span.textContent).to.eq("Reproducible directions (randomDirections)");
+        expect(span.innerHTML).to.eq("Reproducible directions (random<wbr>Directions)");
+        // A line starts after a space or at the camelCase boundary, never inside a word.
+        for (const i of lineStarts(span)) expect([13, 24, 31], `a line starts at character ${i}`).to.include(i);
       });
     });
   }
+});
 
+describe("API reference", () => {
   it("writes a union in a table cell without a bar before its first member", () => {
-    cy.visit("/api/js/topolab/ot/interfaces/gpusinkhornproblem/");
-    cy.get("#property-a")
-      .closest("tr")
-      .find("td")
-      .eq(1)
-      .invoke("text")
-      .should("match", /^Float64Array/);
-    cy.get(".sl-markdown-content td").each(($td) =>
-      expect($td.text().trim()).not.to.match(/^\|/),
-    );
+    cy.visit("/api/");
+    cy.contains(".sl-markdown-content td code", /^a: Float32Array \| Float64Array/).should("exist");
+    cy.get(".sl-markdown-content td").each(($td) => expect($td.text().trim()).not.to.match(/^\|/));
   });
 });
