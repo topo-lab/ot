@@ -11,7 +11,9 @@
  *
  * Before the first paint, an inline script in Head.astro reads the query or the stored value and sets
  * `data-lang`, and one in Footer.astro selects the panels and marks the table of contents. This module
- * handles what follows: the select in the header (LanguageSelect.astro) and a click on a tab of a block.
+ * handles what follows: the language switch in the header and the mobile menu (LanguageSwitch.astro, which
+ * asks with the `topolab-docs:language` event and shows whatever `data-lang` holds) and a click on a tab of a
+ * block.
  */
 
 export const LANGUAGES = ["javascript", "python", "rust", "all"] as const;
@@ -81,28 +83,19 @@ function selectPanels(lang: Language): void {
   }
 }
 
-function showInSelects(lang: Language): void {
-  for (const select of document.querySelectorAll<HTMLSelectElement>("code-language-select select")) {
-    select.value = lang;
-  }
-}
-
 /** Make `lang` the page's language and remember it. */
 export function setLanguage(lang: Language): void {
   document.documentElement.dataset.lang = lang;
   store(lang);
   selectPanels(lang);
-  showInSelects(lang);
   const next = urlWithLanguage(location.href, lang);
   if (next) history.replaceState(history.state, "", next);
 }
 
 function init(): void {
-  showInSelects(current());
-  document.addEventListener("change", (event) => {
-    const target = event.target;
-    if (!(target instanceof HTMLSelectElement) || !target.closest("code-language-select")) return;
-    const lang = parseLanguage(target.value);
+  // The language switch (LanguageSwitch.astro, src/scripts/language-switch.ts) asks for a language.
+  document.addEventListener("topolab-docs:language", (event) => {
+    const lang = parseLanguage((event as CustomEvent<{ lang?: string }>).detail?.lang);
     if (lang) setLanguage(lang);
   });
   // A tab of a block: Starlight has switched it and the page's other blocks; follow its choice.

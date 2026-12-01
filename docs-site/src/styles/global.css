@@ -1,6 +1,6 @@
 /*
  * Starlight in the topolab brand. topolab.css is web-ui's theme sheet, copied byte for byte from
- * products/web-ui/src/styles/topolab.css (tag v0.2.3) with the brand SVGs in src/assets/brand/; it needs
+ * products/web-ui/src/styles/topolab.css (tag v0.4.5) with the brand SVGs in src/assets/brand/; it needs
  * Tailwind v4, which @astrojs/starlight-tailwind layers under Starlight's own styles. The mapping below
  * points Starlight's variables at the topolab tokens; nothing here introduces a colour of its own.
  */
@@ -46,8 +46,6 @@
     "IBM Plex Mono", "IBM Plex Mono Fallback", ui-monospace, monospace;
   --sl-font: var(--font-sans);
   --sl-font-mono: var(--font-mono);
-  /* Light only: the theme script pins data-theme="light" and there is no dark palette in use. */
-  color-scheme: light;
   text-size-adjust: auto;
   -webkit-text-size-adjust: auto;
   --sl-text-h1: var(--text-display);
@@ -58,12 +56,17 @@
   --sl-content-width: 46rem;
 }
 
+/*
+ * Both themes. The light and the dark one differ in topolab.css's variables alone: its `.dark` (on <html>,
+ * ThemeProvider.astro) takes the Radix dark scales and the slate-12 ink on the night ground, and every
+ * variable below follows. Starlight's `data-theme` is kept beside the class for its own styles.
+ */
 :root[data-theme="light"],
 :root {
   --sl-color-accent-low: var(--violet-3);
   --sl-color-accent: var(--violet-9);
   --sl-color-accent-high: var(--violet-11);
-  --sl-color-white: var(--night);
+  --sl-color-white: var(--foreground);
   --sl-color-gray-1: var(--slate-12);
   --sl-color-gray-2: var(--slate-12);
   --sl-color-gray-3: var(--slate-11);
@@ -94,7 +97,7 @@
   --sl-color-red-high: var(--red-11);
 }
 
-/* No social links and no theme picker: drop the divider Starlight draws before them. */
+/* No social links: drop the divider Starlight draws after them, before the language and theme switches. */
 header .social-icons::after {
   display: none;
 }
@@ -196,7 +199,7 @@ header .social-icons::after {
  * list them under each result as "Concept: Alpha complex". Their tags, and a tag list holding only them, go.
  */
 /*
- * The page is light-only. Expressive Code and Starlight otherwise disable text autosizing,
+ * Expressive Code and Starlight otherwise disable text autosizing,
  * and Pagefind sizes its UI in px. 1rem is 16px at the default root, so the search dialog
  * is unchanged until the root font size changes.
  */
@@ -246,11 +249,6 @@ body {
 }
 .sl-menu-button:not(:has(~ :is(:popover-open, .\:popover-open))) .close-menu {
   display: none;
-}
-[data-theme="light"]
-  .sl-menu-button:has(~ :is(:popover-open, .\:popover-open)) {
-  background-color: var(--sl-color-gray-5);
-  box-shadow: none;
 }
 body:has(#starlight__sidebar:is(:popover-open, .\:popover-open)) {
   overflow: hidden;
@@ -382,4 +380,15 @@ body:has(#starlight__sidebar:is(:popover-open, .\:popover-open)) {
   transition-property: color, background-color, border-color, text-decoration-color, box-shadow, opacity;
   transition-duration: 150ms;
   transition-timing-function: ease-out;
+}
+
+/* The menu button: the page's ink on its ground in both themes, as the header's other controls. */
+.sl-menu-button {
+  border: 0.5px solid var(--border);
+  background-color: var(--background);
+  color: var(--foreground);
+  box-shadow: none;
+}
+.sl-menu-button:has(~ :is(:popover-open, .\:popover-open)) {
+  background-color: var(--muted);
 }

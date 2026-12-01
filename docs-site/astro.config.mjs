@@ -66,11 +66,13 @@ export default defineConfig({
       pagefind: { ranking: { metaWeights: { title: 0, concept: 10 }, pageLength: 0.25 } },
       components: {
         Head: "./src/components/Head.astro",
-        LanguageSelect: "./src/components/LanguageSelect.astro",
         Sidebar: "./src/components/Sidebar.astro",
         SiteTitle: "./src/components/SiteTitle.astro",
         ThemeProvider: "./src/components/ThemeProvider.astro",
-        ThemeSelect: "./src/components/ThemeSelect.astro",
+        // The header's right side: the language and theme switches (in the mobile menu on a phone).
+        ThemeSelect: "./src/components/HeaderControls.astro",
+        MobileMenuFooter: "./src/components/MobileMenuFooter.astro",
+        MarkdownContent: "./src/components/MarkdownContent.astro",
         Footer: "./src/components/Footer.astro",
         SkipLink: "./src/components/SkipLink.astro",
       },
