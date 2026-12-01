@@ -32,7 +32,8 @@ use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
 use ot_core::persistence::{bottleneck, wasserstein, DiagramMatching};
 use ot_core::sinkhorn::{
-    plan_from_potentials, sinkhorn, symmetric_sinkhorn, Method, SinkhornOptions,
+    sinkhorn, sinkhorn_divergence_detailed, sinkhorn_plan as plan, DivergenceTerm, Method,
+    SinkhornOptions,
 };
 use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use ot_core::OtError;
@@ -303,7 +304,8 @@ fn sinkhorn_solve<'py>(
     ))
 }
 
-/// The dense plan from potentials, with the checks of the wasm export.
+/// The dense plan from potentials, with the checks of
+/// `ot_core::sinkhorn::sinkhorn_plan`.
 #[pyfunction]
 fn sinkhorn_plan<'py>(
     py: Python<'py>,
@@ -318,47 +320,7 @@ fn sinkhorn_plan<'py>(
     let (a, b, c) = (copy(&a, F, "a")?, copy(&b, F, "b")?, copy(&cost, F, "M")?);
     let (f, g) = (copy(&f, F, "f")?, copy(&g, F, "g")?);
     let out = engine(py, F, move || {
-        let (n, m) = (a.len(), b.len());
-        let fail = named(TRANSPORT);
-        if f.len() != n {
-            return Err(fail(OtError::Shape {
-                expected: n as u64,
-                got: f.len(),
-                what: "f",
-            })
-            .into());
-        }
-        if g.len() != m {
-            return Err(fail(OtError::Shape {
-                expected: m as u64,
-                got: g.len(),
-                what: "g",
-            })
-            .into());
-        }
-        if c.len() as u64 != ot_core::matrix_len(n, m) {
-            return Err(fail(OtError::Shape {
-                expected: ot_core::matrix_len(n, m),
-                got: c.len(),
-                what: "cost",
-            })
-            .into());
-        }
-        ot_core::check_reg(reg).map_err(&fail)?;
-        for (w, what) in [(&a, "a"), (&b, "b")] {
-            if w.iter().any(|&x| !(x >= 0.0 && x.is_finite())) {
-                return Err(fail(OtError::InvalidWeights(what)).into());
-            }
-        }
-        let plan = plan_from_potentials(&a, &b, &c, &f, &g, reg).map_err(&fail)?;
-        if plan.iter().any(|p| !p.is_finite()) {
-            return Err(fail(OtError::Unrepresentable(
-                "a plan entry a_i b_j exp((f_i + g_j − M_ij) / reg) overflows: \
-                 f and g are too large for this M and reg (pass the potentials of a solve of this problem)",
-            ))
-            .into());
-        }
-        Ok(plan)
+        Ok(plan(&a, &b, &c, &f, &g, reg).map_err(named(TRANSPORT))?)
     })?;
     Ok(array(py, out))
 }
@@ -387,25 +349,21 @@ fn sinkhorn_divergence<'py>(
     );
     let opts = sinkhorn_options(reg, max_iter, tol, epsilon_scaling, 0);
     engine(py, F, move || {
-        let xy = sinkhorn(&a, &b, &xy, &opts).map_err(named(DIVERGENCE_XY))?;
-        let xx = symmetric_sinkhorn(&a, &xx, &opts).map_err(named(DIVERGENCE_XX))?;
-        let yy = symmetric_sinkhorn(&b, &yy, &opts).map_err(named(DIVERGENCE_YY))?;
-        let errors = [xy.marginal_error, xx.marginal_error, yy.marginal_error];
-        let marginal_error = if errors.iter().any(|e| e.is_nan()) {
-            f64::NAN
-        } else {
-            errors.into_iter().fold(0.0, f64::max)
-        };
-        let divergence = xy.transport_cost - 0.5 * (xx.transport_cost + yy.transport_cost);
-        let converged = xy.converged && xx.converged && yy.converged && divergence.is_finite();
+        let r = sinkhorn_divergence_detailed(&a, &b, &xy, &xx, &yy, &opts).map_err(|e| {
+            named(match e.term {
+                DivergenceTerm::Xy => DIVERGENCE_XY,
+                DivergenceTerm::Xx => DIVERGENCE_XX,
+                DivergenceTerm::Yy => DIVERGENCE_YY,
+            })(e.error)
+        })?;
         Ok((
-            divergence,
-            xy.transport_cost,
-            xx.transport_cost,
-            yy.transport_cost,
-            converged,
-            marginal_error,
-            xy.iterations + xx.iterations + yy.iterations,
+            r.divergence,
+            r.cost_xy,
+            r.cost_xx,
+            r.cost_yy,
+            r.converged,
+            r.marginal_error,
+            r.iterations,
         ))
     })
 }
