@@ -90,7 +90,7 @@ test("every link of the package READMEs to the docs resolves in the build", () =
       const target = to ? to.slice(BASE.length) : rel;
       const anchor = (rel.split("#")[1] ?? target.split("#")[1]) || null;
       const lang = /[?&]lang=([a-z]+)/.exec(target)?.[1];
-      if (lang) assert.ok(["javascript", "python", "rust", "all"].includes(lang), `${m[0]}: ?lang=${lang}`);
+      if (lang) assert.ok(["typescript", "python", "rust"].includes(lang), `${m[0]}: ?lang=${lang}`);
       if (anchor) assert.ok(hasId(page(target)!, anchor), `${readme}: ${m[0]} has no anchor #${anchor}`);
     }
   }

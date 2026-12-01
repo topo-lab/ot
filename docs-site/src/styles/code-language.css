@@ -1,9 +1,9 @@
 /*
- * The reader's code language (src/scripts/code-language.ts): <html data-lang="javascript | python | rust | all">.
- * Without the attribute (scripts off) the page reads as JavaScript, the first panel of every block.
+ * The reader's code language (src/scripts/code-language.ts): <html data-lang="typescript | python | rust">.
+ * Without the attribute (scripts off) the page reads as TypeScript, the first panel of every block.
  */
 
-/* Language blocks: the note of a missing panel above the JavaScript panel it opens. */
+/* Language blocks: the note of a missing panel above the TypeScript panel it opens. */
 starlight-tabs[data-sync-key="language"] {
   display: flex;
   flex-direction: column;
@@ -36,7 +36,7 @@ starlight-tabs[data-sync-key="language"]:has(> [role="tabpanel"]:not([hidden]) >
   text-underline-offset: 0.2em;
 }
 
-/* A panel's language name: shown only when every panel is. What follows it starts the panel. */
+/* A panel's language name: read by the table of contents' marks (Footer.astro), never shown. */
 .sl-markdown-content .language-label {
   display: none;
 }
@@ -44,62 +44,45 @@ starlight-tabs[data-sync-key="language"]:has(> [role="tabpanel"]:not([hidden]) >
   margin-top: 0;
 }
 
-/* All languages: every panel, stacked and labelled; no tabs, no notes of missing panels. */
-html[data-lang="all"] starlight-tabs[data-sync-key="language"] > .tablist-wrapper {
+/*
+ * The API reference (scripts/api-reference.mjs): each entry once per language, a `.lang-text` block shown for the
+ * languages its data-lang lists; the group texts too. Without the attribute (scripts off), TypeScript.
+ */
+.lang-text {
   display: none;
 }
-html[data-lang="all"] starlight-tabs[data-sync-key="language"] > [role="tabpanel"] {
+html:not([data-lang]) .lang-text[data-lang~="typescript"],
+html[data-lang="typescript"] .lang-text[data-lang~="typescript"],
+html[data-lang="python"] .lang-text[data-lang~="python"],
+html[data-lang="rust"] .lang-text[data-lang~="rust"] {
   display: block;
 }
-html[data-lang="all"] starlight-tabs[data-sync-key="language"] > [role="tabpanel"]:has(> .language-fallback) {
-  display: none;
+.sl-markdown-content .ref-entry {
+  margin-top: 2.5rem;
 }
-html[data-lang="all"] starlight-tabs[data-sync-key="language"] > [role="tabpanel"] + [role="tabpanel"] {
-  margin-top: 1.5rem;
+.sl-markdown-content .ref-entry > .lang-text > :first-child {
+  margin-top: 0;
 }
-html[data-lang="all"] .sl-markdown-content .language-label {
-  display: block;
-  margin: 0 0 0.5rem;
-  font-family: var(--font-mono);
-  font-size: var(--text-label);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--sl-color-accent-high);
+.sl-markdown-content .ref-entry h4 {
+  font-size: var(--sl-text-base);
 }
 
-/* The API reference's tables with one column per language (JavaScript, Python, Rust, then the rest). */
-html:not([data-lang="all"]) .lang-table :is(th, td):is(:nth-child(1), :nth-child(2), :nth-child(3)) {
-  display: none;
-}
-html:not([data-lang]) .lang-table :is(th, td):nth-child(1),
-html[data-lang="javascript"] .lang-table :is(th, td):nth-child(1),
-html[data-lang="python"] .lang-table :is(th, td):nth-child(2),
-html[data-lang="rust"] .lang-table :is(th, td):nth-child(3) {
-  display: table-cell;
-}
-
-/* The table of contents: entries of a language panel only in that language (Footer.astro marks them). */
-html[data-lang="javascript"] :is(starlight-toc, mobile-starlight-toc) li[data-lang]:not([data-lang="javascript"]),
-html[data-lang="python"] :is(starlight-toc, mobile-starlight-toc) li[data-lang]:not([data-lang="python"]),
-html[data-lang="rust"] :is(starlight-toc, mobile-starlight-toc) li[data-lang]:not([data-lang="rust"]) {
+/* The table of contents: entries of a language panel or block only in its languages (Footer.astro marks them). */
+html[data-lang="typescript"] :is(starlight-toc, mobile-starlight-toc) li[data-lang]:not([data-lang~="typescript"]),
+html[data-lang="python"] :is(starlight-toc, mobile-starlight-toc) li[data-lang]:not([data-lang~="python"]),
+html[data-lang="rust"] :is(starlight-toc, mobile-starlight-toc) li[data-lang]:not([data-lang~="rust"]) {
   display: none;
 }
 
-/* Which packages an API entry is in, when not all three. */
-.sl-markdown-content .api-packages {
-  font-family: var(--font-mono);
-  font-size: var(--text-label);
-  color: var(--sl-color-gray-3);
-}
-
-/* The language's icon before a language tab's name and a label's (MarkdownContent.astro), in the text's colour. */
+/*
+ * The language's icon before a language tab's name (MarkdownContent.astro), in the logo's colours. An unselected
+ * tab dims its name only: Rust's one-colour icon keeps the text colour of a selected tab.
+ */
 .lang-icon {
   flex: none;
 }
-.language-label .lang-icon {
-  display: inline-block;
-  margin-inline-end: 0.45em;
-  vertical-align: -0.125em;
+.lang-icon.icon--rust {
+  color: var(--sl-color-white);
 }
 /* On a phone the three tabs, each with its icon, fit the column. */
 @media (max-width: 40rem) {

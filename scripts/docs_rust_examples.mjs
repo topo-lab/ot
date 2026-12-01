@@ -41,7 +41,7 @@ export function referenceProgram(reference) {
 }
 
 /** The generated API reference holds signatures, not programs; its items are checked by `referenceProgram`. */
-const GENERATED = new Set(["api/index.mdx"]);
+const GENERATED = new Set(["api/index.md"]);
 
 /** The pages of the docs content: .md and .mdx files, without `_` files and folders. */
 function pages(dir) {

@@ -1,5 +1,5 @@
 /**
- * The API reference (content/api/index.mdx): the committed page is what scripts/api-reference.mjs makes of its
+ * The API reference (content/api/index.md): the committed page is what scripts/api-reference.mjs makes of its
  * sources now, and the three packages agree on which functions exist, on the parameter names (after case
  * conversion), on whether each is an option, on the defaults and on the result fields, apart from the
  * differences the generator declares. Planted disagreements show that the check sees each kind.
@@ -83,16 +83,20 @@ test("the crate items are read from the crate's source, with their docs.rs pages
   assert.throws(() => rustItem("sinkhorn::no_such_function"), /no item/);
 });
 
-test("every entry of the page has an anchor, and every page of the old references lands on one", () => {
+test("every entry of the page has an anchor in each language it is in, and every page of the old references lands on one", () => {
   const page = readFileSync(PAGE, "utf8");
-  const headings = new Set([...page.matchAll(/^### `([^`]+)`$/gm)].map((m) => m[1].toLowerCase()));
-  for (const [name, n] of Object.entries(names() as Record<string, { anchor: string }>)) assert.ok(headings.has(n.anchor), name);
+  const headings = new Set([...page.matchAll(/^#{2,4} .* \{#([^}]+)\}$/gm)].map((m) => m[1]));
+  const all = names() as Record<string, Record<string, string | null>>;
+  for (const [name, n] of Object.entries(all))
+    for (const lang of ["typescript", "python", "rust"]) if (n[lang]) assert.ok(headings.has(n[lang]!), `${name} in ${lang}`);
+  assert.deepEqual(all.diagramWasserstein, { typescript: "diagramWasserstein", python: "diagram_wasserstein", rust: "persistence::wasserstein" });
+  assert.deepEqual(all.GpuSinkhorn, { typescript: "GpuSinkhorn", python: null, rust: null });
   const moves = oldUrls() as Record<string, string>;
   assert.equal(moves["api/js/"], "api/");
   assert.equal(moves["api/python/"], "api/?lang=python");
   assert.equal(moves["api/js/topolab/ot/functions/emd/"], "api/#emd");
   assert.equal(moves["api/js/topolab/ot/interfaces/sinkhornoptions/"], "api/#sinkhorn");
-  assert.equal(moves["api/js/topolab/ot/experimental/classes/gpumatmul/"], "api/#gpumatmul");
+  assert.equal(moves["api/js/topolab/ot/experimental/classes/gpumatmul/"], "api/#GpuMatmul");
   // Every page the TypeDoc and Python references had (their paths below the base on 2026-12-01).
   const old = readFileSync(new URL("../fixtures/old-reference-pages.txt", import.meta.url), "utf8").trim().split("\n");
   assert.equal(old.length, 57);
@@ -101,4 +105,29 @@ test("every entry of the page has an anchor, and every page of the old reference
     const anchor = to.split("#")[1];
     if (anchor && anchor !== "classes") assert.ok(headings.has(anchor), `${to} has no entry`);
   }
+});
+
+test("each entry is written in each language on its own: one heading, no other language's names", () => {
+  const page = readFileSync(PAGE, "utf8");
+  for (const old of ["(Python:", "Not in the", "lang-table", "api-packages", "<Tabs", "Python reads"]) assert.ok(!page.includes(old), old);
+  const ids = [...page.matchAll(/^#{2,4} .* \{#([^}]+)\}$/gm)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, "an anchor twice");
+  for (const rest of page.split('<div class="ref-entry">').slice(1)) {
+    const entry = rest.slice(0, rest.indexOf("\n</div>\n\n</div>") + 7);
+    const blocks = [...entry.matchAll(/<div class="lang-text" data-lang="([a-z ]+)">\n\n([\s\S]*?)\n\n<\/div>/g)];
+    for (const lang of ["typescript", "python", "rust"]) {
+      const mine = blocks.filter((b) => b[1]!.split(" ").includes(lang)).map((b) => b[2]!);
+      const count = (mine.join("\n").match(/^### /gm) ?? []).length;
+      assert.equal(count, mine.length ? 1 : 0, `an entry with ${count} ${lang} headings`);
+      if (lang === "python") assert.ok(!/opts\.[a-z]+[A-Z]/.test(mine.join("\n")), "an npm option name in a Python view");
+    }
+  }
+});
+
+test("the error type of a crate function: rust.json's `error`, else the Result's", () => {
+  const entry = (page: string, id: string) => page.slice(page.indexOf(`{#${id}}`), page.indexOf('<div class="ref-entry">', page.indexOf(`{#${id}}`)));
+  assert.match(entry(render(), "persistence::bottleneck"), /An `Err` of \[`OtError`\]/);
+  const rust = clone(base.rust);
+  rust.functions.diagramBottleneck.error = "DivergenceError";
+  assert.match(entry(render({ rust }), "persistence::bottleneck"), /An `Err` of `DivergenceError`/);
 });

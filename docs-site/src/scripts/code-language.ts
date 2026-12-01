@@ -1,7 +1,7 @@
 /**
- * The reader's code language: JavaScript, Python, Rust, or all three. The page shows the code of every
- * `<Tabs syncKey="language">` block, the language columns of the API reference's tables and the
- * table of contents in that language; "all" shows every panel of a block, stacked and labelled.
+ * The reader's code language: TypeScript, Python or Rust. The page shows the code of every
+ * `<Tabs syncKey="language">` block, the API reference (each entry written in each language on its own, one
+ * `.lang-text` block per language) and the table of contents in that language.
  *
  * Where the choice lives:
  *   - `<html data-lang>`, which the CSS reads (src/styles/code-language.css);
@@ -12,30 +12,35 @@
  * Before the first paint, an inline script in Head.astro reads the query or the stored value and sets
  * `data-lang`, and one in Footer.astro selects the panels and marks the table of contents. This module
  * handles what follows: the language switch in the header and the mobile menu (LanguageSwitch.astro, which
- * asks with the `topolab-docs:language` event and shows whatever `data-lang` holds) and a click on a tab of a
- * block.
+ * asks with the `topolab-docs:language` event and shows whatever `data-lang` holds), a click on a tab of a
+ * block, and a link to an API reference anchor that the language shown does not have: an entry has one heading
+ * per language, each with the name in that language as its anchor, so a link to another language's name (or to
+ * an entry the language does not have, or to an earlier lowercased anchor) lands on the entry's heading in the
+ * language shown, or on its group, which says why the language lacks it.
  */
 
-export const LANGUAGES = ["javascript", "python", "rust", "all"] as const;
+export const LANGUAGES = ["typescript", "python", "rust"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 export const STORAGE_KEY = "topolab-docs:language";
 /** Starlight's key for `<Tabs syncKey="language">` (its Tabs.astro), which holds a tab's label. */
 export const STARLIGHT_KEY = "starlight-synced-tabs__language";
 
-export const LABELS: Record<Exclude<Language, "all">, string> = {
-  javascript: "JavaScript",
+export const LABELS: Record<Language, string> = {
+  typescript: "TypeScript",
   python: "Python",
   rust: "Rust",
 };
 
-/** The language a `?lang=` value or a stored value names, or null. */
+/**
+ * The language a `?lang=` value or a stored value names, or null: javascript and js (the earlier name) and all
+ * (an earlier choice that showed every language) are TypeScript.
+ */
 export function parseLanguage(value: string | null | undefined): Language | null {
   const v = (value ?? "").trim().toLowerCase();
-  if (v === "js" || v === "javascript" || v === "typescript" || v === "ts") return "javascript";
+  if (v === "ts" || v === "typescript" || v === "js" || v === "javascript" || v === "all") return "typescript";
   if (v === "py" || v === "python") return "python";
   if (v === "rs" || v === "rust") return "rust";
-  if (v === "all") return "all";
   return null;
 }
 
@@ -59,21 +64,20 @@ type StarlightTabs = HTMLElement & {
 };
 
 function current(): Language {
-  return parseLanguage(document.documentElement.dataset.lang) ?? "javascript";
+  return parseLanguage(document.documentElement.dataset.lang) ?? "typescript";
 }
 
 function store(lang: Language): void {
   try {
     localStorage.setItem(STORAGE_KEY, lang);
-    if (lang !== "all") localStorage.setItem(STARLIGHT_KEY, LABELS[lang]);
+    localStorage.setItem(STARLIGHT_KEY, LABELS[lang]);
   } catch {
     // Storage can be unavailable (a private window, blocked site data); the choice then lasts for the page.
   }
 }
 
-/** Select the panel of `lang` in every language block of the page (nothing to select for "all"). */
+/** Select the panel of `lang` in every language block of the page. */
 function selectPanels(lang: Language): void {
-  if (lang === "all") return;
   for (const block of document.querySelectorAll<StarlightTabs>('starlight-tabs[data-sync-key="language"]')) {
     const tabs = [...block.querySelectorAll<HTMLAnchorElement>('[role="tab"]')];
     const index = tabs.findIndex((t) => t.textContent?.trim() === LABELS[lang]);
@@ -83,13 +87,43 @@ function selectPanels(lang: Language): void {
   }
 }
 
+const shown = (el: Element) => el.getClientRects().length > 0;
+
+/**
+ * The element a fragment means in the language shown, when the element itself is not shown: in an API reference
+ * entry, the entry's heading in this language, or the heading of the entry's group. An id that no element has
+ * is matched without case (the anchors of the earlier reference were lowercased names).
+ */
+export function anchorTarget(id: string, doc: Document = document): Element | null {
+  let el: Element | null = id ? doc.getElementById(id) : null;
+  if (!el && id) el = [...doc.querySelectorAll(".ref-entry [id]")].find((e) => e.id.toLowerCase() === id.toLowerCase()) ?? null;
+  if (!el || shown(el)) return el && el.id !== id ? el : null;
+  const entry = el.closest(".ref-entry");
+  if (!entry) return null;
+  const heading = [...entry.querySelectorAll("h3")].find(shown);
+  if (heading) return heading;
+  for (let at = entry.previousElementSibling; at; at = at.previousElementSibling) {
+    const h2 = at.matches("h2") ? at : at.querySelector("h2");
+    if (h2 && shown(h2)) return h2;
+  }
+  return doc.querySelector("h1");
+}
+
+function reveal(): void {
+  anchorTarget(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({ behavior: "instant" });
+}
+
 /** Make `lang` the page's language and remember it. */
 export function setLanguage(lang: Language): void {
+  // The entry in view, when the reader is in the API reference: its heading in the new language stays in view.
+  const entry = [...document.querySelectorAll(".ref-entry")].find((e) => e.getBoundingClientRect().bottom > 80);
+  const top = entry?.getBoundingClientRect().top;
   document.documentElement.dataset.lang = lang;
   store(lang);
   selectPanels(lang);
   const next = urlWithLanguage(location.href, lang);
   if (next) history.replaceState(history.state, "", next);
+  if (entry && top !== undefined && top < 0) window.scrollBy({ top: entry.getBoundingClientRect().top - top, behavior: "instant" });
 }
 
 function init(): void {
@@ -109,6 +143,14 @@ function init(): void {
   };
   document.addEventListener("click", followTab);
   document.addEventListener("keydown", followTab);
+  // A `?lang=` of another name (javascript, js, py, all) is written as the language's name.
+  const url = new URL(location.href);
+  if (url.searchParams.has("lang") && url.searchParams.get("lang") !== current()) {
+    url.searchParams.set("lang", current());
+    history.replaceState(history.state, "", url);
+  }
+  window.addEventListener("hashchange", reveal);
+  reveal();
 }
 
 if (typeof document !== "undefined") init();

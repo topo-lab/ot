@@ -14,6 +14,7 @@ import { liveExamples } from "./src/integrations/live-examples.mjs";
 import { codeBlockNames } from "./src/plugins/code-block-names.mjs";
 import { remarkCitations } from "./src/plugins/remark-citations.mjs";
 import { remarkLanguageTabs } from "./src/plugins/remark-language-tabs.mjs";
+import { remarkHeadingIds } from "./src/plugins/remark-heading-ids.mjs";
 import { names as apiNames, oldUrls as oldApiUrls } from "./scripts/api-reference.mjs";
 import { sharedContent } from "./src/integrations/shared-content.mjs";
 
@@ -111,6 +112,8 @@ export default defineConfig({
     // Starlight's own plugins (asides, headings) are added to this processor by the integration.
     processor: unified({
       remarkPlugins: [
+        // The API reference's `{#name}` anchors (scripts/api-reference.mjs), weighed in search as Pagefind weighs headings.
+        [remarkHeadingIds, { searchWeight: null }],
         [remarkLanguageTabs, { names: apiNames() }],
         remarkCitations({ bibliography: path.join(CONTENT, "references.md") }),
         [remarkDocsLinks, { prefix: base, trailingSlash: true }],
