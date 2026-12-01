@@ -2757,7 +2757,7 @@ The crate's version is the one Cargo resolves, so it has no `__version__`.
 
 <div class="lang-text" data-lang="python">
 
-### \_\_version\_\_ {#__version__}
+### \_\_version\_\_ {#\_\_version\_\_}
 
 ```python
 __version__: str

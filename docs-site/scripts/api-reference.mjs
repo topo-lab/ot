@@ -911,7 +911,7 @@ export function groups(overrides = {}) {
     title: "Variables",
     entries: Object.keys(py.variables).map((n) =>
       // A name that starts or ends with `_` written so that Markdown does not read it as emphasis.
-      entry(n, { python: [`### ${n.replace(/^_+|_+$/g, (u) => u.replace(/_/g, "\\_"))} {#${n}}`, "", ...fence("python", `${n}: ${py.variables[n].type}`), "", mdx(PYTHON_ONLY[n]), ""] }),
+      entry(n, { python: [`### ${n.replace(/_/g, "\\_")} {#${n.replace(/_/g, "\\_")}}`, "", ...fence("python", `${n}: ${py.variables[n].type}`), "", mdx(PYTHON_ONLY[n]), ""] }),
     ),
   });
   out.push({
