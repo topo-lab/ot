@@ -88,9 +88,15 @@ counterpart here.
 
 ## Documentation
 
-The guides, the numerical contracts and the references of the npm package
-apply: <https://topolab.ai/ot/docs/>. The docstrings cite their sources as [n],
-listed at <https://topolab.ai/ot/docs/references/>.
+- Getting started in Python (install, arrays, results, errors, threads,
+  memory): <https://topolab.ai/ot/docs/python/getting-started/>
+- API reference, from these docstrings:
+  <https://topolab.ai/ot/docs/api/python/>
+- The guides, each with its example in Python:
+  <https://topolab.ai/ot/docs/>
+
+The docstrings cite their sources as [n], listed at
+<https://topolab.ai/ot/docs/references/>.
 
 ## Licence
 
