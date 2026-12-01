@@ -3,7 +3,11 @@ title: Exact OT
 description: The transportation LP by network simplex, with square equal-mass problems solved first as assignments.
 ---
 
-`emd(a, b, M, { maxPivots })` solves the transportation LP exactly: the minimum of `⟨P, M⟩` over the plans `P ≥ 0` whose row sums are `a` and column sums are `b`. It works at any cost scale and returns the plan, its cost and the dual potentials.
+import ExactOtFigure from "@ot-docs/figures/ExactOtFigure";
+
+`emd(a, b, M, { maxPivots })` solves the transportation LP exactly: the minimum of `⟨P, M⟩` over the plans `P ≥ 0` whose row sums are `a` and column sums are `b`. It works at any cost scale and returns the plan, its cost and the dual potentials. `pairwiseCost(x, y, { metric, p })` gives the n × m cost matrix `M` between two point clouds: `"sqeuclidean"` (the default) `|x − y|²`, `"euclidean"` `|x − y|`, or `"minkowski"` `(Σ_k |x_k − y_k|^p)^(1/p)`.
+
+<ExactOtFigure client:visible />
 
 ```js
 import { load, pointCloud, pairwiseCost, emd, emdVerify } from "@topolab/ot";

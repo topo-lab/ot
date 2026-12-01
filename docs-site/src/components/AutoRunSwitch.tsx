@@ -24,9 +24,13 @@ export default function AutoRunSwitch({
   variant = "light",
 }: AutoRunSwitchProps) {
   const [checked, setChecked] = useState(true);
+  // True once this island has hydrated: React attaches its event listeners before effects run, so a test
+  // waiting for data-ready="true" knows the figure's controls now respond.
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     setChecked(liveMode() === "auto");
+    setReady(true);
     return onLiveMode((mode) => setChecked(mode === "auto"));
   }, []);
 
@@ -38,6 +42,8 @@ export default function AutoRunSwitch({
       aria-label={AUTO_RUN_SWITCH_STRINGS.label}
       title={autoRunTitle(checked)}
       className={autoRunSwitchClassName(variant)}
+      data-auto-run=""
+      data-ready={ready ? "true" : undefined}
       onClick={() => setLiveMode(nextLiveMode(checked))}
     >
       <span className="auto-run-switch__track" aria-hidden="true">
