@@ -3,11 +3,15 @@ title: Barycenters
 description: Fixed-support entropic barycenters by iterative Bregman projection, plain (stable) or debiased (experimental).
 ---
 
+import BarycenterFigure from "@ot-docs/figures/BarycenterFigure";
+
 `barycenter(hists, n, M, weights, { reg, maxIter, tol, debiased })` computes the fixed-support entropic barycenter of k histograms on n common support points:
 
 `p = argmin_p Σ_k λ_k OT_ε(p, b_k)`
 
 where `hists` holds the histograms `b_1 … b_k` as a k × n row-major array, all of one mass, `M` is the n × n cost matrix between the support points and `weights` holds `λ_1 … λ_k`: non-negative with a positive total, and normalised to sum 1, so only their ratios matter (`[1, 1]` gives the same barycenter as `[0.5, 0.5]`).
+
+<BarycenterFigure client:visible />
 
 ```js
 import { barycenter, load, pairwiseCost, pointCloud } from "@topolab/ot";
@@ -51,7 +55,7 @@ The default is iterative Bregman projection [@benamou-et-al-2015; @cuturi-and-do
 
 ## Debiased (experimental)
 
-`debiased: true` computes the debiased barycenter [@janati-cuturi-and-gramfort-2020], which removes the entropic shrinkage, in the log domain.
+`debiased: true` computes the debiased barycenter [@janati-cuturi-and-gramfort-2020], which removes the blur that entropy adds to the plain barycenter, in the log domain.
 
 :::caution[Experimental]
 The debiased barycenter is outside the 1e-7 agreement with POT stated for plain IBP. It agrees with POT's `barycenter_debiased` to 1e-7 on small smooth 1-D cases (3 and 5 support points, ε = 0.01 and 0.05) that converge, and differs by up to about 2e-4 on cases that do not converge within the budget. Check `converged` on your data.
