@@ -1,0 +1,179 @@
+{
+  "$comment": "The Rust side of the API reference: for each function and result of the npm package, the items of the crate topolab-ot that compute it, and the Rust name of each parameter and field. Paths are below topolab_ot::. A parameter maps to an argument of the first item (\"cost\") or to a field of its options struct (\"opts.max_iter\"); \"extra\" lists the arguments and fields npm has no parameter for. docs-site/scripts/api-reference.mjs reads the signatures, fields and defaults from crates/ot-core/src and fails on a name that is not there; scripts/docs_rust_examples.mjs compiles a use of every item.",
+  "crate": "topolab-ot",
+  "functions": {
+    "pairwiseCost": {
+      "items": ["cost::pairwise", "cost::Metric"],
+      "params": { "x": "x", "y": "y", "opts.metric": "metric", "opts.p": "metric" },
+      "extra": { "d": "The dimension of the points: `x` and `y` are row-major slices of `n * d` and `m * d` coordinates." },
+      "note": "The metric and its exponent are one argument, `Metric::SqEuclidean`, `Metric::Euclidean` or `Metric::Minkowski(p)`."
+    },
+    "sinkhorn": {
+      "items": ["sinkhorn::sinkhorn", "sinkhorn::SinkhornOptions", "sinkhorn::Method"],
+      "params": {
+        "a": "a",
+        "b": "b",
+        "M": "cost",
+        "opts.reg": "opts.reg",
+        "opts.maxIter": "opts.max_iter",
+        "opts.tol": "opts.tol",
+        "opts.epsilonScaling": "opts.epsilon_scaling",
+        "opts.method": "opts.method",
+        "opts.overrelaxation": "opts.overrelaxation"
+      },
+      "extra": { "opts.check_every": "Sweeps between two convergence checks of the log-domain iterations; npm fixes it at 10." },
+      "note": "`epsilon_scaling` is an `Option<f64>`: `None` is npm's `0`."
+    },
+    "sinkhornPlan": {
+      "items": ["sinkhorn::plan_from_potentials", "sinkhorn::SinkhornResult::plan"],
+      "params": { "a": "a", "b": "b", "M": "cost", "f": "f", "g": "g", "reg": "reg" }
+    },
+    "sinkhornDivergence": {
+      "items": ["sinkhorn::sinkhorn_divergence", "sinkhorn::SinkhornOptions"],
+      "params": {
+        "a": "a",
+        "b": "b",
+        "MXY": "c_xy",
+        "MXX": "c_xx",
+        "MYY": "c_yy",
+        "opts.reg": "opts.reg",
+        "opts.maxIter": "opts.max_iter",
+        "opts.tol": "opts.tol",
+        "opts.epsilonScaling": "opts.epsilon_scaling"
+      },
+      "extra": {
+        "opts.method": "The method of the three solves; npm uses the log domain.",
+        "opts.overrelaxation": "Over-relaxed sweeps in the three solves; npm turns them on.",
+        "opts.check_every": "As for `sinkhorn`."
+      },
+      "note": "Returns the four costs `(divergence, cost_xy, cost_xx, cost_yy)`, without `converged`, `marginal_error` or `iterations`."
+    },
+    "sinkhornUnbalanced": {
+      "items": ["unbalanced::sinkhorn_unbalanced", "unbalanced::UnbalancedOptions"],
+      "params": {
+        "a": "a",
+        "b": "b",
+        "M": "cost",
+        "opts.reg": "opts.reg",
+        "opts.regM": "opts.reg_m",
+        "opts.maxIter": "opts.max_iter",
+        "opts.tol": "opts.tol",
+        "opts.epsilonScaling": "opts.epsilon_scaling"
+      },
+      "extra": { "opts.overrelaxation": "Over-relaxed sweeps; npm turns them on." }
+    },
+    "emd": {
+      "items": ["emd::emd", "emd::emd_sparse", "emd::EmdOptions"],
+      "params": { "a": "a", "b": "b", "M": "cost", "opts.maxPivots": "opts.max_pivots" },
+      "note": "`emd` returns the dense plan, `emd_sparse` its `support` and `mass`; npm's result has both."
+    },
+    "emdVerify": {
+      "items": ["certificate::verify", "certificate::Rejection"],
+      "params": { "a": "a", "b": "b", "M": "cost", "result": "claim", "opts.tol": "tol" },
+      "note": "Returns `Ok(())` when the certificate holds and `Err(Rejection)` otherwise: `Rejection::Problem` for a problem out of range, `Rejection::Violation` for a result that fails it."
+    },
+    "wasserstein1d": {
+      "items": ["one_d::wasserstein_1d"],
+      "params": { "x": "x", "y": "y", "opts.a": "a", "opts.b": "b", "opts.p": "p" },
+      "note": "The weights and `p` are required arguments."
+    },
+    "slicedWasserstein": {
+      "items": ["one_d::sliced_wasserstein"],
+      "params": { "x": "x", "y": "y", "opts.projections": "projections", "opts.a": "a", "opts.b": "b", "opts.p": "p" },
+      "extra": { "d": "The dimension of the points: `x` and `y` are row-major slices of coordinates." },
+      "note": "The weights and `p` are required arguments."
+    },
+    "randomDirections": {
+      "items": ["directions::random_directions"],
+      "params": { "count": "count", "d": "d", "opts.seed": "seed" }
+    },
+    "barycenter": {
+      "items": ["barycenter::barycenter", "barycenter::BarycenterOptions"],
+      "params": {
+        "hists": "hists",
+        "n": "n",
+        "M": "cost",
+        "weights": "weights",
+        "opts.reg": "opts.reg",
+        "opts.maxIter": "opts.max_iter",
+        "opts.tol": "opts.tol",
+        "opts.debiased": "opts.debiased"
+      },
+      "extra": { "opts.overrelaxation": "Over-relaxed iterations; npm turns them on." }
+    },
+    "gromovWasserstein": {
+      "items": ["gromov::entropic_gromov_wasserstein", "gromov::GromovOptions"],
+      "params": {
+        "C1": "d1",
+        "C2": "d2",
+        "a": "p",
+        "b": "q",
+        "opts.reg": "opts.reg",
+        "opts.maxIter": "opts.max_iter",
+        "opts.tol": "opts.tol",
+        "opts.innerMaxIter": "opts.inner_max_iter",
+        "opts.initialPlan": "opts.initial_plan"
+      },
+      "extra": { "opts.mixed_precision": "f32 tensor products in the outer iterations; npm turns them on." },
+      "note": "The arguments come in the order `(C1, a, C2, b, opts)`."
+    },
+    "diagramWasserstein": {
+      "items": ["persistence::wasserstein"],
+      "params": { "D": "dgm1", "E": "dgm2", "opts.order": "order", "opts.internalP": "internal_p" },
+      "note": "`internal_p` is a required argument; `f64::INFINITY` is npm's default."
+    },
+    "diagramBottleneck": {
+      "items": ["persistence::bottleneck"],
+      "params": { "D": "dgm1", "E": "dgm2" }
+    }
+  },
+  "results": {
+    "SinkhornResult": {
+      "item": "sinkhorn::SinkhornResult",
+      "fields": { "f": "f", "g": "g", "cost": "transport_cost", "dualValue": "dual_value", "marginalError": "marginal_error", "iterations": "iterations", "converged": "converged" }
+    },
+    "SinkhornDivergenceResult": {
+      "item": null,
+      "fields": { "divergence": ".0", "costXY": ".1", "costXX": ".2", "costYY": ".3", "converged": null, "marginalError": null, "iterations": null },
+      "note": "`sinkhorn::sinkhorn_divergence` returns a tuple of the four costs."
+    },
+    "UnbalancedResult": {
+      "item": "unbalanced::UnbalancedResult",
+      "fields": { "f": "f", "g": "g", "cost": "transport_cost", "mass": "mass", "iterations": "iterations", "converged": "converged" }
+    },
+    "EmdResult": {
+      "item": "emd::EmdResult",
+      "also": "emd::EmdSparse",
+      "fields": { "cost": "cost", "pivots": "pivots", "support": "EmdSparse.support", "mass": "EmdSparse.mass", "u": "u", "v": "v", "plan": "plan" }
+    },
+    "EmdVerification": {
+      "item": null,
+      "fields": { "ok": "is_ok()", "reason": "the Display of the Rejection" },
+      "note": "`certificate::verify` returns `Result<(), Rejection>`."
+    },
+    "BarycenterResult": {
+      "item": "barycenter::BarycenterResult",
+      "fields": { "barycenter": "barycenter", "iterations": "iterations", "converged": "converged", "change": "change", "residual": "residual" }
+    },
+    "GromovResult": {
+      "item": "gromov::GromovResult",
+      "fields": { "cost": "gw_dist", "plan": "plan", "iterations": "iterations", "converged": "converged", "change": "change", "marginalError": "marginal_error" }
+    },
+    "DiagramMatching": {
+      "item": "persistence::DiagramMatching",
+      "fields": { "distance": "distance", "matching": "matching" },
+      "note": "`matching` is a `Vec<(Option<usize>, Option<usize>)>`, `None` for the diagonal."
+    }
+  },
+  "only": [
+    { "item": "sinkhorn::symmetric_sinkhorn", "text": "`OT_ε(α, α)` by the averaged fixed point: the self-terms of the Sinkhorn divergence." },
+    { "item": "sinkhorn::sinkhorn_divergence_dual", "text": "The Sinkhorn divergence from the dual objectives instead of the transport costs." },
+    { "item": "emd::EmdSolver", "text": "`emd_sparse` with its buffers kept between solves." },
+    { "item": "directions::Directions", "text": "The stream of `random_directions`, drawn in parts." },
+    { "item": "directions::fold_seed", "text": "The seed of `random_directions` folded to 32 bits, as npm folds it." },
+    { "item": "linalg::matmul_f32", "text": "An f32 matrix product on the CPU." },
+    { "item": "check_reg", "text": "The check of an ε that every entropic solver applies." },
+    { "item": "matrix_len", "text": "The length `n * m` of a matrix, as a `u64`." },
+    { "item": "OtError", "text": "The error of every function of the crate. It is `#[non_exhaustive]`: match it with a wildcard arm." }
+  ]
+}

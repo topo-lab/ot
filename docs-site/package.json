@@ -32,10 +32,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sharp": "^0.35.5",
-    "starlight-typedoc": "^0.23.1",
     "tailwindcss": "^4.3.3",
-    "typedoc": "^0.28.20",
-    "typedoc-plugin-markdown": "^4.14.1",
     "unist-util-visit": "^5.2.0"
   },
   "engines": {

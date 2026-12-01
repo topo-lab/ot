@@ -3,7 +3,12 @@ title: Persistence-diagram distances
 description: Exact Wasserstein and bottleneck distances between two persistence diagrams of one homology dimension, with an optimal matching.
 ---
 
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
 `diagramWasserstein(D, E, { order, internalP })` and `diagramBottleneck(D, E)` compute exact distances between two persistence diagrams of one homology dimension, with an optimal matching. A point may be matched to another diagram's point or to the diagonal.
+
+<Tabs syncKey="language">
+<TabItem label="JavaScript">
 
 ```js
 import * as ot from "@topolab/ot";
@@ -17,7 +22,10 @@ console.log(ot.diagramBottleneck(D, E).distance.toFixed(6)); // '0.200000'
 console.log(ot.diagramBottleneck(D, E).matching); // [0, 0, 1, -1, -1, 1]
 ```
 
-```python title="Python"
+</TabItem>
+<TabItem label="Python">
+
+```python
 import numpy as np
 import topolab_ot as ot
 
@@ -28,7 +36,10 @@ print(f"{ot.diagram_bottleneck(D, E).distance:.6f}")  # 0.200000
 print(ot.diagram_bottleneck(D, E).matching.tolist())  # [[0, 0], [1, -1], [-1, 1]]
 ```
 
-```rust title="Rust"
+</TabItem>
+<TabItem label="Rust">
+
+```rust
 use topolab_ot::persistence::{bottleneck, wasserstein};
 
 fn main() -> Result<(), topolab_ot::OtError> {
@@ -41,6 +52,9 @@ fn main() -> Result<(), topolab_ot::OtError> {
     Ok(())
 }
 ```
+
+</TabItem>
+</Tabs>
 
 ## Input
 

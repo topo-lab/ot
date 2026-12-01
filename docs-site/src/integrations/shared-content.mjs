@@ -2,16 +2,16 @@
  * Reads the docs content (content/, or $OT_DOCS_CONTENT) into this project at build and dev time:
  *
  *   <shared>/**\/*.{md,mdx}  → src/content/docs/   (Starlight's docs collection; `_` files are not pages)
- *   <shared>/_typedoc/       → .typedoc/           (TypeDoc's entry points, resolved against this project's
- *                                                   node_modules, so the API is this project's package)
  *
- * Both destinations are gitignored: nothing is edited here. starlight-typedoc writes src/content/docs/api/js/,
- * which this sync leaves alone; the content's own pages under api/ (api/python.md) are copied beside it. In
- * `astro dev` the shared folder is watched and changed files are copied again, so Astro's own watcher picks
- * them up.
+ *   <repository>/CHANGELOG.md → src/content/docs/changelog.md (the Changelog page, `changelogPage`)
+ *
+ * The destination is gitignored: nothing is edited here. In `astro dev` the shared folder is watched and
+ * changed files are copied again, so Astro's own watcher picks them up.
  */
 import {
   cpSync,
+  readFileSync,
+  writeFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -26,14 +26,7 @@ const isPage = (name) => /\.(md|mdx)$/.test(name) && !name.startsWith("_");
 function syncPages(from, to) {
   mkdirSync(to, { recursive: true });
   for (const name of readdirSync(to))
-    if (name !== "api")
-      rmSync(path.join(to, name), { recursive: true, force: true });
-  // api/js/ is TypeDoc's; the other pages under api/ come from the shared content.
-  const api = path.join(to, "api");
-  if (existsSync(api))
-    for (const name of readdirSync(api))
-      if (name !== "js")
-        rmSync(path.join(api, name), { recursive: true, force: true });
+    rmSync(path.join(to, name), { recursive: true, force: true });
   cpSync(from, to, {
     recursive: true,
     filter: (src) => {
@@ -45,7 +38,16 @@ function syncPages(from, to) {
   });
 }
 
-export function sharedContent({ from }) {
+/**
+ * The Changelog page from the repository's CHANGELOG.md, its one source: the file's text after its `#` title,
+ * under the page's frontmatter.
+ */
+export function changelogPage(markdown) {
+  const body = markdown.replace(/^# [^\n]*\n+/, "");
+  return `---\ntitle: Changelog\ndescription: The changes of each release of the npm package, the Python package and the Rust crate, from the repository's CHANGELOG.md.\n---\n\n${body}`;
+}
+
+export function sharedContent({ from, changelog }) {
   return {
     name: "ot-shared-content",
     hooks: {
@@ -56,10 +58,8 @@ export function sharedContent({ from }) {
             `OT_DOCS_CONTENT=${from} is not the shared docs content (no nav.json)`,
           );
         const pages = path.join(root, "src/content/docs");
-        const typedoc = path.join(root, ".typedoc");
         syncPages(from, pages);
-        rmSync(typedoc, { recursive: true, force: true });
-        cpSync(path.join(from, "_typedoc"), typedoc, { recursive: true });
+        if (changelog) writeFileSync(path.join(pages, "changelog.md"), changelogPage(readFileSync(changelog, "utf8")));
         logger.info(`shared content from ${from}`);
         if (command === "dev") {
           watch(from, { recursive: true }, (_event, rel) => {

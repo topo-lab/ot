@@ -8,6 +8,11 @@
  * a camelCase title such as alphaComplex into alpha + complex and counts the whole word as a third match,
  * so with the title field an API page outranked the guide of the same name for "alpha complex". Lowercased,
  * the symbol is one word: an exact query for it matches in full, a concept query only as a prefix.
+ *
+ * The inline script sets the reader's code language before the first paint (src/scripts/code-language.ts):
+ * from `?lang=` (which it also stores), else the stored choice, else JavaScript. It also writes the
+ * matching label under Starlight's synced-tabs key, so Starlight's restore script opens the same panel.
+ * Its SHA-256 is in vercel.json's script-src (test/integration/csp.test.ts).
  */
 import Default from "@astrojs/starlight/components/Head.astro";
 import grotesk from "@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2?url";
@@ -29,6 +34,21 @@ const search = id.startsWith("api/")
 <link rel="preload" href={grotesk} as="font" type="font/woff2" crossorigin />
 <link rel="preload" href={plexMono} as="font" type="font/woff2" crossorigin />
 <meta data-pagefind-meta={`${search.field}[content]`} content={search.value} />
+<script is:inline>
+  (() => {
+    const names = { js: "javascript", javascript: "javascript", ts: "javascript", typescript: "javascript", py: "python", python: "python", rs: "rust", rust: "rust", all: "all" };
+    const labels = { javascript: "JavaScript", python: "Python", rust: "Rust" };
+    let lang = null;
+    try {
+      const q = new URLSearchParams(location.search).get("lang");
+      lang = q ? names[q.trim().toLowerCase()] || null : null;
+      if (lang) localStorage.setItem("topolab-docs:language", lang);
+      else lang = names[localStorage.getItem("topolab-docs:language") || ""] || null;
+      if (lang && lang !== "all") localStorage.setItem("starlight-synced-tabs__language", labels[lang]);
+    } catch {}
+    document.documentElement.dataset.lang = lang || "javascript";
+  })();
+</script>
 <Default />
 <script>
   import "../scripts/popover-menu.js";

@@ -3,6 +3,8 @@ title: Gromov–Wasserstein (experimental)
 description: Entropic Gromov–Wasserstein between two spaces given by symmetric structure matrices with no shared embedding, in POT's argument order.
 ---
 
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
 :::caution[Experimental]
 `gromovWasserstein` may change or go away in any release. The problem is non-convex: the result is a stationary point that depends on the initial plan, not a global optimum.
 :::
@@ -12,6 +14,9 @@ description: Entropic Gromov–Wasserstein between two spaces given by symmetric
 `Σ_ijkl (C1_ik − C2_jl)² P_ij P_kl`
 
 over couplings `P` of `a` and `b` [@mémoli-2011], by a projected-gradient scheme [@peyré-cuturi-and-solomon-2016]: each outer step solves an entropic OT problem whose cost is the gradient of the objective, computed with two matrix products instead of O(n²m²) work.
+
+<Tabs syncKey="language">
+<TabItem label="JavaScript">
 
 ```js
 import { gromovWasserstein, load, pairwiseCost, pointCloud } from "@topolab/ot";
@@ -35,7 +40,10 @@ if (!gw.converged) throw new Error(`not converged: change ${gw.change}`);
 console.log(gw.converged, gw.cost.toFixed(4)); // true, '0.1303'
 ```
 
-```python title="Python"
+</TabItem>
+<TabItem label="Python">
+
+```python
 import numpy as np
 import topolab_ot as ot
 
@@ -52,6 +60,9 @@ if not gw.converged:
     raise RuntimeError(f"not converged: change {gw.change}")
 print(gw.converged, f"{gw.cost:.4f}")  # True 0.1303
 ```
+
+</TabItem>
+</Tabs>
 
 ## Options
 

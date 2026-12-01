@@ -3,7 +3,12 @@ title: Exact OT
 description: The transportation LP by network simplex, with square equal-mass problems solved first as assignments.
 ---
 
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
 `emd(a, b, M, { maxPivots })` solves the transportation LP exactly: the minimum of `⟨P, M⟩` over the plans `P ≥ 0` whose row sums are `a` and column sums are `b`. It works at any cost scale and returns the plan, its cost and the dual potentials.
+
+<Tabs syncKey="language">
+<TabItem label="JavaScript">
 
 ```js
 import { load, pointCloud, pairwiseCost, emd, emdVerify } from "@topolab/ot";
@@ -36,7 +41,10 @@ if (!ok) throw new Error(`emd result failed certification: ${reason}`);
 console.log(ok); // true
 ```
 
-```python title="Python"
+</TabItem>
+<TabItem label="Python">
+
+```python
 import numpy as np
 import topolab_ot as ot
 
@@ -58,6 +66,9 @@ if not check.ok:
     raise RuntimeError(f"emd result failed certification: {check.reason}")
 print(check.ok)  # True
 ```
+
+</TabItem>
+</Tabs>
 
 ## Two algorithms, one result
 

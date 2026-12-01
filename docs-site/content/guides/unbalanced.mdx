@@ -3,11 +3,16 @@ title: Unbalanced OT
 description: sinkhornUnbalanced, entropic transport with KL penalties on the marginals instead of fixed marginals.
 ---
 
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
 `sinkhornUnbalanced(a, b, M, { reg, regM, maxIter, tol, epsilonScaling })` solves entropic transport in which the plan's marginals are penalised instead of fixed, so `a` and `b` may carry different total mass:
 
 `min_P ⟨P, M⟩ + ε KL(P | a ⊗ b) + ρ KL(P1 | a) + ρ KL(Pᵀ1 | b)`
 
 with `ε = reg` and `ρ = regM` (POT's `reg_m`). `regM` sets how expensive it is to create or destroy mass rather than move it. The solver is the unbalanced scaling algorithm [@chizat-et-al-2018]: the balanced log-domain update damped by ρ / (ρ + ε), on the same stabilised kernel as `sinkhorn`, over-relaxed.
+
+<Tabs syncKey="language">
+<TabItem label="JavaScript">
 
 ```js
 import { load, pointCloud, pairwiseCost, sinkhornUnbalanced, sinkhornPlan } from "@topolab/ot";
@@ -29,7 +34,10 @@ const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
 console.log(P.length); // 4
 ```
 
-```python title="Python"
+</TabItem>
+<TabItem label="Python">
+
+```python
 import numpy as np
 import topolab_ot as ot
 
@@ -47,6 +55,9 @@ print(r.converged, f"{r.cost:.4f}", f"{r.mass:.4f}")  # True 0.0344 0.8604
 P = ot.sinkhorn_plan(a, b, M, r.f, r.g, 0.05)
 print(P.shape)  # (2, 2)
 ```
+
+</TabItem>
+</Tabs>
 
 ## Options
 
