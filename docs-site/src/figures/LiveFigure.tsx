@@ -138,6 +138,8 @@ export interface LiveFigureProps {
   caption: ReactNode;
   /** A line under the status, for example the WebGPU fallback notice. */
   note?: ReactNode;
+  /** Show an error status in the plain status colour: the note explains it (no WebGPU in this browser). */
+  quietError?: boolean;
   children: ReactNode;
 }
 
@@ -152,7 +154,7 @@ function ToggleIcon({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-export function LiveFigure({ live, testId, ids, labels, caption, note, children }: LiveFigureProps) {
+export function LiveFigure({ live, testId, ids, labels, caption, note, quietError, children }: LiveFigureProps) {
   const label = live.collapsed ? FIGURE_STRINGS.show : FIGURE_STRINGS.hide;
   return (
     <figure
@@ -190,7 +192,7 @@ export function LiveFigure({ live, testId, ids, labels, caption, note, children 
             </button>
             <span
               role="status"
-              className={live.status === "error" ? "ot-fig__status ot-fig__status--error" : "ot-fig__status"}
+              className={live.status === "error" && !quietError ? "ot-fig__status ot-fig__status--error" : "ot-fig__status"}
             >
               {statusText(live.status, live.ms, live.error)}
             </span>

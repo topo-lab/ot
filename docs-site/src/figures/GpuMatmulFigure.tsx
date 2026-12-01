@@ -31,7 +31,6 @@ const STRINGS = {
   title: (n: number) => `C = A · B, ${n} × ${n}`,
   label: (n: number) => `Heatmap of the ${n} × ${n} product C = A · B from multiply, darker for larger entries.`,
   notComputed: "The product appears after computation.",
-  noProduct: "No WebGPU: no product.",
   noGpu:
     "This browser has no WebGPU, and the npm package has no CPU counterpart of GpuMatmul (create() needs a device), so this figure computes nothing.",
   size: "n = k = m",
@@ -185,86 +184,91 @@ export default function GpuMatmulFigure() {
       labels={STRINGS.labels}
       caption={STRINGS.caption}
       note={failed ? <span data-testid="gpu-matmul-note">{STRINGS.noGpu}</span> : undefined}
+      quietError={failed}
     >
-      <div className="ot-mm__layout">
-        <div className="ot-fig__panel ot-mm__map">
-          <p className="ot-fig__panel-title">
-            <span className="ot-fig__math">{STRINGS.title(n)}</span>
-          </p>
-          {shown ? (
-            <Heatmap C={shown.C} n={shown.n} />
-          ) : (
-            <div className="ot-mm__empty">
-              <span className="ot-fig__pending">{failed ? STRINGS.noProduct : STRINGS.notComputed}</span>
+      {failed ? null : (
+        <>
+          <div className="ot-mm__layout">
+            <div className="ot-fig__panel ot-mm__map">
+              <p className="ot-fig__panel-title">
+                <span className="ot-fig__math">{STRINGS.title(n)}</span>
+              </p>
+              {shown ? (
+                <Heatmap C={shown.C} n={shown.n} />
+              ) : (
+                <div className="ot-mm__empty">
+                  <span className="ot-fig__pending">{STRINGS.notComputed}</span>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <dl className="ot-fig__readouts ot-mm__readouts">
-          <div>
-            <dt>{STRINGS.multiplyPath}</dt>
-            <dd data-testid="gpu-matmul-path" data-path={shown?.path ?? ""}>
-              {shown ? STRINGS.pathText(shown.path, flops(shown.n, shown.n, shown.n), cpuMaxFlopsOf(shown.mode)) : "—"}
-            </dd>
+            <dl className="ot-fig__readouts ot-mm__readouts">
+              <div>
+                <dt>{STRINGS.multiplyPath}</dt>
+                <dd data-testid="gpu-matmul-path" data-path={shown?.path ?? ""}>
+                  {shown ? STRINGS.pathText(shown.path, flops(shown.n, shown.n, shown.n), cpuMaxFlopsOf(shown.mode)) : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt>{STRINGS.productPath}</dt>
+                <dd>{shown ? "WebGPU" : "—"}</dd>
+              </div>
+              <div>
+                <dt>{STRINGS.errMultiply}</dt>
+                <dd data-testid="gpu-matmul-err-multiply">{shown ? sci(shown.errMultiply) : "—"}</dd>
+              </div>
+              <div>
+                <dt>{STRINGS.errProduct}</dt>
+                <dd data-testid="gpu-matmul-err-product">{shown ? sci(shown.errProduct) : "—"}</dd>
+              </div>
+              <div>
+                <dt>{STRINGS.agree}</dt>
+                <dd data-testid="gpu-matmul-agree">{shown ? sci(shown.agree) : "—"}</dd>
+              </div>
+              <div>
+                <dt>{STRINGS.scale}</dt>
+                <dd>{sci(f32Scale(n))}</dd>
+              </div>
+            </dl>
           </div>
-          <div>
-            <dt>{STRINGS.productPath}</dt>
-            <dd>{shown ? "WebGPU" : "—"}</dd>
-          </div>
-          <div>
-            <dt>{STRINGS.errMultiply}</dt>
-            <dd data-testid="gpu-matmul-err-multiply">{shown ? sci(shown.errMultiply) : "—"}</dd>
-          </div>
-          <div>
-            <dt>{STRINGS.errProduct}</dt>
-            <dd data-testid="gpu-matmul-err-product">{shown ? sci(shown.errProduct) : "—"}</dd>
-          </div>
-          <div>
-            <dt>{STRINGS.agree}</dt>
-            <dd data-testid="gpu-matmul-agree">{shown ? sci(shown.agree) : "—"}</dd>
-          </div>
-          <div>
-            <dt>{STRINGS.scale}</dt>
-            <dd>{sci(f32Scale(n))}</dd>
-          </div>
-        </dl>
-      </div>
 
-      <div className="ot-fig__controls">
-        <div className="ot-fig__control-row" role="group" aria-label={STRINGS.size}>
-          <span className="ot-fig__control-label">{STRINGS.size}</span>
-          <div className="ot-fig__buttons">
-            {SIZES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                className="ot-fig__btn"
-                aria-pressed={size === s}
-                data-testid={`gpu-matmul-size-${s}`}
-                onClick={() => setSize(s)}
-              >
-                {s}
-              </button>
-            ))}
+          <div className="ot-fig__controls">
+            <div className="ot-fig__control-row" role="group" aria-label={STRINGS.size}>
+              <span className="ot-fig__control-label">{STRINGS.size}</span>
+              <div className="ot-fig__buttons">
+                {SIZES.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className="ot-fig__btn"
+                    aria-pressed={size === s}
+                    data-testid={`gpu-matmul-size-${s}`}
+                    onClick={() => setSize(s)}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="ot-fig__control-row" role="group" aria-label={STRINGS.mode}>
+              <span className="ot-fig__control-label">{STRINGS.mode}</span>
+              <div className="ot-fig__buttons">
+                {MODES.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className="ot-fig__btn"
+                    aria-pressed={mode === m}
+                    data-testid={`gpu-matmul-mode-${m}`}
+                    onClick={() => setMode(m)}
+                  >
+                    {STRINGS.modeLabel[m]}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
-        <div className="ot-fig__control-row" role="group" aria-label={STRINGS.mode}>
-          <span className="ot-fig__control-label">{STRINGS.mode}</span>
-          <div className="ot-fig__buttons">
-            {MODES.map((m) => (
-              <button
-                key={m}
-                type="button"
-                className="ot-fig__btn"
-                aria-pressed={mode === m}
-                data-testid={`gpu-matmul-mode-${m}`}
-                onClick={() => setMode(m)}
-              >
-                {STRINGS.modeLabel[m]}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+        </>
+      )}
     </LiveFigure>
   );
 }

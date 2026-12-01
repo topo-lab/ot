@@ -37,8 +37,8 @@ describe("GPU matrix product figure", () => {
     );
     cy.get(FIG).should("contain.text", "WebGPU adapter not available");
     cy.get("[data-testid=gpu-matmul-heatmap]").should("not.exist");
-    cy.get("[data-testid=gpu-matmul-path]").should("have.text", "—");
-    cy.get("[data-testid=gpu-matmul-err-multiply]").should("have.text", "—");
+    cy.get("[data-testid=gpu-matmul-path]").should("not.exist");
+    cy.get("[data-testid=gpu-matmul-err-multiply]").should("not.exist");
   });
 
   it("under the browser's own WebGPU multiplies on the path the size and cpuMaxFlops select", () => {
