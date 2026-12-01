@@ -17,7 +17,13 @@ One entry per function and class of the three packages: `@topolab/ot` (npm), `to
 <TabItem label="JavaScript">
 
 ```ts
-function barycenter(hists: Vec, n: number, M: Vec, weights: Vec, opts: BarycenterOptions): BarycenterResult
+function barycenter(
+  hists: Vec,
+  n: number,
+  M: Vec,
+  weights: Vec,
+  opts: BarycenterOptions,
+): BarycenterResult
 ```
 
 </TabItem>
@@ -158,7 +164,11 @@ The exact bottleneck distance (L∞ ground metric) between two persistence diagr
 <TabItem label="JavaScript">
 
 ```ts
-function diagramWasserstein(D: Vec, E: Vec, opts: DiagramWassersteinOptions): DiagramMatching
+function diagramWasserstein(
+  D: Vec,
+  E: Vec,
+  opts: DiagramWassersteinOptions,
+): DiagramMatching
 ```
 
 </TabItem>
@@ -299,7 +309,13 @@ Exact OT (the transportation LP) by network simplex, at any cost scale; square p
 <TabItem label="JavaScript">
 
 ```ts
-function emdVerify(a: Vec, b: Vec, M: Vec, result: EmdPlan, opts?: EmdVerifyOptions): EmdVerification
+function emdVerify(
+  a: Vec,
+  b: Vec,
+  M: Vec,
+  result: EmdPlan,
+  opts?: EmdVerifyOptions,
+): EmdVerification
 ```
 
 </TabItem>
@@ -377,7 +393,13 @@ Check the LP-duality certificate of an [`emd`](#emd) result without running the 
 <TabItem label="JavaScript">
 
 ```ts
-function gromovWasserstein(C1: Vec, C2: Vec, a: Vec, b: Vec, opts: GromovOptions): GromovResult
+function gromovWasserstein(
+  C1: Vec,
+  C2: Vec,
+  a: Vec,
+  b: Vec,
+  opts: GromovOptions,
+): GromovResult
 ```
 
 </TabItem>
@@ -517,7 +539,11 @@ Load the module. Without `source` it is read from `ot.wasm` next to the package'
 <TabItem label="JavaScript">
 
 ```ts
-function pairwiseCost(x: PointCloud, y: PointCloud, opts?: PairwiseCostOptions): Float64Array
+function pairwiseCost(
+  x: PointCloud,
+  y: PointCloud,
+  opts?: PairwiseCostOptions,
+): Float64Array
 ```
 
 </TabItem>
@@ -613,7 +639,11 @@ A point cloud from one array of coordinates per point. Every row must have the s
 <TabItem label="JavaScript">
 
 ```ts
-function randomDirections(count: number, d: number, opts?: RandomDirectionsOptions): Float64Array
+function randomDirections(
+  count: number,
+  d: number,
+  opts?: RandomDirectionsOptions,
+): Float64Array
 ```
 
 </TabItem>
@@ -756,7 +786,14 @@ Entropic OT between the weights `a` (length n) and `b` (length m) for the cost m
 <TabItem label="JavaScript">
 
 ```ts
-function sinkhornDivergence(a: Vec, b: Vec, MXY: Vec, MXX: Vec, MYY: Vec, opts: EntropicOptions): SinkhornDivergenceResult
+function sinkhornDivergence(
+  a: Vec,
+  b: Vec,
+  MXY: Vec,
+  MXX: Vec,
+  MYY: Vec,
+  opts: EntropicOptions,
+): SinkhornDivergenceResult
 ```
 
 </TabItem>
@@ -923,7 +960,12 @@ The dense entropic plan `P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg)` from th
 <TabItem label="JavaScript">
 
 ```ts
-function sinkhornUnbalanced(a: Vec, b: Vec, M: Vec, opts: UnbalancedOptions): UnbalancedResult
+function sinkhornUnbalanced(
+  a: Vec,
+  b: Vec,
+  M: Vec,
+  opts: UnbalancedOptions,
+): UnbalancedResult
 ```
 
 </TabItem>
@@ -1006,7 +1048,11 @@ KL-unbalanced entropic OT: the marginals of the plan are penalised by `regM` ins
 <TabItem label="JavaScript">
 
 ```ts
-function slicedWasserstein(x: PointCloud, y: PointCloud, opts: SlicedWassersteinOptions): number
+function slicedWasserstein(
+  x: PointCloud,
+  y: PointCloud,
+  opts: SlicedWassersteinOptions,
+): number
 ```
 
 </TabItem>

@@ -571,6 +571,13 @@ function packagesLine(parts) {
   return [`<p class="api-packages">${parts.join(" · ")}</p>`, ""];
 }
 
+/** A function's declaration, one parameter per line when it is longer than the Python signatures' 88 columns. */
+function jsSignature(f) {
+  if (f.signature.length <= 88) return f.signature;
+  const params = f.params.map((p) => `  ${p.name}${p.optional ? "?" : ""}: ${p.type},`);
+  return [`function ${f.name}(`, ...params, `): ${f.returns}`].join("\n");
+}
+
 function renderFunction(m, name) {
   const { js, py, rust, anchors, pyAnchors } = m;
   const f = js.functions.get(name);
@@ -595,7 +602,7 @@ function renderFunction(m, name) {
   } else rustPanel.push(mdx(`Not in the crate. ${NOT_IN_CRATE[name] ?? NPM_ONLY[name]}`));
   lines.push(
     ...tabs([
-      ["JavaScript", fence("ts", f.signature)],
+      ["JavaScript", fence("ts", jsSignature(f))],
       ["Python", pf ? fence("python", pf.signature) : [mdx(`Not in the Python package. ${NPM_ONLY[name]}`)]],
       ["Rust", rustPanel],
     ]),
