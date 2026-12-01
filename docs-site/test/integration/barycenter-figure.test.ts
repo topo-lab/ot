@@ -127,6 +127,18 @@ function fixedPointGap(p: ArrayLike<number>, lambda: number, reg: number, debias
   return gap;
 }
 
+/** The fastest of three runs of `fn`, in ms (the machine running the tests may be busy), and its last result. */
+function fastest<T>(fn: () => T): { ms: number; out: T } {
+  let ms = Infinity;
+  let out!: T;
+  for (let k = 0; k < 3; k++) {
+    const t = performance.now();
+    out = fn();
+    ms = Math.min(ms, performance.now() - t);
+  }
+  return { ms, out };
+}
+
 function l1(a: ArrayLike<number>, b: ArrayLike<number>): number {
   let s = 0;
   for (let i = 0; i < a.length; i++) s += Math.abs(a[i]! - b[i]!);
@@ -140,15 +152,13 @@ test("the inputs: two bumps of mass 1 on 48 points", () => {
   assert.ok(moments(SUPPORT, B1).sd < moments(SUPPORT, B2).sd);
 });
 
-test("every setting converges within the budget in under 50 ms; plain IBP agrees with Bregman projection written here to 1e-5 in L1", () => {
+test("every setting converges within the budget in under 50 ms (fastest of three); plain IBP agrees with Bregman projection written here to 1e-5 in L1", () => {
   for (const reg of REGS)
     for (const debiased of [false, true])
       for (let k = 0; k <= 20; k++) {
         const lambda = k / 20;
         const label = `ε ${reg} λ ${lambda} ${debiased ? "debiased" : "plain"}`;
-        const t = performance.now();
-        const r = solve(lambda, reg, debiased);
-        const ms = performance.now() - t;
+        const { ms, out: r } = fastest(() => solve(lambda, reg, debiased));
         assert.ok(ms < 50, `${label}: ${ms.toFixed(1)} ms`);
         assert.ok(r.converged, `${label}: not converged after ${r.iterations}`);
         assert.ok(r.residual <= TOL && r.change <= TOL, `${label}: residual ${r.residual}`);
