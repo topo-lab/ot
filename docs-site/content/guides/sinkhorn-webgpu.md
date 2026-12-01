@@ -5,6 +5,8 @@ description: GpuSinkhorn, log-domain Sinkhorn in f32 between point clouds of at 
 
 `GpuSinkhorn` solves entropic optimal transport between two point clouds on WebGPU, in f32, for the squared Euclidean cost. The cost is computed on the fly and never stored, so memory is O(n + m) instead of O(n·m). It is balanced by default and unbalanced with a finite `regM`.
 
+`GpuSinkhorn` is in the npm package only: the Python package and the Rust crate have the f64 CPU solvers of [Entropic OT on the CPU](/guides/sinkhorn-cpu/) and [Unbalanced OT](/guides/unbalanced/).
+
 ```js
 import { GpuSinkhorn, pointCloud } from "@topolab/ot";
 

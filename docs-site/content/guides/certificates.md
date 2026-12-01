@@ -34,6 +34,27 @@ const { plan, cost, u, v } = r;
 console.log(emdVerify(a, b, M, { plan, cost, u, v }, { tol: 1e-7 }).ok); // true
 ```
 
+```python title="Python"
+import numpy as np
+import topolab_ot as ot
+
+x = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
+y = np.array([[1.0, 1.0], [2.0, 0.0], [0.0, 2.0]])
+a = np.full(3, 1 / 3)
+b = np.full(3, 1 / 3)
+M = ot.pairwise_cost(x, y)
+
+r = ot.emd(a, b, M)
+check = ot.emd_verify(a, b, M, r)  # tol defaults to 1e-9
+if not check.ok:
+    raise RuntimeError(f"certificate failed: {check.reason}")
+print(check.ok)  # True
+
+# any mapping (or object) with plan, cost, u and v can be checked, for example a result from another solver
+claim = {"plan": r.plan, "cost": r.cost, "u": r.u, "v": r.v}
+print(ot.emd_verify(a, b, M, claim, tol=1e-7).ok)  # True
+```
+
 ## What is checked
 
 With `b' = b · Σa/Σb`, the plan's row sums `r` and column sums `c`, the reduced costs `R_ij = M_ij − u_i − v_j` (evaluated with error-free sums), and

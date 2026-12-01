@@ -3,7 +3,17 @@ title: Overview
 description: What topolab OT computes, which parts are stable and which experimental, where it runs and its licence.
 ---
 
-topolab OT is a library for discrete optimal transport that runs in the browser, in Web Workers and in Node.js; its npm package is `@topolab/ot`. A Rust core compiled to WebAssembly does the CPU work in f64; a WebGPU kernel solves entropic problems between point clouds in f32. The TypeScript layer checks the arguments and passes typed arrays to the engine.
+topolab OT is a library for discrete optimal transport that runs in the browser, in Web Workers and in Node.js; its npm package is `@topolab/ot`. A Rust core compiled to WebAssembly does the CPU work in f64; a WebGPU kernel solves entropic problems between point clouds in f32. The TypeScript layer checks the arguments and passes typed arrays to the engine. The same Rust core is a Python package and a Rust crate.
+
+## Packages
+
+| Package                           | Install                       | Start                                                   | API reference                                  |
+| --------------------------------- | ----------------------------- | ------------------------------------------------------- | ---------------------------------------------- |
+| `@topolab/ot` 0.2.0 (npm)         | `npm install @topolab/ot`     | [Getting started](/getting-started/)                    | in the sidebar, under API reference (JavaScript) |
+| `topolab-ot` 0.1.0 (PyPI, Python) | `pip install topolab-ot`      | [Getting started (Python)](/python/getting-started/)    | [API reference (Python)](/api/python/)         |
+| `topolab-ot` 0.1.0 (crates.io, Rust) | `cargo add topolab-ot`     | [Getting started (Rust)](/rust/getting-started/)        | [docs.rs/topolab-ot](https://docs.rs/topolab-ot) |
+
+The Python package and the crate have the CPU functions; `GpuSinkhorn` and the experimental `GpuMatmul` run on WebGPU and are in the npm package only. The guides show each example in JavaScript and in Python, and some in Rust; the names below are the npm package's (`pairwise_cost` in Python, `cost::pairwise` in Rust: see the table in [Getting started (Rust)](/rust/getting-started/#npm-python-and-rust)).
 
 ## What it computes
 
@@ -40,6 +50,8 @@ Diagnostic fields of `CapacityDetails` are marked `@internal` in the type declar
 
 ## Conventions
 
+The npm package's; those of the Python package and the crate are on their getting-started pages.
+
 - Call `await load()` once; every other function is then a plain synchronous call. `pointCloud` does not need the module, and `GpuSinkhorn` is asynchronous.
 - Matrices are row-major flat arrays (`M[i·m + j]`). Weights, matrices and values are a `Float64Array` or an array of numbers. Point clouds are `{ coords: Float64Array, d }`, with `d` coordinates per point.
 - Option names follow POT: `M` is the cost matrix, `cost` the scalar objective, `a` and `b` the marginal weights, `reg` the entropic regularisation ε, `regM` the unbalanced penalty, `tol` and `maxIter` the stopping controls. A variant is an option, not another function.
@@ -52,6 +64,8 @@ Diagnostic fields of `CapacityDetails` are marked `@internal` in the type declar
 - A browser with WebAssembly SIMD, bulk memory, reference types, multi-value and non-trapping float-to-integer conversion (first available in Chrome 96, Firefox 89 and Safari 16.4).
 - WebGPU only for `GpuSinkhorn` and the experimental `GpuMatmul`; everything else runs on the CPU.
 - ES modules only, no runtime dependencies.
+- The Python package: CPython 3.10 or later with NumPy 1.23 or later; wheels for macOS, Linux and Windows (see [Getting started (Python)](/python/getting-started/#install)).
+- The Rust crate: Rust 1.86 or later.
 
 The versions actually tested are listed under [Platforms tested](/concepts/platforms/); they are not minimums.
 

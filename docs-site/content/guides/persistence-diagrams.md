@@ -17,6 +17,31 @@ console.log(ot.diagramBottleneck(D, E).distance.toFixed(6)); // '0.200000'
 console.log(ot.diagramBottleneck(D, E).matching); // [0, 0, 1, -1, -1, 1]
 ```
 
+```python title="Python"
+import numpy as np
+import topolab_ot as ot
+
+D = np.array([[0.0, 1.0], [0.2, 0.5]])  # two (birth, death) points
+E = np.array([[0.0, 0.8], [0.3, 0.6]])
+print(f"{ot.diagram_wasserstein(D, E, order=2).distance:.6f}")  # 0.223607
+print(f"{ot.diagram_bottleneck(D, E).distance:.6f}")  # 0.200000
+print(ot.diagram_bottleneck(D, E).matching.tolist())  # [[0, 0], [1, -1], [-1, 1]]
+```
+
+```rust title="Rust"
+use topolab_ot::persistence::{bottleneck, wasserstein};
+
+fn main() -> Result<(), topolab_ot::OtError> {
+    let d = [0.0, 1.0, 0.2, 0.5]; // two points: (0, 1) and (0.2, 0.5)
+    let e = [0.0, 0.8, 0.3, 0.6];
+    println!("{:.6}", wasserstein(&d, &e, 2.0, f64::INFINITY)?.distance); // 0.223607
+    let b = bottleneck(&d, &e)?;
+    println!("{:.6}", b.distance); // 0.200000
+    println!("{:?}", b.matching); // [(Some(0), Some(0)), (Some(1), None), (None, Some(1))]
+    Ok(())
+}
+```
+
 ## Input
 
 Each diagram is a flat `[birth, death, …]` array of the pairs of one homology dimension. `death = Infinity` marks an essential point. The diagrams can come from `@topolab/tda` (for example `ripsPersistence`, `alphaPersistence` or `cechPersistence`, each returning `pairs` per dimension), which exports the same two functions from the same code.

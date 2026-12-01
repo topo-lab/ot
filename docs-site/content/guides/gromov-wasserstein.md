@@ -35,6 +35,24 @@ if (!gw.converged) throw new Error(`not converged: change ${gw.change}`);
 console.log(gw.converged, gw.cost.toFixed(4)); // true, '0.1303'
 ```
 
+```python title="Python"
+import numpy as np
+import topolab_ot as ot
+
+X = np.array([[0.0], [1.0], [3.0]])  # source, on the line
+Y = np.array([[0.0, 0.0], [2.0, 0.0], [0.0, 1.0]])  # target, in the plane
+C1 = ot.pairwise_cost(X, X, metric="euclidean")  # (3, 3), symmetric
+C2 = ot.pairwise_cost(Y, Y, metric="euclidean")
+a = np.full(3, 1 / 3)
+b = np.full(3, 1 / 3)
+
+gw = ot.gromov_wasserstein(C1, C2, a, b, reg=0.2)  # POT's argument order
+# GromovResult(cost, plan, iterations, converged, change, marginal_error)
+if not gw.converged:
+    raise RuntimeError(f"not converged: change {gw.change}")
+print(gw.converged, f"{gw.cost:.4f}")  # True 0.1303
+```
+
 ## Options
 
 | Option         | Meaning                                                                 | Default      |

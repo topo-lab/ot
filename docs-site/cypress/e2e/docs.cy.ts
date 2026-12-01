@@ -127,7 +127,9 @@ describe("live examples", () => {
       .click();
     cy.get(".live-ex__out").first().should("be.visible");
 
-    cy.get(".live-ex").eq(1).scrollIntoView();
+    // the code block, which the auto-run watches: with a Python block below it, scrolling the output bar
+    // to the top can leave the code block just above the viewport
+    cy.get(".live-ex").eq(1).prev(".expressive-code").scrollIntoView();
     cy.get(".live-ex__out", { timeout: 30000 })
       .eq(1)
       .should("contain.text", "true 1.3333");

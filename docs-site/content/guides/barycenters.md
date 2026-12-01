@@ -27,6 +27,24 @@ console.log(r.converged, r.iterations); // true, 2805
 console.log(Array.from(r.barycenter, (v) => Number(v.toFixed(4)))); // [0, 0.5, 0.5, 0]
 ```
 
+```python title="Python"
+import numpy as np
+import topolab_ot as ot
+
+support = np.array([[0.0], [1.0], [2.0], [3.0]])  # n = 4 points on the line
+M = ot.pairwise_cost(support, support)  # (4, 4)
+b1 = [0.5, 0.5, 0, 0]
+b2 = [0, 0, 0.5, 0.5]
+hists = np.array([b1, b2])  # (k, n) = (2, 4)
+
+r = ot.barycenter(hists, M, [0.5, 0.5], reg=0.1, tol=1e-6)
+# BarycenterResult(barycenter, iterations, converged, change, residual)
+if not r.converged:
+    raise RuntimeError(f"barycenter did not converge: residual {r.residual}")
+print(r.converged)  # True
+print(r.barycenter.round(4).tolist())  # [0.0, 0.5, 0.5, 0.0]
+```
+
 ## Plain IBP (stable)
 
 The default is iterative Bregman projection [@benamou-et-al-2015; @cuturi-and-doucet-2014] on the kernel `exp(−C/ε)` with the counting reference measure, POT's convention, in the geometric-mean form of POT's `bregman.barycenter`. Each problem runs on a stabilised kernel as in `sinkhorn` [@schmitzer-2019], with over-relaxation and a log-domain fallback. On the package's committed fixtures, barycenters agree with POT `bregman.barycenter` to less than 1e-7 in absolute value.

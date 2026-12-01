@@ -42,6 +42,38 @@ const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
 console.log(P.length); // 9
 ```
 
+```python title="Python"
+import numpy as np
+import topolab_ot as ot
+
+x = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
+y = np.array([[1.0, 1.0], [2.0, 0.0], [0.0, 2.0]])
+a = np.full(3, 1 / 3)
+b = np.full(3, 1 / 3)
+M = ot.pairwise_cost(x, y)
+
+r = ot.sinkhorn(
+    a,
+    b,
+    M,
+    reg=0.05,  # entropic regularisation ε > 0, in cost units; required
+    max_iter=10000,  # most sweeps at the final ε; default 10000
+    tol=1e-9,  # L¹ marginal tolerance; default 1e-9
+    epsilon_scaling=0.5,  # ε-scaling ratio in (0, 1), 0 for none; default 0.5
+    method="log",  # "log" (stabilised, default) or "dense" (multiplicative)
+    overrelaxation=True,  # over-relaxed sweeps at the target ε; default True
+)
+# SinkhornResult(f, g, cost, dual_value, marginal_error, iterations, converged)
+
+if not r.converged:
+    raise RuntimeError(f"not converged: marginal error {r.marginal_error}")
+print(r.converged, f"{r.cost:.4f}")  # True 1.3333
+
+# the dense n × m plan P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg)
+P = ot.sinkhorn_plan(a, b, M, r.f, r.g, 0.05)
+print(P.shape)  # (3, 3)
+```
+
 ## The algorithm
 
 - **`method: "log"`** (default) is stabilised kernel scaling with absorption of the scalings into the log potentials [@schmitzer-2019], with safeguarded over-relaxation [@thibault-et-al-2021], a log-domain fallback and ε-scaling for a large cost spread relative to ε.
@@ -105,6 +137,27 @@ const { divergence, costXY, costXX, costYY, converged, marginalError, iterations
   { reg: 0.05 },
 );
 console.log(converged, divergence.toFixed(4)); // true, '1.3333'
+```
+
+```python title="Python"
+import numpy as np
+import topolab_ot as ot
+
+x = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
+y = np.array([[1.0, 1.0], [2.0, 0.0], [0.0, 2.0]])
+a = np.full(3, 1 / 3)
+b = np.full(3, 1 / 3)
+
+d = ot.sinkhorn_divergence(
+    a,
+    b,
+    ot.pairwise_cost(x, y),
+    ot.pairwise_cost(x, x),
+    ot.pairwise_cost(y, y),
+    reg=0.05,
+)
+# SinkhornDivergenceResult(divergence, cost_xy, cost_xx, cost_yy, converged, marginal_error, iterations)
+print(d.converged, f"{d.divergence:.4f}")  # True 1.3333
 ```
 
 - `OT_ε` here is the transport cost `⟨P_ε, M⟩` of the entropic plan (as POT's `sinkhorn2`), not the objective with the entropy term [@feydy-et-al-2019]. Values differ from GeomLoss, and those positivity and metrisation results are not claimed for it.
