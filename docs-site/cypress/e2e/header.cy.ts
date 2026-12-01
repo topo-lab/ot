@@ -65,26 +65,26 @@ describe("the header at desktop width", () => {
     cy.get(".menu-preferences").should("not.be.visible");
   });
 
-  it("lists the four languages with their icons, and works from the keyboard", () => {
+  it("lists the three languages with their icons, and works from the keyboard", () => {
     cy.visit("/getting-started/");
     cy.get("header .lang-switch__button").should("have.attr", "aria-expanded", "false").focus();
     cy.focused().trigger("keydown", { key: "ArrowDown" });
     cy.get("header .lang-switch__button").should("have.attr", "aria-expanded", "true");
     cy.get('header [role="menu"] [role="menuitemradio"]').then(($o) => {
-      expect([...$o].map((o) => o.textContent!.trim())).to.deep.eq(["JavaScript", "Python", "Rust", "All"]);
+      expect([...$o].map((o) => o.textContent!.trim())).to.deep.eq(["TypeScript", "Python", "Rust"]);
       for (const o of $o) {
         const icons = o.querySelectorAll("svg");
         expect(icons.length).to.be.greaterThan(0);
         for (const svg of icons) expect(svg.getAttribute("aria-hidden")).to.eq("true");
       }
     });
-    cy.focused().should("have.attr", "data-lang-option", "javascript");
+    cy.focused().should("have.attr", "data-lang-option", "typescript");
     cy.focused().trigger("keydown", { key: "ArrowDown" });
     cy.focused().should("have.attr", "data-lang-option", "python");
     cy.focused().trigger("keydown", { key: "Escape" });
     cy.get("header .lang-switch__button").should("have.attr", "aria-expanded", "false");
     cy.focused().should("have.class", "lang-switch__button");
-    cy.get("html").should("have.attr", "data-lang", "javascript");
+    cy.get("html").should("have.attr", "data-lang", "typescript");
     // A click elsewhere closes it too.
     cy.get("header .lang-switch__button").click();
     cy.get('header [role="menu"]').should("be.visible");
@@ -120,13 +120,37 @@ describe("the icons", () => {
   it("are before the name of every language tab, decorative, and leave the tab's name as it was", () => {
     cy.visit("/getting-started/");
     cy.get('starlight-tabs[data-sync-key="language"] [role="tab"]').each(($t) => {
-      expect(["JavaScript", "Python", "Rust"]).to.include($t.text().trim());
+      expect(["TypeScript", "Python", "Rust"]).to.include($t.text().trim());
       const svg = $t[0]!.querySelector("svg.lang-icon")!;
       expect(svg, $t.text()).to.exist;
       expect(svg.getAttribute("aria-hidden")).to.eq("true");
-      expect(svg.getAttribute("fill")).to.eq("currentColor");
     });
   });
+
+  /** The fills of an icon's paths, as the browser computes them. */
+  const fills = (svg: Element) => [...svg.querySelectorAll("path")].map((p) => getComputedStyle(p).fill);
+
+  for (const theme of ["light", "dark"] as const)
+    it(`are in the logos' colours in the ${theme} theme; an unselected tab dims its name, not its icon`, () => {
+      visitWith("/getting-started/?lang=python", theme);
+      cy.get('starlight-tabs[data-sync-key="language"]')
+        .first()
+        .find('[role="tab"]')
+        // Retried: a tab fades its colour in 150 ms when the language is applied.
+        .should(($tabs) => {
+          const [ts, py, rs] = [...$tabs];
+          expect(fills(ts!.querySelector("svg")!)).to.deep.eq(["rgb(49, 120, 198)", "rgb(255, 255, 255)"]);
+          expect(fills(py!.querySelector("svg")!)).to.deep.eq(["rgb(55, 118, 171)", "rgb(255, 212, 59)"]);
+          // Rust's one-colour mark: the text colour of the selected tab, whether its own tab is selected or not.
+          const selected = getComputedStyle(py!).color;
+          expect(getComputedStyle(rs!.querySelector("svg")!).color).to.eq(selected);
+          expect(getComputedStyle(rs!).color, "an unselected tab's name is dimmed").not.to.eq(selected);
+        });
+      cy.get("header .lang-switch__button").click();
+      cy.get('header [data-lang-option="typescript"] svg')
+        .first()
+        .then(($svg) => expect(fills($svg[0]!)).to.deep.eq(["rgb(49, 120, 198)", "rgb(255, 255, 255)"]));
+    });
 
   it("mark Copy page and Markdown; Copy shows a check once copied", () => {
     cy.visit("/guides/unbalanced/", {
