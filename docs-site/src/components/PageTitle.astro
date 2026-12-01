@@ -46,26 +46,30 @@ const markdownUrl = `${base}/${Astro.locals.starlightRoute.id || "index"}.md`;
 {lede && <p class="lede">{lede}</p>}
 
 <script>
-  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-page]")) {
-    const label = button.querySelector(".page-action__label")!;
-    const text = label.textContent;
-    let reset: ReturnType<typeof setTimeout> | undefined;
-    button.addEventListener("click", async () => {
-      clearTimeout(reset);
-      try {
-        const res = await fetch(button.dataset.copyPage!);
-        await navigator.clipboard.writeText(await res.text());
-        label.textContent = "Copied";
-        button.dataset.state = "done";
-      } catch {
-        label.textContent = "Could not copy";
-      }
-      reset = setTimeout(() => {
-        label.textContent = text;
-        delete button.dataset.state;
-      }, 1600);
-    });
-  }
+  import { onEveryPage } from "../scripts/page-load";
+
+  onEveryPage("copy-page", () => {
+    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-page]")) {
+      const label = button.querySelector(".page-action__label")!;
+      const text = label.textContent;
+      let reset: ReturnType<typeof setTimeout> | undefined;
+      button.addEventListener("click", async () => {
+        clearTimeout(reset);
+        try {
+          const res = await fetch(button.dataset.copyPage!);
+          await navigator.clipboard.writeText(await res.text());
+          label.textContent = "Copied";
+          button.dataset.state = "done";
+        } catch {
+          label.textContent = "Could not copy";
+        }
+        reset = setTimeout(() => {
+          label.textContent = text;
+          delete button.dataset.state;
+        }, 1600);
+      });
+    }
+  });
 </script>
 
 <style>

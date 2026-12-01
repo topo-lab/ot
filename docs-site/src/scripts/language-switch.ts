@@ -7,6 +7,8 @@
  *
  * The same file is in the TDA docs (tda repository) and the OT docs (ot repository); a change is copied across.
  */
+import { onEveryPage } from "./page-load";
+
 const root = document.documentElement;
 const current = () => root.dataset.lang ?? "typescript";
 
@@ -15,7 +17,7 @@ function checkOptions() {
     option.setAttribute("aria-checked", String(option.dataset.langOption === current()));
 }
 
-for (const box of document.querySelectorAll<HTMLElement>("[data-lang-switch]")) {
+function setUp(box: HTMLElement) {
   const button = box.querySelector<HTMLButtonElement>("button[aria-haspopup]")!;
   const menu = box.querySelector<HTMLElement>('[role="menu"]')!;
   const options = [...menu.querySelectorAll<HTMLButtonElement>("[data-lang-option]")];
@@ -64,9 +66,13 @@ for (const box of document.querySelectorAll<HTMLElement>("[data-lang-switch]")) 
       );
     });
   document.addEventListener("pointerdown", (event) => {
-    if (isOpen() && !box.contains(event.target as Node)) close(false);
+    if (box.isConnected && isOpen() && !box.contains(event.target as Node)) close(false);
   });
 }
 
+onEveryPage("language-switch", () => {
+  for (const box of document.querySelectorAll<HTMLElement>("[data-lang-switch]")) setUp(box);
+  checkOptions();
+});
+
 new MutationObserver(checkOptions).observe(root, { attributes: true, attributeFilter: ["data-lang"] });
-checkOptions();

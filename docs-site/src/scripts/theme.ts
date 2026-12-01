@@ -4,6 +4,7 @@
  * other theme the choice. The page follows the system while there is no choice, and a choice made in another tab.
  * ThemeProvider.astro has applied the theme before the first paint; this keeps it, and every switch, current.
  */
+import { onEveryPage } from "./page-load";
 type Mode = "light" | "dark";
 type Choice = Mode | "system";
 
@@ -65,8 +66,14 @@ export function setThemeChoice(next: Choice) {
   apply();
 }
 
-for (const button of document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]"))
-  button.addEventListener("click", () => setThemeChoice(themeMode() === "dark" ? "light" : "dark"));
+onEveryPage("theme", () => {
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]"))
+    button.addEventListener("click", () => setThemeChoice(themeMode() === "dark" ? "light" : "dark"));
+  apply();
+});
+
+// A page change puts the new page's <html> attributes on the document: the theme goes back on before it paints.
+document.addEventListener("astro:after-swap", apply);
 
 // The system setting changed: it decides while there is no choice.
 query?.addEventListener?.("change", apply);

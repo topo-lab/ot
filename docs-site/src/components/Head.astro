@@ -18,6 +18,7 @@
  * Its SHA-256 is in vercel.json's script-src (test/integration/site.test.ts).
  */
 import Default from "@astrojs/starlight/components/Head.astro";
+import { ClientRouter } from "astro:transitions";
 import grotesk from "@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2?url";
 import plexMono from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2?url";
 import { applyShareHead } from "../lib/share-head";
@@ -60,9 +61,12 @@ const concept = title.replace(/\s*\([^)]*\)$/, "");
   })();
 </script>
 <Default />
+<!-- A page change replaces the content in place, with no new page load (src/scripts/page-change.ts). -->
+<ClientRouter />
 <script>
   import "../scripts/popover-menu.js";
   import "../scripts/scrollable-tables.js";
   import "../scripts/live-examples.ts";
   import "../scripts/code-language.ts";
+  import "../scripts/page-change.ts";
 </script>
