@@ -25,11 +25,12 @@
       "note": "`epsilon_scaling` is an `Option<f64>`: `None` is npm's `0`."
     },
     "sinkhornPlan": {
-      "items": ["sinkhorn::plan_from_potentials", "sinkhorn::SinkhornResult::plan"],
-      "params": { "a": "a", "b": "b", "M": "cost", "f": "f", "g": "g", "reg": "reg" }
+      "items": ["sinkhorn::sinkhorn_plan", "sinkhorn::plan_from_potentials", "sinkhorn::SinkhornResult::plan"],
+      "params": { "a": "a", "b": "b", "M": "cost", "f": "f", "g": "g", "reg": "reg" },
+      "note": "`plan_from_potentials` and `SinkhornResult::plan` build the same plan without the checks of `sinkhorn_plan`: only the shapes are checked, and an entry that overflows is `+∞`."
     },
     "sinkhornDivergence": {
-      "items": ["sinkhorn::sinkhorn_divergence", "sinkhorn::SinkhornOptions"],
+      "items": ["sinkhorn::sinkhorn_divergence_detailed", "sinkhorn::sinkhorn_divergence", "sinkhorn::SinkhornOptions", "sinkhorn::DivergenceError"],
       "params": {
         "a": "a",
         "b": "b",
@@ -46,7 +47,7 @@
         "opts.overrelaxation": "Over-relaxed sweeps in the three solves; npm turns them on.",
         "opts.check_every": "As for `sinkhorn`."
       },
-      "note": "Returns the four costs `(divergence, cost_xy, cost_xx, cost_yy)`, without `converged`, `marginal_error` or `iterations`."
+      "note": "An error of `sinkhorn_divergence_detailed` is a `DivergenceError`: the solve it comes from (`term`) and its `OtError` (`error`); `?` turns it into the `OtError`. `sinkhorn_divergence` returns the four costs alone, `(divergence, cost_xy, cost_xx, cost_yy)`."
     },
     "sinkhornUnbalanced": {
       "items": ["unbalanced::sinkhorn_unbalanced", "unbalanced::UnbalancedOptions"],
@@ -133,9 +134,8 @@
       "fields": { "f": "f", "g": "g", "cost": "transport_cost", "dualValue": "dual_value", "marginalError": "marginal_error", "iterations": "iterations", "converged": "converged" }
     },
     "SinkhornDivergenceResult": {
-      "item": null,
-      "fields": { "divergence": ".0", "costXY": ".1", "costXX": ".2", "costYY": ".3", "converged": null, "marginalError": null, "iterations": null },
-      "note": "`sinkhorn::sinkhorn_divergence` returns a tuple of the four costs."
+      "item": "sinkhorn::SinkhornDivergenceResult",
+      "fields": { "divergence": "divergence", "costXY": "cost_xy", "costXX": "cost_xx", "costYY": "cost_yy", "converged": "converged", "marginalError": "marginal_error", "iterations": "iterations" }
     },
     "UnbalancedResult": {
       "item": "unbalanced::UnbalancedResult",

@@ -818,6 +818,15 @@ sinkhorn_divergence(
 <TabItem label="Rust">
 
 ```rust
+pub fn sinkhorn_divergence_detailed(
+    a: &[f64],
+    b: &[f64],
+    c_xy: &[f64],
+    c_xx: &[f64],
+    c_yy: &[f64],
+    opts: &SinkhornOptions,
+) -> Result<SinkhornDivergenceResult, DivergenceError>
+
 pub fn sinkhorn_divergence(
     a: &[f64],
     b: &[f64],
@@ -828,9 +837,9 @@ pub fn sinkhorn_divergence(
 ) -> Result<(f64, f64, f64, f64), OtError>
 ```
 
-[`sinkhorn::sinkhorn_divergence`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.sinkhorn_divergence.html), [`sinkhorn::SinkhornOptions`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/struct.SinkhornOptions.html) on docs.rs.
+[`sinkhorn::sinkhorn_divergence_detailed`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.sinkhorn_divergence_detailed.html), [`sinkhorn::sinkhorn_divergence`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.sinkhorn_divergence.html), [`sinkhorn::SinkhornOptions`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/struct.SinkhornOptions.html), [`sinkhorn::DivergenceError`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/struct.DivergenceError.html) on docs.rs.
 
-Returns the four costs `(divergence, cost_xy, cost_xx, cost_yy)`, without `converged`, `marginal_error` or `iterations`.
+An error of `sinkhorn_divergence_detailed` is a `DivergenceError`: the solve it comes from (`term`) and its `OtError` (`error`); `?` turns it into the `OtError`. `sinkhorn_divergence` returns the four costs alone, `(divergence, cost_xy, cost_xx, cost_yy)`.
 
 Rust arguments and fields npm has no parameter for:
 
@@ -905,6 +914,15 @@ sinkhorn_plan(
 <TabItem label="Rust">
 
 ```rust
+pub fn sinkhorn_plan(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    f: &[f64],
+    g: &[f64],
+    reg: f64,
+) -> Result<Vec<f64>, OtError>
+
 pub fn plan_from_potentials(
     a: &[f64],
     b: &[f64],
@@ -917,7 +935,9 @@ pub fn plan_from_potentials(
 pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Result<Vec<f64>, OtError>
 ```
 
-[`sinkhorn::plan_from_potentials`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.plan_from_potentials.html), [`sinkhorn::SinkhornResult::plan`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/struct.SinkhornResult.html#method.plan) on docs.rs.
+[`sinkhorn::sinkhorn_plan`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.sinkhorn_plan.html), [`sinkhorn::plan_from_potentials`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.plan_from_potentials.html), [`sinkhorn::SinkhornResult::plan`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/struct.SinkhornResult.html#method.plan) on docs.rs.
+
+`plan_from_potentials` and `SinkhornResult::plan` build the same plan without the checks of `sinkhorn_plan`: only the shapes are checked, and an entry that overflows is `+∞`.
 
 </TabItem>
 </Tabs>
@@ -1987,7 +2007,19 @@ class SinkhornDivergenceResult:
 </TabItem>
 <TabItem label="Rust">
 
-`sinkhorn::sinkhorn_divergence` returns a tuple of the four costs.
+```rust
+pub struct SinkhornDivergenceResult {
+    pub divergence: f64,
+    pub cost_xy: f64,
+    pub cost_xx: f64,
+    pub cost_yy: f64,
+    pub converged: bool,
+    pub marginal_error: f64,
+    pub iterations: usize,
+}
+```
+
+[`sinkhorn::SinkhornDivergenceResult`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/struct.SinkhornDivergenceResult.html) on docs.rs.
 
 </TabItem>
 </Tabs>
@@ -2000,13 +2032,13 @@ Result of [`sinkhornDivergence`](#sinkhorndivergence).
 
 | JavaScript | Python | Rust | Meaning |
 | --- | --- | --- | --- |
-| `divergence` | `divergence` | `.0` | `S_ε(α, β) = costXY − ½ costXX − ½ costYY` (transport-cost form). |
-| `costXY` | `cost_xy` | `.1` | Transport cost of the solve between `a` and `b`. |
-| `costXX` | `cost_xx` | `.2` | Transport cost of the solve of `a` with itself. |
-| `costYY` | `cost_yy` | `.3` | Transport cost of the solve of `b` with itself. |
-| `converged` | `converged` | — | True only if all three solves converged and `divergence` is finite. |
-| `marginalError` | `marginal_error` | — | The largest L¹ marginal error of the three solves (`NaN` if any is `NaN`). |
-| `iterations` | `iterations` | — | Sweeps of the three solves together. |
+| `divergence` | `divergence` | `divergence` | `S_ε(α, β) = costXY − ½ costXX − ½ costYY` (transport-cost form). |
+| `costXY` | `cost_xy` | `cost_xy` | Transport cost of the solve between `a` and `b`. |
+| `costXX` | `cost_xx` | `cost_xx` | Transport cost of the solve of `a` with itself. |
+| `costYY` | `cost_yy` | `cost_yy` | Transport cost of the solve of `b` with itself. |
+| `converged` | `converged` | `converged` | True only if all three solves converged and `divergence` is finite. |
+| `marginalError` | `marginal_error` | `marginal_error` | The largest L¹ marginal error of the three solves (`NaN` if any is `NaN`). |
+| `iterations` | `iterations` | `iterations` | Sweeps of the three solves together. |
 
 </div>
 

@@ -39,7 +39,10 @@ no compatibility.
 ## Rust crate `topolab-ot` [0.1.0] — first release
 
 - **Modules.** `cost` (pairwise cost matrices), `sinkhorn` (entropic
-  transport, its plan and the Sinkhorn divergence), `unbalanced`, `emd`
+  transport, its plan and the Sinkhorn divergence, also as the packages
+  compute them: `sinkhorn_plan` with their checks, and
+  `sinkhorn_divergence_detailed` with the status of its three solves),
+  `unbalanced`, `emd`
   (exact transport, dense or sparse, and `EmdSolver`, which keeps its
   buffers between solves), `certificate` (the LP-duality certificate of a
   plan), `one_d` (1-D and sliced Wasserstein), `directions` (reproducible
@@ -49,7 +52,8 @@ no compatibility.
   and of the Python package.
 - **Errors.** Invalid input returns `Err(OtError)` instead of panicking;
   `OtError` is `#[non_exhaustive]`. `certificate::verify` returns
-  `Err(Rejection)`.
+  `Err(Rejection)`, `sinkhorn::sinkhorn_divergence_detailed`
+  `Err(DivergenceError)`, which names the solve that failed.
 - **Targets.** No dependencies outside topolab, no unsafe code; it builds for
   every target, `wasm32-unknown-unknown` included. Rust 1.86 or later.
 - **Licence.** MIT AND BSL-1.0 AND SunPro (LICENSE, THIRD_PARTY_LICENSES.md).
