@@ -43,7 +43,7 @@ const STRINGS = {
   legendA: "a",
   legendB: "b",
   legendMarginal: "the plan's row and column sums",
-  legendCell: "darker cell = more mass",
+  legendCell: "more opaque cell = more mass",
   caption:
     "sinkhornUnbalanced solves entropic transport with ε = 0.005 and the squared distance as cost between a, one bump of total mass 1 on bins of [0, 0.6], and b, a bump next to it and a second one far away at x ≈ 0.82, total 1.5, on bins of [0, 1]; sinkhornPlan rebuilds the plan. The outlines are the plan's row and column sums: where they differ from a and b, mass is destroyed or created instead of moved. For ρ up to 0.01 almost nothing goes beyond x = 0.6 and the plan's total mass stays below 0.75; as ρ grows the plan sends mass to the far bump, and its total mass and its cost rise.",
 } as const;

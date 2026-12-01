@@ -38,7 +38,7 @@ const STRINGS = {
   emd: "emd",
   product: "a bᵀ",
   xAxis: "ε",
-  legendCell: "darker cell = more mass",
+  legendCell: "more opaque cell = more mass",
   legendRing: "entry of emd's plan",
   legendCurve: "Sinkhorn's cost",
   legendEmd: "emd's cost",
