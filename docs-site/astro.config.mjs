@@ -60,8 +60,8 @@ export default defineConfig({
        * Search ranks a title match through the concept field Head.astro writes, not through Pagefind's title
        * field (which favours a camelCase API title over the guide of the same name). The API reference is one
        * long page; pageLength 0.25 (Starlight's default 0.75) lets a name that is one of its headings rank it
-       * first. Measured on the built index (12 queries): concept queries list the guide first,
-       * sinkhornDivergence the API reference, emdVerify its guide and then the reference.
+       * among the first. Measured on the built index (12 queries): concept queries list the guide first; a
+       * function's name lists its guide and the reference among the first three pages.
        */
       pagefind: { ranking: { metaWeights: { title: 0, concept: 10 }, pageLength: 0.25 } },
       components: {

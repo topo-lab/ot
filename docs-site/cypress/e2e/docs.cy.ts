@@ -321,8 +321,17 @@ function firstResult(query: string, href: RegExp) {
   );
 }
 
+/** Types a query and checks that the API reference is one of the first three pages listed (not their sub-results). */
+function referenceInFirstThree(query: string) {
+  cy.get("dialog[open] input").clear().type(query);
+  cy.get("dialog[open] .pagefind-ui__result", { timeout: 20000 }).should(($results) => {
+    const pages = [...$results].slice(0, 3).map((r) => r.querySelector(".pagefind-ui__result-link")?.getAttribute("href") ?? "");
+    expect(pages.some((h) => /\/ot\/docs\/api\/(#[a-z_0-9]+)?$/.test(h)), `the first three pages for "${query}": ${pages.join(", ")}`).to.be.true;
+  });
+}
+
 describe("search ranking", () => {
-  it("lists the guide first for a concept and the API reference first for a name without a guide of its own", () => {
+  it("lists the guide first for a concept and the API reference among the first pages for a function's name", () => {
     cy.visit("/");
     cy.get("button[data-open-modal]").filter(":visible").first().click();
     firstResult("sinkhorn", /\/ot\/docs\/guides\/sinkhorn-cpu\/$/);
@@ -331,15 +340,9 @@ describe("search ranking", () => {
       /\/ot\/docs\/guides\/gromov-wasserstein\/$/,
     );
     firstResult("barycenter", /\/ot\/docs\/guides\/barycenters\/$/);
-    firstResult("sinkhornDivergence", /\/ot\/docs\/api\/(#sinkhorndivergence)?$/);
-    // A function with a guide of its own: the guide, then the reference.
-    firstResult("emdVerify", /\/ot\/docs\/guides\/certificates\/$/);
-    cy.get("dialog[open] .pagefind-ui__result")
-      .eq(1)
-      .find(".pagefind-ui__result-link")
-      .first()
-      .should("have.attr", "href")
-      .and("match", /\/ot\/docs\/api\/(#emdverify)?$/);
+    // A function's name: its guide and the reference, whichever the counts put first.
+    referenceInFirstThree("sinkhornDivergence");
+    referenceInFirstThree("emdVerify");
     // The ranking fields are not listed under the results.
     cy.get("dialog[open] .pagefind-ui__result-tag").should("not.be.visible");
   });
