@@ -36,6 +36,29 @@ if (!ok) throw new Error(`emd result failed certification: ${reason}`);
 console.log(ok); // true
 ```
 
+```python title="Python"
+import numpy as np
+import topolab_ot as ot
+
+x = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
+y = np.array([[1.0, 1.0], [2.0, 0.0], [0.0, 2.0]])
+a = np.full(3, 1 / 3)
+b = np.full(3, 1 / 3)
+M = ot.pairwise_cost(x, y)
+
+r = ot.emd(a, b, M)
+# EmdResult(cost, pivots, support, mass, u, v, plan)
+# pivots is 0: n = m with equal weights, solved as an assignment
+print(f"{r.cost:.6f}", r.pivots)  # 1.333333 0
+# flat indices i * m + j of the non-zero entries
+print(r.support.tolist())  # [0, 4, 8]
+
+check = ot.emd_verify(a, b, M, r)  # LP-duality certificate, tol 1e-9 by default
+if not check.ok:
+    raise RuntimeError(f"emd result failed certification: {check.reason}")
+print(check.ok)  # True
+```
+
 ## Two algorithms, one result
 
 - **Assignments.** When n = m ≤ 512 and the masses are equal, `emd` first solves the problem as an assignment by shortest augmenting paths [@jonker-and-volgenant-1987]. The assignment is kept only with an exact LP certificate; `pivots` is then 0.

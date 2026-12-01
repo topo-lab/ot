@@ -136,6 +136,7 @@ echo "rustc $(rustc --version | cut -d' ' -f2), $(wasm-bindgen --version), wasm-
 step fmt cargo fmt --all -- --check
 step clippy cargo clippy --workspace --all-targets -- -D warnings
 step test cargo test --workspace --release
+step docs_rust on22 node scripts/docs_rust_examples.mjs
 step doc env RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --workspace
 step coverage cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs|musl-math/src/data\.rs|musl-math-oracle/' --fail-under-lines 95
 # Job "wasm + npm package" (Node 22).
@@ -166,6 +167,7 @@ fi
 echo "cargo: $(grep -h -E '^test result:' "$LOGS/test.log" | awk '{p += $4; f += $6} END {print p " passed, " f " failed"}'); line coverage: $(grep -E '^TOTAL' "$LOGS/coverage.log" | awk '{print $(NF-3)}')"
 echo "npm: $(grep -h -E '^(# |ℹ )(tests|pass|fail) [0-9]+' "$LOGS/npm_test.log" | sed -E 's/^(# |ℹ )//' | tr '\n' ' ')"
 echo "consumer: $(grep -h -E '^consumer: (run in Node|bundle with Vite|all checks passed|FAILED)' "$LOGS/consumer.log" | sed -E 's/^consumer: //' | tr '\n' ' ')"
+echo "docs rust: $(grep -h -E '^docs Rust examples:' "$LOGS/docs_rust.log" | sed -E 's/^docs Rust examples: //')"
 echo "python: $(grep -h -E '^[0-9]+ passed' "$LOGS/python.log" | tr '\n' ' ')"
 echo "wasm: $(wc -c < packages/ot-wasm/pkg/ot_wasm_bg.wasm 2>/dev/null | tr -d ' ') bytes"
 if [ "$fail" = 0 ] && [ "${CI_LOCAL_KEEP:-0}" != 1 ]; then cd / && rm -rf "$CLONE"; fi

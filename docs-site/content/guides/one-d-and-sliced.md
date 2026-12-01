@@ -29,6 +29,43 @@ const projections = randomDirections(64, 2, { seed: 42 }); // 64 unit directions
 console.log(slicedWasserstein(x, y, { projections }).toFixed(6)); // '0.654093'
 ```
 
+```python title="Python"
+import numpy as np
+import topolab_ot as ot
+
+# 1-D samples, weights optional (uniform by default)
+# W_1^1 (p = 1 by default) and W_2^2 (p = 2):
+print(ot.wasserstein_1d([0, 1, 2], [0.5, 1.5]))  # 0.5
+print(ot.wasserstein_1d([0, 1, 2], [0.5, 1.5], p=2))  # 0.25
+
+# point clouds in R^d, projected onto unit directions
+x = np.array([[0.0, 0.0], [1.0, 0.0]])
+y = np.array([[0.0, 1.0], [1.0, 1.0]])
+projections = ot.random_directions(64, 2, seed=42)  # 64 unit directions, reproducible
+# W_2 over those directions (p = 2 by default):
+print(f"{ot.sliced_wasserstein(x, y, projections=projections):.6f}")  # 0.654093
+```
+
+```rust title="Rust"
+use topolab_ot::directions::random_directions;
+use topolab_ot::one_d::{sliced_wasserstein, wasserstein_1d};
+
+fn main() -> Result<(), topolab_ot::OtError> {
+    // the weights are required; they are normalised internally
+    let (s, t) = ([0.0, 1.0, 2.0], [0.5, 1.5]);
+    println!("{}", wasserstein_1d(&s, &t, &[1.0; 3], &[1.0; 2], 1.0)?); // 0.5
+    println!("{}", wasserstein_1d(&s, &t, &[1.0; 3], &[1.0; 2], 2.0)?); // 0.25
+
+    // two points in the plane each, row-major
+    let x = [0.0, 0.0, 1.0, 0.0];
+    let y = [0.0, 1.0, 1.0, 1.0];
+    let projections = random_directions(64, 2, 42)?; // 64 × 2, row-major
+    let sw = sliced_wasserstein(&x, &y, 2, &[0.5; 2], &[0.5; 2], &projections, 2.0)?;
+    println!("{sw:.6}"); // 0.654093
+    Ok(())
+}
+```
+
 ## `wasserstein1d(x, y, { a, b, p })`
 
 Returns `W_p^p`, the optimal cost for the ground cost `|x − y|^p`: the p-th power of the distance, as POT's `wasserstein_1d` returns it. Take the p-th root for `W_p`.

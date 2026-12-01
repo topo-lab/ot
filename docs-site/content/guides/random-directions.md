@@ -25,6 +25,36 @@ console.log(sw.toFixed(6)); // '0.627922'
 console.log(randomDirections(2, 3, { seed: 42 }).length); // 6
 ```
 
+```python title="Python"
+import numpy as np
+import topolab_ot as ot
+
+x = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+y = np.array([[0.0, 1.0, 0.0], [1.0, 1.0, 0.0]])
+projections = ot.random_directions(128, 3, seed=7)  # (128, 3)
+sw = ot.sliced_wasserstein(x, y, projections=projections)
+print(f"{sw:.6f}")  # 0.627922
+
+print(ot.random_directions(2, 3, seed=42).shape)  # (2, 3)
+```
+
+```rust title="Rust"
+use topolab_ot::directions::random_directions;
+use topolab_ot::one_d::sliced_wasserstein;
+
+fn main() -> Result<(), topolab_ot::OtError> {
+    // two points in R^3 each, row-major
+    let x = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    let y = [0.0, 1.0, 0.0, 1.0, 1.0, 0.0];
+    let projections = random_directions(128, 3, 7)?; // 128 × 3
+    let sw = sliced_wasserstein(&x, &y, 3, &[0.5; 2], &[0.5; 2], &projections, 2.0)?;
+    println!("{sw:.6}"); // 0.627922
+
+    println!("{}", random_directions(2, 3, 42)?.len()); // 6
+    Ok(())
+}
+```
+
 ## Arguments
 
 - `count` and `d` are integers from 1 to 2³² − 1, with `count · d` at most 2³¹ − 1.

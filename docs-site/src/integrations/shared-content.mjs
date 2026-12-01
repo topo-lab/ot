@@ -5,9 +5,10 @@
  *   <shared>/_typedoc/       → .typedoc/           (TypeDoc's entry points, resolved against this project's
  *                                                   node_modules, so the API is this project's package)
  *
- * Both destinations are gitignored: nothing is edited here. starlight-typedoc writes src/content/docs/api/,
- * which this sync leaves alone. In `astro dev` the shared folder is watched and changed files are copied
- * again, so Astro's own watcher picks them up.
+ * Both destinations are gitignored: nothing is edited here. starlight-typedoc writes src/content/docs/api/js/,
+ * which this sync leaves alone; the content's own pages under api/ (api/python.md) are copied beside it. In
+ * `astro dev` the shared folder is watched and changed files are copied again, so Astro's own watcher picks
+ * them up.
  */
 import {
   cpSync,
@@ -27,6 +28,12 @@ function syncPages(from, to) {
   for (const name of readdirSync(to))
     if (name !== "api")
       rmSync(path.join(to, name), { recursive: true, force: true });
+  // api/js/ is TypeDoc's; the other pages under api/ come from the shared content.
+  const api = path.join(to, "api");
+  if (existsSync(api))
+    for (const name of readdirSync(api))
+      if (name !== "js")
+        rmSync(path.join(api, name), { recursive: true, force: true });
   cpSync(from, to, {
     recursive: true,
     filter: (src) => {

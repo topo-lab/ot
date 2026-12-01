@@ -9,6 +9,8 @@ description: GpuMatmul and GpuMatrix from @topolab/ot/experimental, f32 matrix p
 
 `GpuMatmul` computes f32 matrix products on WebGPU, the building block of a Gromov–Wasserstein gradient. Products of at most `cpuMaxFlops` floating-point operations (2·n·k·m) run in wasm instead, where the GPU round trip would dominate; matrices can stay on the GPU between products.
 
+`GpuMatmul` and `GpuMatrix` are in the npm package only. The Rust crate has an f32 matrix product on the CPU, `linalg::matmul_f32`; the Python package has none.
+
 ```js
 import { GpuMatmul } from "@topolab/ot/experimental";
 

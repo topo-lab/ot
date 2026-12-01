@@ -35,10 +35,16 @@ const { default: remarkDocsLinks } = await import(/* @vite-ignore */ path.join(C
  */
 const nav = JSON.parse(readFileSync(path.join(CONTENT, "nav.json"), "utf8"));
 const apiLabel = nav.groups.find((/** @type {{ generated?: string }} */ g) => g.generated === "api")?.label ?? "API reference";
-const sidebar = nav.groups.map((/** @type {{ label: string, items?: string[], generated?: string }} */ g) =>
-  g.generated === "api"
-    ? typeDocSidebarGroup
-    : { label: g.label, items: (g.items ?? []).map((slug) => (slug === "" ? { slug: "index" } : { slug })) },
+const sidebar = nav.groups.map(
+  (/** @type {{ label: string, items?: (string | { label: string, link: string })[], generated?: string }} */ g) =>
+    g.generated === "api"
+      ? typeDocSidebarGroup
+      : {
+          label: g.label,
+          items: (g.items ?? []).map((item) =>
+            typeof item !== "string" ? { label: item.label, link: item.link } : item === "" ? { slug: "index" } : { slug: item },
+          ),
+        },
 );
 
 export default defineConfig({
@@ -93,7 +99,8 @@ export default defineConfig({
         starlightTypeDoc({
           entryPoints: [path.join(root, ".typedoc/ot.ts"), path.join(root, ".typedoc/experimental.ts")],
           tsconfig: path.join(root, ".typedoc/tsconfig.json"),
-          // Per language: api/js/ now; api/python/ and api/rust/ beside it when those bindings ship.
+          // Per language: api/js/ from TypeDoc; api/python is a page of the content (python/scripts/api_reference.py),
+          // and the Rust reference is docs.rs.
           output: "api/js",
           sidebar: { label: apiLabel, collapsed: true },
           typeDoc: {

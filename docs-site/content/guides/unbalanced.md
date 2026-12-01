@@ -29,6 +29,25 @@ const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
 console.log(P.length); // 4
 ```
 
+```python title="Python"
+import numpy as np
+import topolab_ot as ot
+
+x = np.array([[0.0], [1.0]])
+y = np.array([[0.2], [1.2]])
+a = np.array([0.6, 0.4])  # total mass 1.0
+b = np.array([0.5, 0.3])  # total mass 0.8
+M = ot.pairwise_cost(x, y)
+
+r = ot.sinkhorn_unbalanced(a, b, M, reg=0.05, reg_m=1.0)
+# UnbalancedResult(f, g, cost, mass, iterations, converged)
+print(r.converged, f"{r.cost:.4f}", f"{r.mass:.4f}")  # True 0.0344 0.8604
+
+# the dense plan, from the same potentials
+P = ot.sinkhorn_plan(a, b, M, r.f, r.g, 0.05)
+print(P.shape)  # (2, 2)
+```
+
 ## Options
 
 | Option           | Meaning                                                                                                | Default |

@@ -39,6 +39,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --release
+      - name: The docs' Rust examples compile, run and print what they say
+        run: node scripts/docs_rust_examples.mjs
       - name: API docs build without warnings
         if: matrix.os == 'ubuntu-24.04'
         env:
