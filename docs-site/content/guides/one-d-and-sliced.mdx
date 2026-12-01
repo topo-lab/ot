@@ -3,6 +3,9 @@ title: 1-D and sliced Wasserstein
 description: The closed form of optimal transport on the line, and its average over projections in R^d.
 ---
 
+import Wasserstein1dFigure from "@ot-docs/figures/Wasserstein1dFigure";
+import SlicedFigure from "@ot-docs/figures/SlicedFigure";
+
 On the line, optimal transport has a closed form: the monotone coupling, computed by a sorted quantile merge [@villani-2003, Thm. 2.18], with no iteration and no ε. Sliced Wasserstein extends it to R^d by averaging over one-dimensional projections [@rabin-et-al-2011; @bonneel-et-al-2015].
 
 ```js
@@ -70,6 +73,8 @@ fn main() -> Result<(), topolab_ot::OtError> {
 
 Returns `W_p^p`, the optimal cost for the ground cost `|x − y|^p`: the p-th power of the distance, as POT's `wasserstein_1d` returns it. Take the p-th root for `W_p`.
 
+<Wasserstein1dFigure client:visible />
+
 - `p` is finite and at least 1; the default is 1.
 - `a` and `b` are the weights of `x` and `y`, uniform when omitted. They are normalised internally, so any positive total works and the totals need not match.
 - Time is O((n + m) log(n + m)) and memory linear in n + m.
@@ -78,6 +83,8 @@ Returns `W_p^p`, the optimal cost for the ground cost `|x − y|^p`: the p-th po
 ## `slicedWasserstein(x, y, { projections, a, b, p })`
 
 Returns `W_p`, the p-th root of the mean of `W_p^p` over the supplied directions, as POT's `sliced_wasserstein_distance` returns it: a distance, not its p-th power.
+
+<SlicedFigure client:visible />
 
 - `projections` is required: `count × d` unit directions, row-major, from [`randomDirections`](/guides/random-directions/) or your own. The directions determine the approximation.
 - `x` and `y` are point clouds of the same dimension `d`; `a` and `b` default to uniform and are normalised internally.
