@@ -158,7 +158,7 @@ Options for the barycenter solver.
 | `reg: f64` | Entropic regularisation ε > 0. | `0.1` |
 | `max_iter: usize` | Maximum IBP iterations (at least 1). | `10_000` |
 | `tol: f64` | Stop when `‖p_new − p‖₁ ≤ tol` and every coupling's marginals are within `tol` (L¹) of `b_k` and `p` (see the module notes). | `1e-10` |
-| `debiased: bool` | Debiased barycenter (Janati et al. 2020). **Experimental.** Off = plain IBP (POT-compatible, under the 1e-7 oracle); `true` is not under that claim. | `false` |
+| `debiased: bool` | Debiased barycenter [@janati-cuturi-and-gramfort-2020]. **Experimental.** Off = plain IBP (POT-compatible, under the 1e-7 oracle); `true` is not under that claim. | `false` |
 | `overrelaxation: bool` | Plain IBP: over-relax both half-steps (monotone safeguard, adaptive ω; see the private module `relax`). Same fixed point and stopping rule. Default `true`. | `true` |
 
 **Errors** An `Err` of [`OtError`](https://docs.rs/topolab-ot/latest/topolab_ot/error/enum.OtError.html).
@@ -2873,7 +2873,7 @@ pub fn symmetric_sinkhorn(
 ) -> Result<SinkhornResult, OtError>
 ```
 
-Symmetric problem `OT_ε(α, α)` solved with the averaged fixed point `f ← ½ (f + T_ε(f))` (Feydy et al. 2019 §3.2), which converges where the plain alternating scheme oscillates. Returns a result with `g = f`. [`sinkhorn::symmetric_sinkhorn`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.symmetric_sinkhorn.html) on docs.rs.
+Symmetric problem `OT_ε(α, α)` solved with the averaged fixed point `f ← ½ (f + T_ε(f))` [@feydy-et-al-2019, §3.2], which converges where the plain alternating scheme oscillates. Returns a result with `g = f`. [`sinkhorn::symmetric_sinkhorn`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.symmetric_sinkhorn.html) on docs.rs.
 
 `OT_ε(α, α)` by the averaged fixed point: the self-terms of the Sinkhorn divergence.
 
@@ -2898,7 +2898,7 @@ pub fn sinkhorn_divergence_dual(
 ) -> Result<f64, OtError>
 ```
 
-Same as `sinkhorn_divergence` but combining dual objectives `⟨f,a⟩+⟨g,b⟩`, which is the definition in Feydy et al. 2019 (their Eq. 2). [`sinkhorn::sinkhorn_divergence_dual`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.sinkhorn_divergence_dual.html) on docs.rs.
+Same as `sinkhorn_divergence` but combining dual objectives `⟨f,a⟩+⟨g,b⟩`, which is the definition in Feydy and co-authors [@feydy-et-al-2019] (their Eq. 2). [`sinkhorn::sinkhorn_divergence_dual`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.sinkhorn_divergence_dual.html) on docs.rs.
 
 The Sinkhorn divergence from the dual objectives instead of the transport costs.
 

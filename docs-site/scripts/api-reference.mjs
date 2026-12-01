@@ -19,6 +19,7 @@
 // another lacks, other than the differences declared below); the test (test/unit/api-reference.test.ts) fails on
 // any, and on a committed page that is not what this produces.
 import { readFileSync, writeFileSync } from "node:fs";
+import GithubSlugger from "github-slugger";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -958,6 +959,62 @@ function renderEntry(e) {
 }
 
 /** The page. */
+/**
+ * The References page's entries by first author and year (`Janati|2020` → its slug), from its `###` headings.
+ */
+function bibliography() {
+  const slugger = new GithubSlugger();
+  const out = new Map();
+  for (const m of readFileSync(new URL("../content/references.md", import.meta.url), "utf8").matchAll(/^### (.+)$/gm)) {
+    const heading = m[1].trim();
+    const slug = slugger.slug(heading);
+    const first = heading.split(/[ ,]/)[0];
+    const year = /\b((?:19|20)\d\d)\b/.exec(heading)?.[1];
+    if (year) out.set(`${first}|${year}`, slug);
+  }
+  return out;
+}
+
+/**
+ * The crate's rustdoc cites by author and year ("Janati et al. 2020"), as docs.rs shows it; on this site a
+ * citation is `[@slug]`, numbered by the References plugin (src/plugins/remark-citations.mjs). A citation in
+ * parentheses becomes `[@slug]` (with what follows the year, such as "§3.2", as its locator); one in running
+ * text becomes the authors' names, then `[@slug]`. Outside code: lines in code fences and spans stay as they are.
+ */
+export function citeRustdoc(page) {
+  const refs = bibliography();
+  const AUTHORS = String.raw`([A-ZÀ-Ý][\p{L}'-]+)(?: et al\.|(?:, [A-ZÀ-Ý][\p{L}'-]+)*(?:,? and [A-ZÀ-Ý][\p{L}'-]+)?)`;
+  const ONE = new RegExp(String.raw`${AUTHORS} ((?:19|20)\d\d)`, "gu");
+  const slugOf = (first, year) => refs.get(`${first}|${year}`);
+  const inProse = (line) =>
+    line
+      .replace(
+        new RegExp(String.raw`\((${AUTHORS} ((?:19|20)\d\d))(?: ([^()]*))?\)`, "gu"),
+        (all, _cite, first, year, locator) => {
+          const slug = slugOf(first, year);
+          if (!slug) return all;
+          return locator ? ` [@${slug}, ${locator.replace(/^,\s*/, "")}]` : ` [@${slug}]`;
+        },
+      )
+      .replace(ONE, (all, first, year) => {
+        const slug = slugOf(first, year);
+        return slug ? `${all.slice(0, -5).replace(/ et al\.$/, " and co-authors")} [@${slug}]` : all;
+      })
+      .replace(/ {2,}\[@/g, " [@");
+  let fenced = false;
+  return page
+    .split("\n")
+    .map((line) => {
+      if (/^\s*```/.test(line)) fenced = !fenced;
+      if (fenced) return line;
+      return line
+        .split(/(`[^`]*`)/)
+        .map((part, i) => (i % 2 ? part : inProse(part)))
+        .join("");
+    })
+    .join("\n");
+}
+
 export function render(overrides = {}) {
   const { groups: gs } = groups(overrides);
   const lines = [HEADER];
@@ -988,7 +1045,7 @@ export function render(overrides = {}) {
     }
     for (const e of g.entries) lines.push(...renderEntry(e));
   }
-  const page = lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+  const page = citeRustdoc(lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n");
   const ids = [...page.matchAll(/^#{2,4} .* \{#([^}]+)\}$/gm)].map((x) => x[1]);
   const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
   if (twice.length) throw new Error(`an anchor twice: ${twice.join(", ")}`);
