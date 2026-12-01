@@ -3,7 +3,11 @@ title: Reproducible directions (randomDirections)
 description: Seeded unit directions on the sphere, reproducible bit for bit from the seed, for sliced Wasserstein.
 ---
 
+import DirectionsFigure from "@ot-docs/figures/DirectionsFigure";
+
 `randomDirections(count, d, { seed })` returns `count` unit directions in `d` dimensions, uniform on the sphere, as a `count × d` row-major `Float64Array`: the `projections` that [`slicedWasserstein`](/guides/one-d-and-sliced/) takes. A seed gives the same bits on every host.
+
+<DirectionsFigure client:visible />
 
 ```js
 import { load, pointCloud, randomDirections, slicedWasserstein } from "@topolab/ot";
