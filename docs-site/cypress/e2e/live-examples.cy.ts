@@ -145,7 +145,7 @@ describe("WebGPU runnable blocks", () => {
       expect(
         gpuPages.map((p) => p.file),
         "WebGPU guide pages",
-      ).to.deep.equal(["guides/gpu-matmul.md", "guides/sinkhorn-webgpu.md"]);
+      ).to.deep.equal(["guides/gpu-matmul.mdx", "guides/sinkhorn-webgpu.mdx"]);
 
       for (const page of gpuPages) {
         visitWith(page.route, "manual", (win) => {
