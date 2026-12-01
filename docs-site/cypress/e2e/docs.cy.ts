@@ -326,7 +326,7 @@ function referenceInFirstThree(query: string) {
   cy.get("dialog[open] input").clear().type(query);
   cy.get("dialog[open] .pagefind-ui__result", { timeout: 20000 }).should(($results) => {
     const pages = [...$results].slice(0, 3).map((r) => r.querySelector(".pagefind-ui__result-link")?.getAttribute("href") ?? "");
-    expect(pages.some((h) => /\/ot\/docs\/api\/(#[a-z_0-9]+)?$/.test(h)), `the first three pages for "${query}": ${pages.join(", ")}`).to.be.true;
+    expect(pages.some((h) => /\/ot\/docs\/api\/(#[A-Za-z_0-9:]+)?$/.test(h)), `the first three pages for "${query}": ${pages.join(", ")}`).to.be.true;
   });
 }
 

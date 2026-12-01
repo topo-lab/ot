@@ -7,13 +7,13 @@ topolab OT is a library for discrete optimal transport that runs in the browser,
 
 ## Packages
 
-| Package                              | Install                    | Start                                                | API reference                                                                     |
-| ------------------------------------ | -------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `@topolab/ot` 0.2.0 (npm)            | `npm install @topolab/ot`  | [Getting started](/getting-started/?lang=javascript) | [in JavaScript](/api/?lang=javascript)                                            |
-| `topolab-ot` 0.1.0 (PyPI, Python)    | `pip install topolab-ot`   | [Getting started](/getting-started/?lang=python)     | [in Python](/api/?lang=python)                                                    |
-| `topolab-ot` 0.1.0 (crates.io, Rust) | `cargo add topolab-ot`     | [Getting started](/getting-started/?lang=rust)       | [in Rust](/api/?lang=rust), with links to [docs.rs](https://docs.rs/topolab-ot) |
+| Package                              | Install                   | Start                                                | API reference                                                                   |
+| ------------------------------------ | ------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `@topolab/ot` 0.2.0 (npm)            | `npm install @topolab/ot` | [Getting started](/getting-started/?lang=typescript) | [in TypeScript](/api/?lang=typescript)                                          |
+| `topolab-ot` 0.1.0 (PyPI, Python)    | `pip install topolab-ot`  | [Getting started](/getting-started/?lang=python)     | [in Python](/api/?lang=python)                                                  |
+| `topolab-ot` 0.1.0 (crates.io, Rust) | `cargo add topolab-ot`    | [Getting started](/getting-started/?lang=rust)       | [in Rust](/api/?lang=rust), with links to [docs.rs](https://docs.rs/topolab-ot) |
 
-The Python package and the crate have the CPU functions; `GpuSinkhorn` and the experimental `GpuMatmul` run on WebGPU and are in the npm package only. The language selector in the header shows every example and the [API reference](/api/) in JavaScript, Python or Rust, or in all three; the names below are the npm package's (`pairwise_cost` in Python, `cost::pairwise` in Rust: see the table in [Getting started](/getting-started/#npm-python-and-rust)).
+The Python package and the crate have the CPU functions; `GpuSinkhorn` and the experimental `GpuMatmul` run on WebGPU and are in the npm package only. The language selector in the header shows every example and the [API reference](/api/) in TypeScript, Python or Rust; the names below are the npm package's (`pairwise_cost` in Python, `cost::pairwise` in Rust: see the table in [Getting started](/getting-started/#npm-python-and-rust)).
 
 ## What it computes
 
@@ -30,20 +30,20 @@ The Python package and the crate have the CPU functions; `GpuSinkhorn` and the e
 
 Stable means part of the API that the package intends to keep: a change to it is listed in the changelog. Experimental means it may change or go away in any release. The label, not the entry point, tells which is which: `gromovWasserstein` and `barycenter`'s `debiased: true` are experimental and are exported from the root, while the `@topolab/ot/experimental` entry holds the GPU matrix product only.
 
-| Function                                                   | Status                 | Checked against                                                                                                          |
-| ---------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `pairwiseCost`                                             | stable                 | SciPy `cdist`; hand-computed values                                                                                      |
-| `sinkhorn`, `sinkhornPlan`, `sinkhornDivergence`           | stable                 | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms                                                         |
-| `emd`                                                      | stable                 | POT `emd`; LP-duality certificate on random instances; brute force and exact integer optima                              |
-| `emdVerify`                                                | stable                 | recorded verdicts and messages; a second implementation in JavaScript on 20,000 random results                           |
-| `wasserstein1d`, `slicedWasserstein`                       | stable                 | POT `wasserstein_1d`, `sliced_wasserstein_distance`; exact EMD on 1-D inputs                                             |
-| `randomDirections`                                         | stable                 | a recorded output, bit for bit; the reference xoshiro128** stream                                                        |
-| `sinkhornUnbalanced`                                       | stable                 | POT `sinkhorn_unbalanced`                                                                                                |
-| `barycenter` (plain IBP)                                   | stable                 | POT `bregman.barycenter`                                                                                                 |
-| `barycenter` with `debiased: true`                         | **experimental**       | 15 accepted small-support POT references; not under the 1e-7 POT claim                                                   |
-| `gromovWasserstein`                                        | **experimental**       | POT `entropic_gromov_wasserstein` with the same initial plan                                                             |
-| `diagramWasserstein`, `diagramBottleneck`                  | stable                 | GUDHI `wasserstein_distance` and `bottleneck_distance(e=0)`, Hera bottleneck (δ = 0), brute force over partial matchings |
-| `GpuSinkhorn`                                              | stable (d ≤ 4, f32)    | the f64 CPU solver, on parity scenarios in headless Chrome                                                               |
+| Function                                              | Status                 | Checked against                                                                                                          |
+| ----------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pairwiseCost`                                        | stable                 | SciPy `cdist`; hand-computed values                                                                                      |
+| `sinkhorn`, `sinkhornPlan`, `sinkhornDivergence`      | stable                 | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms                                                         |
+| `emd`                                                 | stable                 | POT `emd`; LP-duality certificate on random instances; brute force and exact integer optima                              |
+| `emdVerify`                                           | stable                 | recorded verdicts and messages; a second implementation in JavaScript on 20,000 random results                           |
+| `wasserstein1d`, `slicedWasserstein`                  | stable                 | POT `wasserstein_1d`, `sliced_wasserstein_distance`; exact EMD on 1-D inputs                                             |
+| `randomDirections`                                    | stable                 | a recorded output, bit for bit; the reference xoshiro128** stream                                                        |
+| `sinkhornUnbalanced`                                  | stable                 | POT `sinkhorn_unbalanced`                                                                                                |
+| `barycenter` (plain IBP)                              | stable                 | POT `bregman.barycenter`                                                                                                 |
+| `barycenter` with `debiased: true`                    | **experimental**       | 15 accepted small-support POT references; not under the 1e-7 POT claim                                                   |
+| `gromovWasserstein`                                   | **experimental**       | POT `entropic_gromov_wasserstein` with the same initial plan                                                             |
+| `diagramWasserstein`, `diagramBottleneck`             | stable                 | GUDHI `wasserstein_distance` and `bottleneck_distance(e=0)`, Hera bottleneck (δ = 0), brute force over partial matchings |
+| `GpuSinkhorn`                                         | stable (d ≤ 4, f32)    | the f64 CPU solver, on parity scenarios in headless Chrome                                                               |
 | `GpuMatmul`, `GpuMatrix` (`@topolab/ot/experimental`) | **experimental** (f32) | an f64 product, within 1e-6 relative to the largest entry for k ≤ 300 (the f32 error grows as √k · 2⁻²⁴)                 |
 
 Diagnostic fields of `CapacityDetails` are marked `@internal` in the type declarations and are not part of the stable API.

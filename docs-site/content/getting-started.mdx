@@ -8,12 +8,12 @@ tableOfContents:
 import RunExample from "@ot-docs/RunExample";
 import { Tabs, TabItem } from "@astrojs/starlight/components";
 
-topolab OT is one Rust engine in three packages: `@topolab/ot` on npm (the engine compiled to WebAssembly), `topolab-ot` on PyPI and `topolab-ot` on crates.io. The page shows the package you choose with the language selector (in the header, or in the menu on a narrow screen) or with a tab of any code block; All shows the three.
+topolab OT is one Rust engine in three packages: `@topolab/ot` on npm (the engine compiled to WebAssembly), `topolab-ot` on PyPI and `topolab-ot` on crates.io. The page shows the package you choose with the language selector (in the header, or in the menu on a narrow screen) or with a tab of any code block: TypeScript, Python or Rust. The TypeScript examples run as JavaScript too, unchanged.
 
 ## Install
 
 <Tabs syncKey="language">
-<TabItem label="JavaScript">
+<TabItem label="TypeScript">
 
 ```sh
 npm install @topolab/ot
@@ -55,7 +55,7 @@ The crate is the Rust engine of `@topolab/ot` and of the Python package. It need
 Three points against three points in the plane, with uniform weights: the exact optimum, a check of its LP-duality certificate, and the entropic solution at ε = 0.1.
 
 <Tabs syncKey="language">
-<TabItem label="JavaScript">
+<TabItem label="TypeScript">
 
 `emd` gives the exact optimum and `emdVerify` checks its certificate; `sinkhorn` gives the entropic solution.
 
@@ -167,7 +167,7 @@ Each comment after a `println!` is what the line prints.
 ## Conventions
 
 <Tabs syncKey="language">
-<TabItem label="JavaScript">
+<TabItem label="TypeScript">
 
 ### Loading the module
 
@@ -425,27 +425,27 @@ Each function of the npm package, the Python package and the crate; each links t
 
 | npm (`@topolab/ot`)                   | Python (`topolab_ot`)           | Rust (`topolab_ot`)                                                                     |
 | ------------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------- |
-| [`pairwiseCost`](/api/#pairwisecost)  | `pairwise_cost`                 | `cost::pairwise` with a `cost::Metric`                                                  |
+| [`pairwiseCost`](/api/#pairwiseCost)  | `pairwise_cost`                 | `cost::pairwise` with a `cost::Metric`                                                  |
 | [`sinkhorn`](/api/#sinkhorn)          | `sinkhorn`                      | `sinkhorn::sinkhorn`                                                                    |
-| [`sinkhornPlan`](/api/#sinkhornplan)  | `sinkhorn_plan`                 | `sinkhorn::plan_from_potentials`, or the `plan` method of the result                    |
-| [`sinkhornDivergence`](/api/#sinkhorndivergence) | `sinkhorn_divergence` | `sinkhorn::sinkhorn_divergence`: the four costs, without `converged`, `marginal_error` or `iterations` |
-| [`sinkhornUnbalanced`](/api/#sinkhornunbalanced) | `sinkhorn_unbalanced` | `unbalanced::sinkhorn_unbalanced`                                                     |
+| [`sinkhornPlan`](/api/#sinkhornPlan)  | `sinkhorn_plan`                 | `sinkhorn::plan_from_potentials`, or the `plan` method of the result                    |
+| [`sinkhornDivergence`](/api/#sinkhornDivergence) | `sinkhorn_divergence` | `sinkhorn::sinkhorn_divergence`: the four costs, without `converged`, `marginal_error` or `iterations` |
+| [`sinkhornUnbalanced`](/api/#sinkhornUnbalanced) | `sinkhorn_unbalanced` | `unbalanced::sinkhorn_unbalanced`                                                     |
 | [`emd`](/api/#emd)                    | `emd`                           | `emd::emd` (the dense plan) and `emd::emd_sparse` (`support` and `mass`)                |
-| [`emdVerify`](/api/#emdverify)        | `emd_verify`                    | `certificate::verify`                                                                   |
+| [`emdVerify`](/api/#emdVerify)        | `emd_verify`                    | `certificate::verify`                                                                   |
 | [`wasserstein1d`](/api/#wasserstein1d) | `wasserstein_1d`               | `one_d::wasserstein_1d`, with the weights required                                      |
-| [`slicedWasserstein`](/api/#slicedwasserstein) | `sliced_wasserstein`   | `one_d::sliced_wasserstein`, with the weights required                                  |
-| [`randomDirections`](/api/#randomdirections) | `random_directions`      | `directions::random_directions`                                                         |
+| [`slicedWasserstein`](/api/#slicedWasserstein) | `sliced_wasserstein`   | `one_d::sliced_wasserstein`, with the weights required                                  |
+| [`randomDirections`](/api/#randomDirections) | `random_directions`      | `directions::random_directions`                                                         |
 | [`barycenter`](/api/#barycenter)      | `barycenter`                    | `barycenter::barycenter`                                                                |
-| [`gromovWasserstein`](/api/#gromovwasserstein) (experimental) | `gromov_wasserstein` | `gromov::entropic_gromov_wasserstein`, arguments `(C1, a, C2, b, opts)`        |
-| [`diagramWasserstein`](/api/#diagramwasserstein) | `diagram_wasserstein` | `persistence::wasserstein`                                                            |
-| [`diagramBottleneck`](/api/#diagrambottleneck) | `diagram_bottleneck`    | `persistence::bottleneck`                                                               |
+| [`gromovWasserstein`](/api/#gromovWasserstein) (experimental) | `gromov_wasserstein` | `gromov::entropic_gromov_wasserstein`, arguments `(C1, a, C2, b, opts)`        |
+| [`diagramWasserstein`](/api/#diagramWasserstein) | `diagram_wasserstein` | `persistence::wasserstein`                                                            |
+| [`diagramBottleneck`](/api/#diagramBottleneck) | `diagram_bottleneck`    | `persistence::bottleneck`                                                               |
 | [`version`](/api/#version)            | `version`, `__version__`        | none                                                                                    |
-| [`load`](/api/#load), [`unload`](/api/#unload), [`isLoaded`](/api/#isloaded) | none | none                                                               |
-| [`pointCloud`](/api/#pointcloud)      | none: an `(n, d)` array         | none: a row-major slice and `d`                                                         |
-| [`GpuSinkhorn`](/api/#gpusinkhorn) (WebGPU) | none                      | none                                                                                    |
-| [`GpuMatmul`](/api/#gpumatmul), [`GpuMatrix`](/api/#gpumatrix) (WebGPU, `@topolab/ot/experimental`) | none | none                                       |
+| [`load`](/api/#load), [`unload`](/api/#unload), [`isLoaded`](/api/#isLoaded) | none | none                                                               |
+| [`pointCloud`](/api/#pointCloud)      | none: an `(n, d)` array         | none: a row-major slice and `d`                                                         |
+| [`GpuSinkhorn`](/api/#GpuSinkhorn) (WebGPU) | none                      | none                                                                                    |
+| [`GpuMatmul`](/api/#GpuMatmul), [`GpuMatrix`](/api/#GpuMatrix) (WebGPU, `@topolab/ot/experimental`) | none | none                                       |
 
-The crate also has items with no function of their own in the other two packages; the API reference lists them [in the crate only](/api/#in-the-crate-only).
+The crate also has items with no function of their own in the other two packages; the API reference lists them [in the crate only](/api/?lang=rust#in-the-crate-only).
 
 ## Next
 

@@ -1,7 +1,7 @@
 ---
 /**
- * The language switch: a button with the current language's icon and name, and a menu of JavaScript, Python,
- * Rust and All, each with its icon. The language is the site's (src/scripts/language.ts): it chooses the code,
+ * The language switch: a button with the current language's icon and name, and a menu of TypeScript, Python
+ * and Rust, each with its icon in the language's own colours. The language is the site's (src/scripts/language.ts): it chooses the code,
  * the names and the API reference on every page. The button shows the name for <html data-lang>, which the head
  * script sets before the first paint, so it is right before any script runs. src/scripts/language-switch.ts opens
  * the menu and asks for the choice; the site's language script makes it. In the header on a wide screen and in the
@@ -101,15 +101,18 @@ const { id, placement = "below" } = Astro.props;
     align-items: center;
     gap: 0.45rem;
   }
-  :global(:root[data-lang="javascript"]) [data-lang-current="javascript"],
+  :global(:root[data-lang="typescript"]) [data-lang-current="typescript"],
   :global(:root[data-lang="python"]) [data-lang-current="python"],
-  :global(:root[data-lang="rust"]) [data-lang-current="rust"],
-  :global(:root[data-lang="all"]) [data-lang-current="all"] {
+  :global(:root[data-lang="rust"]) [data-lang-current="rust"] {
     display: inline-flex;
   }
+  /* The chevron and the check are muted; a language's icon keeps its colours (Rust's, one colour, the text's). */
   .lang-switch :global(.icon) {
     flex: none;
     color: var(--muted-foreground);
+  }
+  .lang-switch :global(.icon--rust) {
+    color: inherit;
   }
   .lang-switch :global(.lang-switch__chevron) {
     margin-inline-start: -0.1rem;

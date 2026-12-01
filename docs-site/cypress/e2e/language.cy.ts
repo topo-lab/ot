@@ -1,6 +1,7 @@
-// The code language (src/scripts/code-language.ts): the header's language switch and a block's tabs switch it, All shows
-// every panel stacked and labelled, the choice outlives the page and the visit, `?lang=` sets it, a block without
-// the chosen language shows its JavaScript under a note, and the moved pages land in their language.
+// The code language (src/scripts/code-language.ts): the header's language switch (TypeScript, Python, Rust) and a
+// block's tabs switch it, the choice outlives the page and the visit, `?lang=` and its other names set it, a block
+// without the chosen language shows its TypeScript under a note, the API reference is written in each language on
+// its own, and the moved pages land in their language.
 
 const KEY = "topolab-docs:language";
 
@@ -15,7 +16,7 @@ const visitWith = (url: string, lang: string | null = null) =>
 
 /** The header's language switch (the viewport is 1440 wide: the switch is in the header). */
 const switchButton = () => cy.get("header .lang-switch__button");
-/** Chooses a language (javascript, python, rust, all) with the header's switch. */
+/** Chooses a language (typescript, python, rust) with the header's switch. */
 const choose = (lang: string) => {
   switchButton().click();
   cy.get(`header [data-lang-option="${lang}"]`).click();
@@ -39,11 +40,11 @@ const shownPanels = (index = 0) =>
 describe("the code language", () => {
   beforeEach(() => cy.viewport(1440, 900));
 
-  it("is JavaScript on a first visit, and the header's switch changes every block", () => {
+  it("is TypeScript on a first visit, and the header's switch changes every block", () => {
     visitWith("/getting-started/");
-    cy.document().its("documentElement.dataset.lang").should("eq", "javascript");
-    shows("javascript");
-    shownPanels().should("deep.equal", ["JavaScript"]);
+    cy.document().its("documentElement.dataset.lang").should("eq", "typescript");
+    shows("typescript");
+    shownPanels().should("deep.equal", ["TypeScript"]);
     choose("python");
     cy.document().its("documentElement.dataset.lang").should("eq", "python");
     blocks().each(($block) => {
@@ -65,21 +66,23 @@ describe("the code language", () => {
     cy.window().then((win) => expect(win.localStorage.getItem(KEY)).to.eq("rust"));
   });
 
-  it("shows every panel of a block, stacked and labelled, for All languages, and folds them again", () => {
-    visitWith("/guides/one-d-and-sliced/");
-    choose("all");
-    blocks().first().find(".tablist-wrapper").should("not.be.visible");
-    shownPanels().should("deep.equal", ["JavaScript", "Python", "Rust"]);
-    blocks()
-      .first()
-      .find(".language-label")
-      .should(($labels) => expect([...$labels].map((l) => l.textContent)).to.deep.equal(["JavaScript", "Python", "Rust"]));
-    blocks().first().find(".language-label").each(($label) => cy.wrap($label).should("be.visible"));
-    cy.screenshot("language-all-one-d", { capture: "viewport", overwrite: true });
-    choose("rust");
-    blocks().first().find(".tablist-wrapper").should("be.visible");
-    shownPanels().should("deep.equal", ["Rust"]);
-    blocks().first().find(".language-label").should("not.be.visible");
+  it("has three choices; a stored javascript or all, and ?lang=javascript, js, ts or all, are TypeScript", () => {
+    visitWith("/getting-started/");
+    switchButton().click();
+    cy.get('header [role="menu"] [data-lang-option]').should(($o) =>
+      expect([...$o].map((o) => o.getAttribute("data-lang-option"))).to.deep.equal(["typescript", "python", "rust"]),
+    );
+    for (const stored of ["javascript", "all"]) {
+      visitWith("/getting-started/", stored);
+      cy.document().its("documentElement.dataset.lang").should("eq", "typescript");
+      cy.window().then((win) => expect(win.localStorage.getItem(KEY)).to.eq("typescript"));
+      shownPanels().should("deep.equal", ["TypeScript"]);
+    }
+    for (const name of ["javascript", "js", "ts", "all"]) {
+      visitWith(`/getting-started/?lang=${name}`, "python");
+      cy.document().its("documentElement.dataset.lang").should("eq", "typescript");
+      cy.location("search").should("eq", "?lang=typescript");
+    }
   });
 
   it("is remembered across pages and visits, before the first paint", () => {
@@ -107,16 +110,16 @@ describe("the code language", () => {
     cy.location("search").should("eq", "?lang=python");
   });
 
-  it("shows the JavaScript of a block without the chosen language, under a note linking the reference", () => {
+  it("shows the TypeScript of a block without the chosen language, under a note linking the reference", () => {
     visitWith("/guides/exact-ot/", "rust");
     blocks().first().find('[role="tab"][aria-selected="true"]').should("have.text", "Rust");
-    shownPanels().should("deep.equal", ["JavaScript", "Rust"]);
+    shownPanels().should("deep.equal", ["TypeScript", "Rust"]);
     blocks()
       .first()
       .find(".language-fallback")
       .should("be.visible")
       .and("contain.text", "No Rust version of this example")
-      .find('a[href="/ot/docs/api/#emd"]')
+      .find('a[href="/ot/docs/api/?lang=rust#emd::emd"]')
       .should("contain.text", "emd::emd");
     // The note comes first, the code under it.
     blocks()
@@ -134,26 +137,56 @@ describe("the code language", () => {
     cy.get('starlight-toc a[href="#names-and-options"]').should("be.visible");
     cy.get('starlight-toc a[href="#loading-the-module"]').should("not.be.visible");
     cy.get('starlight-toc a[href="#error-type"]').should("not.be.visible");
-    choose("all");
-    cy.get('starlight-toc a[href="#loading-the-module"]').should("be.visible");
+    choose("rust");
     cy.get('starlight-toc a[href="#error-type"]').should("be.visible");
+    cy.get('starlight-toc a[href="#names-and-options"]').should("not.be.visible");
   });
 
-  it("shows the API reference's names and signatures in the chosen language", () => {
+  it("writes each API reference entry in the chosen language only", () => {
+    const entry = (id: string) =>
+      cy
+        .get(`[id="${id}"]`)
+        .closest(".ref-entry")
+        .invoke("prop", "innerText")
+        .then((t) => String(t));
     visitWith("/api/", "python");
-    cy.get("#sinkhorn").should("exist");
-    cy.get(".lang-table").first().find("th").filter(":visible").first().should("have.text", "Python");
-    cy.contains(".lang-table td", "max_iter=10000").should("be.visible");
-    cy.contains(".lang-table td", "opts.maxIter = 10000").should("not.be.visible");
-    choose("all");
-    cy.get(".lang-table").first().find("th").filter(":visible").should("have.length", 4);
+    cy.get("#sinkhorn").should("be.visible");
+    entry("sinkhorn").should((t) => {
+      expect(t).to.contain("max_iter").and.contain("ValueError");
+      expect(t).not.to.contain("maxIter").and.not.to.contain("RangeError").and.not.to.contain("sinkhorn::sinkhorn");
+    });
+    cy.get('starlight-toc a[href="#sinkhorn_divergence"]').should("be.visible");
+    cy.get('starlight-toc a[href="#sinkhornDivergence"]').should("not.be.visible");
+    cy.get("main").should("contain.text", "so it has no isLoaded, load, pointCloud or unload.");
+    cy.get('[id="pointCloud"]').should("not.be.visible");
+    choose("typescript");
+    entry("sinkhorn").should((t) => {
+      expect(t).to.contain("opts.maxIter").and.contain("RangeError");
+      expect(t).not.to.contain("max_iter").and.not.to.contain("ValueError");
+    });
+    choose("rust");
+    cy.get('[id="sinkhorn::sinkhorn"]').should("be.visible");
+    entry("sinkhorn::sinkhorn").should((t) => {
+      expect(t).to.contain("pub fn sinkhorn(").and.contain("max_iter: usize").and.contain("docs.rs");
+      expect(t).not.to.contain("opts.maxIter").and.not.to.contain("ValueError");
+    });
+    entry("persistence::wasserstein").should("contain", "topolab-tda");
+  });
+
+  it("lands on the entry in the chosen language from another language's anchor or an earlier lowercased one", () => {
+    for (const url of ["/api/#diagramWasserstein", "/api/#diagramwasserstein"]) {
+      visitWith(url, "python");
+      cy.get("#diagram_wasserstein").should(($h) => expect($h[0]!.getBoundingClientRect().top).to.be.within(0, 200));
+    }
+    visitWith("/api/#diagramwasserstein");
+    cy.get("#diagramWasserstein").should(($h) => expect($h[0]!.getBoundingClientRect().top).to.be.within(0, 200));
   });
 
   it("is a named control that the keyboard reaches and works", () => {
     visitWith("/");
-    switchButton().should("have.attr", "aria-haspopup", "menu").invoke("prop", "innerText").should("contain", "JavaScript");
+    switchButton().should("have.attr", "aria-haspopup", "menu").invoke("prop", "innerText").should("contain", "TypeScript");
     switchButton().focus().should("be.focused").trigger("keydown", { key: "ArrowDown" });
-    cy.focused().should("have.attr", "data-lang-option", "javascript").trigger("keydown", { key: "ArrowDown" });
+    cy.focused().should("have.attr", "data-lang-option", "typescript").trigger("keydown", { key: "ArrowDown" });
     cy.focused().should("have.attr", "data-lang-option", "python").click();
     cy.document().its("documentElement.dataset.lang").should("eq", "python");
     switchButton().should("be.focused").and("have.attr", "aria-expanded", "false");
@@ -182,7 +215,7 @@ describe("the moved pages", () => {
     visitWith("/api/python/#pairwise_cost");
     cy.location("search").should("eq", "?lang=python");
     cy.location("hash").should("eq", "#pairwise_cost");
-    cy.get("#pairwise_cost").should("exist");
+    cy.get("#pairwise_cost").should("be.visible");
   });
 });
 
@@ -192,12 +225,13 @@ describe("the language choice at phone width", () => {
     visitWith("/api/");
     cy.get("button.sl-menu-button").click();
     cy.get("#starlight__sidebar .lang-switch__button").scrollIntoView().should("be.visible").click();
-    cy.get('#starlight__sidebar [data-lang-option="all"]').click();
-    cy.document().its("documentElement.dataset.lang").should("eq", "all");
+    cy.get('#starlight__sidebar [data-lang-option="rust"]').click();
+    cy.document().its("documentElement.dataset.lang").should("eq", "rust");
     cy.get("button.sl-menu-button").click();
-    for (const page of ["/api/", "/getting-started/", "/guides/one-d-and-sliced/"]) {
-      cy.visit(page);
-      cy.window().then((win) => expect(win.document.documentElement.scrollWidth).to.be.at.most(win.innerWidth + 1));
-    }
+    for (const lang of ["typescript", "python", "rust"])
+      for (const page of ["/api/", "/getting-started/", "/guides/one-d-and-sliced/"]) {
+        cy.visit(`${page}?lang=${lang}`);
+        cy.window().then((win) => expect(win.document.documentElement.scrollWidth, `${page} in ${lang}`).to.be.at.most(win.innerWidth + 1));
+      }
   });
 });

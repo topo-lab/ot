@@ -2,7 +2,7 @@
 
 A ``print(...)`` line ends in ``# <text>``, the line it prints; a block prints
 those lines, in order, and nothing else. The generated API reference
-(``api/index.mdx``) holds signatures, not programs; its Python side is checked
+(``api/index.md``) holds signatures, not programs; its Python side is checked
 by ``test_api_reference.py`` instead. Skipped where the docs are absent (the sdist).
 """
 
@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 CONTENT = Path(__file__).resolve().parents[2] / "docs-site" / "content"
-GENERATED = {"api/index.mdx"}
+GENERATED = {"api/index.md"}
 
 if not CONTENT.is_dir():
     pytest.skip("the docs content is not here", allow_module_level=True)

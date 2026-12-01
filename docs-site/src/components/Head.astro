@@ -11,11 +11,14 @@
  * such a page by each sinkhorn… name and outranked the guide.
  *
  * The inline script sets the reader's code language before the first paint (src/scripts/code-language.ts):
- * from `?lang=` (which it also stores), else the stored choice, else JavaScript. It also writes the
+ * from `?lang=` (typescript, python or rust; ts, py and rs too, and javascript and js for TypeScript; which it
+ * also stores), else the stored choice, else TypeScript. A stored `javascript` (the earlier name) is kept as
+ * `typescript`; `all` (an earlier choice that showed every language) is TypeScript. It also writes the
  * matching label under Starlight's synced-tabs key, so Starlight's restore script opens the same panel.
  * Its SHA-256 is in vercel.json's script-src (test/integration/site.test.ts).
  */
 import Default from "@astrojs/starlight/components/Head.astro";
+import { ClientRouter } from "astro:transitions";
 import grotesk from "@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2?url";
 import plexMono from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2?url";
 import { applyShareHead } from "../lib/share-head";
@@ -36,23 +39,34 @@ const concept = title.replace(/\s*\([^)]*\)$/, "");
 <meta data-pagefind-meta="concept[content]" content={concept} />
 <script is:inline>
   (() => {
-    const names = { js: "javascript", javascript: "javascript", ts: "javascript", typescript: "javascript", py: "python", python: "python", rs: "rust", rust: "rust", all: "all" };
-    const labels = { javascript: "JavaScript", python: "Python", rust: "Rust" };
+    const names = { typescript: "typescript", ts: "typescript", javascript: "typescript", js: "typescript", all: "typescript", python: "python", py: "python", rust: "rust", rs: "rust" };
+    const labels = { typescript: "TypeScript", python: "Python", rust: "Rust" };
+    const key = "topolab-docs:language";
     let lang = null;
     try {
       const q = new URLSearchParams(location.search).get("lang");
       lang = q ? names[q.trim().toLowerCase()] || null : null;
-      if (lang) localStorage.setItem("topolab-docs:language", lang);
-      else lang = names[localStorage.getItem("topolab-docs:language") || ""] || null;
-      if (lang && lang !== "all") localStorage.setItem("starlight-synced-tabs__language", labels[lang]);
+      if (lang) localStorage.setItem(key, lang);
+      else {
+        const stored = localStorage.getItem(key);
+        lang = names[stored || ""] || null;
+        if (stored && stored !== lang) localStorage.setItem(key, lang || "typescript");
+      }
     } catch {}
-    document.documentElement.dataset.lang = lang || "javascript";
+    lang = lang || "typescript";
+    document.documentElement.dataset.lang = lang;
+    try {
+      localStorage.setItem("starlight-synced-tabs__language", labels[lang]);
+    } catch {}
   })();
 </script>
 <Default />
+<!-- A page change replaces the content in place, with no new page load (src/scripts/page-change.ts). -->
+<ClientRouter />
 <script>
   import "../scripts/popover-menu.js";
   import "../scripts/scrollable-tables.js";
   import "../scripts/live-examples.ts";
   import "../scripts/code-language.ts";
+  import "../scripts/page-change.ts";
 </script>

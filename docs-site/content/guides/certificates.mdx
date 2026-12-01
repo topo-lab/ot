@@ -9,7 +9,7 @@ import { Tabs, TabItem } from "@astrojs/starlight/components";
 `emdVerify(a, b, M, result, { tol })` checks the LP-duality certificate of an exact transport result: that the plan is feasible, that it and the dual potentials satisfy complementary slackness, and that the potentials are dual feasible, with tolerances scaled by the costs the plan moves. It runs a check in the Rust core that is separate from the solver's code, and returns `{ ok, reason }`.
 
 <Tabs syncKey="language">
-<TabItem label="JavaScript">
+<TabItem label="TypeScript">
 
 ```js
 import { load, pointCloud, pairwiseCost, emd, emdVerify } from "@topolab/ot";

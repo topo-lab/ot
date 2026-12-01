@@ -6,6 +6,7 @@
  * view; the first run loads the WebAssembly module, which the browser then keeps for every page.
  */
 import registry, { type LiveExampleEntry } from "virtual:live-examples";
+import { beforeLeaving, onEveryPage } from "./page-load.ts";
 import {
   AUTO_RUN_SWITCH_STRINGS,
   autoRunIconMarkup,
@@ -215,18 +216,26 @@ function setUp(figure: HTMLElement, entry: LiveExampleEntry) {
 
   button.addEventListener("click", run);
   let cancel = liveMode() === "auto" ? whenVisible(figure, run) : () => {};
-  onLiveMode((mode) => {
+  const stop = onLiveMode((mode) => {
     autoRun.update(mode);
     cancel();
     cancel = mode === "auto" && !hasRun ? whenVisible(figure, run) : () => {};
   });
+  // The page is replaced: its blocks no longer listen or wait to run.
+  beforeLeaving(() => {
+    stop();
+    cancel();
+  });
 }
 
-for (const copy of document.querySelectorAll<HTMLButtonElement>(
-  ".expressive-code .copy button[data-code]",
-)) {
-  const code = copy.dataset.code!.replace(/\u007f/g, "\n");
-  const entry = registry[blockId(code)];
-  const figure = copy.closest<HTMLElement>(".expressive-code");
-  if (entry && figure && !figure.closest(".not-runnable")) setUp(figure, entry);
-}
+onEveryPage("live-examples", () => {
+  for (const copy of document.querySelectorAll<HTMLButtonElement>(
+    ".expressive-code .copy button[data-code]",
+  )) {
+    const code = copy.dataset.code!.replace(/\u007f/g, "\n");
+    const entry = registry[blockId(code)];
+    const figure = copy.closest<HTMLElement>(".expressive-code");
+    if (entry && figure && !figure.closest(".not-runnable"))
+      setUp(figure, entry);
+  }
+});

@@ -2,6 +2,7 @@
  * Markdown tables are `display: block; overflow: auto`. A table with no
  * focusable cell still has to be reachable when it actually scrolls.
  */
+import { onEveryPage } from "./page-load.ts";
 function update(table) {
   const overflows =
     table.scrollWidth > table.clientWidth + 1 ||
@@ -23,11 +24,14 @@ function scan(root) {
   for (const table of root.querySelectorAll("main table")) update(table);
 }
 
-scan(document);
 const observer = new ResizeObserver((entries) => {
   for (const entry of entries)
     if (entry.target instanceof HTMLTableElement) update(entry.target);
 });
-for (const table of document.querySelectorAll("main table"))
-  observer.observe(table);
+onEveryPage("scrollable-tables", () => {
+  observer.disconnect();
+  scan(document);
+  for (const table of document.querySelectorAll("main table"))
+    observer.observe(table);
+});
 window.addEventListener("resize", () => scan(document));

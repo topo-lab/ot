@@ -6,8 +6,8 @@
  * The inline script runs after the page's content is parsed and before the first paint: it opens the
  * panel of the reader's code language (Head.astro sets `data-lang`) in every language block, whether or
  * not storage is available, and marks each entry of the table
- * of contents that points into a language panel with that language, which the CSS hides for the others
- * (src/styles/code-language.css). Its SHA-256 is in vercel.json's script-src.
+ * of contents that points into a language panel, or into an API reference block of some languages, with those
+ * languages, which the CSS hides for the others (src/styles/code-language.css). Its SHA-256 is in vercel.json's script-src.
  */
 import Default from "@astrojs/starlight/components/Footer.astro";
 import horizontal from "../assets/brand/topolab-horizontal.svg?raw";
@@ -19,8 +19,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 <Default />
 <script is:inline>
   (() => {
-    const lang = document.documentElement.dataset.lang || "javascript";
-    const labels = { javascript: "JavaScript", python: "Python", rust: "Rust" };
+    const lang = document.documentElement.dataset.lang || "typescript";
+    const labels = { typescript: "TypeScript", python: "Python", rust: "Rust" };
     const blocks = document.querySelectorAll('starlight-tabs[data-sync-key="language"]');
     if (labels[lang]) {
       for (const block of blocks) {
@@ -40,7 +40,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
       const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
       const panel = target && target.closest('starlight-tabs[data-sync-key="language"] > [role="tabpanel"]');
       const label = panel && panel.querySelector(":scope > .language-label");
-      if (label) link.closest("li").dataset.lang = label.textContent.trim().toLowerCase();
+      // A heading of the API reference is in the blocks of the languages that have it.
+      const block = target && target.closest(".lang-text");
+      const langs = label ? label.textContent.trim().toLowerCase() : block ? block.dataset.lang : "";
+      if (langs) link.closest("li").dataset.lang = langs;
     }
   })();
 </script>

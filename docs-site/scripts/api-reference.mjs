@@ -1,23 +1,25 @@
-// The API reference page (content/api/index.mdx): one entry per function and class, for the three packages.
+// The API reference page (content/api/index.md): one entry per function and type of the three packages, written
+// in each language on its own.
 //
-//   node scripts/api-reference.mjs          # write content/api/index.mdx
+//   node scripts/api-reference.mjs          # write content/api/index.md
 //   node scripts/api-reference.mjs --check  # exit 1 when the committed page differs, or the sources disagree
 //
 // Three sources, read as they are:
-//   - JavaScript: the TypeScript declarations of the installed @topolab/ot (node_modules, the vendored tarball):
-//     signatures, doc comments, option interfaces and the defaults their comments state ("Default 10000.");
+//   - TypeScript: the declarations of the installed @topolab/ot (node_modules, the vendored tarball): signatures,
+//     doc comments, option interfaces and the defaults their comments state ("Default 10000.");
 //   - Python: content/_reference/python.json, which python/scripts/api_reference.py writes from the installed
 //     topolab_ot (signatures, defaults, docstrings);
 //   - Rust: content/_reference/rust.json, which names the crate's items for each npm function and the Rust name of
-//     each parameter and field; the signatures, fields and defaults are read from crates/ot-core/src.
+//     each parameter and field (and, as `error`, the error type of a function whose `Result` the source does not
+//     name plainly; otherwise the `Result`'s, else `OtError`); the signatures, fields, defaults and rustdoc are
+//     read from crates/ot-core/src.
 //
-// Each entry's text is written once: the description is the doc comment of the npm declaration, a parameter's
-// meaning is its option's doc comment (or, for a positional array, the Python docstring's), the errors and
-// references are the Python docstring's. The signature and the names are given in each language.
-// `problems()` lists every disagreement between the packages (a function, a parameter, a default or a result
-// field that one has and another lacks, other than the differences declared below); the test
-// (test/unit/api-reference.test.ts) fails on any, and on a committed page that is not what this produces.
+// With a language chosen, an entry shows that language only (see "the page" below). `problems()` lists every
+// disagreement between the packages (a function, a parameter, a default or a result field that one has and
+// another lacks, other than the differences declared below); the test (test/unit/api-reference.test.ts) fails on
+// any, and on a committed page that is not what this produces.
 import { readFileSync, writeFileSync } from "node:fs";
+import GithubSlugger from "github-slugger";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -25,7 +27,7 @@ import ts from "typescript";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SITE = path.resolve(HERE, "..");
 const CONTENT = path.join(SITE, "content");
-const PAGE = path.join(CONTENT, "api/index.mdx");
+const PAGE = path.join(CONTENT, "api/index.md");
 const PKG = path.join(SITE, "node_modules/@topolab/ot/dist");
 const CRATE_SRC = path.resolve(SITE, "../crates/ot-core/src");
 const DOCS_RS = "https://docs.rs/topolab-ot/latest/topolab_ot";
@@ -50,7 +52,7 @@ const PYTHON_ONLY = { __version__: "The version of the package, the value `versi
 /** Parameters of an npm function that the Python function does not take, with what stands for them. */
 const NPM_ONLY_PARAMS = {
   barycenter: {
-    n: "The number of support points: `hists` holds `k` histograms of `n` bins, row-major. Python reads it from the shape of `hists`, `(k, n)`.",
+    n: "The number of support points: `hists` holds `k` histograms of `n` bins, row-major.",
   },
 };
 /** The JavaScript error of each Python exception of a docstring's Raises. */
@@ -67,7 +69,6 @@ export function snake(name) {
     .toLowerCase();
 }
 
-const anchorOf = (name) => name.toLowerCase();
 
 // ---------------------------------------------------------------- TypeScript
 
@@ -217,10 +218,48 @@ function balanced(src, open) {
   throw new Error(`unbalanced ${src[open]} at ${open}`);
 }
 
+/** The `///` lines right above the line that starts at `at` (attributes skipped), without their markers. */
+function docAbove(src, at) {
+  const lines = src.slice(0, at).split("\n");
+  lines.pop();
+  const doc = [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i].trim();
+    if (line.startsWith("///")) doc.unshift(line.replace(/^\/\/\/ ?/, ""));
+    else if (line.startsWith("#[") || (doc.length === 0 && line === "")) continue;
+    else if (/^[\])]*,?$/.test(line) && line) continue;
+    else break;
+  }
+  return doc.join("\n");
+}
+
+/** Rustdoc Markdown as the site's: intra-doc links as code, links to crate paths as their text. */
+export function fromRustdoc(md) {
+  return md
+    .replace(/\[(`[^`]+`)\]\((?!https?:)[^)]*\)/g, "$1")
+    .replace(/\[(`[^`]+`)\](?!\()/g, "$1")
+    .replace(/\[([^\]`]+)\]\((?!https?:)[^)]*\)/g, "$1")
+    .trim();
+}
+
+/** The summary (the first paragraph) and the `# Errors` section of a doc comment, each on one line. */
+function docSections(doc) {
+  const summary = fromRustdoc(doc.split(/\n\s*\n/)[0] ?? "").replace(/\s*\n\s*/g, " ");
+  const at = doc.search(/^# Errors\s*$/m);
+  let errors = "";
+  if (at >= 0) {
+    const rest = doc.slice(at).split("\n").slice(1).join("\n");
+    const end = rest.search(/^# /m);
+    errors = fromRustdoc(end >= 0 ? rest.slice(0, end) : rest).replace(/\s*\n\s*/g, " ");
+  }
+  return { summary, errors };
+}
+
 /**
  * A crate item by its path below topolab_ot (`sinkhorn::sinkhorn`, `sinkhorn::SinkhornResult::plan`, `OtError`):
  * its kind, its declaration as the source writes it (a signature, a struct, an enum's first line), its fields and
- * arguments, the defaults of an options struct, and its page on docs.rs.
+ * arguments, the defaults of an options struct, its page on docs.rs, and its rustdoc summary and `# Errors`.
+ * @returns {any}
  */
 export function rustItem(itemPath) {
   const parts = itemPath.split("::");
@@ -244,29 +283,33 @@ export function rustItem(itemPath) {
     if (!fn) throw new Error(`no method ${itemPath}`);
     const at = fn.index + 1;
     const sig = body.slice(at, body.indexOf(" {", balanced(body, body.indexOf("(", at)))).trim();
-    return { kind: "method", path: itemPath, decl: dedent(sig), args: argNames(sig), url: `${base}/struct.${owner}.html#method.${name}` };
+    return { kind: "method", path: itemPath, decl: dedent(sig), args: argNames(sig), url: `${base}/struct.${owner}.html#method.${name}`, ...docSections(docAbove(body, at + 4)) };
   }
   const fn = new RegExp(`\\npub fn ${name}\\b`).exec(src);
   if (fn) {
     const at = fn.index + 1;
     const end = src.indexOf(" {", balanced(src, src.indexOf("(", at)));
     const sig = src.slice(at, end).trim();
-    return { kind: "fn", path: itemPath, decl: sig, args: argNames(sig), url: `${base}/fn.${name}.html` };
+    return { kind: "fn", path: itemPath, decl: sig, args: argNames(sig), url: `${base}/fn.${name}.html`, ...docSections(docAbove(src, at)) };
   }
   const st = new RegExp(`\\npub struct ${name}\\b`).exec(src);
   if (st) {
     const open = src.indexOf("{", st.index);
     const body = src.slice(open + 1, balanced(src, open));
-    const fields = [...body.matchAll(/^\s*pub ([a-z_0-9]+): ([^\n]+),$/gm)].map((m) => ({ name: m[1], type: m[2] }));
+    const fields = [...body.matchAll(/^(\s*)pub ([a-z_0-9]+): ([^\n]+),$/gm)].map((m) => ({
+      name: m[2],
+      type: m[3],
+      doc: fromRustdoc(docAbove(body, m.index + m[1].length)).replace(/\s*\n\s*/g, " "),
+    }));
     const decl = `pub struct ${src.slice(st.index + 12, open).trim()} {\n${fields.map((f) => `    pub ${f.name}: ${f.type},`).join("\n")}\n}`;
-    return { kind: "struct", path: itemPath, decl, fields, defaults: rustDefaults(src, name, fields), url: `${base}/struct.${name}.html` };
+    return { kind: "struct", path: itemPath, decl, fields, defaults: rustDefaults(src, name, fields), url: `${base}/struct.${name}.html`, ...docSections(docAbove(src, st.index + 1)) };
   }
   const en = new RegExp(`\\npub enum ${name}\\b`).exec(src);
   if (en) {
     const open = src.indexOf("{", en.index);
     const body = src.slice(open + 1, balanced(src, open));
     const variants = [...body.matchAll(/^    ([A-Z][A-Za-z0-9]*)/gm)].map((m) => m[1]);
-    return { kind: "enum", path: itemPath, decl: `pub enum ${name} { ${variants.join(", ")} }`, variants, url: `${base}/enum.${name}.html` };
+    return { kind: "enum", path: itemPath, decl: `pub enum ${name} { ${variants.join(", ")} }`, variants, url: `${base}/enum.${name}.html`, ...docSections(docAbove(src, en.index + 1)) };
   }
   throw new Error(`no item ${itemPath} in crates/ot-core/src/${module}.rs`);
 }
@@ -364,12 +407,6 @@ const table = (head, rows) => [
 ];
 const fence = (lang, text) => ["```" + lang, text, "```"];
 
-function tabs(panels) {
-  const out = ['<Tabs syncKey="language">'];
-  for (const [label, lines] of panels) out.push(`<TabItem label="${label}">`, "", ...lines, "", "</TabItem>");
-  out.push("</Tabs>", "");
-  return out;
-}
 
 // ---------------------------------------------------------------- the model
 
@@ -425,14 +462,14 @@ export function model(overrides = {}) {
   const { js, py, rust } = readSources(overrides);
   const anchors = new Map(); // npm name → anchor
   const pyAnchors = new Map(); // python name → anchor
-  for (const n of [...js.functions.keys(), ...js.classes.keys(), ...js.interfaces.keys(), ...js.aliases.keys()]) anchors.set(n, anchorOf(n));
-  for (const [opt, owner] of optionOwners(js)) anchors.set(opt, anchorOf(owner));
+  for (const n of [...js.functions.keys(), ...js.classes.keys(), ...js.interfaces.keys(), ...js.aliases.keys()]) anchors.set(n, n);
+  for (const [opt, owner] of optionOwners(js)) anchors.set(opt, owner);
   for (const n of Object.keys(py.functions)) {
     const npm = [...js.functions.keys()].find((k) => snake(k) === n);
-    pyAnchors.set(n, npm ? anchorOf(npm) : n.toLowerCase());
+    pyAnchors.set(n, npm && npm in NPM_ONLY ? npm : n);
   }
-  for (const n of Object.keys(py.classes)) pyAnchors.set(n, anchorOf(n));
-  for (const n of Object.keys(py.variables)) pyAnchors.set(n, n.toLowerCase());
+  for (const n of Object.keys(py.classes)) pyAnchors.set(n, n);
+  for (const n of Object.keys(py.variables)) pyAnchors.set(n, n);
   return { js, py, rust, anchors, pyAnchors };
 }
 
@@ -554,22 +591,68 @@ export function problems(overrides = {}) {
 }
 
 // ---------------------------------------------------------------- the page
+//
+// Each entry is written for each language on its own: with a language chosen (src/styles/code-language.css), an
+// entry shows that language only: its name as the heading (and anchor), its signature, its parameters, its
+// result, its errors and its own text (TypeScript: the doc comment; Python: the docstring; Rust: the rustdoc
+// summary of each crate item, linked to docs.rs). What a language lacks is said once per group (`LACKS`), and
+// the entry is left out of that language.
+
+/** The languages, in the order of the language switch. */
+export const LANGS = ["typescript", "python", "rust"];
+
+/** Why a language lacks the entries of a group that it lacks: `{names}` is replaced by their names. */
+const LACKS = {
+  Functions: {
+    python: "The Python package loads its compiled module on import and takes a point cloud as an `(n, d)` array, so it has no {names}.",
+    rust: "The crate is linked into the program, takes a point cloud as a row-major slice with its dimension, and its version is the one Cargo resolves, so it has no {names}.",
+  },
+  Classes: {
+    python: "The Python package computes on the CPU, so it has no {names}, which run on WebGPU.",
+    rust: "The crate computes on the CPU, so it has no {names}, which run on WebGPU.",
+  },
+  Types: {
+    python:
+      "The Python package raises `MemoryError` where the npm package throws a `CapacityError`, takes a point cloud as an `(n, d)` array and the plan to verify as an `EmdResult` or a mapping, and computes on the CPU, so it has no {names}.",
+    rust: "The crate returns an `Err` in place of a `CapacityError`, takes a point cloud as a row-major slice, computes on the CPU, and gives its other results as the types of its functions, so it has no {names}.",
+  },
+  "Type aliases": {
+    python: "The Python package takes NumPy arrays and the metric's name as a string, so it has no {names}.",
+    rust: "The crate takes slices and enums, so it has no {names}.",
+  },
+  Variables: {
+    typescript: "The npm package gives its version with [`version`](#version), so it has no {names}.",
+    rust: "The crate's version is the one Cargo resolves, so it has no {names}.",
+  },
+};
+
+/**
+ * The entries whose computation topolab TDA has too, run by the same Rust code (topolab TDA's diagram distances
+ * are a verbatim copy of the module `persistence`): the name, which is the anchor, of the TDA entry in each
+ * language, on its page.
+ */
+const TDA_API = "https://topolab.ai/tda/docs/api/diagrams/";
+const SHARED = {
+  diagramWasserstein: { typescript: "diagramWasserstein", python: "diagram_wasserstein", rust: "distances::wasserstein" },
+  diagramBottleneck: { typescript: "diagramBottleneck", python: "diagram_bottleneck", rust: "distances::bottleneck" },
+};
+
+function sharedNote(name, lang) {
+  const other = SHARED[name]?.[lang];
+  if (!other) return [];
+  const link = `[${code(other)}](${TDA_API}?lang=${lang}#${other})`;
+  return [lang === "rust" ? `The crate \`topolab-tda\` has the same function, the same code: ${link}.` : `topolab TDA has the same function, run by the same Rust code: ${link}.`, ""];
+}
 
 const HEADER = `---
 title: API reference
-description: Every function and class of topolab OT in JavaScript, Python and Rust, with its parameters, defaults, results, errors and sources.
+description: Every function and type of topolab OT in TypeScript (@topolab/ot), Python (topolab_ot) and Rust (topolab_ot), each written in the language you choose.
 ---
 
-import { Tabs, TabItem } from "@astrojs/starlight/components";
+<!-- Generated by scripts/api-reference.mjs from the npm package's declarations, content/_reference/python.json, content/_reference/rust.json and the crate's source; run it, never edit this page. -->
 
-{/* Generated by scripts/api-reference.mjs from the npm package's declarations, content/_reference/python.json and content/_reference/rust.json; run it, never edit this page. */}
-
-One entry per function and class of the three packages: \`@topolab/ot\` (npm), \`topolab-ot\` (Python, module \`topolab_ot\`) and \`topolab-ot\` (the Rust crate, \`topolab_ot\`, whose items link to docs.rs). The language selector in the header shows the signatures and the parameter names in one language or in all three. Each package's conventions (arrays, errors, threads, memory) are on [Getting started](/getting-started/#conventions). The groups are those of the npm package's reference, functions first.
+One entry per function and type of the three packages, written in the language chosen at the top of the page: TypeScript, Python or Rust. An entry gives, in that language, the name, the signature, the parameters, the result, the errors and the package's own text: the npm package's documentation comment in TypeScript, the Python package's docstring in Python, and in Rust the summary of each crate item, linked to its page on docs.rs. What a language does not have is said once, at the top of its group. Each package's conventions (arrays, errors, threads, memory) are on [Getting started](/getting-started/#conventions).
 `;
-
-function packagesLine(parts) {
-  return [`<p class="api-packages">${parts.join(" · ")}</p>`, ""];
-}
 
 /** A function's declaration, one parameter per line when it is longer than the Python signatures' 88 columns. */
 function jsSignature(f) {
@@ -578,195 +661,409 @@ function jsSignature(f) {
   return [`function ${f.name}(`, ...params, `): ${f.returns}`].join("\n");
 }
 
-function renderFunction(m, name) {
-  const { js, py, rust, anchors, pyAnchors } = m;
-  const f = js.functions.get(name);
-  const pyName = snake(name);
-  const pf = name in NPM_ONLY ? null : py.functions[pyName];
-  const r = rust.functions[name];
-  const lines = [`### \`${name}\``, ""];
-  if (pyName !== name && pf) lines.push(`<span id="${pyName}" />`, "");
-  const avail = [];
-  if (name in NPM_ONLY) avail.push("npm only");
-  else if (!r) avail.push("npm and Python");
-  if (/\(experimental\)/i.test(f.doc)) avail.push("experimental");
-  if (avail.length) lines.push(...packagesLine(avail));
-  // Signatures.
-  const rustPanel = [];
-  if (r) {
-    const items = r.items.map(rustItem);
-    rustPanel.push(...fence("rust", items.filter((i) => i.kind === "fn" || i.kind === "method").map((i) => i.decl).join("\n\n")));
-    rustPanel.push("", items.map((i) => `[\`${i.path}\`](${i.url})`).join(", ") + " on docs.rs.");
-    if (r.note) rustPanel.push("", mdx(r.note));
-    if (r.extra) rustPanel.push("", "Rust arguments and fields npm has no parameter for:", "", ...Object.entries(r.extra).map(([k, v]) => `- \`${k}\`: ${mdx(v)}`));
-  } else rustPanel.push(mdx(`Not in the crate. ${NOT_IN_CRATE[name] ?? NPM_ONLY[name]}`));
-  lines.push(
-    ...tabs([
-      ["JavaScript", fence("ts", jsSignature(f))],
-      ["Python", pf ? fence("python", pf.signature) : [mdx(`Not in the Python package. ${NPM_ONLY[name]}`)]],
-      ["Rust", rustPanel],
-    ]),
-  );
-  if (f.doc) lines.push(mdx(fromTsDoc(f.doc, anchors)), "");
-  // Parameters.
-  const params = npmParams(js, f);
-  if (params.length) {
-    const rows = params.map((p) => {
-      const jsCell = code(p.option ? `${p.key}${p.default !== null && !p.required ? ` = ${p.default}` : ""}` : p.key);
-      const meaning = p.doc ? fromTsDoc(p.doc, anchors) : pf?.args[p.name] ? fromPython(pf.args[p.name], pyAnchors) : NPM_ONLY_PARAMS[name]?.[p.key] ?? "";
-      if (!pf && !r) return [jsCell, mdx(meaning, true)];
-      const q = pf?.parameters.find((x) => x.name === snake(p.name));
-      const pyCell = q ? code("default" in q ? `${q.name}=${q.default}` : q.name) : "—";
-      let rustCell = "—";
-      const target = r?.params[p.key];
-      if (target) {
-        if (target.startsWith("opts.")) {
-          const optsType = /opts: &([A-Za-z]+)/.exec(rustItem(r.items[0]).decl)[1];
-          const def = rustItem(`${r.items[0].split("::")[0]}::${optsType}`).defaults?.[target.slice(5)];
-          rustCell = code(def ? `${target} = ${def}` : target);
-        } else rustCell = code(target);
-      }
-      return [jsCell, pyCell, rustCell, mdx(meaning, true)];
-    });
-    // An npm-only parameter without a doc comment is described by the entry's text.
-    const described = !pf && !r ? rows.filter((row) => row[1]) : rows;
-    if (described.length && !pf && !r) lines.push("**Parameters**", "", ...table(["Parameter", "Meaning"], described), "");
-    else if (described.length) lines.push("**Parameters**", "", '<div class="lang-table">', "", ...table(["JavaScript", "Python", "Rust", "Meaning"], rows), "", "</div>", "");
-  }
-  // Result.
-  const ret = f.returns.replace(/^Promise<(.*)>$/, "$1");
-  if (js.interfaces.has(ret)) lines.push(`**Returns** a [\`${ret}\`](#${anchorOf(ret)}).`, "");
-  // Errors.
-  if (pf?.raises.length) {
-    const rows = pf.raises.map(([exc, text]) => {
-      const rustErr = exc === "TypeError" ? "—" : exc === "RuntimeError" ? "`Err(OtError::IterationLimit)`" : name === "emdVerify" ? "`Err(Rejection::Problem(_))`" : "`Err(OtError)`";
-      return [JS_ERROR[exc] ?? "—", code(exc), r ? rustErr : "—", mdx(fromPython(text, pyAnchors), true)];
-    });
-    lines.push("**Errors**", "", '<div class="lang-table">', "", ...table(["JavaScript", "Python", "Rust", "When"], rows), "", "</div>", "");
-  }
-  // References.
-  const refs = pf?.references ?? [];
-  if (refs.length) lines.push(`**References**: ${refs.map((s) => `[@${s}]`).join(", ")}.`, "");
-  return lines;
+/** A block of Markdown shown for the languages listed (src/styles/code-language.css). */
+const block = (langs, md) => [`<div class="lang-text" data-lang="${langs.join(" ")}">`, "", md, "", "</div>", ""];
+
+/** "`a`", "`a` or `b`", "`a`, `b` or `c`". */
+function list(names, word = "or") {
+  const c = names.map(code);
+  return c.length < 2 ? (c[0] ?? "") : `${c.slice(0, -1).join(", ")} ${word} ${c.at(-1)}`;
 }
 
-function renderResult(m, name) {
-  const { js, py, rust, anchors, pyAnchors } = m;
-  const it = js.interfaces.get(name);
-  const pc = py.classes[name];
-  const r = rust.results[name];
-  const lines = [`### \`${name}\``, ""];
-  const npmOnly = !pc;
-  if (npmOnly) lines.push(...packagesLine(["npm only"]));
-  const props = allProps(js, name);
-  let rustPanel;
-  if (r?.item) {
-    const st = rustItem(r.item);
-    const also = r.also ? rustItem(r.also) : null;
-    rustPanel = [...fence("rust", [st.decl, also?.decl].filter(Boolean).join("\n\n")), "", [st, also].filter(Boolean).map((i) => `[\`${i.path}\`](${i.url})`).join(", ") + " on docs.rs."];
-  } else rustPanel = [mdx(r?.note ?? "Not in the crate.")];
-  if (r?.item && r.note) rustPanel.push("", mdx(r.note));
-  const pyPanel = pc
-    ? fence("python", ["@dataclass(frozen=True)", `class ${name}:`, ...pc.fields.map((f) => `    ${f.name}: ${f.type}`)].join("\n"))
-    : [mdx(`Not in the Python package. ${NPM_ONLY[name] ?? ""}`.trim())];
-  const jsDecl = `interface ${name}${it.extends.length ? ` extends ${it.extends.join(", ")}` : ""} {\n${props.map((p) => `  ${p.name}${p.optional ? "?" : ""}: ${p.type};`).join("\n")}\n}`;
-  lines.push(...tabs([["JavaScript", fence("ts", jsDecl)], ["Python", pyPanel], ["Rust", rustPanel]]));
-  if (it.doc) lines.push(mdx(fromTsDoc(it.doc, anchors)), "");
-  if (props.length) {
-    lines.push("**Fields**", "");
-    if (npmOnly) lines.push(...table(["Field", "Meaning"], props.map((p) => [code(p.name), mdx(fromTsDoc(p.doc ?? "", anchors), true)])), "");
-    else {
-      const rows = props.map((p) => {
-        const rf = r?.fields[p.name];
-        const rustCell = rf === null || rf === undefined ? "—" : rf.startsWith(".") || rf.endsWith("()") ? code(rf) : / /.test(rf) ? mdx(rf, true) : rf.includes(".") ? `${code(rf.split(".")[1])} of ${code(rf.split(".")[0])}` : code(rf);
-        const doc = p.doc ? fromTsDoc(p.doc, anchors) : fromPython(pc.fields.find((f) => f.name === snake(p.name))?.doc ?? "", pyAnchors);
-        return [code(p.name), code(snake(p.name)), rustCell, mdx(doc, true)];
-      });
-      lines.push('<div class="lang-table">', "", ...table(["JavaScript", "Python", "Rust", "Meaning"], rows), "", "</div>", "");
+/** A last sentence of an option's comment that only says its default, or that it is required: the Default column's. */
+const withoutDefault = (doc, stated, required) =>
+  stated !== null ? doc.replace(/\s*Default (`[^`]+`|[^\s.]+(?:\.\d+)?)\.$/, "") : required ? doc.replace(/\s*Required\.$/, "") : doc;
+
+/** Python text in TypeScript: the function's parameter names, the literals, and links to TypeScript entries. */
+function pyToTs(text, params, anchors) {
+  return text
+    .replace(/\(#py:([A-Za-z0-9_]+)\)/g, (_, name) => {
+      const npm = [...anchors.keys()].find((k) => k === name || snake(k) === name);
+      return `(#${npm ?? name})`;
+    })
+    .replace(/\[`([a-z0-9_]+)`\]\(#/g, (whole, name) => {
+      const npm = [...anchors.keys()].find((k) => snake(k) === name);
+      return npm ? `[\`${npm}\`](#` : whole;
+    })
+    .replace(/`([^`]+)`/g, (_, inner) => {
+      const out = inner
+        .replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g, (w) => params.get(w) ?? w)
+        .replace(/\binf\b/g, "Infinity")
+        .replace(/\bNone\b/g, "undefined")
+        .replace(/\bTrue\b/g, "true")
+        .replace(/\bFalse\b/g, "false");
+      return `\`${out}\``;
+    });
+}
+
+/** The error type of a crate function: rust.json's `error` for the entry, else the `Result`'s, else `OtError`. */
+function rustError(r, item) {
+  const name = r?.error ?? /->\s*Result<[\s\S]*,\s*(?:crate::)?(?:[a-z_]+::)*([A-Z]\w*)>\s*$/.exec(item.decl)?.[1] ?? "OtError";
+  const module = item.path.split("::")[0];
+  for (const candidate of [name, `${module}::${name}`]) {
+    try {
+      const e = rustItem(candidate);
+      return `[${code(name)}](${e.url})`;
+    } catch {
+      // Not at that path; the next.
     }
   }
-  return lines;
+  return code(name);
 }
 
-function renderClass(m, name) {
+// --- one entry, in each language --------------------------------------------------------------------------------
+
+function tsFunction(m, name) {
+  const { js, py, anchors } = m;
+  const f = js.functions.get(name);
+  const pf = name in NPM_ONLY ? null : py.functions[snake(name)];
+  const out = [`### ${name} {#${name}}`, "", ...fence("ts", jsSignature(f)), ""];
+  if (f.doc) out.push(mdx(fromTsDoc(f.doc, anchors)), "");
+  out.push(...sharedNote(name, "typescript"));
+  const params = npmParams(js, f);
+  const names = new Map(params.map((p) => [snake(p.name), p.name]));
+  if (params.length) {
+    const rows = params.map((p) => {
+      const meaning = p.doc
+        ? withoutDefault(fromTsDoc(p.doc, anchors), p.option && !p.required ? p.default : null, p.required)
+        : pf?.args[snake(p.name)]
+          ? pyToTs(pf.args[snake(p.name)], names, anchors)
+          : (NPM_ONLY_PARAMS[name]?.[p.key] ?? code(p.type));
+      const def = p.required ? "required" : p.default !== null ? code(p.default) : "optional";
+      return [code(p.key), mdx(meaning || code(p.type), true), def];
+    });
+    out.push(...table(["Parameter", "Meaning", "Default"], rows), "");
+  }
+  const ret = f.returns.replace(/^Promise<(.*)>$/, "$1");
+  out.push(`**Returns** ${anchors.has(ret) && (js.interfaces.has(ret) || js.classes.has(ret)) ? `[${code(f.returns)}](#${anchors.get(ret)})` : code(f.returns)}`, "");
+  if (pf?.raises.length) {
+    out.push("**Errors**", "");
+    for (const [exc, text] of pf.raises) out.push(`- ${JS_ERROR[exc] ?? code(exc)}: ${mdx(pyToTs(text, names, anchors))}`);
+    out.push("");
+  }
+  const refs = pf?.references ?? [];
+  if (refs.length) out.push(`**References** ${refs.map((s) => `[@${s}]`).join(", ")}`, "");
+  return out;
+}
+
+function pyFunction(m, name) {
+  const { py, pyAnchors } = m;
+  const pyName = snake(name);
+  const pf = py.functions[pyName];
+  const out = [`### ${pyName} {#${pyName}}`, "", ...fence("python", pf.signature), ""];
+  for (const para of pf.doc) out.push(mdx(fromPython(para, pyAnchors)), "");
+  out.push(...sharedNote(name, "python"));
+  if (pf.parameters.length) {
+    const rows = pf.parameters.map((q) => [
+      code(q.name),
+      mdx(withoutDefault(fromPython(pf.args[q.name] ?? code(q.type), pyAnchors), null, !("default" in q)), true),
+      "default" in q ? code(q.default) : "required",
+    ]);
+    out.push(...table(["Parameter", "Meaning", "Default"], rows), "");
+  }
+  if (pf.result) out.push(`**Returns** ${mdx(fromPython(pf.result, pyAnchors))}`, "");
+  if (pf.raises.length) {
+    out.push("**Errors**", "");
+    for (const [exc, text] of pf.raises) out.push(`- ${code(exc)}: ${mdx(fromPython(text, pyAnchors))}`);
+    out.push("");
+  }
+  if (pf.references?.length) out.push(`**References** ${pf.references.map((s) => `[@${s}]`).join(", ")}`, "");
+  return out;
+}
+
+/** A crate item's declaration, summary and docs.rs link; an options struct's fields with their defaults. */
+function rustItemLines(item, first) {
+  const link = `[${code(item.path)}](${item.url})`;
+  const out = first ? [] : [`#### ${link}`, ""];
+  out.push(...fence("rust", item.decl), "");
+  if (item.summary) out.push(`${mdx(item.summary)}${first ? ` ${link} on docs.rs.` : ""}`, "");
+  else if (first) out.push(`${link} on docs.rs.`, "");
+  if (item.kind === "struct" && item.fields.length) {
+    if (item.defaults) {
+      out.push(...table(["Field", "Meaning", "Default"], item.fields.map((f) => [code(`${f.name}: ${f.type}`), mdx(f.doc, true), item.defaults[f.name] ? code(item.defaults[f.name]) : "required"])), "");
+    } else out.push(...table(["Field", "Meaning"], item.fields.map((f) => [code(`${f.name}: ${f.type}`), mdx(f.doc, true)])), "");
+  }
+  if (item.errors) out.push(`**Errors** ${mdx(item.errors)}`, "");
+  return out;
+}
+
+function rustFunction(m, name) {
+  const r = m.rust.functions[name];
+  const items = r.items.map(rustItem);
+  const out = [`### ${items[0].path} {#${items[0].path}}`, ""];
+  items.forEach((item, i) => out.push(...rustItemLines(item, i === 0)));
+  if (r.note) out.push(mdx(r.note), "");
+  out.push(...sharedNote(name, "rust"));
+  if (!items[0].errors && /->\s*Result</.test(items[0].decl)) out.push(`**Errors** An \`Err\` of ${rustError(r, items[0])}.`, "");
+  return out;
+}
+
+function tsResult(m, name) {
+  const { js, anchors } = m;
+  const it = js.interfaces.get(name);
+  const props = allProps(js, name);
+  const decl = `interface ${name}${it.extends.length ? ` extends ${it.extends.join(", ")}` : ""} {\n${props.map((p) => `  ${p.name}${p.optional ? "?" : ""}: ${p.type};`).join("\n")}\n}`;
+  const out = [`### ${name} {#${name}}`, "", ...fence("ts", decl), ""];
+  if (it.doc) out.push(mdx(fromTsDoc(it.doc, anchors)), "");
+  if (props.length) out.push(...table(["Field", "Meaning"], props.map((p) => [code(p.name), mdx(fromTsDoc(p.doc || code(p.type), anchors), true)])), "");
+  return out;
+}
+
+function pyResult(m, name) {
+  const { py, pyAnchors } = m;
+  const pc = py.classes[name];
+  const decl = ["@dataclass(frozen=True)", `class ${name}:`, ...pc.fields.map((f) => `    ${f.name}: ${f.type}`)].join("\n");
+  const out = [`### ${name} {#${name}}`, "", ...fence("python", decl), ""];
+  for (const para of pc.doc) out.push(mdx(fromPython(para, pyAnchors)), "");
+  if (pc.fields.length) out.push(...table(["Field", "Meaning"], pc.fields.map((f) => [code(f.name), mdx(fromPython(f.doc ?? code(f.type), pyAnchors), true)])), "");
+  if (pc.references?.length) out.push(`**References** ${pc.references.map((s) => `[@${s}]`).join(", ")}`, "");
+  return out;
+}
+
+function rustResult(m, name) {
+  const r = m.rust.results[name];
+  const items = [r.item, r.also].filter(Boolean).map(rustItem);
+  const out = [`### ${items[0].path} {#${items[0].path}}`, ""];
+  items.forEach((item, i) => out.push(...rustItemLines(item, i === 0)));
+  if (r.note) out.push(mdx(r.note), "");
+  return out;
+}
+
+function tsClass(m, name) {
   const { js, anchors } = m;
   const c = js.classes.get(name);
-  const lines = [`### \`${name}\``, ""];
-  const experimental = js.experimental.includes(name);
-  lines.push(...packagesLine(["npm only", ...(experimental ? ["experimental, from `@topolab/ot/experimental`"] : [])]).map((l) => l.replace(/`([^`]+)`/g, "<code>$1</code>")));
   const decl = [`class ${name} {`, ...c.members.map((x) => `  ${x.text};`), "}"].join("\n");
-  lines.push(...tabs([["JavaScript", fence("ts", decl)], ["Python", [mdx(`Not in the Python package. ${NPM_ONLY[name]}`)]], ["Rust", [mdx(`Not in the crate. ${NPM_ONLY[name]}`)]]]));
-  if (c.doc) lines.push(mdx(fromTsDoc(c.doc, anchors)), "");
-  lines.push("**Members**", "", ...table(["Member", "Meaning"], c.members.map((x) => [code(`${x.static ? "static " : ""}${x.name}${x.method ? "()" : ""}`), mdx(fromTsDoc(x.doc ?? "", anchors), true)])), "");
-  // The option and problem bags of its methods.
+  const out = [`### ${name} {#${name}}`, "", ...fence("ts", decl), ""];
+  if (js.experimental.includes(name)) out.push(`From ${code("@topolab/ot/experimental")}.`, "");
+  if (c.doc) out.push(mdx(fromTsDoc(c.doc, anchors)), "");
+  out.push(...table(["Member", "Meaning"], c.members.map((x) => [code(`${x.static ? "static " : ""}${x.name}${x.method ? "()" : ""}`), mdx(fromTsDoc(x.doc ?? "", anchors), true)])), "");
+  // The option and problem objects of its methods.
   const bags = { GpuSinkhorn: ["GpuSinkhornProblem", "GpuSinkhornOptions"], GpuMatmul: ["GpuMatmulOptions"] }[name] ?? [];
   for (const bag of bags) {
     const it = js.interfaces.get(bag);
-    lines.push(`**\`${bag}\`**: ${mdx(fromTsDoc(it.doc, anchors))}`, "");
-    lines.push(...table(["Field", "Meaning"], it.props.map((p) => [code(`${p.name}${p.optional ? "?" : ""}: ${p.type}`), mdx(fromTsDoc(p.doc ?? "", anchors), true)])), "");
+    out.push(`**\`${bag}\`**: ${mdx(fromTsDoc(it.doc, anchors))}`, "");
+    out.push(...table(["Field", "Meaning"], it.props.map((p) => [code(`${p.name}${p.optional ? "?" : ""}: ${p.type}`), mdx(fromTsDoc(p.doc ?? "", anchors), true)])), "");
   }
-  return lines;
+  return out;
 }
 
-function renderAlias(m, name) {
-  const { js, anchors } = m;
-  const a = js.aliases.get(name);
-  return [`### \`${name}\``, "", ...packagesLine(["npm only"]), ...fence("ts", a.text), "", ...(a.doc ? [mdx(fromTsDoc(a.doc, anchors)), ""] : [])];
+function tsAlias(m, name) {
+  const a = m.js.aliases.get(name);
+  return [`### ${name} {#${name}}`, "", ...fence("ts", a.text), "", ...(a.doc ? [mdx(fromTsDoc(a.doc, m.anchors)), ""] : [])];
 }
 
-function renderRustOnly(o) {
+function rustOnly(o) {
   const item = rustItem(o.item);
-  const short = o.item.split("::").pop();
-  return [
-    `### \`${short}\``,
-    "",
-    ...packagesLine(["Rust only"]),
-    ...tabs([
-      ["JavaScript", [mdx("Not in the npm package.")]],
-      ["Python", [mdx("Not in the Python package.")]],
-      ["Rust", [...fence("rust", item.decl), "", `[\`${o.item}\`](${item.url}) on docs.rs.`]],
-    ]),
-    mdx(o.text),
-    "",
-  ];
+  return [`### ${o.item} {#${o.item}}`, "", ...rustItemLines(item, true), mdx(o.text), ""];
+}
+
+// --- the model of the page: groups of entries, each with its view in each language ---------------------------
+
+/** The groups of the page, each entry with its id (= its name) and its Markdown in each language that has it. */
+export function groups(overrides = {}) {
+  const m = model(overrides);
+  const { js, py, rust } = m;
+  const byName = (a, b) => a.localeCompare(b, "en", { sensitivity: "base" });
+  const out = [];
+  const entry = (name, views) => ({ name, views: Object.fromEntries(Object.entries(views).filter(([, v]) => v)) });
+  out.push({
+    title: "Functions",
+    entries: js.root
+      .filter((n) => js.functions.has(n))
+      .sort(byName)
+      .map((n) =>
+        entry(n, {
+          typescript: tsFunction(m, n),
+          python: !(n in NPM_ONLY) && py.functions[snake(n)] ? pyFunction(m, n) : null,
+          rust: rust.functions[n] ? rustFunction(m, n) : null,
+        }),
+      ),
+  });
+  out.push({
+    title: "Classes",
+    entries: [...js.root, ...js.experimental]
+      .filter((n) => js.classes.has(n))
+      .sort(byName)
+      .map((n) => entry(n, { typescript: tsClass(m, n) })),
+  });
+  out.push({
+    title: "Types",
+    text: {
+      typescript: "The results of the functions and the package's input types.",
+      python: "The results of the functions, frozen dataclasses.",
+      rust: "The results of the functions, structs.",
+    },
+    entries: entryInterfaces(js).map((n) =>
+      entry(n, {
+        typescript: tsResult(m, n),
+        python: py.classes[n] ? pyResult(m, n) : null,
+        rust: rust.results[n]?.item ? rustResult(m, n) : null,
+      }),
+    ),
+  });
+  out.push({
+    title: "Type aliases",
+    entries: js.root
+      .filter((n) => js.aliases.has(n))
+      .sort(byName)
+      .map((n) => entry(n, { typescript: tsAlias(m, n) })),
+  });
+  out.push({
+    title: "Variables",
+    entries: Object.keys(py.variables).map((n) =>
+      // A name that starts or ends with `_` written so that Markdown does not read it as emphasis.
+      entry(n, { python: [`### ${n.replace(/_/g, "\\_")} {#${n.replace(/_/g, "\\_")}}`, "", ...fence("python", `${n}: ${py.variables[n].type}`), "", mdx(PYTHON_ONLY[n]), ""] }),
+    ),
+  });
+  out.push({
+    title: "In the crate only",
+    rustOnly: true,
+    text: { rust: "Items of the crate with no function of their own in the npm and Python packages." },
+    entries: rust.only.map((o) => entry(o.item.split("::").pop(), { rust: rustOnly(o) })),
+  });
+  // A result the crate has no struct for: its note says what the crate returns.
+  const notes = Object.entries(rust.results)
+    .filter(([, r]) => !r.item && r.note)
+    .map(([, r]) => mdx(r.note));
+  out.find((g) => g.title === "Types").rustNotes = notes;
+  return { m, groups: out };
+}
+
+/** The anchor (the name) of an entry in each language, when that language has it. */
+function idsOf(e) {
+  const ids = {};
+  for (const lang of LANGS) {
+    const heading = e.views[lang]?.[0];
+    if (heading) ids[lang] = /\{#([^}]+)\}$/.exec(heading)[1];
+  }
+  return ids;
+}
+
+function renderEntry(e) {
+  const views = LANGS.filter((l) => e.views[l]).map((l) => [l, e.views[l]]);
+  const headings = views.map(([, lines]) => lines[0]);
+  const out = ['<div class="ref-entry">', ""];
+  const done = new Set();
+  views.forEach(([lang, lines], i) => {
+    const same = views.filter((_, j) => headings[j] === headings[i]).map(([l]) => l);
+    let body = lines;
+    if (same.length > 1) {
+      body = lines.slice(1);
+      if (!done.has(headings[i])) out.push(...block(same, headings[i]));
+      done.add(headings[i]);
+    }
+    out.push(...block([lang], body.join("\n").trim()));
+  });
+  out.push("</div>", "");
+  return out;
 }
 
 /** The page. */
-export function render() {
-  const m = model();
-  const { js, py } = m;
-  const byName = (a, b) => a.localeCompare(b, "en", { sensitivity: "base" });
-  const lines = [HEADER];
-  lines.push("## Functions", "");
-  for (const n of js.root.filter((n) => js.functions.has(n)).sort(byName)) lines.push(...renderFunction(m, n));
-  lines.push("## Classes", "");
-  for (const n of [...js.root, ...js.experimental].filter((n) => js.classes.has(n)).sort(byName)) lines.push(...renderClass(m, n));
-  lines.push("## Interfaces", "", "The results of the functions (in Python, frozen dataclasses; in Rust, structs) and the npm package's input types.", "");
-  for (const n of entryInterfaces(js)) lines.push(...renderResult(m, n));
-  lines.push("## Type aliases", "");
-  for (const n of js.root.filter((n) => js.aliases.has(n)).sort(byName)) lines.push(...renderAlias(m, n));
-  lines.push("## Variables", "");
-  for (const n of Object.keys(py.variables)) {
-    lines.push(`### \`${n}\``, "", ...packagesLine(["Python only"]), ...fence("python", `${n}: ${py.variables[n].type}`), "", mdx(PYTHON_ONLY[n]), "");
+/**
+ * The References page's entries by first author and year (`Janati|2020` → its slug), from its `###` headings.
+ */
+function bibliography() {
+  const slugger = new GithubSlugger();
+  const out = new Map();
+  for (const m of readFileSync(new URL("../content/references.md", import.meta.url), "utf8").matchAll(/^### (.+)$/gm)) {
+    const heading = m[1].trim();
+    const slug = slugger.slug(heading);
+    const first = heading.split(/[ ,]/)[0];
+    const year = /\b((?:19|20)\d\d)\b/.exec(heading)?.[1];
+    if (year) out.set(`${first}|${year}`, slug);
   }
-  lines.push("## In the crate only", "", "Items of the Rust crate with no function of their own in the npm and Python packages.", "");
-  for (const o of m.rust.only) lines.push(...renderRustOnly(o));
-  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+  return out;
 }
 
 /**
- * The npm name of each entry with its anchor and its Python and Rust names, for the guides' notes on a missing
- * twin (src/plugins/remark-language-tabs.mjs) and the redirects of the old reference pages.
+ * The crate's rustdoc cites by author and year ("Janati et al. 2020"), as docs.rs shows it; on this site a
+ * citation is `[@slug]`, numbered by the References plugin (src/plugins/remark-citations.mjs). A citation in
+ * parentheses becomes `[@slug]` (with what follows the year, such as "§3.2", as its locator); one in running
+ * text becomes the authors' names, then `[@slug]`. Outside code: lines in code fences and spans stay as they are.
+ */
+export function citeRustdoc(page) {
+  const refs = bibliography();
+  const AUTHORS = String.raw`([A-ZÀ-Ý][\p{L}'-]+)(?: et al\.|(?:, [A-ZÀ-Ý][\p{L}'-]+)*(?:,? and [A-ZÀ-Ý][\p{L}'-]+)?)`;
+  const ONE = new RegExp(String.raw`${AUTHORS} ((?:19|20)\d\d)`, "gu");
+  const slugOf = (first, year) => refs.get(`${first}|${year}`);
+  const inProse = (line) =>
+    line
+      .replace(
+        new RegExp(String.raw`\((${AUTHORS} ((?:19|20)\d\d))(?: ([^()]*))?\)`, "gu"),
+        (all, _cite, first, year, locator) => {
+          const slug = slugOf(first, year);
+          if (!slug) return all;
+          return locator ? ` [@${slug}, ${locator.replace(/^,\s*/, "")}]` : ` [@${slug}]`;
+        },
+      )
+      .replace(ONE, (all, first, year) => {
+        const slug = slugOf(first, year);
+        return slug ? `${all.slice(0, -5).replace(/ et al\.$/, " and co-authors")} [@${slug}]` : all;
+      })
+      .replace(/ {2,}\[@/g, " [@");
+  let fenced = false;
+  return page
+    .split("\n")
+    .map((line) => {
+      if (/^\s*```/.test(line)) fenced = !fenced;
+      if (fenced) return line;
+      return line
+        .split(/(`[^`]*`)/)
+        .map((part, i) => (i % 2 ? part : inProse(part)))
+        .join("");
+    })
+    .join("\n");
+}
+
+export function render(overrides = {}) {
+  const { groups: gs } = groups(overrides);
+  const lines = [HEADER];
+  lines.push(...block(["typescript"], "From `@topolab/ot` (npm); the WebGPU classes from `@topolab/ot/experimental`."));
+  lines.push(...block(["python"], "From `topolab_ot` (PyPI: `topolab-ot`)."));
+  lines.push(...block(["rust"], "From the crate `topolab_ot` (crates.io: `topolab-ot`), [on docs.rs](https://docs.rs/topolab-ot)."));
+  for (const g of gs) {
+    const parts = { typescript: [], python: [], rust: [] };
+    for (const lang of LANGS) {
+      const text = typeof g.text === "string" ? g.text : g.text?.[lang];
+      if (text) parts[lang].push(text);
+      if (g.rustOnly) continue;
+      const missing = g.entries.filter((e) => !e.views[lang]).map((e) => e.name);
+      if (missing.length) {
+        const template = LACKS[g.title]?.[lang];
+        if (!template) throw new Error(`${g.title}: ${lang} has no ${missing.join(", ")}; say why in LACKS`);
+        parts[lang].push(template.replace("{names}", list(missing)));
+      }
+      if (lang === "rust" && g.rustNotes?.length) parts.rust.push(g.rustNotes.join(" "));
+    }
+    const shown = LANGS.filter((lang) => parts[lang].length || g.entries.some((e) => e.views[lang]));
+    lines.push(shown.length === LANGS.length ? `## ${g.title}` : block(shown, `## ${g.title}`).join("\n"), "");
+    for (const lang of LANGS) {
+      if (!parts[lang].length) continue;
+      const md = parts[lang].join("\n\n");
+      const same = LANGS.filter((l) => parts[l].length && parts[l].join("\n\n") === md);
+      if (same[0] === lang) lines.push(...block(same, md));
+    }
+    for (const e of g.entries) lines.push(...renderEntry(e));
+  }
+  const page = citeRustdoc(lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n");
+  const ids = [...page.matchAll(/^#{2,4} .* \{#([^}]+)\}$/gm)].map((x) => x[1]);
+  const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
+  if (twice.length) throw new Error(`an anchor twice: ${twice.join(", ")}`);
+  return page;
+}
+
+/**
+ * The name, which is the anchor, of each npm function and class in each language (null where the language does
+ * not have it), for the guides' notes on a missing panel (src/plugins/remark-language-tabs.mjs).
  */
 export function names() {
-  const m = model();
+  const { groups: gs } = groups();
   const out = {};
-  for (const n of [...m.js.functions.keys()].filter((k) => m.js.root.includes(k))) {
-    const pyName = n in NPM_ONLY ? null : m.py.functions[snake(n)] ? snake(n) : null;
-    const r = m.rust.functions[n];
-    out[n] = { anchor: anchorOf(n), python: pyName, rust: r ? r.items[0] : null };
-  }
-  for (const n of [...m.js.root, ...m.js.experimental].filter((k) => m.js.classes.has(k))) out[n] = { anchor: anchorOf(n), python: null, rust: null };
+  for (const g of gs.filter((x) => x.title === "Functions" || x.title === "Classes"))
+    for (const e of g.entries) {
+      const ids = idsOf(e);
+      out[e.name] = { typescript: ids.typescript ?? null, python: ids.python ?? null, rust: ids.rust ?? null };
+    }
   return out;
 }
 
@@ -780,7 +1077,7 @@ export function oldUrls() {
   for (const n of [...js.root, ...js.experimental]) {
     if (!js.functions.has(n) && !js.classes.has(n) && !js.interfaces.has(n) && !js.aliases.has(n)) continue;
     const mod = js.experimental.includes(n) ? "topolab/ot/experimental" : "topolab/ot";
-    out[`api/js/${mod}/${kind(n)}/${n.toLowerCase()}/`] = `api/#${owners.has(n) ? anchorOf(owners.get(n)) : anchorOf(n)}`;
+    out[`api/js/${mod}/${kind(n)}/${n.toLowerCase()}/`] = `api/#${owners.has(n) ? owners.get(n) : n}`;
   }
   return out;
 }
@@ -791,7 +1088,7 @@ function main(argv) {
   if (argv[0] === "--check") {
     let failed = false;
     if (readFileSync(PAGE, "utf8") !== page) {
-      console.error("content/api/index.mdx differs from its sources: run node scripts/api-reference.mjs");
+      console.error("content/api/index.md differs from its sources: run node scripts/api-reference.mjs");
       failed = true;
     }
     for (const p of issues) console.error(`disagreement: ${p}`);

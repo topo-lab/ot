@@ -405,3 +405,36 @@ body:has(#starlight__sidebar:is(:popover-open, .\:popover-open)) {
 .sl-menu-button:has(~ :is(:popover-open, .\:popover-open)) {
   background-color: var(--muted);
 }
+
+/* A page change in place (Astro's ClientRouter): the header and the sidebar stay as they are; the page's
+   content fades out and the new content in, unless the reader asks for less motion. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+main {
+  view-transition-name: page-content;
+}
+::view-transition-old(page-content) {
+  animation: 90ms ease-out both page-content-out;
+}
+::view-transition-new(page-content) {
+  animation: 180ms ease-out both page-content-in;
+}
+@keyframes page-content-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(page-content),
+  ::view-transition-new(page-content) {
+    animation: none;
+  }
+}
