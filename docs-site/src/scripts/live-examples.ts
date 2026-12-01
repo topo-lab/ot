@@ -6,7 +6,7 @@
  * view; the first run loads the WebAssembly module, which the browser then keeps for every page.
  */
 import registry, { type LiveExampleEntry } from "virtual:live-examples";
-import { beforeLeaving, onEveryPage } from "./page-load";
+import { beforeLeaving, onEveryPage } from "./page-load.ts";
 import {
   AUTO_RUN_SWITCH_STRINGS,
   autoRunIconMarkup,

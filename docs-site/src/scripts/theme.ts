@@ -4,7 +4,7 @@
  * other theme the choice. The page follows the system while there is no choice, and a choice made in another tab.
  * ThemeProvider.astro has applied the theme before the first paint; this keeps it, and every switch, current.
  */
-import { onEveryPage } from "./page-load";
+import { onEveryPage } from "./page-load.ts";
 type Mode = "light" | "dark";
 type Choice = Mode | "system";
 

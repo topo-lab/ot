@@ -7,7 +7,7 @@
  *
  * The same file is in the TDA docs (tda repository) and the OT docs (ot repository); a change is copied across.
  */
-import { onEveryPage } from "./page-load";
+import { onEveryPage } from "./page-load.ts";
 
 const root = document.documentElement;
 const current = () => root.dataset.lang ?? "typescript";

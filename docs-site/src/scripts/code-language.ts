@@ -19,7 +19,7 @@
  * language shown, or on its group, which says why the language lacks it.
  */
 
-import { onEveryPage } from "./page-load";
+import { onEveryPage } from "./page-load.ts";
 
 export const LANGUAGES = ["typescript", "python", "rust"] as const;
 export type Language = (typeof LANGUAGES)[number];

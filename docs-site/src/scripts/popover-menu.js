@@ -3,7 +3,7 @@
  * missing, and keep the attribute in sync with `setAttribute` (the polyfill
  * does not follow the `popover` IDL property Starlight assigns).
  */
-import { onEveryPage } from "./page-load";
+import { onEveryPage } from "./page-load.ts";
 const desktop = matchMedia("(min-width: 50em)");
 
 function syncPopover() {

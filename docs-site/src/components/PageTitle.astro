@@ -46,7 +46,7 @@ const markdownUrl = `${base}/${Astro.locals.starlightRoute.id || "index"}.md`;
 {lede && <p class="lede">{lede}</p>}
 
 <script>
-  import { onEveryPage } from "../scripts/page-load";
+  import { onEveryPage } from "../scripts/page-load.ts";
 
   onEveryPage("copy-page", () => {
     for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-page]")) {
