@@ -89,11 +89,11 @@ counterpart here.
 ## Documentation
 
 - Getting started in Python (install, arrays, results, errors, threads,
-  memory): <https://topolab.ai/ot/docs/python/getting-started/>
-- API reference, from these docstrings:
-  <https://topolab.ai/ot/docs/api/python/>
-- The guides, each with its example in Python:
-  <https://topolab.ai/ot/docs/>
+  memory): <https://topolab.ai/ot/docs/getting-started/?lang=python>
+- API reference, in Python, from these docstrings:
+  <https://topolab.ai/ot/docs/api/?lang=python>
+- The guides, with their examples in Python:
+  <https://topolab.ai/ot/docs/?lang=python>
 
 The docstrings cite their sources as [n], listed at
 <https://topolab.ai/ot/docs/references/>.

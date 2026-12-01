@@ -33,7 +33,7 @@ assert!(result.cost > 0.0);
 All matrices are dense, row-major `f64` slices: a cost between `n` sources and `m` targets has length `n * m`, with `C[i*m + j]`.
 Invalid input returns an `OtError`; the solvers do not panic on it.
 
-Documentation: the API reference at <https://docs.rs/topolab-ot>; getting started in Rust, with the Rust function for each function of the npm package, at <https://topolab.ai/ot/docs/rust/getting-started/>; the guides at <https://topolab.ai/ot/docs/>.
+Documentation: the API reference at <https://docs.rs/topolab-ot>; getting started in Rust at <https://topolab.ai/ot/docs/getting-started/?lang=rust>; the Rust items of each function of the npm package at <https://topolab.ai/ot/docs/api/?lang=rust>; the guides at <https://topolab.ai/ot/docs/?lang=rust>.
 
 ## Licence
 
