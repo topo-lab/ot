@@ -1,7 +1,7 @@
 # Docs content
 
-The pages of the topolab OT docs, rendered by this Starlight site (`docs-site/`) and nothing else. Files and
-folders whose name starts with `_` are not pages.
+The pages of the topolab OT docs, rendered by the Starlight site in `docs-site/` (`OT_DOCS_CONTENT` can point it
+at another folder) and nothing else. Files and folders whose name starts with `_` are not pages.
 
 - Frontmatter: `title` and `description`, and any other field of Starlight's (`tableOfContents`, for example).
   The page title is rendered from `title`; the body has no `#` heading.
@@ -60,7 +60,10 @@ Every `print(...)` line of a Python block ends in `  # <what it prints>`, every 
 
 ## Components
 
-`.mdx` pages may import `@ot-docs/RunExample` (the live example of Getting started) and Starlight's components.
+`.mdx` pages may import `@ot-docs/RunExample` (the live example of Getting started), the live figures,
+`@ot-docs/figures/<Name>Figure` (`docs-site/src/figures/`), placed as `<NameFigure client:visible />` next to the
+code of the function they show, and Starlight's components. A page that holds a component is `.mdx`; the others
+stay `.md`.
 
 ## Sidebar
 

@@ -3,6 +3,7 @@ title: Unbalanced OT
 description: sinkhornUnbalanced, entropic transport with KL penalties on the marginals instead of fixed marginals.
 ---
 
+import UnbalancedFigure from "@ot-docs/figures/UnbalancedFigure";
 import { Tabs, TabItem } from "@astrojs/starlight/components";
 
 `sinkhornUnbalanced(a, b, M, { reg, regM, maxIter, tol, epsilonScaling })` solves entropic transport in which the plan's marginals are penalised instead of fixed, so `a` and `b` may carry different total mass:
@@ -10,6 +11,8 @@ import { Tabs, TabItem } from "@astrojs/starlight/components";
 `min_P ⟨P, M⟩ + ε KL(P | a ⊗ b) + ρ KL(P1 | a) + ρ KL(Pᵀ1 | b)`
 
 with `ε = reg` and `ρ = regM` (POT's `reg_m`). `regM` sets how expensive it is to create or destroy mass rather than move it. The solver is the unbalanced scaling algorithm [@chizat-et-al-2018]: the balanced log-domain update damped by ρ / (ρ + ε), on the same stabilised kernel as `sinkhorn`, over-relaxed.
+
+<UnbalancedFigure client:visible />
 
 <Tabs syncKey="language">
 <TabItem label="JavaScript">

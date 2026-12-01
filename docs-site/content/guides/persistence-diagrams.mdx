@@ -3,9 +3,12 @@ title: Persistence-diagram distances
 description: Exact Wasserstein and bottleneck distances between two persistence diagrams of one homology dimension, with an optimal matching.
 ---
 
+import DiagramDistancesFigure from "@ot-docs/figures/DiagramDistancesFigure";
 import { Tabs, TabItem } from "@astrojs/starlight/components";
 
 `diagramWasserstein(D, E, { order, internalP })` and `diagramBottleneck(D, E)` compute exact distances between two persistence diagrams of one homology dimension, with an optimal matching. A point may be matched to another diagram's point or to the diagonal.
+
+<DiagramDistancesFigure client:visible />
 
 <Tabs syncKey="language">
 <TabItem label="JavaScript">

@@ -9,6 +9,10 @@ repository, so a change to the API and its documentation land together.
 - One page for three languages: the reader picks JavaScript, Python, Rust or all three in the header (or in a
   code block's tabs, or with `?lang=`), and every `<Tabs syncKey="language">` block shows it
   (`src/scripts/code-language.ts`, `src/plugins/remark-language-tabs.mjs`, `src/styles/code-language.css`).
+- `src/figures/`: the live figures the guides import (`@ot-docs/figures/<Name>Figure`). Each computes with the
+  package in the page; `LiveFigure.tsx` is the frame they share (auto-run switch, Hide/Show, compute button).
+  Each has unit tests of its helpers (`test/unit/`), an integration test against the package
+  (`test/integration/`) and a Cypress test (`cypress/e2e/figure-*.cy.ts`).
 - The API reference, `content/api/index.mdx`, is generated: `node scripts/api-reference.mjs` writes it from the
   installed package's declarations, `content/_reference/python.json` (`python/scripts/api_reference.py`, run with
   the Python package installed) and `content/_reference/rust.json` with the crate's source. The unit tests fail

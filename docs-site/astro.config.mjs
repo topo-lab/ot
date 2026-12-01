@@ -115,8 +115,9 @@ export default defineConfig({
     plugins: [tailwindcss(), liveExamples(CONTENT)],
     resolve: {
       alias: {
-        // The one component the content imports.
+        // The components the content imports: Getting started's example and the guides' live figures.
         "@ot-docs/RunExample": path.join(root, "src/components/RunExample.astro"),
+        "@ot-docs/figures": path.join(root, "src/figures"),
       },
     },
     optimizeDeps: { exclude: ["@topolab/ot"] },

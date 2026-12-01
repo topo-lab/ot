@@ -3,9 +3,13 @@ title: Entropic OT — Sinkhorn on CPU
 description: sinkhorn, sinkhornPlan and sinkhornDivergence in f64, with their options, stopping rule and convergence behaviour.
 ---
 
+import SinkhornFigure from "@ot-docs/figures/SinkhornFigure";
+import SinkhornDivergenceFigure from "@ot-docs/figures/SinkhornDivergenceFigure";
 import { Tabs, TabItem } from "@astrojs/starlight/components";
 
 `sinkhorn(a, b, M, options)` solves entropic optimal transport between the weights `a` (length n) and `b` (length m) for the cost matrix `M` (n × m), in f64. `a` and `b` need equal total mass (relative 1e-9); they need not sum to 1.
+
+<SinkhornFigure client:visible />
 
 <Tabs syncKey="language">
 <TabItem label="JavaScript">
@@ -120,6 +124,8 @@ print(P.shape)  # (3, 3)
 `S_ε(α, β) = OT_ε(α, β) − ½ OT_ε(α, α) − ½ OT_ε(β, β)`
 
 from the cost matrices between the supports of `a` and `b` (`MXY`, n × m), of `a` with itself (`MXX`, n × n) and of `b` with itself (`MYY`, m × m). Each `OT_ε` is the transport cost `⟨P, C⟩` of the entropic plan (not the entropic dual), matching POT's `sinkhorn2`.
+
+<SinkhornDivergenceFigure client:visible />
 
 <Tabs syncKey="language">
 <TabItem label="JavaScript">

@@ -3,6 +3,7 @@ title: Gromov–Wasserstein (experimental)
 description: Entropic Gromov–Wasserstein between two spaces given by symmetric structure matrices with no shared embedding, in POT's argument order.
 ---
 
+import GromovFigure from "@ot-docs/figures/GromovFigure";
 import { Tabs, TabItem } from "@astrojs/starlight/components";
 
 :::caution[Experimental]
@@ -14,6 +15,8 @@ import { Tabs, TabItem } from "@astrojs/starlight/components";
 `Σ_ijkl (C1_ik − C2_jl)² P_ij P_kl`
 
 over couplings `P` of `a` and `b` [@mémoli-2011], by a projected-gradient scheme [@peyré-cuturi-and-solomon-2016]: each outer step solves an entropic OT problem whose cost is the gradient of the objective, computed with two matrix products instead of O(n²m²) work.
+
+<GromovFigure client:visible />
 
 <Tabs syncKey="language">
 <TabItem label="JavaScript">
