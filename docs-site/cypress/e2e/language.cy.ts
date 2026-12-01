@@ -1,4 +1,4 @@
-// The code language (src/scripts/code-language.ts): the header's select and a block's tabs switch it, All shows
+// The code language (src/scripts/code-language.ts): the header's language switch and a block's tabs switch it, All shows
 // every panel stacked and labelled, the choice outlives the page and the visit, `?lang=` sets it, a block without
 // the chosen language shows its JavaScript under a note, and the moved pages land in their language.
 
@@ -13,7 +13,18 @@ const visitWith = (url: string, lang: string | null = null) =>
     },
   });
 
-const select = () => cy.get("header code-language-select select").filter(":visible");
+/** The header's language switch (the viewport is 1440 wide: the switch is in the header). */
+const switchButton = () => cy.get("header .lang-switch__button");
+/** Chooses a language (javascript, python, rust, all) with the header's switch. */
+const choose = (lang: string) => {
+  switchButton().click();
+  cy.get(`header [data-lang-option="${lang}"]`).click();
+};
+/** The language the switch shows: its menu's checked item and its button's text. */
+const shows = (lang: string) => {
+  cy.get(`header [data-lang-option="${lang}"]`).should("have.attr", "aria-checked", "true");
+  cy.get(`header [data-lang-current="${lang}"]`).should("be.visible");
+};
 const blocks = () => cy.get('.sl-markdown-content starlight-tabs[data-sync-key="language"]');
 /** The visible panels of the first language block, by their tab's label. */
 const shownPanels = (index = 0) =>
@@ -28,12 +39,12 @@ const shownPanels = (index = 0) =>
 describe("the code language", () => {
   beforeEach(() => cy.viewport(1440, 900));
 
-  it("is JavaScript on a first visit, and the header's select switches every block", () => {
+  it("is JavaScript on a first visit, and the header's switch changes every block", () => {
     visitWith("/getting-started/");
     cy.document().its("documentElement.dataset.lang").should("eq", "javascript");
-    select().should("have.value", "javascript");
+    shows("javascript");
     shownPanels().should("deep.equal", ["JavaScript"]);
-    select().select("python");
+    choose("python");
     cy.document().its("documentElement.dataset.lang").should("eq", "python");
     blocks().each(($block) => {
       cy.wrap($block).find('[role="tab"][aria-selected="true"]').should("have.text", "Python");
@@ -47,7 +58,7 @@ describe("the code language", () => {
     visitWith("/guides/exact-ot/");
     blocks().first().contains('[role="tab"]', "Python").click();
     cy.document().its("documentElement.dataset.lang").should("eq", "python");
-    select().should("have.value", "python");
+    shows("python");
     blocks().first().find('[role="tab"][aria-selected="true"]').should("have.text", "Python").trigger("keydown", { key: "ArrowRight" });
     blocks().first().find('[role="tab"][aria-selected="true"]').should("have.text", "Rust").and("be.focused");
     cy.document().its("documentElement.dataset.lang").should("eq", "rust");
@@ -56,7 +67,7 @@ describe("the code language", () => {
 
   it("shows every panel of a block, stacked and labelled, for All languages, and folds them again", () => {
     visitWith("/guides/one-d-and-sliced/");
-    select().select("all");
+    choose("all");
     blocks().first().find(".tablist-wrapper").should("not.be.visible");
     shownPanels().should("deep.equal", ["JavaScript", "Python", "Rust"]);
     blocks()
@@ -65,7 +76,7 @@ describe("the code language", () => {
       .should(($labels) => expect([...$labels].map((l) => l.textContent)).to.deep.equal(["JavaScript", "Python", "Rust"]));
     blocks().first().find(".language-label").each(($label) => cy.wrap($label).should("be.visible"));
     cy.screenshot("language-all-one-d", { capture: "viewport", overwrite: true });
-    select().select("rust");
+    choose("rust");
     blocks().first().find(".tablist-wrapper").should("be.visible");
     shownPanels().should("deep.equal", ["Rust"]);
     blocks().first().find(".language-label").should("not.be.visible");
@@ -73,10 +84,10 @@ describe("the code language", () => {
 
   it("is remembered across pages and visits, before the first paint", () => {
     visitWith("/guides/sinkhorn-cpu/");
-    select().select("python");
+    choose("python");
     cy.visit("/guides/unbalanced/");
     cy.document().its("documentElement.dataset.lang").should("eq", "python");
-    select().should("have.value", "python");
+    shows("python");
     shownPanels().should("deep.equal", ["Python"]);
     // A new visit: the attribute and the open panel are there when the page's HTML has been parsed, before any module runs.
     cy.request("/guides/unbalanced/").its("body").should("include", "topolab-docs:language");
@@ -87,12 +98,12 @@ describe("the code language", () => {
   it("is set by ?lang=, which it then remembers", () => {
     visitWith("/getting-started/?lang=rust", "python");
     cy.document().its("documentElement.dataset.lang").should("eq", "rust");
-    select().should("have.value", "rust");
+    shows("rust");
     shownPanels().should("deep.equal", ["Rust"]);
     cy.contains("h3", "Error type").should("be.visible");
     cy.window().then((win) => expect(win.localStorage.getItem(KEY)).to.eq("rust"));
     // A change of language keeps the query in step.
-    select().select("python");
+    choose("python");
     cy.location("search").should("eq", "?lang=python");
   });
 
@@ -123,7 +134,7 @@ describe("the code language", () => {
     cy.get('starlight-toc a[href="#names-and-options"]').should("be.visible");
     cy.get('starlight-toc a[href="#loading-the-module"]').should("not.be.visible");
     cy.get('starlight-toc a[href="#error-type"]').should("not.be.visible");
-    select().select("all");
+    choose("all");
     cy.get('starlight-toc a[href="#loading-the-module"]').should("be.visible");
     cy.get('starlight-toc a[href="#error-type"]').should("be.visible");
   });
@@ -134,14 +145,18 @@ describe("the code language", () => {
     cy.get(".lang-table").first().find("th").filter(":visible").first().should("have.text", "Python");
     cy.contains(".lang-table td", "max_iter=10000").should("be.visible");
     cy.contains(".lang-table td", "opts.maxIter = 10000").should("not.be.visible");
-    select().select("all");
+    choose("all");
     cy.get(".lang-table").first().find("th").filter(":visible").should("have.length", 4);
   });
 
-  it("is a labelled control that the keyboard reaches", () => {
+  it("is a named control that the keyboard reaches and works", () => {
     visitWith("/");
-    select().should("have.attr", "autocomplete", "off").parent("label").should("contain.text", "Code language");
-    select().focus().should("be.focused");
+    switchButton().should("have.attr", "aria-haspopup", "menu").invoke("prop", "innerText").should("contain", "JavaScript");
+    switchButton().focus().should("be.focused").trigger("keydown", { key: "ArrowDown" });
+    cy.focused().should("have.attr", "data-lang-option", "javascript").trigger("keydown", { key: "ArrowDown" });
+    cy.focused().should("have.attr", "data-lang-option", "python").click();
+    cy.document().its("documentElement.dataset.lang").should("eq", "python");
+    switchButton().should("be.focused").and("have.attr", "aria-expanded", "false");
   });
 });
 
@@ -155,7 +170,7 @@ describe("the moved pages", () => {
     cy.get("#memory").should("be.visible");
     visitWith("/rust/getting-started/");
     cy.location("search").should("eq", "?lang=rust");
-    select().should("have.value", "rust");
+    shows("rust");
   });
 
   it("land on the entry of the one API reference", () => {
@@ -176,7 +191,8 @@ describe("the language choice at phone width", () => {
     cy.viewport(390, 844);
     visitWith("/api/");
     cy.get("button.sl-menu-button").click();
-    cy.get("#starlight__sidebar code-language-select select").scrollIntoView().should("be.visible").select("all");
+    cy.get("#starlight__sidebar .lang-switch__button").scrollIntoView().should("be.visible").click();
+    cy.get('#starlight__sidebar [data-lang-option="all"]').click();
     cy.document().its("documentElement.dataset.lang").should("eq", "all");
     cy.get("button.sl-menu-button").click();
     for (const page of ["/api/", "/getting-started/", "/guides/one-d-and-sliced/"]) {

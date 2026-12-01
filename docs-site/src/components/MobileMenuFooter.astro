@@ -1,0 +1,43 @@
+---
+/**
+ * The end of the mobile menu: the language switch and the theme switch, each on a labelled row. On a wide
+ * screen they are in the header (HeaderControls.astro) and this part of the menu is not shown.
+ */
+import LanguageSwitch from "./LanguageSwitch.astro";
+import ThemeToggle from "./ThemeToggle.astro";
+---
+
+<div class="menu-preferences">
+  <div class="row">
+    <span class="label">Language</span>
+    <LanguageSwitch id="menu-lang" placement="above" />
+  </div>
+  <div class="row">
+    <span class="label">Theme</span>
+    <ThemeToggle />
+  </div>
+</div>
+
+<style>
+  .menu-preferences {
+    display: grid;
+    gap: 0.25rem;
+    margin-top: 1rem;
+    padding: 0.75rem 0 1rem;
+    border-top: 0.5px solid var(--border);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 2.75rem;
+  }
+  .label {
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+</style>

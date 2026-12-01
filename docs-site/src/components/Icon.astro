@@ -1,0 +1,11 @@
+---
+/** One of the site's icons (icons.ts), inline and decorative: the control it sits in carries the name. */
+import { iconSvg, type IconName } from "./icons";
+interface Props {
+  name: IconName;
+  class?: string;
+}
+const { name, class: className } = Astro.props;
+---
+
+<Fragment set:html={iconSvg(name, className)} />

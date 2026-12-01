@@ -6,9 +6,32 @@ repository, so a change to the API and its documentation land together.
 - `content/`: the pages (`nav.json` is the sidebar; `content/_CONVENTIONS.md` says how a page is written);
   `src/integrations/shared-content.mjs` copies them into `src/content/docs/` at build and dev time
   (git-ignored), so edit `content/`, never the copy. The Changelog page is the repository's `CHANGELOG.md`.
-- One page for three languages: the reader picks JavaScript, Python, Rust or all three in the header (or in a
-  code block's tabs, or with `?lang=`), and every `<Tabs syncKey="language">` block shows it
-  (`src/scripts/code-language.ts`, `src/plugins/remark-language-tabs.mjs`, `src/styles/code-language.css`).
+- One page for three languages: the reader picks JavaScript, Python, Rust or All with the language switch in the
+  header (or in a code block's tabs, or with `?lang=`), and every `<Tabs syncKey="language">` block shows it
+  (`src/scripts/code-language.ts`, `src/plugins/remark-language-tabs.mjs`, `src/styles/code-language.css`). The
+  choice is kept in localStorage `topolab-docs:language`.
+- The header and the theme, the same components under the same file names as the TDA docs (tda repository,
+  `docs-site/`), so a change is copied across: the right of the header, after search, holds the language switch
+  then the theme switch (`src/components/HeaderControls.astro`, in Starlight's ThemeSelect slot); on a phone both are
+  in the mobile menu, labelled (`MobileMenuFooter.astro`). `LanguageSwitch.astro` is a menu button
+  (`src/scripts/language-switch.ts` opens it and asks for the choice with the `topolab-docs:language` event, which
+  `code-language.ts` answers). `ThemeToggle.astro` is web-ui's ThemeToggle (v0.4.5): Moon in the light theme, Sun
+  in the dark, named for what pressing it does. The theme is localStorage `topolab-theme` (the key every topolab
+  site uses; absent = the system setting), put on `<html>` as topolab.css's `dark` class (and Starlight's
+  `data-theme`) before the first paint by `ThemeProvider.astro`, and kept current, with the system and other tabs,
+  by `src/scripts/theme.ts`. The dark theme is topolab.css's `.dark` (web-ui v0.4.5, byte for byte): the Radix dark
+  scales on the night ground (#111113); the figures read the theme's variables.
+- Icons, inlined from `src/components/icons.ts` (`Icon.astro`) in `currentColor`, `aria-hidden`, with no request:
+  JavaScript, Python and Rust from Simple Icons 16.37.0 (CC0-1.0, npm `simple-icons`, `icons/<name>.svg`); All
+  (layers), check, chevron, moon and sun from Lucide 1.46.0 (ISC). `MarkdownContent.astro` puts the language's icon
+  before each language tab's name and each `.language-label`.
+- Every page as Markdown at its path with `.md` for the trailing slash (`src/pages/[...slug].md.ts`): the title, then
+  the source without MDX imports, comments and components, each tab's code under its language in bold. The page title
+  (`src/components/PageTitle.astro`, the same file as the TDA docs) shows the sidebar group, then Copy page (which
+  copies it) and Markdown (which opens it).
+- Code blocks, their run bars and outputs sit on the `--code-*` surface of `src/styles/global.css` (Radix slate: light
+  in the light theme, night in the dark), and Expressive Code draws github-light-default or github-dark-default on it
+  by Starlight's `data-theme`.
 - `src/figures/`: the live figures the guides import (`@ot-docs/figures/<Name>Figure`). Each computes with the
   package in the page; `LiveFigure.tsx` is the frame they share (auto-run switch, Hide/Show, compute button).
   Each has unit tests of its helpers (`test/unit/`), an integration test against the package

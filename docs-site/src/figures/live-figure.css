@@ -227,8 +227,9 @@
   color: var(--foreground);
   font-variant-numeric: tabular-nums;
 }
+/* The red's text step: chart-3 (red-9) is under 4.5:1 at this size, on both grounds. */
 .ot-fig__bad {
-  color: var(--chart-3) !important;
+  color: var(--red-11) !important;
 }
 
 /* Legend. */
@@ -328,6 +329,8 @@
   border-width: 1.5px;
   background: color-mix(in oklab, var(--kicker) 12%, transparent);
   font-weight: 500;
+  /* The kicker on this tint is under 4.5:1; the accent text keeps it, in both themes. */
+  color: var(--accent-foreground);
 }
 .ot-fig__slider {
   display: grid;

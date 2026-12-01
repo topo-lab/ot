@@ -15,7 +15,7 @@
  *
  * What this file carries: the two faces (Space Grotesk Variable, IBM Plex
  * Mono), the dark variant, the shadcn semantic variables on the cold ground, the
- * homology hues, night, radius, the flat base layer,
+ * homology hues, night, the lit network's two schemes, radius, the flat base layer,
  * and the rules the chrome components rely on (.section-kicker, .brand-mark,
  * .skip-link, .num). Product hues stay in the product's own stylesheet; there
  * is an example at the end. src/brand/brand.json mirrors the values for
@@ -45,6 +45,30 @@
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
+/*
+ * Metric-matched local fallbacks, from each face's OS/2 table (xAvgCharWidth,
+ * typo ascent/descent, line gap; unitsPerEm) against Arial and Courier New.
+ * size-adjust matches average character width; the overrides copy the web
+ * font's line box onto that adjusted em square so swap does not reflow.
+ * Variable faces use the file's default instance (Space Grotesk Light).
+ */
+@font-face {
+  font-family: "Space Grotesk Fallback";
+  src: local("Arial");
+  size-adjust: 126.64%;
+  ascent-override: 77.7%;
+  descent-override: 23.06%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "IBM Plex Mono Fallback";
+  src: local("Courier New");
+  size-adjust: 99.98%;
+  ascent-override: 102.52%;
+  descent-override: 27.5%;
+  line-gap-override: 0%;
+}
+
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -52,9 +76,9 @@
  * resolve through var() and a scoped theme (instrument.css) can swap them.
  */
 @theme {
-  --font-sans: "Space Grotesk Variable", ui-sans-serif, sans-serif;
-  --font-display: "Space Grotesk Variable", ui-sans-serif, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-sans: "Space Grotesk Variable", "Space Grotesk Fallback", ui-sans-serif, sans-serif;
+  --font-display: "Space Grotesk Variable", "Space Grotesk Fallback", ui-sans-serif, sans-serif;
+  --font-mono: "IBM Plex Mono", "IBM Plex Mono Fallback", ui-monospace, monospace;
   --font-heading: var(--font-display);
 
   /*
@@ -136,6 +160,11 @@
   --color-night-line: var(--night-line);
   --color-night-text: var(--night-text);
   --color-night-muted: var(--night-muted);
+  --color-network-ground: var(--network-ground);
+  --color-network-point: var(--network-point);
+  --color-network-point-loose: var(--network-point-loose);
+  --color-network-edge: var(--network-edge);
+  --color-network-edge-long: var(--network-edge-long);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -209,8 +238,22 @@
    * keeps 4.5:1 on night and on night-surface and still sits 3:1 below night-text.
    */
   --night-dim: #80838d;
+  /*
+   * The lit network: the torus of points and edges on topolab.ai's first screen. It has two schemes, one
+   * per theme. Here, on a light ground, it is Porcelain: sky-blue points on a pale blue-white ground,
+   * edges in the logo's slate. Under .dark it is Night (below): gold points on night, blue edges.
+   * A point runs from --network-point where points sit tight to --network-point-loose where they sit
+   * apart; an edge from --network-edge (short) to --network-edge-long (a long chord).
+   * brand.json's "network" lists both schemes for the WebGL renderer.
+   */
+  --network-ground: #f4f8fc;
+  --network-point: #28ccf5;
+  --network-point-loose: #1cb9ea;
+  --network-edge: #6683a2;
+  --network-edge-long: #56708f;
   --radius: 0.25rem;
   --border-width: 0.5px;
+  color-scheme: light;
 }
 
 @layer base {
@@ -237,10 +280,18 @@
   }
   /*
    * A keyboard focus that shows: the 50% ring above is about 1.5:1 on the ground, too faint to find.
-   * Components that draw their own ring (outline-none plus ring-*) keep it; utilities win over this layer.
+   * Components that draw their own ring (outline-hidden plus ring-*) keep it; utilities win over this layer.
    */
   :focus-visible {
     outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Unlayered so it wins over outline-style: none. Forced colors removes box-shadow rings. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid CanvasText;
     outline-offset: 2px;
   }
 }
@@ -313,6 +364,25 @@
 .brand-mark--stacked .brand-mark__art {
   height: 3.6em;
 }
+/*
+ * tone="auto": the paper and the reversed file are both in the page and the theme shows one, paper on a
+ * light ground and reversed under .dark.
+ */
+.light {
+  --brand-mark-paper: block;
+  --brand-mark-reversed: none;
+}
+.dark {
+  --brand-mark-paper: none;
+  --brand-mark-reversed: block;
+}
+/* Read from the nearest theme scope, so a light scope in a dark page (or the reverse, at any depth) is right. */
+.brand-mark--auto .brand-mark__art--paper {
+  display: var(--brand-mark-paper, block);
+}
+.brand-mark--auto .brand-mark__art--reversed {
+  display: var(--brand-mark-reversed, none);
+}
 
 /*
  * The first keyboard stop. Visually hidden but present for assistive tech;
@@ -369,6 +439,15 @@
   --sidebar-foreground: var(--slate-12);
   --link-muted: var(--night-dim);
   --link-accent: var(--night-dim);
+  /*
+   * The lit network's Night scheme. The points are blackbody colours, 4200 K where they sit tight to
+   * 2300 K where they sit apart; the edges are oklch(0.7 0.105 255) and oklch(0.62 0.1 278) in sRGB.
+   */
+  --network-ground: var(--night);
+  --network-point: #ffd3af;
+  --network-point-loose: #ff9732;
+  --network-edge: #71a1df;
+  --network-edge-long: #7880c2;
 }
 .light {
   color-scheme: light;

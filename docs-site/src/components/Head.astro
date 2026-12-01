@@ -27,7 +27,8 @@ applyShareHead(Astro.locals.starlightRoute.head, id, title);
 const concept = title.replace(/\s*\([^)]*\)$/, "");
 ---
 
-<meta name="color-scheme" content="light" />
+<meta name="color-scheme" content="light dark" />
+<!-- The ground of the theme; ThemeProvider.astro and src/scripts/theme.ts set the dark one. -->
 <meta name="theme-color" content="#fcfcfd" />
 <meta name="text-scale" content="scale" />
 <link rel="preload" href={grotesk} as="font" type="font/woff2" crossorigin />
@@ -53,4 +54,5 @@ const concept = title.replace(/\s*\([^)]*\)$/, "");
   import "../scripts/popover-menu.js";
   import "../scripts/scrollable-tables.js";
   import "../scripts/live-examples.ts";
+  import "../scripts/code-language.ts";
 </script>

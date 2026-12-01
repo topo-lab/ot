@@ -91,3 +91,19 @@ html[data-lang="rust"] :is(starlight-toc, mobile-starlight-toc) li[data-lang]:no
   font-size: var(--text-label);
   color: var(--sl-color-gray-3);
 }
+
+/* The language's icon before a language tab's name and a label's (MarkdownContent.astro), in the text's colour. */
+.lang-icon {
+  flex: none;
+}
+.language-label .lang-icon {
+  display: inline-block;
+  margin-inline-end: 0.45em;
+  vertical-align: -0.125em;
+}
+/* On a phone the three tabs, each with its icon, fit the column. */
+@media (max-width: 40rem) {
+  starlight-tabs[data-sync-key="language"] .tab > [role="tab"] {
+    padding-inline: 0.75rem;
+  }
+}

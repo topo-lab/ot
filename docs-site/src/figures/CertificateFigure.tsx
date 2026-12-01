@@ -46,7 +46,7 @@ const STRINGS = {
   crossing: (d: string) => `δ = ${d}`,
   xAxis: "δ",
   legendDot: "plan entry, area = mass",
-  legendCell: "darker cell = larger M − u − v",
+  legendCell: "more opaque cell = larger M − u − v",
   legendCycle: "2-cycle: −δ, +δ",
   legendCurve: "G + V",
   legendBound: "tol·S",

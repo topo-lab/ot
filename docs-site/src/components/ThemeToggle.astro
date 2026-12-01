@@ -1,0 +1,60 @@
+---
+/**
+ * The switch between the light and the dark theme, as web-ui's ThemeToggle (v0.4.5): one icon button, Moon in
+ * the light theme and Sun in the dark, named for what pressing it does. src/scripts/theme.ts makes it work;
+ * ThemeProvider.astro applies the theme before the first paint. The icon shown follows the `dark` class, so it
+ * is right before the script runs. The same file is in the OT docs.
+ */
+import Icon from "./Icon.astro";
+---
+
+<button
+  type="button"
+  class="theme-toggle"
+  data-theme-toggle
+  aria-label="Switch to dark theme"
+  title="Switch to dark theme"
+>
+  <Icon name="moon" class="theme-toggle__moon" />
+  <Icon name="sun" class="theme-toggle__sun" />
+</button>
+
+<script>
+  import "../scripts/theme.ts";
+</script>
+
+<style>
+  .theme-toggle {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--link-muted);
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  .theme-toggle:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+  .theme-toggle:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  @media (pointer: coarse) {
+    .theme-toggle {
+      width: 2.75rem;
+      height: 2.75rem;
+    }
+  }
+  :global(.dark) .theme-toggle :global(.theme-toggle__moon),
+  :global(:root:not(.dark)) .theme-toggle :global(.theme-toggle__sun) {
+    display: none;
+  }
+</style>

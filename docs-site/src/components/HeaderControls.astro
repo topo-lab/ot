@@ -1,0 +1,22 @@
+---
+/**
+ * The right of the header on a wide screen, after search: the language switch, then the theme switch. It takes
+ * the place of Starlight's theme select (astro.config.mjs: components.ThemeSelect), which the header shows from
+ * 50rem up. On a phone both are in the mobile menu (MobileMenuFooter.astro).
+ */
+import LanguageSwitch from "./LanguageSwitch.astro";
+import ThemeToggle from "./ThemeToggle.astro";
+---
+
+<div class="header-controls">
+  <LanguageSwitch id="header-lang" />
+  <ThemeToggle />
+</div>
+
+<style>
+  .header-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+</style>

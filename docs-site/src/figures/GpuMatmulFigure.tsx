@@ -29,7 +29,7 @@ const STRINGS = {
   ids: "GpuMatmul · GpuMatrix",
   labels: { idle: "Multiply", running: "Multiplying…", done: "Multiply again" },
   title: (n: number) => `C = A · B, ${n} × ${n}`,
-  label: (n: number) => `Heatmap of the ${n} × ${n} product C = A · B from multiply, darker for larger entries.`,
+  label: (n: number) => `Heatmap of the ${n} × ${n} product C = A · B from multiply, in the text colour, more opaque for larger entries.`,
   notComputed: "The product appears after computation.",
   noGpu:
     "This browser has no WebGPU, and the npm package has no CPU counterpart of GpuMatmul (create() needs a device), so this figure computes nothing.",
@@ -109,8 +109,25 @@ function foregroundRgb(el: HTMLElement): [number, number, number] {
   return [d[0]!, d[1]!, d[2]!];
 }
 
+/**
+ * The page's theme, live: the `dark` class on <html> (ThemeProvider.astro, src/scripts/theme.ts). The heatmap is
+ * painted in --foreground, so it is painted again when the theme changes.
+ */
+function useDarkTheme(): boolean {
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    const root = document.documentElement;
+    setDark(root.classList.contains("dark"));
+    const observer = new MutationObserver(() => setDark(root.classList.contains("dark")));
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+  return dark;
+}
+
 function Heatmap({ C, n }: { C: Float32Array; n: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const dark = useDarkTheme();
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
@@ -127,7 +144,7 @@ function Heatmap({ C, n }: { C: Float32Array; n: number }) {
       img.data[4 * i + 3] = Math.round(255 * shade(C[i]!, lo, hi));
     }
     ctx.putImageData(img, 0, 0);
-  }, [C, n]);
+  }, [C, n, dark]);
   return <canvas ref={ref} className="ot-mm__heatmap" role="img" aria-label={STRINGS.label(n)} data-testid="gpu-matmul-heatmap" />;
 }
 

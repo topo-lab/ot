@@ -51,7 +51,7 @@ const STRINGS = {
   legendSource: "source, area = weight",
   legendTarget: "target",
   legendFlow: "plan entry, width = mass",
-  legendCell: "darker cell = higher cost",
+  legendCell: "more opaque cell = higher cost",
   tableSummary: "Plan entries",
   tableCaption: "The entries of emd's support: source, target, mass moved and its cost M_ij.",
   colSource: "Source",
