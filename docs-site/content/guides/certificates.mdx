@@ -3,6 +3,8 @@ title: Certificates (emdVerify)
 description: What emdVerify checks about an exact transport plan, what it certifies, and how it reports a violation.
 ---
 
+import CertificateFigure from "@ot-docs/figures/CertificateFigure";
+
 `emdVerify(a, b, M, result, { tol })` checks the LP-duality certificate of an exact transport result: that the plan is feasible, that it and the dual potentials satisfy complementary slackness, and that the potentials are dual feasible, with tolerances scaled by the costs the plan moves. It runs a check in the Rust core that is separate from the solver's code, and returns `{ ok, reason }`.
 
 ```js
@@ -72,6 +74,8 @@ the certificate holds when, in this order:
 5. `G + V ≤ tol·S`.
 
 `reason` names the first condition that fails, and is `""` when `ok` is true.
+
+<CertificateFigure client:visible />
 
 ## What it certifies
 
