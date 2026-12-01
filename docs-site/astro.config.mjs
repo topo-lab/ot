@@ -57,12 +57,13 @@ export default defineConfig({
         "Documentation of topolab OT: optimal transport in the browser, Web Workers and Node.js, from a Rust core compiled to WebAssembly.",
       favicon: "/favicon.svg",
       /**
-       * Search ranks a title match through the concept and symbol fields Head.astro writes, not through
-       * Pagefind's title field (which favours a camelCase API title over the guide of the same name).
-       * Measured on the built index (10 queries per site): concept queries list the guide first, exact
-       * symbol queries the API page; the other weights stay at Starlight's defaults.
+       * Search ranks a title match through the concept field Head.astro writes, not through Pagefind's title
+       * field (which favours a camelCase API title over the guide of the same name). The API reference is one
+       * long page; pageLength 0.25 (Starlight's default 0.75) lets a name that is one of its headings rank it
+       * first. Measured on the built index (12 queries): concept queries list the guide first,
+       * sinkhornDivergence the API reference, emdVerify its guide and then the reference.
        */
-      pagefind: { ranking: { metaWeights: { title: 0, concept: 10, symbol: 5 } } },
+      pagefind: { ranking: { metaWeights: { title: 0, concept: 10 }, pageLength: 0.25 } },
       components: {
         Head: "./src/components/Head.astro",
         LanguageSelect: "./src/components/LanguageSelect.astro",

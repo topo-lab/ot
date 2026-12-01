@@ -322,7 +322,7 @@ function firstResult(query: string, href: RegExp) {
 }
 
 describe("search ranking", () => {
-  it("lists the guide first for a concept and the API page first for a symbol", () => {
+  it("lists the guide first for a concept and the API reference first for a name without a guide of its own", () => {
     cy.visit("/");
     cy.get("button[data-open-modal]").filter(":visible").first().click();
     firstResult("sinkhorn", /\/ot\/docs\/guides\/sinkhorn-cpu\/$/);
@@ -332,7 +332,14 @@ describe("search ranking", () => {
     );
     firstResult("barycenter", /\/ot\/docs\/guides\/barycenters\/$/);
     firstResult("sinkhornDivergence", /\/ot\/docs\/api\/(#sinkhorndivergence)?$/);
-    firstResult("emdVerify", /\/ot\/docs\/api\/(#emdverify)?$/);
+    // A function with a guide of its own: the guide, then the reference.
+    firstResult("emdVerify", /\/ot\/docs\/guides\/certificates\/$/);
+    cy.get("dialog[open] .pagefind-ui__result")
+      .eq(1)
+      .find(".pagefind-ui__result-link")
+      .first()
+      .should("have.attr", "href")
+      .and("match", /\/ot\/docs\/api\/(#emdverify)?$/);
     // The ranking fields are not listed under the results.
     cy.get("dialog[open] .pagefind-ui__result-tag").should("not.be.visible");
   });
