@@ -274,13 +274,26 @@ body:has(#starlight__sidebar:is(:popover-open, .\:popover-open)) {
   display: none;
 }
 
+/*
+ * The code surface: code blocks, their run bars and what they print. Light on the light ground and night on the dark
+ * one (no dark box on a light page): Radix slate, whose dark scale holds the night values (slate-2 #18191b, slate-6
+ * #363a3f, slate-11 #b0b4ba, slate-12 #edeef0). Expressive Code draws github-light-default or github-dark-default on
+ * it, by Starlight's data-theme (astro.config.mjs). The TDA docs use the same surface.
+ */
+:root {
+  --code-bg: var(--slate-2);
+  --code-surface: var(--slate-3);
+  --code-line: var(--slate-6);
+  --code-text: var(--slate-12);
+  --code-muted: var(--slate-11);
+}
+
 /* Runnable code blocks (src/scripts/live-examples.ts): a bar under the block, then what it printed. */
 .live-ex {
   margin-top: 0 !important;
-  border: 0.5px solid var(--night-line);
+  border: 0.5px solid var(--code-line);
   border-top: 0;
-  color-scheme: dark;
-  background: var(--night-surface);
+  background: var(--code-surface);
   font-family: var(--font-mono);
   font-size: var(--text-label);
 }
@@ -291,15 +304,15 @@ body:has(#starlight__sidebar:is(:popover-open, .\:popover-open)) {
   gap: 0.25rem 0.75rem;
   padding: 0.25rem 0.5rem;
   min-height: 2.75rem;
-  color: var(--night-muted);
+  color: var(--code-muted);
 }
 .live-ex__run {
   min-height: 2rem;
   padding: 0 0.75rem;
-  border: 0.5px solid var(--night-line);
+  border: 0.5px solid var(--code-line);
   border-radius: var(--radius);
   background: transparent;
-  color: var(--night-text);
+  color: var(--code-text);
   font: inherit;
   cursor: pointer;
 }
@@ -308,7 +321,7 @@ body:has(#starlight__sidebar:is(:popover-open, .\:popover-open)) {
   font-size: 0.75em;
 }
 .live-ex__run:hover {
-  border-color: var(--night-muted);
+  border-color: var(--code-muted);
 }
 .live-ex__run:focus-visible {
   outline: 2px solid var(--ring);
@@ -334,7 +347,7 @@ body:has(#starlight__sidebar:is(:popover-open, .\:popover-open)) {
   border: 0;
   border-radius: var(--radius);
   background: transparent;
-  color: var(--night-muted);
+  color: var(--code-muted);
   font: inherit;
   cursor: pointer;
   transition:
@@ -345,8 +358,8 @@ body:has(#starlight__sidebar:is(:popover-open, .\:popover-open)) {
   display: none;
 }
 .live-ex__toggle:hover {
-  background: color-mix(in oklab, var(--night-text) 10%, transparent);
-  color: var(--night-text);
+  background: color-mix(in oklab, var(--code-text) 10%, transparent);
+  color: var(--code-text);
 }
 .live-ex__toggle:focus-visible {
   outline: 2px solid var(--ring);
@@ -356,9 +369,9 @@ body:has(#starlight__sidebar:is(:popover-open, .\:popover-open)) {
   margin: 0 !important;
   padding: 0.75rem 1rem !important;
   border: 0 !important;
-  border-top: 0.5px solid var(--night-line) !important;
-  background: var(--night) !important;
-  color: var(--night-text) !important;
+  border-top: 0.5px solid var(--code-line) !important;
+  background: var(--code-bg) !important;
+  color: var(--code-text) !important;
   font-family: var(--font-mono);
   font-size: var(--text-label);
   line-height: 1.9;

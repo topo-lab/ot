@@ -1,4 +1,8 @@
-/* Global auto-run switch shared by live figures (AutoRunSwitch.tsx) and code blocks (live-examples.ts). Theme variables only. */
+/*
+ * Global auto-run switch shared by live figures (AutoRunSwitch.tsx) and code blocks (live-examples.ts). Theme variables
+ * only. The --dark variant sits on the code bars, which are night only in the dark theme: in the light theme it is the
+ * plain switch.
+ */
 .auto-run-switch {
   position: relative;
   display: inline-flex;
@@ -19,7 +23,7 @@
   background: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 
-.auto-run-switch--dark:hover {
+.dark .auto-run-switch--dark:hover {
   background: color-mix(in oklab, var(--night-text) 10%, transparent);
 }
 
@@ -42,11 +46,11 @@
   background: color-mix(in oklab, var(--kicker) 45%, var(--background));
 }
 
-.auto-run-switch--dark .auto-run-switch__track {
+.dark .auto-run-switch--dark .auto-run-switch__track {
   background: var(--night-line);
 }
 
-.auto-run-switch--dark[aria-checked="true"] .auto-run-switch__track {
+.dark .auto-run-switch--dark[aria-checked="true"] .auto-run-switch__track {
   background: color-mix(in oklab, var(--ring) 55%, var(--night));
 }
 
@@ -76,7 +80,7 @@
   transform: translate(12px, -50%);
 }
 
-.auto-run-switch--dark .auto-run-switch__knob {
+.dark .auto-run-switch--dark .auto-run-switch__knob {
   background: var(--night);
   color: var(--night-muted);
   box-shadow:
@@ -84,7 +88,7 @@
     0 0 0 1px var(--night-line);
 }
 
-.auto-run-switch--dark[aria-checked="true"] .auto-run-switch__knob {
+.dark .auto-run-switch--dark[aria-checked="true"] .auto-run-switch__knob {
   color: var(--night-text);
   box-shadow:
     0 1px 3px color-mix(in oklab, var(--night) 70%, transparent),

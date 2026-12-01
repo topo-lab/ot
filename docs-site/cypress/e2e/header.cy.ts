@@ -1,8 +1,8 @@
 /// <reference types="cypress" />
 /**
  * The header's language and theme switches (HeaderControls.astro, MobileMenuFooter.astro, LanguageSwitch.astro,
- * ThemeToggle.astro, ThemeProvider.astro, src/scripts/theme.ts) and the icons of the code tabs, as in the TDA
- * docs (whose copy of this file also tests the page actions, which these docs do not have).
+ * ThemeToggle.astro, ThemeProvider.astro, src/scripts/theme.ts), the icons of the code tabs and of the page
+ * actions, and the code blocks in each theme, as in the TDA docs.
  */
 
 /** The channels of a computed colour, 0 to 1, whether the browser writes it as rgb() or color(display-p3 …). */
@@ -127,6 +127,27 @@ describe("the icons", () => {
       expect(svg.getAttribute("fill")).to.eq("currentColor");
     });
   });
+
+  it("mark Copy page and Markdown; Copy shows a check once copied", () => {
+    cy.visit("/guides/unbalanced/", {
+      onBeforeLoad(win) {
+        cy.stub(win.navigator.clipboard, "writeText").resolves();
+      },
+    });
+    cy.get("[data-copy-page]").as("copy").find("svg.icon--copy").should("be.visible");
+    cy.get("@copy").find("svg.icon--check").should("not.be.visible");
+    cy.get(".page-actions a").should("contain.text", "Markdown").find("svg.icon--markdown");
+    cy.get(".page-actions svg").each(($s) => expect($s.attr("aria-hidden")).to.eq("true"));
+    cy.get("@copy").click();
+    cy.get("@copy").should("contain.text", "Copied").find("svg.icon--check").should("be.visible");
+    cy.get("@copy").find("svg.icon--copy").should("not.be.visible");
+    cy.get("@copy", { timeout: 4000 }).should("contain.text", "Copy page");
+    // The Markdown copy keeps a code block's own import lines.
+    cy.request("/guides/exact-ot.md")
+      .its("body")
+      .should("include", 'import { load, pointCloud, pairwiseCost, emd, emdVerify } from "@topolab/ot";')
+      .and("not.include", "import { Tabs, TabItem }");
+  });
 });
 
 describe("the theme", () => {
@@ -171,6 +192,21 @@ describe("the theme", () => {
       win.dispatchEvent(new win.StorageEvent("storage", { key: "topolab-theme", newValue: "dark" }));
     });
     cy.get("html").should("have.class", "dark");
+  });
+
+  it("draws code blocks light on the light theme and night on the dark: no dark box on a light page", () => {
+    const luminance = (el: Element) => {
+      const c = channels(getComputedStyle(el).backgroundColor);
+      return (c[0]! + c[1]! + c[2]!) / 3;
+    };
+    visitWith("/getting-started/", "light");
+    cy.get(".expressive-code pre")
+      .first()
+      .should(($p) => expect(luminance($p[0]!)).to.be.greaterThan(0.9));
+    cy.get("header [data-theme-toggle]").click();
+    cy.get(".expressive-code pre")
+      .first()
+      .should(($p) => expect(luminance($p[0]!)).to.be.lessThan(0.15));
   });
 
   it("gives the dark ground and ink in dark, and the reversed wordmark", () => {

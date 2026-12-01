@@ -25,6 +25,13 @@ repository, so a change to the API and its documentation land together.
   JavaScript, Python and Rust from Simple Icons 16.37.0 (CC0-1.0, npm `simple-icons`, `icons/<name>.svg`); All
   (layers), check, chevron, moon and sun from Lucide 1.46.0 (ISC). `MarkdownContent.astro` puts the language's icon
   before each language tab's name and each `.language-label`.
+- Every page as Markdown at its path with `.md` for the trailing slash (`src/pages/[...slug].md.ts`): the title, then
+  the source without MDX imports, comments and components, each tab's code under its language in bold. The page title
+  (`src/components/PageTitle.astro`, the same file as the TDA docs) shows the sidebar group, then Copy page (which
+  copies it) and Markdown (which opens it).
+- Code blocks, their run bars and outputs sit on the `--code-*` surface of `src/styles/global.css` (Radix slate: light
+  in the light theme, night in the dark), and Expressive Code draws github-light-default or github-dark-default on it
+  by Starlight's `data-theme`.
 - `src/figures/`: the live figures the guides import (`@ot-docs/figures/<Name>Figure`). Each computes with the
   package in the page; `LiveFigure.tsx` is the frame they share (auto-run switch, Hide/Show, compute button).
   Each has unit tests of its helpers (`test/unit/`), an integration test against the package
