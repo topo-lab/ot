@@ -45,7 +45,7 @@ describe("docs examples, run as the page runs them", () => {
     assert.ok(cpuBlocks.length >= 1, "expected runnable CPU examples in docs-site/content");
     assert.deepEqual(
       gpuBlocks.map(([, b]) => b.file),
-      ["guides/gpu-matmul.md", "guides/sinkhorn-webgpu.md"],
+      ["guides/gpu-matmul.mdx", "guides/sinkhorn-webgpu.mdx"],
       "WebGPU skip rule selects exactly the WebGPU guide examples",
     );
     t.diagnostic(
