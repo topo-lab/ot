@@ -4,6 +4,7 @@ description: GpuMatmul and GpuMatrix from @topolab/ot/experimental, f32 matrix p
 ---
 
 import GpuMatmulFigure from "@ot-docs/figures/GpuMatmulFigure";
+import { Tabs, TabItem } from "@astrojs/starlight/components";
 
 :::caution[Experimental]
 `GpuMatmul` and `GpuMatrix` are exported from `@topolab/ot/experimental`, not the root, and may change or go away in any release. No solver of the package uses them.
@@ -14,6 +15,9 @@ import GpuMatmulFigure from "@ot-docs/figures/GpuMatmulFigure";
 `GpuMatmul` and `GpuMatrix` are in the npm package only. The Rust crate has an f32 matrix product on the CPU, `linalg::matmul_f32`; the Python package has none.
 
 <GpuMatmulFigure client:visible />
+
+<Tabs syncKey="language">
+<TabItem label="JavaScript">
 
 ```js
 import { GpuMatmul } from "@topolab/ot/experimental";
@@ -41,6 +45,9 @@ try {
   mm.dispose();
 }
 ```
+
+</TabItem>
+</Tabs>
 
 ## `GpuMatmul`
 

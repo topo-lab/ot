@@ -5,10 +5,14 @@ description: sinkhorn, sinkhornPlan and sinkhornDivergence in f64, with their op
 
 import SinkhornFigure from "@ot-docs/figures/SinkhornFigure";
 import SinkhornDivergenceFigure from "@ot-docs/figures/SinkhornDivergenceFigure";
+import { Tabs, TabItem } from "@astrojs/starlight/components";
 
 `sinkhorn(a, b, M, options)` solves entropic optimal transport between the weights `a` (length n) and `b` (length m) for the cost matrix `M` (n × m), in f64. `a` and `b` need equal total mass (relative 1e-9); they need not sum to 1.
 
 <SinkhornFigure client:visible />
+
+<Tabs syncKey="language">
+<TabItem label="JavaScript">
 
 ```js
 import { load, pointCloud, pairwiseCost, sinkhorn, sinkhornPlan } from "@topolab/ot";
@@ -47,7 +51,10 @@ const P = sinkhornPlan(a, b, M, r.f, r.g, 0.05);
 console.log(P.length); // 9
 ```
 
-```python title="Python"
+</TabItem>
+<TabItem label="Python">
+
+```python
 import numpy as np
 import topolab_ot as ot
 
@@ -78,6 +85,9 @@ print(r.converged, f"{r.cost:.4f}")  # True 1.3333
 P = ot.sinkhorn_plan(a, b, M, r.f, r.g, 0.05)
 print(P.shape)  # (3, 3)
 ```
+
+</TabItem>
+</Tabs>
 
 ## The algorithm
 
@@ -117,6 +127,9 @@ from the cost matrices between the supports of `a` and `b` (`MXY`, n × m), of `
 
 <SinkhornDivergenceFigure client:visible />
 
+<Tabs syncKey="language">
+<TabItem label="JavaScript">
+
 ```js
 import { load, pointCloud, pairwiseCost, sinkhornDivergence } from "@topolab/ot";
 
@@ -146,7 +159,10 @@ const { divergence, costXY, costXX, costYY, converged, marginalError, iterations
 console.log(converged, divergence.toFixed(4)); // true, '1.3333'
 ```
 
-```python title="Python"
+</TabItem>
+<TabItem label="Python">
+
+```python
 import numpy as np
 import topolab_ot as ot
 
@@ -166,6 +182,9 @@ d = ot.sinkhorn_divergence(
 # SinkhornDivergenceResult(divergence, cost_xy, cost_xx, cost_yy, converged, marginal_error, iterations)
 print(d.converged, f"{d.divergence:.4f}")  # True 1.3333
 ```
+
+</TabItem>
+</Tabs>
 
 - `OT_ε` here is the transport cost `⟨P_ε, M⟩` of the entropic plan (as POT's `sinkhorn2`), not the objective with the entropy term [@feydy-et-al-2019]. Values differ from GeomLoss, and those positivity and metrisation results are not claimed for it.
 - `converged` is true only if all three solves converged and `divergence` is finite; `marginalError` is their largest (`NaN` if any is `NaN`) and `iterations` their sum. Inspect them before using the value.

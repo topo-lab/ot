@@ -274,9 +274,9 @@ describe("chrome", () => {
     );
   });
 
-  it("scrolls the sidebar to the current page on a deep link into the API reference", () => {
+  it("scrolls the sidebar to the current page on a deep link to a page low in the sidebar", () => {
     cy.viewport(1440, 600);
-    cy.visit("/api/js/topolab/ot/interfaces/unbalancedoptions/");
+    cy.visit("/changelog/");
     cy.get("#starlight__sidebar").then(($pane) => {
       const box = $pane[0]!.getBoundingClientRect();
       const link = $pane[0]!
@@ -321,8 +321,17 @@ function firstResult(query: string, href: RegExp) {
   );
 }
 
+/** Types a query and checks that the API reference is one of the first three pages listed (not their sub-results). */
+function referenceInFirstThree(query: string) {
+  cy.get("dialog[open] input").clear().type(query);
+  cy.get("dialog[open] .pagefind-ui__result", { timeout: 20000 }).should(($results) => {
+    const pages = [...$results].slice(0, 3).map((r) => r.querySelector(".pagefind-ui__result-link")?.getAttribute("href") ?? "");
+    expect(pages.some((h) => /\/ot\/docs\/api\/(#[a-z_0-9]+)?$/.test(h)), `the first three pages for "${query}": ${pages.join(", ")}`).to.be.true;
+  });
+}
+
 describe("search ranking", () => {
-  it("lists the guide first for a concept and the API page first for a symbol", () => {
+  it("lists the guide first for a concept and the API reference among the first pages for a function's name", () => {
     cy.visit("/");
     cy.get("button[data-open-modal]").filter(":visible").first().click();
     firstResult("sinkhorn", /\/ot\/docs\/guides\/sinkhorn-cpu\/$/);
@@ -331,49 +340,35 @@ describe("search ranking", () => {
       /\/ot\/docs\/guides\/gromov-wasserstein\/$/,
     );
     firstResult("barycenter", /\/ot\/docs\/guides\/barycenters\/$/);
-    firstResult(
-      "sinkhornDivergence",
-      /\/ot\/docs\/api\/js\/topolab\/ot\/functions\/sinkhorndivergence\/$/,
-    );
-    firstResult(
-      "emdVerify",
-      /\/ot\/docs\/api\/js\/topolab\/ot\/functions\/emdverify\/$/,
-    );
+    // A function's name: its guide and the reference, whichever the counts put first.
+    referenceInFirstThree("sinkhornDivergence");
+    referenceInFirstThree("emdVerify");
     // The ranking fields are not listed under the results.
     cy.get("dialog[open] .pagefind-ui__result-tag").should("not.be.visible");
   });
 });
 
-describe("API reference", () => {
+describe("sidebar", () => {
   for (const width of [1440, 320]) {
-    it(`breaks a long API name in the sidebar only between its words at ${width}px`, () => {
+    it(`breaks a camelCase name in a sidebar label only between its words at ${width}px`, () => {
       cy.viewport(width, 800);
-      cy.visit("/api/js/topolab/ot/interfaces/diagramwassersteinoptions/");
+      cy.visit("/guides/random-directions/");
       if (width < 800) cy.get("button.sl-menu-button").click();
-      cy.get(
-        '#starlight__sidebar a[href$="/diagramwassersteinoptions/"] > span',
-      ).then(($span) => {
+      cy.get('#starlight__sidebar a[href$="/guides/random-directions/"] > span').then(($span) => {
         const span = $span[0]!;
-        expect(span.textContent).to.eq("DiagramWassersteinOptions");
-        expect(span.innerHTML).to.eq("Diagram<wbr>Wasserstein<wbr>Options");
-        const starts = lineStarts(span);
-        expect(starts.length, "the name wraps").to.be.greaterThan(0);
-        for (const i of starts)
-          expect([7, 18], `a line starts at character ${i}`).to.include(i);
+        expect(span.textContent).to.eq("Reproducible directions (randomDirections)");
+        expect(span.innerHTML).to.eq("Reproducible directions (random<wbr>Directions)");
+        // A line starts after a space or at the camelCase boundary, never inside a word.
+        for (const i of lineStarts(span)) expect([13, 24, 31], `a line starts at character ${i}`).to.include(i);
       });
     });
   }
+});
 
+describe("API reference", () => {
   it("writes a union in a table cell without a bar before its first member", () => {
-    cy.visit("/api/js/topolab/ot/interfaces/gpusinkhornproblem/");
-    cy.get("#property-a")
-      .closest("tr")
-      .find("td")
-      .eq(1)
-      .invoke("text")
-      .should("match", /^Float64Array/);
-    cy.get(".sl-markdown-content td").each(($td) =>
-      expect($td.text().trim()).not.to.match(/^\|/),
-    );
+    cy.visit("/api/");
+    cy.contains(".sl-markdown-content td code", /^a: Float32Array \| Float64Array/).should("exist");
+    cy.get(".sl-markdown-content td").each(($td) => expect($td.text().trim()).not.to.match(/^\|/));
   });
 });

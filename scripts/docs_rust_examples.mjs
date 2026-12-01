@@ -9,6 +9,9 @@
 // outside the repository). The crate's dependencies are path crates of this repository only, so the
 // build needs no registry. Every line with a `println!` ends in `// <text>`, and prints exactly <text>,
 // one line, in order; a block prints nothing else. Exits non-zero on the first block that fails.
+//
+// One more binary uses every crate item that the API reference names (docs-site/content/_reference/rust.json),
+// so a renamed or removed item fails here as well as in the reference's generator.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +21,27 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT = path.join(ROOT, "docs-site/content");
 const CRATE = path.join(ROOT, "crates/ot-core");
+const REFERENCE = path.join(CONTENT, "_reference/rust.json");
+
+/** A program that names every item of rust.json: a `use` of each, a value of each method (which `use` cannot import). */
+export function referenceProgram(reference) {
+  const items = new Set();
+  for (const f of Object.values(reference.functions)) for (const i of f.items) items.add(i);
+  for (const r of Object.values(reference.results)) for (const i of [r.item, r.also]) if (i) items.add(i);
+  for (const o of reference.only) items.add(o.item);
+  const uses = [];
+  const values = [];
+  [...items].sort().forEach((item, k) => {
+    const parts = item.split("::");
+    const isMethod = parts.length === 3 && /^[A-Z]/.test(parts[1]) && /^[a-z]/.test(parts[2]);
+    if (isMethod) values.push(`    let _ = topolab_ot::${item};`);
+    else uses.push(`#[allow(unused_imports)]\nuse topolab_ot::${item} as Item${k};`);
+  });
+  return `${uses.join("\n")}\n\nfn main() {\n${values.join("\n")}\n}`;
+}
+
+/** The generated API reference holds signatures, not programs; its items are checked by `referenceProgram`. */
+const GENERATED = new Set(["api/index.mdx"]);
 
 /** The pages of the docs content: .md and .mdx files, without `_` files and folders. */
 function pages(dir) {
@@ -66,10 +90,13 @@ function toolchain() {
 }
 
 function main() {
-  const blocks = pages(CONTENT).flatMap((file) =>
+  const blocks = pages(CONTENT)
+    .filter((file) => !GENERATED.has(path.relative(CONTENT, file).split(path.sep).join("/")))
+    .flatMap((file) =>
     rustBlocks(readFileSync(file, "utf8")).map((b) => ({ ...b, file: path.relative(CONTENT, file) })),
   );
   if (blocks.length === 0) throw new Error("no ```rust blocks in docs-site/content");
+  blocks.push({ file: "_reference/rust.json", line: 1, code: referenceProgram(JSON.parse(readFileSync(REFERENCE, "utf8"))) });
   const work = mkdtempSync(path.join(tmpdir(), "ot-docs-rust-"));
   try {
     mkdirSync(path.join(work, "src/bin"), { recursive: true });
@@ -112,7 +139,7 @@ function main() {
         throw new Error(`${where}: printed\n${printed.join("\n")}\nthe comments say\n${expected.join("\n")}`);
       console.log(`ok ${where}`);
     });
-    console.log(`docs Rust examples: ${blocks.length} blocks compiled and ran (${env.RUSTUP_TOOLCHAIN})`);
+    console.log(`docs Rust examples: ${blocks.length - 1} blocks compiled and ran, and the API reference's crate items exist (${env.RUSTUP_TOOLCHAIN})`);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

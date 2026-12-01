@@ -4,6 +4,7 @@ description: Fixed-support entropic barycenters by iterative Bregman projection,
 ---
 
 import BarycenterFigure from "@ot-docs/figures/BarycenterFigure";
+import { Tabs, TabItem } from "@astrojs/starlight/components";
 
 `barycenter(hists, n, M, weights, { reg, maxIter, tol, debiased })` computes the fixed-support entropic barycenter of k histograms on n common support points:
 
@@ -12,6 +13,9 @@ import BarycenterFigure from "@ot-docs/figures/BarycenterFigure";
 where `hists` holds the histograms `b_1 … b_k` as a k × n row-major array, all of one mass, `M` is the n × n cost matrix between the support points and `weights` holds `λ_1 … λ_k`: non-negative with a positive total, and normalised to sum 1, so only their ratios matter (`[1, 1]` gives the same barycenter as `[0.5, 0.5]`).
 
 <BarycenterFigure client:visible />
+
+<Tabs syncKey="language">
+<TabItem label="JavaScript">
 
 ```js
 import { barycenter, load, pairwiseCost, pointCloud } from "@topolab/ot";
@@ -31,7 +35,10 @@ console.log(r.converged, r.iterations); // true, 2805
 console.log(Array.from(r.barycenter, (v) => Number(v.toFixed(4)))); // [0, 0.5, 0.5, 0]
 ```
 
-```python title="Python"
+</TabItem>
+<TabItem label="Python">
+
+```python
 import numpy as np
 import topolab_ot as ot
 
@@ -48,6 +55,9 @@ if not r.converged:
 print(r.converged)  # True
 print(r.barycenter.round(4).tolist())  # [0.0, 0.5, 0.5, 0.0]
 ```
+
+</TabItem>
+</Tabs>
 
 ## Plain IBP (stable)
 

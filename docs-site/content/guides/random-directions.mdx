@@ -4,10 +4,14 @@ description: Seeded unit directions on the sphere, reproducible bit for bit from
 ---
 
 import DirectionsFigure from "@ot-docs/figures/DirectionsFigure";
+import { Tabs, TabItem } from "@astrojs/starlight/components";
 
 `randomDirections(count, d, { seed })` returns `count` unit directions in `d` dimensions, uniform on the sphere, as a `count × d` row-major `Float64Array`: the `projections` that [`slicedWasserstein`](/guides/one-d-and-sliced/) takes. A seed gives the same bits on every host.
 
 <DirectionsFigure client:visible />
+
+<Tabs syncKey="language">
+<TabItem label="JavaScript">
 
 ```js
 import { load, pointCloud, randomDirections, slicedWasserstein } from "@topolab/ot";
@@ -29,7 +33,10 @@ console.log(sw.toFixed(6)); // '0.627922'
 console.log(randomDirections(2, 3, { seed: 42 }).length); // 6
 ```
 
-```python title="Python"
+</TabItem>
+<TabItem label="Python">
+
+```python
 import numpy as np
 import topolab_ot as ot
 
@@ -42,7 +49,10 @@ print(f"{sw:.6f}")  # 0.627922
 print(ot.random_directions(2, 3, seed=42).shape)  # (2, 3)
 ```
 
-```rust title="Rust"
+</TabItem>
+<TabItem label="Rust">
+
+```rust
 use topolab_ot::directions::random_directions;
 use topolab_ot::one_d::sliced_wasserstein;
 
@@ -58,6 +68,9 @@ fn main() -> Result<(), topolab_ot::OtError> {
     Ok(())
 }
 ```
+
+</TabItem>
+</Tabs>
 
 ## Arguments
 

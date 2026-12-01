@@ -4,8 +4,12 @@ description: What emdVerify checks about an exact transport plan, what it certif
 ---
 
 import CertificateFigure from "@ot-docs/figures/CertificateFigure";
+import { Tabs, TabItem } from "@astrojs/starlight/components";
 
 `emdVerify(a, b, M, result, { tol })` checks the LP-duality certificate of an exact transport result: that the plan is feasible, that it and the dual potentials satisfy complementary slackness, and that the potentials are dual feasible, with tolerances scaled by the costs the plan moves. It runs a check in the Rust core that is separate from the solver's code, and returns `{ ok, reason }`.
+
+<Tabs syncKey="language">
+<TabItem label="JavaScript">
 
 ```js
 import { load, pointCloud, pairwiseCost, emd, emdVerify } from "@topolab/ot";
@@ -36,7 +40,10 @@ const { plan, cost, u, v } = r;
 console.log(emdVerify(a, b, M, { plan, cost, u, v }, { tol: 1e-7 }).ok); // true
 ```
 
-```python title="Python"
+</TabItem>
+<TabItem label="Python">
+
+```python
 import numpy as np
 import topolab_ot as ot
 
@@ -56,6 +63,9 @@ print(check.ok)  # True
 claim = {"plan": r.plan, "cost": r.cost, "u": r.u, "v": r.v}
 print(ot.emd_verify(a, b, M, claim, tol=1e-7).ok)  # True
 ```
+
+</TabItem>
+</Tabs>
 
 ## What is checked
 

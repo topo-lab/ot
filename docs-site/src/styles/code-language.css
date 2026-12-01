@@ -1,0 +1,93 @@
+/*
+ * The reader's code language (src/scripts/code-language.ts): <html data-lang="javascript | python | rust | all">.
+ * Without the attribute (scripts off) the page reads as JavaScript, the first panel of every block.
+ */
+
+/* Language blocks: the note of a missing panel above the JavaScript panel it opens. */
+starlight-tabs[data-sync-key="language"] {
+  display: flex;
+  flex-direction: column;
+}
+starlight-tabs[data-sync-key="language"] > .tablist-wrapper {
+  order: 0;
+}
+starlight-tabs[data-sync-key="language"] > [role="tabpanel"] {
+  order: 2;
+}
+starlight-tabs[data-sync-key="language"] > [role="tabpanel"]:has(> .language-fallback) {
+  order: 1;
+}
+starlight-tabs[data-sync-key="language"]:has(> [role="tabpanel"]:not([hidden]) > .language-fallback)
+  > .tablist-wrapper
+  + [role="tabpanel"] {
+  display: block;
+}
+.sl-markdown-content .language-fallback {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-inline-start: 2px solid var(--sl-color-accent);
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-gray-2);
+  font-size: var(--text-label);
+}
+
+.sl-markdown-content .language-fallback a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* A panel's language name: shown only when every panel is. What follows it starts the panel. */
+.sl-markdown-content .language-label {
+  display: none;
+}
+.sl-markdown-content .language-label + * {
+  margin-top: 0;
+}
+
+/* All languages: every panel, stacked and labelled; no tabs, no notes of missing panels. */
+html[data-lang="all"] starlight-tabs[data-sync-key="language"] > .tablist-wrapper {
+  display: none;
+}
+html[data-lang="all"] starlight-tabs[data-sync-key="language"] > [role="tabpanel"] {
+  display: block;
+}
+html[data-lang="all"] starlight-tabs[data-sync-key="language"] > [role="tabpanel"]:has(> .language-fallback) {
+  display: none;
+}
+html[data-lang="all"] starlight-tabs[data-sync-key="language"] > [role="tabpanel"] + [role="tabpanel"] {
+  margin-top: 1.5rem;
+}
+html[data-lang="all"] .sl-markdown-content .language-label {
+  display: block;
+  margin: 0 0 0.5rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sl-color-accent-high);
+}
+
+/* The API reference's tables with one column per language (JavaScript, Python, Rust, then the rest). */
+html:not([data-lang="all"]) .lang-table :is(th, td):is(:nth-child(1), :nth-child(2), :nth-child(3)) {
+  display: none;
+}
+html:not([data-lang]) .lang-table :is(th, td):nth-child(1),
+html[data-lang="javascript"] .lang-table :is(th, td):nth-child(1),
+html[data-lang="python"] .lang-table :is(th, td):nth-child(2),
+html[data-lang="rust"] .lang-table :is(th, td):nth-child(3) {
+  display: table-cell;
+}
+
+/* The table of contents: entries of a language panel only in that language (Footer.astro marks them). */
+html[data-lang="javascript"] :is(starlight-toc, mobile-starlight-toc) li[data-lang]:not([data-lang="javascript"]),
+html[data-lang="python"] :is(starlight-toc, mobile-starlight-toc) li[data-lang]:not([data-lang="python"]),
+html[data-lang="rust"] :is(starlight-toc, mobile-starlight-toc) li[data-lang]:not([data-lang="rust"]) {
+  display: none;
+}
+
+/* Which packages an API entry is in, when not all three. */
+.sl-markdown-content .api-packages {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  color: var(--sl-color-gray-3);
+}
