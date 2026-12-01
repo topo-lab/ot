@@ -17,7 +17,7 @@ use ot_core::linalg;
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
 use ot_core::persistence::{bottleneck, wasserstein, DiagramMatching};
 use ot_core::sinkhorn::{
-    plan_from_potentials, sinkhorn, symmetric_sinkhorn, Method, SinkhornOptions,
+    sinkhorn, sinkhorn_divergence_detailed as divergence, DivergenceTerm, Method, SinkhornOptions,
 };
 use ot_core::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
 use ot_core::OtError;
@@ -215,10 +215,8 @@ pub fn sinkhorn_solve(
     Ok(out)
 }
 
-/// Dense plan from potentials, with shape validation. The weights must be
-/// finite and non-negative; a plan entry that overflows is refused (finite
-/// potentials too large for this cost and `reg`, such as `f = [1e300, 0]`),
-/// as non-finite potentials are by the TypeScript API.
+/// Dense plan from potentials, with the checks of
+/// [`ot_core::sinkhorn::sinkhorn_plan`].
 pub fn sinkhorn_plan(
     a: &[f64],
     b: &[f64],
@@ -227,55 +225,13 @@ pub fn sinkhorn_plan(
     g: &[f64],
     reg: f64,
 ) -> Result<Vec<f64>, Failure> {
-    let n = a.len();
-    let m = b.len();
-    let fail = named(TRANSPORT);
-    if f.len() != n {
-        return Err(fail(OtError::Shape {
-            expected: n as u64,
-            got: f.len(),
-            what: "f",
-        }));
-    }
-    if g.len() != m {
-        return Err(fail(OtError::Shape {
-            expected: m as u64,
-            got: g.len(),
-            what: "g",
-        }));
-    }
-    if cost.len() as u64 != ot_core::matrix_len(n, m) {
-        return Err(fail(OtError::Shape {
-            expected: ot_core::matrix_len(n, m),
-            got: cost.len(),
-            what: "cost",
-        }));
-    }
-    // the solvers' check: an infinite reg is refused here too
-    ot_core::check_reg(reg).map_err(&fail)?;
-    for (w, what) in [(a, "a"), (b, "b")] {
-        if w.iter().any(|&x| !(x >= 0.0 && x.is_finite())) {
-            return Err(fail(OtError::InvalidWeights(what)));
-        }
-    }
-    let plan = plan_from_potentials(a, b, cost, f, g, reg).map_err(&fail)?;
-    // With finite inputs an entry is not finite only where it overflows.
-    if plan.iter().any(|p| !p.is_finite()) {
-        return Err(fail(OtError::Unrepresentable(
-            "a plan entry a_i b_j exp((f_i + g_j − M_ij) / reg) overflows: \
-             f and g are too large for this M and reg (pass the potentials of a solve of this problem)",
-        )));
-    }
-    Ok(plan)
+    ot_core::sinkhorn::sinkhorn_plan(a, b, cost, f, g, reg).map_err(named(TRANSPORT))
 }
 
 /// Sinkhorn divergence (transport-cost form) with the status of its three
-/// solves: `[S, cost_xy, cost_xx, cost_yy, converged, marginal_error,
-/// iterations]`, where `converged` is 1 only if all three converged and `S`
-/// is finite,
-/// `marginal_error` is their largest (NaN if any is NaN) and `iterations`
-/// their sum. The same solves as `ot_core::sinkhorn::sinkhorn_divergence`;
-/// each names its own cost matrix in an error.
+/// solves ([`ot_core::sinkhorn::sinkhorn_divergence_detailed`]): `[S,
+/// cost_xy, cost_xx, cost_yy, converged, marginal_error, iterations]`; an
+/// error names the cost matrix of the solve it comes from.
 pub fn sinkhorn_divergence_detailed(
     a: &[f64],
     b: &[f64],
@@ -288,28 +244,22 @@ pub fn sinkhorn_divergence_detailed(
     epsilon_scaling: f64,
 ) -> Result<Vec<f64>, Failure> {
     let opts = sinkhorn_options(reg, max_iter, tol, epsilon_scaling, 0);
-    let xy = sinkhorn(a, b, c_xy, &opts).map_err(named(DIVERGENCE_XY))?;
-    let xx = symmetric_sinkhorn(a, c_xx, &opts).map_err(named(DIVERGENCE_XX))?;
-    let yy = symmetric_sinkhorn(b, c_yy, &opts).map_err(named(DIVERGENCE_YY))?;
-    // `f64::max` drops a NaN operand; a NaN residual must stay visible, so
-    // that `converged` is exactly `marginal_error <= tol` here as well.
-    let errors = [xy.marginal_error, xx.marginal_error, yy.marginal_error];
-    let marginal_error = if errors.iter().any(|e| e.is_nan()) {
-        f64::NAN
-    } else {
-        errors.into_iter().fold(0.0, f64::max)
-    };
-    let divergence = xy.transport_cost - 0.5 * (xx.transport_cost + yy.transport_cost);
-    // a divergence that overflows is not a result, as a cost is not
-    let converged = xy.converged && xx.converged && yy.converged && divergence.is_finite();
+    let r = divergence(a, b, c_xy, c_xx, c_yy, &opts).map_err(|e| Failure {
+        error: e.error,
+        names: match e.term {
+            DivergenceTerm::Xy => DIVERGENCE_XY,
+            DivergenceTerm::Xx => DIVERGENCE_XX,
+            DivergenceTerm::Yy => DIVERGENCE_YY,
+        },
+    })?;
     Ok(vec![
-        divergence,
-        xy.transport_cost,
-        xx.transport_cost,
-        yy.transport_cost,
-        f64::from(u8::from(converged)),
-        marginal_error,
-        (xy.iterations + xx.iterations + yy.iterations) as f64,
+        r.divergence,
+        r.cost_xy,
+        r.cost_xx,
+        r.cost_yy,
+        f64::from(u8::from(r.converged)),
+        r.marginal_error,
+        r.iterations as f64,
     ])
 }
 

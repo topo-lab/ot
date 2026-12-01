@@ -1159,7 +1159,22 @@ Each `OT` is the transport cost `<P, C>` of the entropic plan (not the entropic 
 
 <div class="lang-text" data-lang="rust">
 
-### sinkhorn::sinkhorn_divergence {#sinkhorn::sinkhorn_divergence}
+### sinkhorn::sinkhorn_divergence_detailed {#sinkhorn::sinkhorn_divergence_detailed}
+
+```rust
+pub fn sinkhorn_divergence_detailed(
+    a: &[f64],
+    b: &[f64],
+    c_xy: &[f64],
+    c_xx: &[f64],
+    c_yy: &[f64],
+    opts: &SinkhornOptions,
+) -> Result<SinkhornDivergenceResult, DivergenceError>
+```
+
+`sinkhorn_divergence` with the status of its three solves: npm's `sinkhornDivergence` and Python's `sinkhorn_divergence`. [`sinkhorn::sinkhorn_divergence_detailed`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.sinkhorn_divergence_detailed.html) on docs.rs.
+
+#### [`sinkhorn::sinkhorn_divergence`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.sinkhorn_divergence.html)
 
 ```rust
 pub fn sinkhorn_divergence(
@@ -1172,7 +1187,7 @@ pub fn sinkhorn_divergence(
 ) -> Result<(f64, f64, f64, f64), OtError>
 ```
 
-Sinkhorn divergence `S_ε(α, β)` for point clouds with a supplied cost function via the three cost matrices `C_xy` (n×m), `C_xx` (n×n), `C_yy` (m×m). [`sinkhorn::sinkhorn_divergence`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.sinkhorn_divergence.html) on docs.rs.
+Sinkhorn divergence `S_ε(α, β)` for point clouds with a supplied cost function via the three cost matrices `C_xy` (n×m), `C_xx` (n×n), `C_yy` (m×m).
 
 #### [`sinkhorn::SinkhornOptions`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/struct.SinkhornOptions.html)
 
@@ -1200,9 +1215,25 @@ Solver options.
 | `check_every: usize` | Log-domain sweeps (the fallback of `Method::Dense` on a vanishing kernel row or column): check convergence every `check_every` sweeps (the screen costs a pass over the cost). Kernel sweeps of both methods screen every sweep for free. Both methods certify candidate stops against the full reported residual. | `10` |
 | `overrelaxation: bool` | Over-relax the scaling updates at the target ε with a monotone safeguard and an adaptive ω (see the private module `relax`), for both methods. Same fixed point and stopping rule; fewer sweeps. Default `true`. | `true` |
 
-Returns the four costs `(divergence, cost_xy, cost_xx, cost_yy)`, without `converged`, `marginal_error` or `iterations`.
+#### [`sinkhorn::DivergenceError`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/struct.DivergenceError.html)
 
-**Errors** An `Err` of [`OtError`](https://docs.rs/topolab-ot/latest/topolab_ot/error/enum.OtError.html).
+```rust
+pub struct DivergenceError {
+    pub term: DivergenceTerm,
+    pub error: OtError,
+}
+```
+
+An error of `sinkhorn_divergence_detailed`: the solve it comes from and that solve's error. `?` turns it into the `OtError` alone.
+
+| Field | Meaning |
+| --- | --- |
+| `term: DivergenceTerm` | The solve that failed. |
+| `error: OtError` | Its error, in the names of the function that solved it. |
+
+An error of `sinkhorn_divergence_detailed` is a `DivergenceError`: the solve it comes from (`term`) and its `OtError` (`error`); `?` turns it into the `OtError`. `sinkhorn_divergence` returns the four costs alone, `(divergence, cost_xy, cost_xx, cost_yy)`.
+
+**Errors** An `Err` of [`DivergenceError`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/struct.DivergenceError.html).
 
 </div>
 
@@ -1281,7 +1312,22 @@ From the potentials of [`sinkhorn`](#sinkhorn) or [`sinkhorn_unbalanced`](#sinkh
 
 <div class="lang-text" data-lang="rust">
 
-### sinkhorn::plan_from_potentials {#sinkhorn::plan_from_potentials}
+### sinkhorn::sinkhorn_plan {#sinkhorn::sinkhorn_plan}
+
+```rust
+pub fn sinkhorn_plan(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    f: &[f64],
+    g: &[f64],
+    reg: f64,
+) -> Result<Vec<f64>, OtError>
+```
+
+The dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)` of `plan_from_potentials`, with the checks of the solvers and a refusal of a plan that overflows: npm's `sinkhornPlan` and Python's `sinkhorn_plan`. [`sinkhorn::sinkhorn_plan`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.sinkhorn_plan.html) on docs.rs.
+
+#### [`sinkhorn::plan_from_potentials`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.plan_from_potentials.html)
 
 ```rust
 pub fn plan_from_potentials(
@@ -1294,7 +1340,7 @@ pub fn plan_from_potentials(
 ) -> Result<Vec<f64>, OtError>
 ```
 
-The dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)` defined by potentials `f` (n), `g` (m) in the convention of every solver here, with the vectorised `exp` (the private module `fastmath`). Shapes: `f` must have the length n of `a`, `g` the length m of `b`, and `cost` n·m entries, else `OtError::Shape` names the first that does not (`f`, `g`, then `cost`). The values are not checked: an entry is `+∞` where it overflows, for potentials too large for this cost and `reg`. [`sinkhorn::plan_from_potentials`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/fn.plan_from_potentials.html) on docs.rs.
+The dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)` defined by potentials `f` (n), `g` (m) in the convention of every solver here, with the vectorised `exp` (the private module `fastmath`). Shapes: `f` must have the length n of `a`, `g` the length m of `b`, and `cost` n·m entries, else `OtError::Shape` names the first that does not (`f`, `g`, then `cost`). The values are not checked: an entry is `+∞` where it overflows, for potentials too large for this cost and `reg`.
 
 #### [`sinkhorn::SinkhornResult::plan`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/struct.SinkhornResult.html#method.plan)
 
@@ -1303,6 +1349,8 @@ pub fn plan(&self, a: &[f64], b: &[f64], cost: &[f64], reg: f64) -> Result<Vec<f
 ```
 
 Materialise the dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)` (`plan_from_potentials`; an `OtError::Shape` when `a`, `b` or `cost` do not have the lengths of this result's potentials).
+
+`plan_from_potentials` and `SinkhornResult::plan` build the same plan without the checks of `sinkhorn_plan`: only the shapes are checked, and an entry that overflows is `+∞`.
 
 **Errors** An `Err` of [`OtError`](https://docs.rs/topolab-ot/latest/topolab_ot/error/enum.OtError.html).
 
@@ -1833,9 +1881,9 @@ The Python package raises `MemoryError` where the npm package throws a `Capacity
 
 The results of the functions, structs.
 
-The crate returns an `Err` in place of a `CapacityError`, takes a point cloud as a row-major slice, computes on the CPU, and gives its other results as the types of its functions, so it has no `CapacityDetails`, `CapacityError`, `EmdPlan`, `EmdVerification`, `GpuSinkhornResult`, `PointCloud` or `SinkhornDivergenceResult`.
+The crate returns an `Err` in place of a `CapacityError`, takes a point cloud as a row-major slice, computes on the CPU, and gives its other results as the types of its functions, so it has no `CapacityDetails`, `CapacityError`, `EmdPlan`, `EmdVerification`, `GpuSinkhornResult` or `PointCloud`.
 
-`sinkhorn::sinkhorn_divergence` returns a tuple of the four costs. `certificate::verify` returns `Result<(), Rejection>`.
+`certificate::verify` returns `Result<(), Rejection>`.
 
 </div>
 
@@ -2486,6 +2534,36 @@ Result of [`sinkhorn_divergence`](#sinkhorn_divergence).
 | `converged` | True only if all three solves converged and `divergence` is finite. |
 | `marginal_error` | The largest L1 marginal error of the three solves (NaN if any is NaN). |
 | `iterations` | Sweeps of the three solves together. |
+
+</div>
+
+<div class="lang-text" data-lang="rust">
+
+### sinkhorn::SinkhornDivergenceResult {#sinkhorn::SinkhornDivergenceResult}
+
+```rust
+pub struct SinkhornDivergenceResult {
+    pub divergence: f64,
+    pub cost_xy: f64,
+    pub cost_xx: f64,
+    pub cost_yy: f64,
+    pub converged: bool,
+    pub marginal_error: f64,
+    pub iterations: usize,
+}
+```
+
+The Sinkhorn divergence with the status of its three solves (`sinkhorn_divergence_detailed`): npm's `SinkhornDivergenceResult`. [`sinkhorn::SinkhornDivergenceResult`](https://docs.rs/topolab-ot/latest/topolab_ot/sinkhorn/struct.SinkhornDivergenceResult.html) on docs.rs.
+
+| Field | Meaning |
+| --- | --- |
+| `divergence: f64` | `S_ε(α, β) = cost_xy − ½ (cost_xx + cost_yy)`. |
+| `cost_xy: f64` | `OT_ε(α, β)`: the transport cost of the plan between `a` and `b`. |
+| `cost_xx: f64` | `OT_ε(α, α)`: the transport cost of the symmetric solve of `a`. |
+| `cost_yy: f64` | `OT_ε(β, β)`: the transport cost of the symmetric solve of `b`. |
+| `converged: bool` | Whether all three solves converged and `divergence` is finite. |
+| `marginal_error: f64` | The largest marginal error of the three solves; NaN when any is NaN. |
+| `iterations: usize` | The sweeps of the three solves, summed. |
 
 </div>
 

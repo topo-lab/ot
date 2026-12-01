@@ -156,23 +156,8 @@ pub fn plan_from_potentials(
 ) -> Result<Vec<f64>, OtError> {
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(10);
+    check_plan_shapes(a, b, cost, f, g)?;
     let m = b.len();
-    for (v, len, what) in [(f, a.len(), "f"), (g, m, "g")] {
-        if v.len() != len {
-            return Err(OtError::Shape {
-                expected: len as u64,
-                got: v.len(),
-                what,
-            });
-        }
-    }
-    if cost.len() as u64 != crate::matrix_len(a.len(), m) {
-        return Err(OtError::Shape {
-            expected: crate::matrix_len(a.len(), m),
-            got: cost.len(),
-            what: "cost",
-        });
-    }
     let inv = 1.0 / reg;
     let ek = ExpK::new();
     let mut p = memory_phase::capacity_repeat!(
@@ -191,6 +176,91 @@ pub fn plan_from_potentials(
         }
     }
     Ok(p)
+}
+
+/// The shapes [`plan_from_potentials`] needs: `f` of the length of `a`, `g`
+/// of the length of `b`, `cost` of `n · m` entries (checked in this order).
+fn check_plan_shapes(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    f: &[f64],
+    g: &[f64],
+) -> Result<(), OtError> {
+    let m = b.len();
+    for (v, len, what) in [(f, a.len(), "f"), (g, m, "g")] {
+        if v.len() != len {
+            return Err(OtError::Shape {
+                expected: len as u64,
+                got: v.len(),
+                what,
+            });
+        }
+    }
+    if cost.len() as u64 != crate::matrix_len(a.len(), m) {
+        return Err(OtError::Shape {
+            expected: crate::matrix_len(a.len(), m),
+            got: cost.len(),
+            what: "cost",
+        });
+    }
+    Ok(())
+}
+
+/// The dense plan `P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)` of
+/// [`plan_from_potentials`], with the checks of the solvers and a refusal of
+/// a plan that overflows: npm's `sinkhornPlan` and Python's `sinkhorn_plan`.
+///
+/// In this order: the shapes of `f`, `g` and `cost` ([`OtError::Shape`]),
+/// `reg` positive and finite ([`check_reg`](crate::check_reg)), the entries
+/// of `a` and `b` finite and non-negative ([`OtError::InvalidWeights`]; a
+/// zero sum is allowed here), then the plan. A plan entry that is not
+/// finite is refused: [`OtError::InvalidEntry`] when `f_i` or `g_j` is not
+/// finite, [`OtError::InvalidCost`] when `C_ij` is not, and otherwise
+/// [`OtError::Unrepresentable`]: finite potentials too large for this cost
+/// and `reg` (such as `f = [1e300, 0]`); pass the potentials of a solve of
+/// this problem. A non-finite `f_i`, `g_j` or `C_ij` whose entry is zero (a
+/// zero weight, or `C_ij = +∞`) is not refused. The values are those of
+/// [`plan_from_potentials`], bit for bit.
+pub fn sinkhorn_plan(
+    a: &[f64],
+    b: &[f64],
+    cost: &[f64],
+    f: &[f64],
+    g: &[f64],
+    reg: f64,
+) -> Result<Vec<f64>, OtError> {
+    check_plan_shapes(a, b, cost, f, g)?;
+    kernel::check_reg(reg)?;
+    for (w, what) in [(a, "a"), (b, "b")] {
+        if w.iter().any(|&x| !(x >= 0.0 && x.is_finite())) {
+            return Err(OtError::InvalidWeights(what));
+        }
+    }
+    let plan = plan_from_potentials(a, b, cost, f, g, reg)?;
+    if let Some(k) = plan.iter().position(|p| !p.is_finite()) {
+        // Found only here, so that a plan that is finite costs no extra pass.
+        let (i, j) = (k / b.len(), k % b.len());
+        for (v, at, what) in [(f, i, "f"), (g, j, "g")] {
+            if !v[at].is_finite() {
+                return Err(OtError::InvalidEntry {
+                    what,
+                    index: at as u64,
+                    value: v[at],
+                    valid: "finite",
+                });
+            }
+        }
+        if !cost[k].is_finite() {
+            return Err(OtError::InvalidCost);
+        }
+        // With finite inputs an entry is not finite only where it overflows.
+        return Err(OtError::Unrepresentable(
+            "a plan entry a_i b_j exp((f_i + g_j − M_ij) / reg) overflows: \
+             f and g are too large for this M and reg (pass the potentials of a solve of this problem)",
+        ));
+    }
+    Ok(plan)
 }
 
 /// `w · exp(x)`, and exactly zero for `w = 0`: a plan entry of a zero-weight
@@ -293,7 +363,8 @@ pub fn sinkhorn(
 /// Returns `(S_ε, OT_ε(α,β), OT_ε(α,α), OT_ε(β,β))` where each `OT_ε` is the
 /// **transport cost** `⟨P, C⟩` of the entropic plan (not the entropic dual),
 /// matching POT's `sinkhorn2`. The divergence built from dual values is
-/// available via [`sinkhorn_divergence_dual`].
+/// available via [`sinkhorn_divergence_dual`]; the same values with whether
+/// the three solves converged via [`sinkhorn_divergence_detailed`].
 pub fn sinkhorn_divergence(
     a: &[f64],
     b: &[f64],
@@ -302,11 +373,123 @@ pub fn sinkhorn_divergence(
     c_yy: &[f64],
     opts: &SinkhornOptions,
 ) -> Result<(f64, f64, f64, f64), OtError> {
-    let xy = sinkhorn(a, b, c_xy, opts)?;
-    let xx = symmetric_sinkhorn(a, c_xx, opts)?;
-    let yy = symmetric_sinkhorn(b, c_yy, opts)?;
-    let s = xy.transport_cost - 0.5 * (xx.transport_cost + yy.transport_cost);
-    Ok((s, xy.transport_cost, xx.transport_cost, yy.transport_cost))
+    let r = sinkhorn_divergence_detailed(a, b, c_xy, c_xx, c_yy, opts)?;
+    Ok((r.divergence, r.cost_xy, r.cost_xx, r.cost_yy))
+}
+
+/// The Sinkhorn divergence with the status of its three solves
+/// ([`sinkhorn_divergence_detailed`]): npm's `SinkhornDivergenceResult`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SinkhornDivergenceResult {
+    /// `S_ε(α, β) = cost_xy − ½ (cost_xx + cost_yy)`.
+    pub divergence: f64,
+    /// `OT_ε(α, β)`: the transport cost of the plan between `a` and `b`.
+    pub cost_xy: f64,
+    /// `OT_ε(α, α)`: the transport cost of the symmetric solve of `a`.
+    pub cost_xx: f64,
+    /// `OT_ε(β, β)`: the transport cost of the symmetric solve of `b`.
+    pub cost_yy: f64,
+    /// Whether all three solves converged and `divergence` is finite.
+    pub converged: bool,
+    /// The largest marginal error of the three solves; NaN when any is NaN.
+    pub marginal_error: f64,
+    /// The sweeps of the three solves, summed.
+    pub iterations: usize,
+}
+
+/// Which solve of [`sinkhorn_divergence_detailed`] an error comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DivergenceTerm {
+    /// `OT_ε(α, β)`, solved by [`sinkhorn`] on `a`, `b` and `c_xy`.
+    Xy,
+    /// `OT_ε(α, α)`, solved by [`symmetric_sinkhorn`] on `a` and `c_xx`.
+    Xx,
+    /// `OT_ε(β, β)`, solved by [`symmetric_sinkhorn`] on `b` and `c_yy`; its
+    /// error calls them `a` and `cost`, the arguments of that function.
+    Yy,
+}
+
+impl DivergenceTerm {
+    /// The cost matrix of this solve, as [`sinkhorn_divergence_detailed`]
+    /// names it: `c_xy`, `c_xx` or `c_yy`.
+    pub fn cost(self) -> &'static str {
+        match self {
+            DivergenceTerm::Xy => "c_xy",
+            DivergenceTerm::Xx => "c_xx",
+            DivergenceTerm::Yy => "c_yy",
+        }
+    }
+}
+
+/// An error of [`sinkhorn_divergence_detailed`]: the solve it comes from and
+/// that solve's error. `?` turns it into the [`OtError`] alone.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DivergenceError {
+    /// The solve that failed.
+    pub term: DivergenceTerm,
+    /// Its error, in the names of the function that solved it.
+    pub error: OtError,
+}
+
+impl core::fmt::Display for DivergenceError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "the solve with {}: {}", self.term.cost(), self.error)
+    }
+}
+
+impl std::error::Error for DivergenceError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.error)
+    }
+}
+
+impl From<DivergenceError> for OtError {
+    fn from(e: DivergenceError) -> Self {
+        e.error
+    }
+}
+
+/// [`sinkhorn_divergence`] with the status of its three solves: npm's
+/// `sinkhornDivergence` and Python's `sinkhorn_divergence`.
+///
+/// Solves `OT_ε(α, β)` with [`sinkhorn`], then `OT_ε(α, α)` and
+/// `OT_ε(β, β)` with [`symmetric_sinkhorn`], all with `opts`, and stops at
+/// the first that fails, naming it in the [`DivergenceError`]. The result's
+/// `converged` is `true` only when all three converged and the divergence is
+/// finite, `marginal_error` is the largest of the three (NaN when any is
+/// NaN, so that `converged` implies `marginal_error <= tol`), `iterations`
+/// their sum. The costs and the divergence are those of
+/// [`sinkhorn_divergence`], bit for bit.
+pub fn sinkhorn_divergence_detailed(
+    a: &[f64],
+    b: &[f64],
+    c_xy: &[f64],
+    c_xx: &[f64],
+    c_yy: &[f64],
+    opts: &SinkhornOptions,
+) -> Result<SinkhornDivergenceResult, DivergenceError> {
+    let at = |term| move |error| DivergenceError { term, error };
+    let xy = sinkhorn(a, b, c_xy, opts).map_err(at(DivergenceTerm::Xy))?;
+    let xx = symmetric_sinkhorn(a, c_xx, opts).map_err(at(DivergenceTerm::Xx))?;
+    let yy = symmetric_sinkhorn(b, c_yy, opts).map_err(at(DivergenceTerm::Yy))?;
+    // `f64::max` drops a NaN operand; a NaN residual must stay visible.
+    let errors = [xy.marginal_error, xx.marginal_error, yy.marginal_error];
+    let marginal_error = if errors.iter().any(|e| e.is_nan()) {
+        f64::NAN
+    } else {
+        errors.into_iter().fold(0.0, f64::max)
+    };
+    let divergence = xy.transport_cost - 0.5 * (xx.transport_cost + yy.transport_cost);
+    Ok(SinkhornDivergenceResult {
+        divergence,
+        cost_xy: xy.transport_cost,
+        cost_xx: xx.transport_cost,
+        cost_yy: yy.transport_cost,
+        // a divergence that overflows is not a result, as a cost is not
+        converged: xy.converged && xx.converged && yy.converged && divergence.is_finite(),
+        marginal_error,
+        iterations: xy.iterations + xx.iterations + yy.iterations,
+    })
 }
 
 /// Same as [`sinkhorn_divergence`] but combining dual objectives
