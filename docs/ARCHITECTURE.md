@@ -37,8 +37,9 @@ ot-wasm/
 │   ├── gpu/matmul.wgsl         # f32 GEMM: 32×64 tile per 64 threads, 4×8 per thread, vec4
 │   ├── gpu/matmul.ts           # GpuMatmul: wasm below the GPU round trip, staged uploads, resident GpuMatrix
 │   ├── scripts/link_pkg.mjs    # dist/pkg/ re-exports ../../pkg/ot_wasm.js, so the package ships the wasm once (in pkg/)
+│   ├── README.md               # the manual of the TypeScript package (the repo-root README.md is the repository's front page); its js examples are run as written
 │   ├── README.npm.md           # the short README of the npm page: the published archive's README.md (scripts/prepare-publication.mjs, which leaves docs/*.md out of the archive)
-│   ├── scripts/check_package_docs.mjs # LICENSE, THIRD_PARTY_LICENSES.md, README.md, CHANGELOG.md, docs/NUMERICAL_CONTRACTS.md, docs/FIT_ESTIMATES.md: byte-identical copies of the repo-root files (npm test fails on drift; npm run sync:docs)
+│   ├── scripts/check_package_docs.mjs # LICENSE, THIRD_PARTY_LICENSES.md, CHANGELOG.md, docs/NUMERICAL_CONTRACTS.md, docs/FIT_ESTIMATES.md: byte-identical copies of the repo-root files (npm test fails on drift; npm run sync:docs)
 │   └── test/                   # node smoke/fixture/validation tests + headless-Chrome GPU parity (with the safety result) and bench pages
 ├── scripts/
 │   ├── build_wasm.sh           # cargo (local path prefixes remapped) → wasm-bindgen (result copies rewritten to the Float64Array copy constructor; `__ot_unload` added for unload()) → wasm-opt (metadata sections stripped) → every f64x2.extract_lane rewritten through i64x2 (f64_lane_reads.mjs; Rosetta for Linux) → path check, staged so pkg/ is replaced whole

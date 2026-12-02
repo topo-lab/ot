@@ -77,7 +77,7 @@ test("every moved page lands on a built page and an anchor it has", () => {
 });
 
 test("every link of the package READMEs to the docs resolves in the build", () => {
-  const readmes = ["python/README.md", "crates/ot-core/README.md", "README.md", "packages/ot-wasm/README.npm.md"];
+  const readmes = ["python/README.md", "crates/ot-core/README.md", "README.md", "packages/ot-wasm/README.md", "packages/ot-wasm/README.npm.md"];
   let count = 0;
   for (const readme of readmes) {
     const text = readFileSync(path.join(REPO, readme), "utf8");
