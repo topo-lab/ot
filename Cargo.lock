@@ -587,15 +587,15 @@ dependencies = [
 
 [[package]]
 name = "topolab-memory-phase"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "topolab-musl-math"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "topolab-ot"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "criterion",
  "proptest",

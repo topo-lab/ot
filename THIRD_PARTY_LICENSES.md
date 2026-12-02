@@ -275,9 +275,9 @@ without procedural macros. Each is offered under MIT, alone or beside another li
 | wasm-bindgen | 0.2.129 | MIT OR Apache-2.0 | MIT text 1 |
 | wasm-bindgen-shared | 0.2.129 | MIT OR Apache-2.0 | MIT text 1 |
 | ot-wasm | 0.2.0 | MIT | this repository (see above) |
-| topolab-memory-phase | 0.1.0 | MIT | this repository (see above) |
-| topolab-musl-math | 0.1.0 | MIT | this repository (see above) |
-| topolab-ot | 0.1.0 | MIT AND BSL-1.0 AND SunPro | this repository (see above) |
+| topolab-memory-phase | 0.1.1 | MIT | this repository (see above) |
+| topolab-musl-math | 0.1.1 | MIT | this repository (see above) |
+| topolab-ot | 0.1.1 | MIT AND BSL-1.0 AND SunPro | this repository (see above) |
 
 ### MIT text 1: cfg-if 1.0.4, js-sys 0.3.106, wasm-bindgen 0.2.129, wasm-bindgen-shared 0.2.129
 

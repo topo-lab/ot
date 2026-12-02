@@ -1,10 +1,10 @@
 {
   "repository": "https://github.com/topo-lab/tda",
-  "commit": "a7a93567eb7b0e6e29f9d167b27694fa82cd3dca",
+  "commit": "3d3115395afd5bba9e7b2758117b0ecba1ef2014",
   "path": "rust",
   "note": "Paths in the copied doc comments (archive/cpp:rust/musl-math-oracle/emscripten/gen_tables.sh, run_wasm.mjs) are tda's. Here the wasm32 check is crates/ot-wasm/tests/musl_math.rs; the fixtures are recorded in tda and copied with --from.",
   "files": {
-    "musl-math/Cargo.toml": "3271be1deb34d74323f997c3252b72c3d6df744028b6252c724556cb2bf5ae35",
+    "musl-math/Cargo.toml": "ca8d9464bbfa548c1180e96a074c074baa98809c5ae3de9e6782f54cdae37a5b",
     "musl-math/src/lib.rs": "9479130d7bf653bc12ec3cb69e1c0c2f528d64789085e88c137ef2f6cbab19ab",
     "musl-math/src/data.rs": "1e2f9d778cf7e94ae0b8404f5f7be1bbed11537850b2f09a5109ff160986e8f7",
     "musl-math/src/exp.rs": "58426d0511bd2a7ce6b2668c8be5655091b4992be97ab36075255c89d1e61f09",

@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "topolab-ot"
-version = "0.1.0"
+version = "0.1.1"
 description = "Optimal transport: exact transport by network simplex, Sinkhorn and its divergence, 1-D and sliced Wasserstein, unbalanced transport, barycenters, Gromov-Wasserstein, and distances between persistence diagrams"
 readme = "README.md"
 requires-python = ">=3.10"
