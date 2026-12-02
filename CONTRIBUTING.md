@@ -60,8 +60,10 @@ Line coverage of the Rust workspace must stay at or above 95% (`cargo llvm-cov`,
 command above), excluding the `#[wasm_bindgen]` wrappers in `crates/ot-wasm/src/lib.rs`, which
 cannot run natively and are executed as wasm in Node by the wrapper tests. The
 gate is run locally with `scripts/ci-local.sh` while hosted CI is off, and hosted
-CI enforces it once it is re-enabled. The README's examples are run by
-`packages/ot-wasm/test/readme_examples.test.mjs`.
+CI enforces it once it is re-enabled. The examples of the TypeScript manual
+(`packages/ot-wasm/README.md`) are run by
+`packages/ot-wasm/test/readme_examples.test.mjs`; the repository's `README.md`
+holds only examples that are run elsewhere (`test/repository_readme.test.mjs`).
 
 Two findings from the oracle work are recorded in the code rather than hidden by
 loose tolerances: POT's classical `method='sinkhorn'` does not reach the
@@ -72,9 +74,9 @@ cases are kept alongside the 15 accepted small-support references;
 
 ## Public API
 
-Each entry point of `@topolab/ot` exports exactly what the README's API
+Each entry point of `@topolab/ot` exports exactly what the manual's API
 section lists, and `packages/ot-wasm/test/exports.test.mjs` fails otherwise
-(its run-time exports, its declared types and the README's tables). Results
+(its run-time exports, its declared types and the manual's tables). Results
 are plain data (`test/plain_data.test.mjs`); a bad argument throws a
 `TypeError` or `RangeError` naming the parameter. A change to a name records
 the old and the new call in CHANGELOG.md.
