@@ -67,7 +67,7 @@ test("README.npm.md has absolute links only", () => {
 });
 
 test("README.npm.md links to the documentation, the API reference, the performance page, the playground and the licences", () => {
-  for (const url of [DOCS_URL, `${DOCS_URL}api/js/`, `${DOCS_URL}concepts/performance/`, "https://topolab.ai/ot/play", "https://topolab.ai/licenses/"]) {
+  for (const url of [DOCS_URL, `${DOCS_URL}api/js/`, `${DOCS_URL}concepts/performance/`, "https://topolab.ai/ot/playground", "https://topolab.ai/licenses/"]) {
     assert.ok(short.includes(`](${url})`), `a link to ${url}`);
   }
 });

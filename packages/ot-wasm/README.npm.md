@@ -90,7 +90,7 @@ experimental and are exported from the root, while the
 - [Documentation](https://topolab.ai/ot/docs/)
 - [API reference](https://topolab.ai/ot/docs/api/js/)
 - [Performance](https://topolab.ai/ot/docs/concepts/performance/)
-- [Playground](https://topolab.ai/ot/play)
+- [Playground](https://topolab.ai/ot/playground)
 - [Licences](https://topolab.ai/licenses/)
 
 ## Security
