@@ -22,8 +22,13 @@
   "license": "MIT",
   "author": "topolab <dev@topolab.ai>",
   "homepage": "https://topolab.ai/ot/docs/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/topo-lab/ot.git",
+    "directory": "packages/ot-wasm"
+  },
   "bugs": {
-    "url": "https://topolab.ai/contact/"
+    "url": "https://github.com/topo-lab/ot/issues"
   },
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",

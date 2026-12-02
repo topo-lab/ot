@@ -10,6 +10,7 @@ license = "MIT"
 authors = ["topolab <dev@topolab.ai>"]
 rust-version = "1.85"
 homepage = "https://topolab.ai/"
+repository = "https://github.com/topo-lab/tda"
 documentation = "https://docs.rs/topolab-musl-math"
 readme = "README.md"
 keywords = ["libm", "musl", "math", "deterministic", "wasm"]
