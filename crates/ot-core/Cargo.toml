@@ -8,6 +8,7 @@ edition.workspace = true
 license = "MIT AND BSL-1.0 AND SunPro"
 readme = "README.md"
 homepage = "https://topolab.ai/ot/"
+repository.workspace = true
 documentation = "https://docs.rs/topolab-ot"
 keywords = ["optimal-transport", "wasserstein", "sinkhorn", "earth-movers", "persistence"]
 categories = ["mathematics", "science", "algorithms"]

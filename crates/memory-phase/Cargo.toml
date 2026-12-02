@@ -6,6 +6,7 @@ rust-version = "1.85"
 license = "MIT"
 description = "Allocation sizes that cannot overflow on wasm32, and the stage a WebAssembly engine was in when an allocation failed; used by topolab-tda and topolab-ot"
 homepage = "https://topolab.ai/"
+repository = "https://github.com/topo-lab/tda"
 documentation = "https://docs.rs/topolab-memory-phase"
 readme = "README.md"
 keywords = ["wasm", "allocation", "capacity"]

@@ -34,6 +34,9 @@ dependencies = ["numpy>=1.23"]
 [project.urls]
 Homepage = "https://topolab.ai/ot/"
 Documentation = "https://topolab.ai/ot/docs/"
+Repository = "https://github.com/topo-lab/ot"
+Issues = "https://github.com/topo-lab/ot/issues"
+Changelog = "https://github.com/topo-lab/ot/blob/main/CHANGELOG.md"
 
 [tool.maturin]
 python-source = "python"
