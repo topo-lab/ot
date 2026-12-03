@@ -184,7 +184,7 @@ export default function RunExample() {
           >
             {label}
           </button>
-          <a href="https://topolab.ai/ot/play" className="run-example__link">
+          <a href="https://topolab.ai/ot/playground" className="run-example__link">
             {STRINGS.exploreLink}
           </a>
         </div>
