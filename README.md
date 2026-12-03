@@ -12,7 +12,7 @@ The three packages call one Rust engine. In a browser and in Node.js it runs as 
 
 - [Documentation](https://topolab.ai/ot/docs/): getting started, guides and concepts in TypeScript, Python and Rust
 - [API reference](https://topolab.ai/ot/docs/api/): every function and option in the three languages
-- [Playground](https://topolab.ai/ot/play): the library running in the browser
+- [Playground](https://topolab.ai/ot/playground): the library running in the browser
 
 ## Install
 
