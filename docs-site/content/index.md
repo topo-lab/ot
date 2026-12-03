@@ -9,11 +9,11 @@ topolab OT is a library for discrete optimal transport that runs in the browser,
 
 | Package                              | Install                   | Start                                                | API reference                                                                   |
 | ------------------------------------ | ------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `@topolab/ot` 0.2.0 (npm)            | `npm install @topolab/ot` | [Getting started](/getting-started/?lang=typescript) | [in TypeScript](/api/?lang=typescript)                                          |
+| `@topolab/ot` 0.2.0 (npm)            | `npm install @topolab/ot` | [Getting started](/getting-started/?lang=typescript) | [WebAssembly API](/api/?lang=typescript)                                          |
 | `topolab-ot` 0.1.1 (PyPI, Python)    | `pip install topolab-ot`  | [Getting started](/getting-started/?lang=python)     | [in Python](/api/?lang=python)                                                  |
 | `topolab-ot` 0.1.1 (crates.io, Rust) | `cargo add topolab-ot`    | [Getting started](/getting-started/?lang=rust)       | [in Rust](/api/?lang=rust), with links to [docs.rs](https://docs.rs/topolab-ot) |
 
-The Python package and the crate have the CPU functions; `GpuSinkhorn` and the experimental `GpuMatmul` run on WebGPU and are in the npm package only. The language selector in the header shows every example and the [API reference](/api/) in TypeScript, Python or Rust; the names below are the npm package's (`pairwise_cost` in Python, `cost::pairwise` in Rust: see the table in [Getting started](/getting-started/#npm-python-and-rust)).
+The Python package and the crate have the CPU functions; `GpuSinkhorn` and the experimental `GpuMatmul` run on WebGPU and are in the npm package only. Choose WebAssembly in the package selector for the npm package’s JavaScript and TypeScript API.
 
 ## What it computes
 

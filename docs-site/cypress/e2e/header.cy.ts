@@ -71,7 +71,7 @@ describe("the header at desktop width", () => {
     cy.focused().trigger("keydown", { key: "ArrowDown" });
     cy.get("header .lang-switch__button").should("have.attr", "aria-expanded", "true");
     cy.get('header [role="menu"] [role="menuitemradio"]').then(($o) => {
-      expect([...$o].map((o) => o.textContent!.trim())).to.deep.eq(["TypeScript", "Python", "Rust"]);
+      expect([...$o].map((o) => o.textContent!.trim())).to.deep.eq(["WebAssembly", "Python", "Rust"]);
       for (const o of $o) {
         const icons = o.querySelectorAll("svg");
         expect(icons.length).to.be.greaterThan(0);
@@ -103,7 +103,7 @@ describe("the mobile menu at phone width", () => {
     cy.get(".menu-preferences").scrollIntoView().should("be.visible");
     cy.get(".menu-preferences .row")
       .eq(0)
-      .should("contain.text", "Language")
+      .should("contain.text", "Package")
       .find(".lang-switch__button")
       .should("be.visible");
     cy.get(".menu-preferences .row").eq(1).should("contain.text", "Theme").find("[data-theme-toggle]");
@@ -149,7 +149,7 @@ describe("the icons", () => {
       cy.get("header .lang-switch__button").click();
       cy.get('header [data-lang-option="typescript"] svg')
         .first()
-        .then(($svg) => expect(fills($svg[0]!)).to.deep.eq(["rgb(49, 120, 198)", "rgb(255, 255, 255)"]));
+        .then(($svg) => expect(fills($svg[0]!)).to.deep.eq(["rgb(101, 79, 240)"]));
     });
 
   it("mark Copy page and Markdown; Copy shows a check once copied", () => {
