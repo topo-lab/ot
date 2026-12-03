@@ -4,6 +4,9 @@ topolab OT is maintained by a small team. Issues and pull requests are welcome;
 they are reviewed as time allows. Contributions are accepted under the
 repository's MIT licence. Security problems: see `SECURITY.md`.
 
+Everyone taking part is expected to follow the
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Running the checks
 
 CI (`.github/workflows/ci.yml`) runs the following; run them before opening a

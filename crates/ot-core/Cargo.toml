@@ -1,7 +1,7 @@
 [package]
 name = "topolab-ot"
 description = "Optimal transport in pure Rust: exact transport by network simplex, Sinkhorn and its divergence, 1-D and sliced Wasserstein, unbalanced transport, barycenters, Gromov-Wasserstein, and the bottleneck and Wasserstein distances between persistence diagrams"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 # emd.rs holds code derived from LEMON (Boost Software License 1.0), fdlibm.rs
 # code derived from fdlibm (Sun Microsystems' notice, SPDX SunPro).
@@ -19,11 +19,11 @@ rust-version.workspace = true
 crate-type = ["rlib"]
 
 [dependencies]
-memory-phase = { package = "topolab-memory-phase", path = "../memory-phase", version = "0.1.0" }
+memory-phase = { package = "topolab-memory-phase", path = "../memory-phase", version = "0.1.1" }
 # No crates.io runtime dependencies: everything compiles to wasm32-unknown-unknown.
 # musl-math ports musl's pow (MIT); persistence.rs takes its powers from it, so that
 # diagramWasserstein has @topolab/tda's bits.
-musl-math = { package = "topolab-musl-math", path = "../musl-math", version = "0.1.0" }
+musl-math = { package = "topolab-musl-math", path = "../musl-math", version = "0.1.1" }
 
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -17,7 +17,7 @@ M = ot.pairwise_cost(X, Y)
 
 
 def test_version():
-    assert ot.__version__ == ot.version() == "0.1.0"
+    assert ot.__version__ == ot.version() == "0.1.1"
 
 
 def test_public_names():

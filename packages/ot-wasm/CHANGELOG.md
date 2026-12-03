@@ -7,6 +7,17 @@ package and version it ships in. The format follows
 [Semantic Versioning](https://semver.org/), under which a 0.x version promises
 no compatibility.
 
+## Python package `topolab-ot` and Rust crate `topolab-ot` [0.1.1]
+
+- **The packages name their source repository.** The PyPI page of
+  `topolab-ot` lists Repository, Issues and Changelog, and the crates.io page
+  of `topolab-ot` links the repository, <https://github.com/topo-lab/ot>,
+  which is public. The crate's keyword `earth-movers-distance` is
+  `earth-movers` (crates.io takes keywords of fewer than 20 characters). The
+  two support crates, `topolab-memory-phase` and `topolab-musl-math`, are
+  0.1.1 too and link topolab TDA's repository, where they are kept. No
+  function and no result changes: the code is that of 0.1.0.
+
 ## Python package `topolab-ot` [0.1.0] — first release
 
 - **Functions.** The CPU functions of `@topolab/ot` 0.2.0 in snake_case:
