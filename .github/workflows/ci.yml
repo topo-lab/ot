@@ -94,13 +94,39 @@ jobs:
       - name: No local paths in the built package
         run: node scripts/check_wasm_paths.mjs packages/ot-wasm/pkg packages/ot-wasm/dist
       - name: wasm size
-        run: echo "wasm size: $(stat -c %s packages/ot-wasm/pkg/ot_wasm_bg.wasm) bytes"
+        # A block scalar: a plain one may not hold ": ", which made the whole file invalid YAML.
+        run: |
+          echo "wasm size: $(stat -c %s packages/ot-wasm/pkg/ot_wasm_bg.wasm) bytes"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ot-wasm-pkg
           path: |
             packages/ot-wasm/pkg
             packages/ot-wasm/dist
+
+  # The documentation site (docs-site/): format and type checks, unit tests, the build, the checks of the
+  # built pages (versions, links, anchors, the register of examples a language lacks) and a browser tour of
+  # every page in each language, at desktop and phone widths (cypress/e2e). The local gate runs the same steps.
+  docs-site:
+    runs-on: ubuntu-24.04
+    name: docs site
+    defaults:
+      run:
+        working-directory: docs-site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run format:check
+      - run: npm run check
+      - run: npm run test:unit
+      - run: npm run build
+      - run: npm run test:integration
+      - run: npm run test:e2e
 
   oracle-check:
     name: Fresh POT, SciPy, GUDHI and networkx references (optional)

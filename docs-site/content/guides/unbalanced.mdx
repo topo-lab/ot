@@ -60,6 +60,33 @@ print(P.shape)  # (2, 2)
 ```
 
 </TabItem>
+<TabItem label="Rust">
+
+```rust
+use topolab_ot::cost::{pairwise, Metric};
+use topolab_ot::sinkhorn::sinkhorn_plan;
+use topolab_ot::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
+
+fn main() -> Result<(), topolab_ot::OtError> {
+    let x = [0.0, 1.0]; // points on the line (d = 1)
+    let y = [0.2, 1.2];
+    let a = [0.6, 0.4]; // total mass 1.0
+    let b = [0.5, 0.3]; // total mass 0.8
+    let cost = pairwise(&x, &y, 1, Metric::SqEuclidean)?;
+
+    let opts = UnbalancedOptions { reg: 0.05, reg_m: 1.0, ..UnbalancedOptions::default() };
+    let r = sinkhorn_unbalanced(&a, &b, &cost, &opts)?;
+    // UnbalancedResult { f, g, transport_cost, mass, iterations, converged }
+    println!("{} {:.4} {:.4}", r.converged, r.transport_cost, r.mass); // true 0.0344 0.8604
+
+    // the dense plan, from the same potentials
+    let plan = sinkhorn_plan(&a, &b, &cost, &r.f, &r.g, 0.05)?;
+    println!("{}", plan.len()); // 4
+    Ok(())
+}
+```
+
+</TabItem>
 </Tabs>
 
 ## Options
