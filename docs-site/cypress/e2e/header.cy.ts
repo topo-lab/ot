@@ -71,7 +71,7 @@ describe("the header at desktop width", () => {
     cy.focused().trigger("keydown", { key: "ArrowDown" });
     cy.get("header .lang-switch__button").should("have.attr", "aria-expanded", "true");
     cy.get('header [role="menu"] [role="menuitemradio"]').then(($o) => {
-      expect([...$o].map((o) => o.textContent!.trim())).to.deep.eq(["TypeScript", "Python", "Rust"]);
+      expect([...$o].map((o) => o.textContent!.trim())).to.deep.eq(["WebAssembly", "Python", "Rust"]);
       for (const o of $o) {
         const icons = o.querySelectorAll("svg");
         expect(icons.length).to.be.greaterThan(0);
@@ -120,7 +120,7 @@ describe("the icons", () => {
   it("are before the name of every language tab, decorative, and leave the tab's name as it was", () => {
     cy.visit("/getting-started/");
     cy.get('starlight-tabs[data-sync-key="language"] [role="tab"]').each(($t) => {
-      expect(["TypeScript", "Python", "Rust"]).to.include($t.text().trim());
+      expect(["WebAssembly", "Python", "Rust"]).to.include($t.text().trim());
       const svg = $t[0]!.querySelector("svg.lang-icon")!;
       expect(svg, $t.text()).to.exist;
       expect(svg.getAttribute("aria-hidden")).to.eq("true");

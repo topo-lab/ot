@@ -184,7 +184,7 @@ describe("the code language", () => {
 
   it("is a named control that the keyboard reaches and works", () => {
     visitWith("/");
-    switchButton().should("have.attr", "aria-haspopup", "menu").invoke("prop", "innerText").should("contain", "TypeScript");
+    switchButton().should("have.attr", "aria-haspopup", "menu").invoke("prop", "innerText").should("contain", "WebAssembly");
     switchButton().focus().should("be.focused").trigger("keydown", { key: "ArrowDown" });
     cy.focused().should("have.attr", "data-lang-option", "typescript").trigger("keydown", { key: "ArrowDown" });
     cy.focused().should("have.attr", "data-lang-option", "python").click();

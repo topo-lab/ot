@@ -1,6 +1,6 @@
 ---
 /**
- * The language switch: a button with the current language's icon and name, and a menu of TypeScript, Python
+ * The language switch: a button with the current language's icon and name, and a menu of WebAssembly, Python
  * and Rust, each with its icon in the language's own colours. The language is the site's (src/scripts/language.ts): it chooses the code,
  * the names and the API reference on every page. The button shows the name for <html data-lang>, which the head
  * script sets before the first paint, so it is right before any script runs. src/scripts/language-switch.ts opens
@@ -28,10 +28,10 @@ const { id, placement = "below" } = Astro.props;
     aria-expanded="false"
     aria-controls={`${id}-menu`}
   >
-    <span class="sr-only">Language:</span>
+    <span class="sr-only">Package:</span>
     {LANGUAGES.map((lang) => (
       <span class="lang-switch__current" data-lang-current={lang.id}>
-        <Icon name={lang.id} />
+        <Icon name={lang.icon} />
         {lang.label}
       </span>
     ))}
@@ -47,7 +47,7 @@ const { id, placement = "below" } = Astro.props;
         class="lang-switch__option"
         data-lang-option={lang.id}
       >
-        <Icon name={lang.id} />
+        <Icon name={lang.icon} />
         <span class="lang-switch__name">{lang.label}</span>
         <Icon name="check" class="lang-switch__check" />
       </button>
