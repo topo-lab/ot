@@ -78,6 +78,6 @@
     "@webgpu/types": "^0.1.74",
     "typedoc": "^0.28.20",
     "typescript": "~6.0.3",
-    "vite": "8.3.5"
+    "vite": "8.4.0"
   }
 }
