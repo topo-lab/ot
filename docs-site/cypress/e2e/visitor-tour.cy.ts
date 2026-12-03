@@ -60,7 +60,10 @@ describe("every page, in each language", () => {
               .map((el) => el.textContent ?? "")
               .join("\n");
             for (const other of LANGS.filter((l) => l !== lang)) {
-              expect(INSTALL[other].test(shown), `${path}?lang=${lang} shows the ${other} install line`).to.equal(false);
+              expect(
+                INSTALL[other].test(shown),
+                `${path}?lang=${lang} shows the ${other} install line`,
+              ).to.equal(false);
             }
           });
         }
@@ -90,7 +93,9 @@ describe("search", () => {
   it("finds pages and leads to one", () => {
     open("/");
     cy.get("header").contains("button", "Search").click();
-    cy.get('dialog[open] input[type="search"], .pagefind-ui__search-input').first().type("persistence", { delay: 20 });
+    cy.get('dialog[open] input[type="search"], .pagefind-ui__search-input')
+      .first()
+      .type("persistence", { delay: 20 });
     cy.get(".pagefind-ui__result", { timeout: 10000 }).should("have.length.greaterThan", 0);
     cy.get(".pagefind-ui__result-link").first().click();
     cy.get("main h1").should("be.visible");

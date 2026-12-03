@@ -33,7 +33,11 @@ const PAGES = new Map<string, string>();
   for (const name of readdirSync(dir)) {
     const file = path.join(dir, name);
     if (statSync(file).isDirectory()) walk(file);
-    else if (name === "index.html") PAGES.set(path.relative(DIST, dir).split(path.sep).join("/") + (dir === DIST ? "" : "/"), readFileSync(file, "utf8"));
+    else if (name === "index.html")
+      PAGES.set(
+        path.relative(DIST, dir).split(path.sep).join("/") + (dir === DIST ? "" : "/"),
+        readFileSync(file, "utf8"),
+      );
   }
 })(DIST);
 
@@ -56,8 +60,11 @@ function text(html: string): string {
 
 /** The versions of this repository's three packages, from their manifests. */
 function manifests(): Record<string, string> {
-  const toml = (file: string) => /^version = "([^"]+)"/m.exec(readFileSync(path.join(REPO, file), "utf8"))![1];
-  const npm = JSON.parse(readFileSync(path.join(REPO, OT ? "packages/ot-wasm/package.json" : "package.json"), "utf8"));
+  const toml = (file: string) =>
+    /^version = "([^"]+)"/m.exec(readFileSync(path.join(REPO, file), "utf8"))![1];
+  const npm = JSON.parse(
+    readFileSync(path.join(REPO, OT ? "packages/ot-wasm/package.json" : "package.json"), "utf8"),
+  );
   return {
     [npm.name]: npm.version,
     [`topolab-${LIB}`]: toml(OT ? "crates/ot-core/Cargo.toml" : "rust/tda-core/Cargo.toml"),
@@ -72,16 +79,31 @@ test("the site was built", () => {
 test("every version the pages state is the package's version in this repository (1)", () => {
   const want = manifests();
   // The Rust crate and the Python package share a name and, so far, a version; a statement names one of them.
-  assert.equal(want[`topolab-${LIB}`], want[`topolab-${LIB}:python`], "the crate and the Python package have one version");
+  assert.equal(
+    want[`topolab-${LIB}`],
+    want[`topolab-${LIB}:python`],
+    "the crate and the Python package have one version",
+  );
   const npmName = OT ? "@topolab/ot" : "@topolab/tda";
   const stale: string[] = [];
   for (const [page, html] of CONTENT) {
     if (page.startsWith("changelog/")) continue; // the changelog names every version, by design
     const t = text(html);
     const statements = [
-      ...[...t.matchAll(new RegExp(`(${npmName.replace("/", "\\/")}|topolab-${LIB}|topolab_${LIB})\\s+(\\d+\\.\\d+\\.\\d+)\\b`, "g"))].map((m) => [m[1], m[2], m[0]]),
+      ...[
+        ...t.matchAll(
+          new RegExp(
+            `(${npmName.replace("/", "\\/")}|topolab-${LIB}|topolab_${LIB})\\s+(\\d+\\.\\d+\\.\\d+)\\b`,
+            "g",
+          ),
+        ),
+      ].map((m) => [m[1], m[2], m[0]]),
       // "version 0.4.0 (@topolab/tda)", as the citation is written
-      ...[...t.matchAll(new RegExp(`version (\\d+\\.\\d+\\.\\d+) \\(\\s*(${npmName.replace("/", "\\/")})`, "g"))].map((m) => [m[2], m[1], m[0]]),
+      ...[
+        ...t.matchAll(
+          new RegExp(`version (\\d+\\.\\d+\\.\\d+) \\(\\s*(${npmName.replace("/", "\\/")})`, "g"),
+        ),
+      ].map((m) => [m[2], m[1], m[0]]),
       // "The version is 0.4.0.", as the overview says of the npm package
       ...[...t.matchAll(/The version is (\d+\.\d+\.\d+)/g)].map((m) => [npmName, m[1], m[0]]),
     ];
@@ -98,7 +120,8 @@ test("every page has one h1, a description, and no id twice (2)", () => {
   for (const [page, html] of CONTENT) {
     const h1 = (html.match(/<h1[\s>]/g) ?? []).length;
     if (h1 !== 1) problems.push(`${page || "/"}: ${h1} h1`);
-    if (!/<meta name="description" content="[^"]{20,}"/.test(html)) problems.push(`${page || "/"}: no description`);
+    if (!/<meta name="description" content="[^"]{20,}"/.test(html))
+      problems.push(`${page || "/"}: no description`);
     const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
     const twice = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
     if (twice.length) problems.push(`${page || "/"}: ids twice: ${twice.slice(0, 5).join(", ")}`);
@@ -107,7 +130,9 @@ test("every page has one h1, a description, and no id twice (2)", () => {
 });
 
 test("every link between the site's pages lands on a page, and its anchor on an element there (3)", () => {
-  const ids = new Map([...PAGES].map(([page, html]) => [page, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))]));
+  const ids = new Map(
+    [...PAGES].map(([page, html]) => [page, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))]),
+  );
   const broken: string[] = [];
   let checked = 0;
   for (const [page, html] of CONTENT) {
@@ -125,7 +150,8 @@ test("every link between the site's pages lands on a page, and its anchor on an 
         continue;
       }
       const anchor = decodeURIComponent(url.hash.slice(1));
-      if (anchor && !isRedirect(PAGES.get(target)!) && !ids.get(target)!.has(anchor)) broken.push(`${page || "/"} → ${href}: no #${anchor}`);
+      if (anchor && !isRedirect(PAGES.get(target)!) && !ids.get(target)!.has(anchor))
+        broken.push(`${page || "/"} → ${href}: no #${anchor}`);
     }
   }
   assert.ok(checked > 100, `${checked} links`);
@@ -138,40 +164,11 @@ test("every link between the site's pages lands on a page, and its anchor on an 
  */
 const GAPS: Record<"Python" | "Rust", Record<string, number>> = OT
   ? {
+      // GPU matrix products and the WebGPU Sinkhorn are in the npm package only.
       Python: { "guides/gpu-matmul/": 1, "guides/sinkhorn-webgpu/": 1 },
-      Rust: {
-        "guides/barycenters/": 1,
-        "guides/certificates/": 1,
-        "guides/exact-ot/": 1,
-        "guides/gpu-matmul/": 1,
-        "guides/gromov-wasserstein/": 1,
-        "guides/sinkhorn-cpu/": 2,
-        "guides/sinkhorn-webgpu/": 1,
-        "guides/unbalanced/": 1,
-      },
+      Rust: { "guides/gpu-matmul/": 1, "guides/sinkhorn-webgpu/": 1 },
     }
-  : {
-      Python: {},
-      Rust: {
-        "guides/alpha-complex/": 3,
-        "guides/box-filtration/": 2,
-        "guides/cech-and-witness/": 2,
-        "guides/commutative-ladders/": 2,
-        "guides/coupled-alpha/": 2,
-        "guides/cubical-complexes/": 4,
-        "guides/diagram-distances/": 1,
-        "guides/ellipsoid-complexes/": 2,
-        "guides/k-fold-cover/": 1,
-        "guides/prepared-complexes/": 1,
-        "guides/rips-complex/": 4,
-        "guides/two-parameter-persistence/": 4,
-        "guides/vectorizations/": 3,
-        "guides/vineyards/": 4,
-        "guides/volume-optimal-cycles/": 2,
-        "guides/wing-complex/": 1,
-        "guides/zigzag-persistence/": 2,
-      },
-    };
+  : { Python: {}, Rust: {} };
 
 for (const lang of ["Python", "Rust"] as const) {
   test(`the blocks with no ${lang} example are the registered ones (4)`, () => {
