@@ -57,6 +57,33 @@ print(r.barycenter.round(4).tolist())  # [0.0, 0.5, 0.5, 0.0]
 ```
 
 </TabItem>
+<TabItem label="Rust">
+
+```rust
+use topolab_ot::barycenter::{barycenter, BarycenterOptions};
+use topolab_ot::cost::{pairwise, Metric};
+
+fn main() -> Result<(), topolab_ot::OtError> {
+    let support = [0.0, 1.0, 2.0, 3.0]; // n = 4 points on the line (d = 1)
+    let cost = pairwise(&support, &support, 1, Metric::SqEuclidean)?; // 4 × 4
+    let b1 = [0.5, 0.5, 0.0, 0.0];
+    let b2 = [0.0, 0.0, 0.5, 0.5];
+    let hists = [b1, b2].concat(); // k × n = 2 × 4, row-major
+
+    let opts = BarycenterOptions { reg: 0.1, tol: 1e-6, ..BarycenterOptions::default() };
+    let r = barycenter(&hists, 4, &cost, &[0.5, 0.5], &opts)?;
+    // BarycenterResult { barycenter, iterations, converged, change, residual }
+    if !r.converged {
+        panic!("barycenter did not converge: residual {}", r.residual);
+    }
+    println!("{}", r.converged); // true
+    let rounded: Vec<f64> = r.barycenter.iter().map(|v| (v * 1e4).round() / 1e4).collect();
+    println!("{rounded:?}"); // [0.0, 0.5, 0.5, 0.0]
+    Ok(())
+}
+```
+
+</TabItem>
 </Tabs>
 
 ## Plain IBP (stable)

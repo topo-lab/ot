@@ -65,6 +65,32 @@ print(gw.converged, f"{gw.cost:.4f}")  # True 0.1303
 ```
 
 </TabItem>
+<TabItem label="Rust">
+
+```rust
+use topolab_ot::cost::{pairwise, Metric};
+use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+
+fn main() -> Result<(), topolab_ot::OtError> {
+    let xs = [0.0, 1.0, 3.0]; // source, on the line (d = 1)
+    let ys = [0.0, 0.0, 2.0, 0.0, 0.0, 1.0]; // target, in the plane (d = 2), row-major
+    let c1 = pairwise(&xs, &xs, 1, Metric::Euclidean)?; // 3 × 3, symmetric
+    let c2 = pairwise(&ys, &ys, 2, Metric::Euclidean)?;
+    let a = [1.0 / 3.0; 3];
+    let b = [1.0 / 3.0; 3];
+
+    let opts = GromovOptions { reg: 0.2, ..GromovOptions::default() };
+    let gw = entropic_gromov_wasserstein(&c1, &a, &c2, &b, &opts)?; // the order is (C1, a, C2, b)
+    // GromovResult { plan, gw_dist, iterations, converged, change, marginal_error }
+    if !gw.converged {
+        panic!("not converged: change {}", gw.change);
+    }
+    println!("{} {:.4}", gw.converged, gw.gw_dist); // true 0.1303
+    Ok(())
+}
+```
+
+</TabItem>
 </Tabs>
 
 ## Options

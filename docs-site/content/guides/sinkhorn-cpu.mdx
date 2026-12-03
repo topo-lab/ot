@@ -87,6 +87,45 @@ print(P.shape)  # (3, 3)
 ```
 
 </TabItem>
+<TabItem label="Rust">
+
+```rust
+use topolab_ot::cost::{pairwise, Metric};
+use topolab_ot::sinkhorn::{sinkhorn, sinkhorn_plan, Method, SinkhornOptions};
+
+fn main() -> Result<(), topolab_ot::OtError> {
+    // 3 points in the plane, row-major: (0, 0), (1, 0), (0, 1)
+    let x = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0];
+    let y = [1.0, 1.0, 2.0, 0.0, 0.0, 2.0];
+    let a = [1.0 / 3.0; 3];
+    let b = [1.0 / 3.0; 3];
+    let cost = pairwise(&x, &y, 2, Metric::SqEuclidean)?;
+
+    let opts = SinkhornOptions {
+        reg: 0.05, // entropic regularisation ε > 0, in cost units; default 0.1
+        max_iter: 10_000, // most sweeps at the final ε; default 10000
+        tol: 1e-9, // L¹ marginal tolerance; default 1e-9
+        epsilon_scaling: Some(0.5), // ε-scaling ratio in (0, 1), None for none; default Some(0.5)
+        method: Method::Log, // Method::Log (stabilised, default) or Method::Dense (multiplicative)
+        overrelaxation: true, // over-relaxed sweeps at the target ε; default true
+        ..SinkhornOptions::default()
+    };
+    let r = sinkhorn(&a, &b, &cost, &opts)?;
+    // SinkhornResult { f, g, transport_cost, dual_value, marginal_error, iterations, converged }
+
+    if !r.converged {
+        panic!("not converged: marginal error {}", r.marginal_error);
+    }
+    println!("{} {:.4}", r.converged, r.transport_cost); // true 1.3333
+
+    // the dense n × m plan P_ij = a_i b_j exp((f_i + g_j − M_ij) / reg), row-major
+    let plan = sinkhorn_plan(&a, &b, &cost, &r.f, &r.g, 0.05)?;
+    println!("{}", plan.len()); // 9
+    Ok(())
+}
+```
+
+</TabItem>
 </Tabs>
 
 ## The algorithm
@@ -181,6 +220,35 @@ d = ot.sinkhorn_divergence(
 )
 # SinkhornDivergenceResult(divergence, cost_xy, cost_xx, cost_yy, converged, marginal_error, iterations)
 print(d.converged, f"{d.divergence:.4f}")  # True 1.3333
+```
+
+</TabItem>
+<TabItem label="Rust">
+
+```rust
+use topolab_ot::cost::{pairwise, Metric};
+use topolab_ot::sinkhorn::{sinkhorn_divergence_detailed, SinkhornOptions};
+
+fn main() -> Result<(), topolab_ot::OtError> {
+    // 3 points in the plane, row-major: (0, 0), (1, 0), (0, 1)
+    let x = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0];
+    let y = [1.0, 1.0, 2.0, 0.0, 0.0, 2.0];
+    let a = [1.0 / 3.0; 3];
+    let b = [1.0 / 3.0; 3];
+
+    let opts = SinkhornOptions { reg: 0.05, ..SinkhornOptions::default() };
+    let d = sinkhorn_divergence_detailed(
+        &a,
+        &b,
+        &pairwise(&x, &y, 2, Metric::SqEuclidean)?,
+        &pairwise(&x, &x, 2, Metric::SqEuclidean)?,
+        &pairwise(&y, &y, 2, Metric::SqEuclidean)?,
+        &opts,
+    )?;
+    // SinkhornDivergenceResult { divergence, cost_xy, cost_xx, cost_yy, converged, marginal_error, iterations }
+    println!("{} {:.4}", d.converged, d.divergence); // true 1.3333
+    Ok(())
+}
 ```
 
 </TabItem>

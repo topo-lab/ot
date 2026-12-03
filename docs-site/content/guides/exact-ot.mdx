@@ -71,6 +71,39 @@ print(check.ok)  # True
 ```
 
 </TabItem>
+<TabItem label="Rust">
+
+```rust
+use topolab_ot::certificate::verify;
+use topolab_ot::cost::{pairwise, Metric};
+use topolab_ot::emd::{emd_sparse, EmdOptions, EmdResult};
+
+fn main() -> Result<(), topolab_ot::OtError> {
+    // 3 points in the plane, row-major: (0, 0), (1, 0), (0, 1)
+    let x = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0];
+    let y = [1.0, 1.0, 2.0, 0.0, 0.0, 2.0];
+    let a = [1.0 / 3.0; 3];
+    let b = [1.0 / 3.0; 3];
+    let cost = pairwise(&x, &y, 2, Metric::SqEuclidean)?; // 3 × 3, row-major
+
+    let s = emd_sparse(&a, &b, &cost, &EmdOptions::default())?;
+    // EmdSparse { support, mass, cost, u, v, pivots }
+    // pivots is 0: n = m with equal weights, solved as an assignment
+    println!("{:.6} {}", s.cost, s.pivots); // 1.333333 0
+    // flat indices i * m + j of the non-zero entries
+    println!("{:?}", s.support); // [0, 4, 8]
+
+    let r = EmdResult::from(s); // EmdResult { plan, cost, u, v, pivots }, with the dense plan
+    let check = verify(&a, &b, &cost, &r, 1e-9); // LP-duality certificate; 1e-9 is npm's default tol
+    if let Err(reason) = &check {
+        panic!("emd result failed certification: {reason}");
+    }
+    println!("{}", check.is_ok()); // true
+    Ok(())
+}
+```
+
+</TabItem>
 </Tabs>
 
 ## Two algorithms, one result

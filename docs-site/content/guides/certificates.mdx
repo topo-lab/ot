@@ -65,6 +65,36 @@ print(ot.emd_verify(a, b, M, claim, tol=1e-7).ok)  # True
 ```
 
 </TabItem>
+<TabItem label="Rust">
+
+```rust
+use topolab_ot::certificate::{verify, Claim};
+use topolab_ot::cost::{pairwise, Metric};
+use topolab_ot::emd::{emd, EmdOptions};
+
+fn main() -> Result<(), topolab_ot::OtError> {
+    // 3 points in the plane, row-major: (0, 0), (1, 0), (0, 1)
+    let x = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0];
+    let y = [1.0, 1.0, 2.0, 0.0, 0.0, 2.0];
+    let a = [1.0 / 3.0; 3];
+    let b = [1.0 / 3.0; 3];
+    let cost = pairwise(&x, &y, 2, Metric::SqEuclidean)?;
+
+    let r = emd(&a, &b, &cost, &EmdOptions::default())?;
+    let check = verify(&a, &b, &cost, &r, 1e-9); // 1e-9 is npm's default tol
+    if let Err(reason) = &check {
+        panic!("certificate failed: {reason}");
+    }
+    println!("{}", check.is_ok()); // true
+
+    // any plan, cost and potentials can be checked, for example a result from another solver
+    let claim = Claim { plan: &r.plan, cost: r.cost, u: &r.u, v: &r.v };
+    println!("{}", verify(&a, &b, &cost, claim, 1e-7).is_ok()); // true
+    Ok(())
+}
+```
+
+</TabItem>
 </Tabs>
 
 ## What is checked
