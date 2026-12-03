@@ -103,7 +103,7 @@ describe("the mobile menu at phone width", () => {
     cy.get(".menu-preferences").scrollIntoView().should("be.visible");
     cy.get(".menu-preferences .row")
       .eq(0)
-      .should("contain.text", "Language")
+      .should("contain.text", "Package")
       .find(".lang-switch__button")
       .should("be.visible");
     cy.get(".menu-preferences .row").eq(1).should("contain.text", "Theme").find("[data-theme-toggle]");
@@ -120,7 +120,7 @@ describe("the icons", () => {
   it("are before the name of every language tab, decorative, and leave the tab's name as it was", () => {
     cy.visit("/getting-started/");
     cy.get('starlight-tabs[data-sync-key="language"] [role="tab"]').each(($t) => {
-      expect(["WebAssembly", "Python", "Rust"]).to.include($t.text().trim());
+      expect(["TypeScript", "Python", "Rust"]).to.include($t.text().trim());
       const svg = $t[0]!.querySelector("svg.lang-icon")!;
       expect(svg, $t.text()).to.exist;
       expect(svg.getAttribute("aria-hidden")).to.eq("true");
@@ -149,7 +149,7 @@ describe("the icons", () => {
       cy.get("header .lang-switch__button").click();
       cy.get('header [data-lang-option="typescript"] svg')
         .first()
-        .then(($svg) => expect(fills($svg[0]!)).to.deep.eq(["rgb(49, 120, 198)", "rgb(255, 255, 255)"]));
+        .then(($svg) => expect(fills($svg[0]!)).to.deep.eq(["rgb(101, 79, 240)"]));
     });
 
   it("mark Copy page and Markdown; Copy shows a check once copied", () => {
