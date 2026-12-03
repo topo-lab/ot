@@ -111,7 +111,7 @@ describe("the code language", () => {
   });
 
   it("shows the TypeScript of a block without the chosen language, under a note linking the reference", () => {
-    visitWith("/guides/exact-ot/", "rust");
+    visitWith("/guides/gpu-matmul/", "rust");
     blocks().first().find('[role="tab"][aria-selected="true"]').should("have.text", "Rust");
     shownPanels().should("deep.equal", ["TypeScript", "Rust"]);
     blocks()
@@ -119,8 +119,8 @@ describe("the code language", () => {
       .find(".language-fallback")
       .should("be.visible")
       .and("contain.text", "No Rust version of this example")
-      .find('a[href="/ot/docs/api/?lang=rust#emd::emd"]')
-      .should("contain.text", "emd::emd");
+      .find('a[href="/ot/docs/api/?lang=rust#GpuMatmul"]')
+      .should("contain.text", "GpuMatmul");
     // The note comes first, the code under it.
     blocks()
       .first()
@@ -129,7 +129,7 @@ describe("the code language", () => {
         const code = $block[0]!.querySelector(".expressive-code")!.getBoundingClientRect();
         expect(note.bottom).to.be.at.most(code.top);
       });
-    cy.screenshot("language-fallback-exact-ot", { capture: "viewport", overwrite: true });
+    cy.screenshot("language-fallback-gpu-matmul", { capture: "viewport", overwrite: true });
   });
 
   it("lists a language panel's headings in the table of contents in that language only", () => {
