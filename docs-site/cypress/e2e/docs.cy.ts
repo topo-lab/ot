@@ -57,7 +57,8 @@ for (const vp of VIEWPORTS) {
             .invoke("prop", "innerText")
             .should(
               "not.match",
-              /PLACEHOLDER|lorem ipsum|github\.com\/topo-lab/,
+              // The repositories are public since 2026-12-03: a page may link them.
+              /PLACEHOLDER|lorem ipsum/,
             );
         }
       });
