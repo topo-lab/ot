@@ -39,8 +39,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --release
-      - name: The docs' Rust examples compile, run and print what they say
-        run: node scripts/docs_rust_examples.mjs
+      - name: The README's Rust example compiles, runs and prints what it says
+        run: node scripts/readme_rust_examples.mjs
       - name: API docs build without warnings
         if: matrix.os == 'ubuntu-24.04'
         env:
@@ -105,29 +105,6 @@ jobs:
           path: |
             packages/ot-wasm/pkg
             packages/ot-wasm/dist
-
-  # The documentation site (docs-site/): type checks, unit tests, the build, the checks of the
-  # built pages (versions, links, anchors, the register of examples a language lacks) and a browser tour of
-  # every page in each language, at desktop and phone widths (cypress/e2e). The local gate runs the same steps.
-  docs-site:
-    runs-on: ubuntu-24.04
-    name: docs site
-    defaults:
-      run:
-        working-directory: docs-site
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: docs-site/package-lock.json
-      - run: npm ci --no-audit --no-fund
-      - run: npm run check
-      - run: npm run test:unit
-      - run: npm run build
-      - run: npm run test:integration
-      - run: npm run test:e2e
 
   oracle-check:
     name: Fresh POT, SciPy, GUDHI and networkx references (optional)

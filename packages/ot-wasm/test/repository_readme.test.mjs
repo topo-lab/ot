@@ -6,7 +6,7 @@
 // - a package missing from the page, or an install line that is not the package's own;
 // - an example that no test runs: each code block must be, character for character, a block
 //   that is run elsewhere (README.npm.md by scripts/prepare-publication.mjs, python/README.md
-//   by python/tests/test_readme.py, the documentation's Rust blocks by scripts/docs_rust_examples.mjs);
+//   by python/tests/test_readme.py, README.md's Rust blocks by scripts/readme_rust_examples.mjs);
 // - a relative link to a file the repository does not have;
 // - the manual's content back on the front page.
 import { test } from "node:test";
@@ -43,7 +43,8 @@ test("each example of the front page is one that a test runs, character for char
   const sources = {
     js: blocks(read("packages/ot-wasm/README.npm.md"), "js"),
     python: blocks(read("python/README.md"), "python"),
-    rust: blocks(read("docs-site/content/getting-started.mdx"), "rust"),
+    // scripts/readme_rust_examples.mjs runs the front page's own Rust blocks.
+    rust: read("scripts/readme_rust_examples.mjs").includes('path.join(ROOT, "README.md")') ? blocks(readme, "rust") : [],
   };
   for (const [lang, known] of Object.entries(sources)) {
     const mine = blocks(readme, lang);

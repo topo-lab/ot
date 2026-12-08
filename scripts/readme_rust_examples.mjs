@@ -1,7 +1,7 @@
-// Every ```rust block of the docs site (docs-site/content/) compiles and runs against the crate at
-// this commit (crates/ot-core, topolab-ot on crates.io), and prints what its comments say.
+// Every ```rust block of the README (the front page) compiles and runs against the crate at this commit
+// (crates/ot-core, topolab-ot on crates.io), and prints what its comments say.
 //
-//   node scripts/docs_rust_examples.mjs
+//   node scripts/readme_rust_examples.mjs
 //
 // Each block is a whole program (it has `fn main`). The blocks become the binaries of one temporary
 // crate with a path dependency on crates/ot-core, built once with `cargo build --release --offline`
@@ -10,50 +10,17 @@
 // build needs no registry. Every line with a `println!` ends in `// <text>`, and prints exactly <text>,
 // one line, in order; a block prints nothing else. Exits non-zero on the first block that fails.
 //
-// One more binary uses every crate item that the API reference names (docs-site/content/_reference/rust.json),
-// so a renamed or removed item fails here as well as in the reference's generator.
+// The documentation's own Rust examples are checked where the documentation is built, against the
+// published crate.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const CONTENT = path.join(ROOT, "docs-site/content");
+const README = path.join(ROOT, "README.md");
 const CRATE = path.join(ROOT, "crates/ot-core");
-const REFERENCE = path.join(CONTENT, "_reference/rust.json");
-
-/** A program that names every item of rust.json: a `use` of each, a value of each method (which `use` cannot import). */
-export function referenceProgram(reference) {
-  const items = new Set();
-  for (const f of Object.values(reference.functions)) for (const i of f.items) items.add(i);
-  for (const r of Object.values(reference.results)) for (const i of [r.item, r.also]) if (i) items.add(i);
-  for (const o of reference.only) items.add(o.item);
-  const uses = [];
-  const values = [];
-  [...items].sort().forEach((item, k) => {
-    const parts = item.split("::");
-    const isMethod = parts.length === 3 && /^[A-Z]/.test(parts[1]) && /^[a-z]/.test(parts[2]);
-    if (isMethod) values.push(`    let _ = topolab_ot::${item};`);
-    else uses.push(`#[allow(unused_imports)]\nuse topolab_ot::${item} as Item${k};`);
-  });
-  return `${uses.join("\n")}\n\nfn main() {\n${values.join("\n")}\n}`;
-}
-
-/** The generated API reference holds signatures, not programs; its items are checked by `referenceProgram`. */
-const GENERATED = new Set(["api/index.md"]);
-
-/** The pages of the docs content: .md and .mdx files, without `_` files and folders. */
-function pages(dir) {
-  return readdirSync(dir, { withFileTypes: true })
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .flatMap((e) => {
-      if (e.name.startsWith("_") || e.name.startsWith(".")) return [];
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) return pages(p);
-      return /\.mdx?$/.test(e.name) ? [p] : [];
-    });
-}
 
 /** The ```rust blocks of a page, with their first line number. */
 export function rustBlocks(text) {
@@ -90,21 +57,16 @@ function toolchain() {
 }
 
 function main() {
-  const blocks = pages(CONTENT)
-    .filter((file) => !GENERATED.has(path.relative(CONTENT, file).split(path.sep).join("/")))
-    .flatMap((file) =>
-    rustBlocks(readFileSync(file, "utf8")).map((b) => ({ ...b, file: path.relative(CONTENT, file) })),
-  );
-  if (blocks.length === 0) throw new Error("no ```rust blocks in docs-site/content");
-  blocks.push({ file: "_reference/rust.json", line: 1, code: referenceProgram(JSON.parse(readFileSync(REFERENCE, "utf8"))) });
-  const work = mkdtempSync(path.join(tmpdir(), "ot-docs-rust-"));
+  const blocks = rustBlocks(readFileSync(README, "utf8")).map((b) => ({ ...b, file: "README.md" }));
+  if (blocks.length === 0) throw new Error("no ```rust blocks in README.md");
+  const work = mkdtempSync(path.join(tmpdir(), "ot-readme-rust-"));
   try {
     mkdirSync(path.join(work, "src/bin"), { recursive: true });
     writeFileSync(
       path.join(work, "Cargo.toml"),
       [
         "[package]",
-        'name = "ot-docs-examples"',
+        'name = "ot-readme-examples"',
         'version = "0.0.0"',
         'edition = "2021"',
         "publish = false",
@@ -127,7 +89,7 @@ function main() {
       env,
       stdio: "inherit",
     });
-    if (build.status !== 0) throw new Error("the docs' Rust blocks do not compile");
+    if (build.status !== 0) throw new Error("the README's Rust blocks do not compile");
     blocks.forEach((b, k) => {
       const run = spawnSync(path.join(work, "target/release", `block${k}`), [], { encoding: "utf8" });
       const where = `${b.file} line ${b.line}`;
@@ -139,7 +101,7 @@ function main() {
         throw new Error(`${where}: printed\n${printed.join("\n")}\nthe comments say\n${expected.join("\n")}`);
       console.log(`ok ${where}`);
     });
-    console.log(`docs Rust examples: ${blocks.length - 1} blocks compiled and ran, and the API reference's crate items exist (${env.RUSTUP_TOOLCHAIN})`);
+    console.log(`README Rust examples: ${blocks.length} block(s) compiled and ran (${env.RUSTUP_TOOLCHAIN})`);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -149,7 +111,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     main();
   } catch (error) {
-    console.error(`docs Rust examples: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`README Rust examples: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
   }
 }

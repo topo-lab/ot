@@ -124,13 +124,12 @@ fn main() -> Result<(), OtError> {
 | [`python`](python) | The Python package: the same solvers, compiled into the wheel | `topolab-ot` on PyPI |
 | [`crates/memory-phase`](crates/memory-phase) | Support crate: allocation sizes that cannot overflow on 32-bit WebAssembly | `topolab-memory-phase` on crates.io |
 | [`crates/musl-math`](crates/musl-math) | Support crate: musl's `exp`, `log`, `pow` and `hypot`, with the same bits on every target | `topolab-musl-math` on crates.io |
-| [`docs-site`](docs-site) | The documentation site, [topolab.ai/ot/docs](https://topolab.ai/ot/docs/) | |
 | [`docs`](docs) | The architecture, numerical contracts and the list of references | |
 | [`benchmarks`](benchmarks) | Timings and comparisons with other libraries | |
 
 `cargo add topolab-ot` brings in the two support crates by itself; the Python wheel and the npm package have them compiled in. The two support crates are copies of [topolab TDA](https://github.com/topo-lab/tda)'s, which uses them too.
 
-[packages/ot-wasm/README.md](packages/ot-wasm/README.md) is the full manual of the TypeScript package. The tests run every example in it as written.
+The documentation, [topolab.ai/ot/docs](https://topolab.ai/ot/docs/), is built from a separate repository; this one holds the library. [packages/ot-wasm/README.md](packages/ot-wasm/README.md) is the full manual of the TypeScript package. The tests run every example in it as written.
 
 ## Build from source
 

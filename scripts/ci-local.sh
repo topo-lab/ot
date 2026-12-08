@@ -21,9 +21,8 @@
 #     version, the release is downloaded once into ~/.cache/ot-wasm-ci-local and
 #     checked against its SHA-256 (arm64 macOS and x86_64 Linux).
 #   - uv, for the Python package (python/scripts/ci.sh pins maturin and pytest).
-#   - Node 22 and 24: CI_LOCAL_NODE22 and CI_LOCAL_NODE24 name their bin
-#     directories; otherwise the newest v22.* and v24.* under $NVM_DIR
-#     (default ~/.nvm) are used (Node 24 runs the docs site and its tests).
+#   - Node 22: CI_LOCAL_NODE22 names its bin directory; otherwise the newest
+#     v22.* under $NVM_DIR (default ~/.nvm) is used.
 #
 # Prints one line per step and exits non-zero when a step fails. The logs stay
 # in the directory printed at the start; the clone is deleted after a clean
@@ -103,7 +102,7 @@ if ! wasm-opt --version 2>/dev/null | grep -qE "version $BINARYEN_VERSION([^0-9]
   export PATH="$CACHE/bin:$PATH"
 fi
 
-# Node 22 and 24.
+# Node 22.
 node_dir() {
   local var=CI_LOCAL_NODE$1 dir
   dir=${!var:-}
@@ -115,7 +114,6 @@ node_dir() {
 }
 NODE22=$(node_dir 22) || exit 2
 command -v uv >/dev/null || die "uv is not installed (the Python package's step needs it)"
-NODE24=$(node_dir 24) || exit 2
 export CYPRESS_INSTALL_BINARY=0   # CI never runs Cypress; skip its binary download
 
 fail=0
@@ -126,17 +124,16 @@ step() {
   echo "$name $status ($(( $(date +%s) - t0 ))s)"
 }
 on22() { env PATH="$NODE22:$PATH" "$@"; }
-on24() { env PATH="$NODE24:$PATH" "$@"; }
 
 echo "commit: $(git log --oneline -1)"
 echo "logs:   $LOGS"
-echo "rustc $(rustc --version | cut -d' ' -f2), $(wasm-bindgen --version), wasm-opt $(wasm-opt --version | sed -E 's/.*version ([0-9]+).*/\1/'), cargo-llvm-cov $LLVM_COV_VERSION, node $("$NODE22/node" --version) and $("$NODE24/node" --version)"
+echo "rustc $(rustc --version | cut -d' ' -f2), $(wasm-bindgen --version), wasm-opt $(wasm-opt --version | sed -E 's/.*version ([0-9]+).*/\1/'), cargo-llvm-cov $LLVM_COV_VERSION, node $("$NODE22/node" --version)"
 
 # Job "Rust native".
 step fmt cargo fmt --all -- --check
 step clippy cargo clippy --workspace --all-targets -- -D warnings
 step test cargo test --workspace --release
-step docs_rust on22 node scripts/docs_rust_examples.mjs
+step readme_rust on22 node scripts/readme_rust_examples.mjs
 step doc env RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --workspace
 step coverage cargo llvm-cov --workspace --release --ignore-filename-regex 'ot-wasm/src/lib\.rs|musl-math/src/data\.rs|musl-math-oracle/' --fail-under-lines 95
 # Job "wasm + npm package" (Node 22).
@@ -150,14 +147,6 @@ step no_local_paths on22 node scripts/check_wasm_paths.mjs packages/ot-wasm/pkg 
 # The Python package (python/): oracle tests against the npm package just built, the
 # wheel and the sdist installed in fresh environments for CPython 3.10 and 3.14 (uv).
 step python on22 python/scripts/ci.sh
-# The docs site, on its vendored package: unit tests of the live examples, the site's checks and
-# build, integration tests against the package, and the Cypress suite against the build.
-step docs_site_ci on24 bash -c 'cd docs-site && npm ci --no-audit --no-fund'
-step docs_site_unit on24 bash -c 'cd docs-site && npm run test:unit'
-step docs_site_check on24 bash -c 'cd docs-site && npm run check'
-step docs_site_build on24 bash -c 'cd docs-site && npm run build'
-step docs_site_integration on24 bash -c 'cd docs-site && npm run test:integration'
-step docs_site_e2e on24 bash -c 'cd docs-site && npm run test:e2e'
 # Job "WebGPU parity" (manual in CI).
 if [ "${CI_LOCAL_GPU:-0}" = 1 ]; then
   step gpu on22 npm run test:gpu --prefix packages/ot-wasm
@@ -167,7 +156,7 @@ fi
 echo "cargo: $(grep -h -E '^test result:' "$LOGS/test.log" | awk '{p += $4; f += $6} END {print p " passed, " f " failed"}'); line coverage: $(grep -E '^TOTAL' "$LOGS/coverage.log" | awk '{print $(NF-3)}')"
 echo "npm: $(grep -h -E '^(# |ℹ )(tests|pass|fail) [0-9]+' "$LOGS/npm_test.log" | sed -E 's/^(# |ℹ )//' | tr '\n' ' ')"
 echo "consumer: $(grep -h -E '^consumer: (run in Node|bundle with Vite|all checks passed|FAILED)' "$LOGS/consumer.log" | sed -E 's/^consumer: //' | tr '\n' ' ')"
-echo "docs rust: $(grep -h -E '^docs Rust examples:' "$LOGS/docs_rust.log" | sed -E 's/^docs Rust examples: //')"
+echo "readme rust: $(grep -h -E '^README Rust examples:' "$LOGS/readme_rust.log" | sed -E 's/^README Rust examples: //')"
 echo "python: $(grep -h -E '^[0-9]+ passed' "$LOGS/python.log" | tr '\n' ' ')"
 echo "wasm: $(wc -c < packages/ot-wasm/pkg/ot_wasm_bg.wasm 2>/dev/null | tr -d ' ') bytes"
 if [ "$fail" = 0 ] && [ "${CI_LOCAL_KEEP:-0}" != 1 ]; then cd / && rm -rf "$CLONE"; fi
