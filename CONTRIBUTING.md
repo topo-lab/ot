@@ -87,6 +87,10 @@ the old and the new call in CHANGELOG.md.
 Add an entry under `[Unreleased]` in CHANGELOG.md for every user-visible
 change.
 
+The documentation at https://topolab.ai/ot/docs/ is built from a separate
+repository. Include any corresponding documentation changes in the library
+issue or pull request so the site can pick them up with the next release.
+
 ## Oracles and parity
 
 - Every solver is tested against an oracle that does not share its code:
