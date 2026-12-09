@@ -41,6 +41,3 @@ release/
 
 # README example runs (test/readme_examples.test.mjs)
 packages/*/test/.readme-*/
-
-# The docs site installs the packed library like any user; that tarball is committed.
-!docs-site/vendor/*.tgz

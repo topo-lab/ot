@@ -1,9 +1,0 @@
-/* Marks of the sliced Wasserstein figure that live-figure.css lacks. Theme variables only. */
-.ot-sliced__spoke {
-  stroke: var(--foreground);
-  stroke-width: 1;
-  stroke-linecap: round;
-}
-.ot-sliced__curve {
-  stroke-width: 1.25;
-}
