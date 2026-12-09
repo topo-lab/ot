@@ -146,13 +146,24 @@ impl Work {
     /// pair carrying mass `w`, written to `out` when it is certified (`out`
     /// is unspecified otherwise).
     pub(crate) fn solve(&mut self, n: usize, c: &[f64], w: f64, out: &mut EmdSparse) -> Outcome {
+        self.solve_with::<false>(n, c, w, out)
+    }
+
+    /// The scalar kernels can also be selected at compile time as a test oracle.
+    fn solve_with<const SCALAR: bool>(
+        &mut self,
+        n: usize,
+        c: &[f64],
+        w: f64,
+        out: &mut EmdSparse,
+    ) -> Outcome {
         self.prepare(n);
-        if !self.reduce_columns(n, c) {
+        if !self.reduce_columns::<SCALAR>(n, c) {
             return Outcome::NonFinite;
         }
         let mut ok = true;
         for t in 0..self.nf {
-            ok = ok && self.path(n, c, self.free[t]);
+            ok = ok && self.path::<SCALAR>(n, c, self.free[t]);
         }
         if !(ok && self.certify(n, c)) {
             return Outcome::Declined;
@@ -201,7 +212,7 @@ impl Work {
     /// Column reduction, the row maxima `M_i` and the arcs it leaves tight.
     /// `false` if a cost is not finite (seen in the row maxima, which
     /// propagate NaN).
-    fn reduce_columns(&mut self, n: usize, c: &[f64]) -> bool {
+    fn reduce_columns<const SCALAR: bool>(&mut self, n: usize, c: &[f64]) -> bool {
         let Self {
             nf,
             nc,
@@ -221,7 +232,7 @@ impl Work {
         v.fill(f64::INFINITY);
         let mut finite = true;
         for (i, (row, mx)) in c.chunks_exact(n).zip(row_max.iter_mut()).enumerate() {
-            *mx = kernels::reduce(row, v, at, i as u64);
+            *mx = kernels::reduce::<SCALAR>(row, v, at, i as u64);
             // NaN or +∞ exactly when a cost of the row is not finite
             finite &= *mx < f64::INFINITY;
         }
@@ -253,7 +264,7 @@ impl Work {
     /// Dijkstra from the free row `f` to the closest free column, then the
     /// flip along the path and the price update. `false` when no column is
     /// at a distance below `+∞` (prices that overflowed).
-    fn path(&mut self, n: usize, c: &[f64], f: usize) -> bool {
+    fn path<const SCALAR: bool>(&mut self, n: usize, c: &[f64], f: usize) -> bool {
         let Self {
             nc,
             x,
@@ -272,7 +283,8 @@ impl Work {
         d.fill(f64::INFINITY);
         let (mut i, mut h, mut k) = (f, 0.0, 0);
         let (end, mu) = loop {
-            let (mu, at, tie) = kernels::relax(&c[i * n..i * n + n], v, h, d, pred, i as u64);
+            let (mu, at, tie) =
+                kernels::relax::<SCALAR>(&c[i * n..i * n + n], v, h, d, pred, i as u64);
             if at >= n {
                 return false;
             }
@@ -701,36 +713,43 @@ fn count_failing(row: &[f64], q: &[f64], u: f64, b: f64, k: f64) -> usize {
     total as usize
 }
 
-/// The two loops the search spends its time in, as `core::arch::wasm32`
-/// SIMD in wasm (the vectoriser leaves loops with two selected stores
-/// scalar) and as plain loops elsewhere. Both make the same operations on
-/// every element and pick the same column, so they give the same bits. A
+/// Column reduction and relaxation use Wasm SIMD or AArch64 NEON where
+/// available (the vectoriser leaves loops with two selected stores scalar).
+/// The scalar fallback is also the test oracle. All backends make the same
+/// operations on every element and pick the same column. A
 /// relaxation keeps only the least distance in each lane and finds the
 /// column afterwards, in a pass over the distances: with a column index
 /// carried in lanes beside them, `emd` took 23 to 27 % longer at n = 16 to
 /// 32 (wasm in Node 24).
 mod kernels {
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    mod neon;
+
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    use self::neon as platform;
+    #[cfg(not(any(
+        target_arch = "wasm32",
+        all(target_arch = "aarch64", target_feature = "neon")
+    )))]
+    use self::scalar as platform;
     #[cfg(target_arch = "wasm32")]
-    pub(super) use self::simd::{reduce, relax};
+    use self::simd as platform;
 
     /// One row of column reduction: where `row_j < v_j`, `v_j ← row_j` and
     /// `at_j ← r`. Returns `max_j |row_j|`, NaN if a cost is NaN (as wasm's
     /// `f64x2.max`).
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn reduce(row: &[f64], v: &mut [f64], at: &mut [u64], r: u64) -> f64 {
-        let mut mx = 0.0f64;
-        for ((vj, aj), &c) in v.iter_mut().zip(at.iter_mut()).zip(row) {
-            if c < *vj {
-                *vj = c;
-                *aj = r;
-            }
-            mx = if c.is_nan() || c.abs() > mx {
-                c.abs()
-            } else {
-                mx
-            };
+    #[inline]
+    pub(super) fn reduce<const SCALAR: bool>(
+        row: &[f64],
+        v: &mut [f64],
+        at: &mut [u64],
+        r: u64,
+    ) -> f64 {
+        if SCALAR {
+            scalar::reduce(row, v, at, r)
+        } else {
+            platform::reduce(row, v, at, r)
         }
-        mx
     }
 
     /// One relaxation of Dijkstra through a row: where `(row_j − v_j) − h <
@@ -739,8 +758,8 @@ mod kernels {
     /// first column at it and its distance (`NONE` if none is below `+∞`),
     /// and whether two of four lanes (columns `j mod 4`, but for the last `n
     /// mod 4`) hold it. Same lanes as the wasm kernel.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn relax(
+    #[inline]
+    pub(super) fn relax<const SCALAR: bool>(
         row: &[f64],
         v: &[f64],
         h: f64,
@@ -748,24 +767,11 @@ mod kernels {
         pred: &mut [u64],
         r: u64,
     ) -> (f64, usize, bool) {
-        let n = row.len();
-        let mut lanes = [f64::INFINITY; 4];
-        let cols = row.iter().zip(v).zip(d.iter_mut().zip(pred.iter_mut()));
-        for (j, ((&c, &vj), (dj, pj))) in cols.enumerate() {
-            let nd = (c - vj) - h;
-            if nd < *dj {
-                *dj = nd;
-                *pj = r;
-            }
-            if j < n - n % 4 && *dj < lanes[j % 4] {
-                lanes[j % 4] = *dj;
-            }
+        if SCALAR {
+            scalar::relax(row, v, h, d, pred, r)
+        } else {
+            platform::relax(row, v, h, d, pred, r)
         }
-        let (bv, tie) = merge(lanes);
-        let bv = d[n - n % 4..]
-            .iter()
-            .fold(bv, |b, &x| if x < b { x } else { b });
-        first(d, bv, tie)
     }
 
     /// The least of four lanes, and whether two of them hold it.
@@ -780,14 +786,54 @@ mod kernels {
         (bv, lanes.iter().filter(|&&b| b == bv).count() > 1)
     }
 
-    /// The first column at distance `bv`, as `relax` returns it.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn first(d: &[f64], bv: f64, tie: bool) -> (f64, usize, bool) {
-        if !(bv < f64::INFINITY) {
-            return (bv, super::NONE, tie);
+    mod scalar {
+        pub(super) fn reduce(row: &[f64], v: &mut [f64], at: &mut [u64], r: u64) -> f64 {
+            let mut mx = 0.0f64;
+            for ((vj, aj), &c) in v.iter_mut().zip(at.iter_mut()).zip(row) {
+                if c < *vj {
+                    *vj = c;
+                    *aj = r;
+                }
+                mx = if c.is_nan() || c.abs() > mx {
+                    c.abs()
+                } else {
+                    mx
+                };
+            }
+            mx
         }
-        let at = d.iter().position(|&x| x == bv).unwrap_or(0);
-        (d[at], at, tie)
+
+        pub(super) fn relax(
+            row: &[f64],
+            v: &[f64],
+            h: f64,
+            d: &mut [f64],
+            pred: &mut [u64],
+            r: u64,
+        ) -> (f64, usize, bool) {
+            let n = row.len();
+            let mut lanes = [f64::INFINITY; 4];
+            let cols = row.iter().zip(v).zip(d.iter_mut().zip(pred.iter_mut()));
+            for (j, ((&c, &vj), (dj, pj))) in cols.enumerate() {
+                let nd = (c - vj) - h;
+                if nd < *dj {
+                    *dj = nd;
+                    *pj = r;
+                }
+                if j < n - n % 4 && *dj < lanes[j % 4] {
+                    lanes[j % 4] = *dj;
+                }
+            }
+            let (bv, tie) = super::merge(lanes);
+            let bv = d[n - n % 4..]
+                .iter()
+                .fold(bv, |b, &x| if x < b { x } else { b });
+            if !(bv < f64::INFINITY) {
+                return (bv, super::super::NONE, tie);
+            }
+            let at = d.iter().position(|&x| x == bv).unwrap_or(0);
+            (d[at], at, tie)
+        }
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -819,7 +865,7 @@ mod kernels {
             s[1] = u64x2_extract_lane::<1>(x);
         }
 
-        /// See the scalar `reduce`.
+        /// See `super::reduce`.
         pub(in super::super) fn reduce(row: &[f64], v: &mut [f64], at: &mut [u64], r: u64) -> f64 {
             let rr = u64x2_splat(r);
             let mut mx = f64x2_splat(0.0);
@@ -850,7 +896,7 @@ mod kernels {
             m
         }
 
-        /// See the scalar `relax`. Four columns a step in two pairs of
+        /// See `super::relax`. Four columns a step in two pairs of
         /// lanes, each lane keeping its least distance (`f64x2.min`: no NaN
         /// reaches it, and the zero's sign is not looked at); the column is
         /// found afterwards, in a pass over the distances.
@@ -968,11 +1014,14 @@ pub(super) fn assignment(n: usize, c: &[f64], w: f64) -> Option<EmdSparse> {
 }
 
 #[cfg(test)]
+mod parity_tests;
+
+#[cfg(test)]
 mod tests {
     use super::super::{EmdOptions, EmdResult, NetworkSimplex};
     use super::*;
 
-    fn rng(seed: u64) -> impl FnMut() -> f64 {
+    pub(super) fn rng(seed: u64) -> impl FnMut() -> f64 {
         let mut s = seed | 1;
         move || {
             s ^= s << 13;
@@ -1028,9 +1077,9 @@ mod tests {
                     .collect();
                 let mut w = Work::new();
                 w.prepare(n);
-                assert!(w.reduce_columns(n, &c));
+                assert!(w.reduce_columns::<false>(n, &c));
                 for t in 0..w.nf {
-                    assert!(w.path(n, &c, w.free[t]));
+                    assert!(w.path::<false>(n, &c, w.free[t]));
                 }
                 let before: f64 = (0..n).map(|i| c[i * n + w.x[i]]).sum();
                 // the pair of rows whose trade costs the most

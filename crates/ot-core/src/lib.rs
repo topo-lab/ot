@@ -30,7 +30,8 @@
 //! The tests compare the solvers with POT (MIT), SciPy, GUDHI and Hera, among
 //! other references.
 
-#![forbid(unsafe_code)]
+// Only the AArch64 assignment intrinsics opt out of this lint.
+#![deny(unsafe_code)]
 #![warn(missing_docs)]
 // Index loops over row-major slices are deliberate (they read like the
 // papers' formulas and autovectorise); `!(x >= 0.0)` is the intended NaN trap.
