@@ -9,6 +9,8 @@ no compatibility.
 
 ## Unreleased patch for `@topolab/ot` and `topolab-ot`
 
+- One-dimensional and sliced transport sort locations alone for equal
+  weights. Each projection reuses its coordinates for the sort.
 - Gromov–Wasserstein reuses the previous plan for matrix products and
   reads contiguous columns when evaluating the final loss.
 - One-dimensional and sliced Wasserstein transport combine weights at the

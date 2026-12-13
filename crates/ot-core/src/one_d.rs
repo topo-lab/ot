@@ -48,9 +48,48 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
             });
         }
     }
+    if uniform(a) && uniform(b) {
+        uniform_cost(&mut x.to_vec(), &mut y.to_vec(), a[0], b[0], p)
+    } else {
+        weighted_cost(x, y, a, b, p)
+    }
+}
+
+fn weighted_cost(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Result<f64, OtError> {
     let ix = argsort(x);
     let iy = argsort(y);
-    let (cost, moved) = sorted_cost(atoms(&ix, x, a, "a")?, atoms(&iy, y, b, "b")?, p);
+    let left = atoms(&ix, x, a, "a")?;
+    let right = atoms(&iy, y, b, "b")?;
+    checked_cost(sorted_cost(left, right, p))
+}
+
+// The caller has already checked that the measure has positive total mass.
+fn uniform(w: &[f64]) -> bool {
+    w.iter().all(|&x| x == w[0])
+}
+
+// Within each measure every weight is the same. Sorting locations alone
+// therefore gives the same groups of weights, including at duplicate points.
+// A projection can be sorted in place before the next one overwrites it.
+fn uniform_cost(x: &mut [f64], y: &mut [f64], a: f64, b: f64, p: f64) -> Result<f64, OtError> {
+    let left = uniform_atoms(x, a, "a")?;
+    let right = uniform_atoms(y, b, "b")?;
+    checked_cost(sorted_cost(left, right, p))
+}
+
+fn uniform_atoms<'a>(
+    x: &'a mut [f64],
+    weight: f64,
+    name: &'static str,
+) -> Result<impl Iterator<Item = (f64, f64)> + 'a, OtError> {
+    x.sort_unstable_by(f64::total_cmp);
+    let groups = x
+        .chunk_by(|x, y| x == y)
+        .map(move |g| (g[0], sum_weights(g.iter().map(|_| weight))));
+    normalize(groups, name)
+}
+
+fn checked_cost((cost, moved): (f64, bool)) -> Result<f64, OtError> {
     if cost == 0. && moved {
         return Err(OtError::Unrepresentable(
             "a cost |x − y|^p underflows: rescale the points or lower p",
@@ -92,16 +131,21 @@ fn atoms<'a>(
     weights: &'a [f64],
     name: &'static str,
 ) -> Result<impl Iterator<Item = (f64, f64)> + 'a, OtError> {
-    let groups = || {
-        order
-            .chunk_by(|&i, &j| x[i] == x[j])
-            .map(|group| (x[group[0]], sum_weights(group.iter().map(|&i| weights[i]))))
-    };
-    let total = sum_weights(groups().map(|(_, w)| w));
+    let groups = order
+        .chunk_by(|&i, &j| x[i] == x[j])
+        .map(|group| (x[group[0]], sum_weights(group.iter().map(|&i| weights[i]))));
+    normalize(groups, name)
+}
+
+fn normalize(
+    groups: impl Iterator<Item = (f64, f64)> + Clone,
+    name: &'static str,
+) -> Result<impl Iterator<Item = (f64, f64)>, OtError> {
+    let total = sum_weights(groups.clone().map(|(_, w)| w));
     if !total.is_finite() {
         return Err(OtError::InvalidWeights(name));
     }
-    Ok(groups().map(move |(x, w)| (x, w / total)))
+    Ok(groups.map(move |(x, w)| (x, w / total)))
 }
 
 // Neumaier summation keeps small addends when a coincident group is permuted.
@@ -203,6 +247,7 @@ pub fn sliced_wasserstein(
     check_exponent(p)?;
     check_weights(a, "a")?;
     check_weights(b, "b")?;
+    let equal_weights = uniform(a) && uniform(b);
     let l = projections.len() / d;
     let mut px = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
     let mut py = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
@@ -221,7 +266,12 @@ pub fn sliced_wasserstein(
             ));
         }
         // each W_p^p is finite (else the `?` returned), and so is their mean
-        acc += (wasserstein_1d(&px, &py, a, b, p)? - acc) / (k + 1) as f64;
+        let cost = if equal_weights {
+            uniform_cost(&mut px, &mut py, a[0], b[0], p)?
+        } else {
+            weighted_cost(&px, &py, a, b, p)?
+        };
+        acc += (cost - acc) / (k + 1) as f64;
     }
     Ok(acc.powf(1.0 / p))
 }
@@ -238,6 +288,21 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn equal_weights_match_the_indexed_merge() {
+        for n in 1..=65 {
+            let x: Vec<_> = (0..n).map(|i| ((i * 19) % 13) as f64).collect();
+            let y = [2.0, -0.0, 0.0, -3.0, -3.0, 2.0, 1.5];
+            let a = vec![0.2; n];
+            let b = [0.7; 7];
+            for p in [1.0, 2.0, 1.25] {
+                let reference = weighted_cost(&x, &y, &a, &b, p).unwrap();
+                let actual = wasserstein_1d(&x, &y, &a, &b, p).unwrap();
+                assert_eq!(actual.to_bits(), reference.to_bits());
+            }
+        }
+    }
 
     #[test]
     fn dirac_shift() {
