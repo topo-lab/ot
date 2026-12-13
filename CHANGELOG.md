@@ -9,6 +9,8 @@ no compatibility.
 
 ## Unreleased patch for `@topolab/ot` and `topolab-ot`
 
+- The network simplex stores flow on the spanning tree and checks candidate
+  arcs as it scans. This reduces peak memory for exact and diagram transport.
 - One-dimensional and sliced transport sort locations alone for equal
   weights. Each projection reuses its coordinates for the sort.
 - Gromov–Wasserstein reuses the previous plan for matrix products and
