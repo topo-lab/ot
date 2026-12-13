@@ -249,6 +249,10 @@ mod tests {
             "tol must be finite and non-negative, got Infinity"
         );
         assert_eq!(
+            tol(f64::NEG_INFINITY).message_with(js),
+            "tol must be finite and non-negative, got -Infinity"
+        );
+        assert_eq!(
             OtError::MassMismatch {
                 sum_a: 1e-7,
                 sum_b: 2e-7

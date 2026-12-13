@@ -128,3 +128,55 @@ test("copied plans and scratch state across unload, reload and rejection", async
   }
   api.unload();
 });
+
+test("a data URL loads in Node and unloading invalidates the memory accessor", async () => {
+  const { wasmMemory } = await import("../dist/src/load.js");
+  api.unload();
+  await api.load("data:application/wasm;base64," + wasm.toString("base64"));
+  assert.equal(api.emd([1], [1], [4]).cost, 4);
+  assert.ok(wasmMemory().buffer.byteLength > 0);
+  api.unload();
+  assert.throws(wasmMemory, notLoaded);
+});
+
+test("a file URL still loads on Node without getBuiltinModule", async () => {
+  const original = Object.getOwnPropertyDescriptor(process, "getBuiltinModule");
+  try {
+    Object.defineProperty(process, "getBuiltinModule", { value: undefined, configurable: true });
+    await api.load(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url));
+    assert.equal(api.emd([1], [1], [3]).cost, 3);
+  } finally {
+    if (original) Object.defineProperty(process, "getBuiltinModule", original);
+    else delete process.getBuiltinModule;
+    api.unload();
+  }
+});
+
+test("a direction larger than Wasm memory rejects and a smaller request succeeds", async () => {
+  const { smallMemory } = await import("./small-memory.mjs");
+  // A single 4 MiB direction cannot be split across pieces of a 2 MiB instance.
+  await api.load(smallMemory(wasm, 32));
+  try {
+    assert.throws(() => api.randomDirections(1, 1 << 19), {
+      name: "RangeError", code: "TOO_LARGE", message: /directions-scratch/,
+    });
+    assert.equal(Math.abs(api.randomDirections(1, 1)[0]), 1);
+  } finally {
+    api.unload();
+  }
+});
+
+test("a stream error from a supplied Wasm module becomes a RangeError", async () => {
+  const { directionsBeforeStart } = await import("./trapping-export.mjs");
+  await api.load(directionsBeforeStart(wasm));
+  try {
+    assert.throws(() => api.randomDirections(2, 3), {
+      name: "RangeError", message: /rows.*requested after the stream is started/,
+    });
+  } finally {
+    api.unload();
+  }
+  await api.load(wasm);
+  assert.equal(api.randomDirections(2, 3).length, 6);
+  api.unload();
+});
