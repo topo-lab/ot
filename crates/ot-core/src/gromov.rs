@@ -536,6 +536,14 @@ mod tests {
     use crate::cost::{pairwise, Metric};
 
     #[test]
+    fn a_nonfinite_coupling_has_infinite_marginal_error() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let plan = [0.5, 0., value, 0.5];
+            assert_eq!(marginal_error(&plan, &[0.5; 2], &[0.5; 2]), f64::INFINITY);
+        }
+    }
+
+    #[test]
     fn precision_switches_on_a_small_or_stalled_step() {
         let tol = 1e-9;
         let mut s = Precision::new(true);

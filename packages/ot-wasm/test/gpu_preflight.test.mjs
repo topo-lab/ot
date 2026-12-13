@@ -166,3 +166,120 @@ test('GpuMatmul: on a device passed in, dispose() makes a pending sync() and a s
   const mat = mm.upload([1, 2, 3, 4], 2, 2);
   await assert.rejects(mm.read(mat), gone);
 });
+
+test('GPU input conversions preserve f32 storage and reject holes and nonnumeric entries', async () => {
+  const { f32 } = await import('../dist/src/check.js');
+  const a = Float32Array.of(0.25, -1);
+  assert.equal(f32(a, 'a'), a);
+  assert.deepEqual(f32(Int16Array.of(-2, 3), 'a'), Float32Array.of(-2, 3));
+  assert.throws(() => f32(new Array(1), 'a'), /a\[0\].*a hole/);
+  assert.throws(() => f32(['1'], 'a'), /a\[0\].*string 1/);
+  const { sink, count } = countedDevice();
+  await assert.rejects(sink.solve(null, { reg: 1 }), /problem must be an object/);
+  await assert.rejects(sink.solve({ ...problem, b: new Array(1) }, { reg: 1 }), /b\[0\].*a hole/);
+  assert.equal(count(), 0);
+});
+
+test('GPU creation reports a missing adapter and filters shader diagnostics by severity', async () => {
+  const { GpuMatmul } = await import('../dist/src/experimental.js');
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true, value: { gpu: { requestAdapter: async () => null } },
+    });
+    for (const solver of [GpuMatmul, GpuSinkhorn]) {
+      await assert.rejects(solver.create(), /WebGPU adapter not available/);
+    }
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+    else delete globalThis.navigator;
+  }
+  const messages = [
+    { type: 'warning', lineNum: 1, linePos: 1, message: 'unused' },
+    { type: 'error', lineNum: 7, linePos: 3, message: 'invalid type' },
+  ];
+  const device = { createShaderModule: () => ({ getCompilationInfo: async () => ({ messages }) }) };
+  for (const solver of [GpuMatmul, GpuSinkhorn]) {
+    await assert.rejects(solver.create(device), { message: 'WGSL compile error: 7:3 invalid type' });
+  }
+});
+
+test('GpuMatmul rejects incompatible shapes and oversize inputs before allocation', async () => {
+  const { GpuMatmul } = await import('../dist/src/experimental.js');
+  const device = fakeDevice();
+  device.limits.maxStorageBufferBindingSize = 16;
+  device.createBuffer = () => assert.fail('unexpected allocation');
+  await assert.rejects(GpuMatmul.create(device, { cpuMaxFlops: -1 }), /cpuMaxFlops/);
+  const mm = await GpuMatmul.create(device, { cpuMaxFlops: 0 });
+  try {
+    await assert.rejects(mm.multiply([1], [], 1, 1, 1), /b must have/);
+    await assert.rejects(mm.chain([[1], [2]], null), /mats and shapes must be arrays/);
+    await assert.rejects(mm.chain([[1], [2]], [[1, 1], [1]]), /shapes\[1\] must be/);
+    await assert.rejects(mm.chain([[1], [2, 3]], [[1, 1], [2, 1]]), /shapes\[1\] has 2 rows/);
+    // Each row of a 2×1 matrix occupies a full vec4.
+    assert.throws(() => mm.upload([1, 2], 2, 1), /storage binding limit/);
+    await assert.rejects(mm.multiply([1, 2], [3], 2, 1, 1), /storage binding limit/);
+  } finally {
+    mm.dispose();
+  }
+});
+
+test('GpuMatmul drops failed staging buffers and releases earlier uniforms on a failed chain', async () => {
+  const { GpuMatmul } = await import('../dist/src/experimental.js');
+  for (const failure of ['remap', 'encode']) {
+    const device = fakeDevice();
+    const create = device.createBuffer;
+    const staging = [], uniforms = [];
+    let fail = true;
+    device.createBuffer = (desc) => {
+      if (desc.usage & GPUBufferUsage.UNIFORM && failure === 'encode' && uniforms.length === 1 && fail) {
+        fail = false;
+        throw new Error('uniform allocation failed');
+      }
+      const buf = create(desc);
+      if (desc.usage & GPUBufferUsage.UNIFORM) uniforms.push(buf);
+      if (desc.usage & GPUBufferUsage.MAP_WRITE) {
+        staging.push(buf);
+        if (failure === 'remap' && fail) {
+          buf.mapAsync = async () => {
+            fail = false;
+            buf.getMappedRange = () => { throw new Error('staging unmapped'); };
+            throw new Error('remap failed');
+          };
+        }
+      }
+      return buf;
+    };
+    const mm = await GpuMatmul.create(device, { cpuMaxFlops: 0 });
+    const run = () => mm.chain([[1], [2], [3]], [[1, 1], [1, 1], [1, 1]]);
+    try {
+      if (failure === 'remap') await run();
+      await assert.rejects(run(), failure === 'remap' ? /staging unmapped/ : /uniform allocation failed/);
+      assert.ok(staging[0].destroyed);
+      assert.ok(uniforms.length && uniforms.every(b => b.destroyed));
+      await run();
+      assert.equal(staging.length, 2);
+      assert.equal(staging[1].destroyed, false);
+    } finally {
+      mm.dispose();
+    }
+    assert.ok(staging.every(b => b.destroyed));
+  }
+});
+
+test('GpuMatmul forwards a failed read mapping and accepts a retry', async () => {
+  const { GpuMatmul } = await import('../dist/src/experimental.js');
+  const error = new Error('map rejected');
+  let reads = 0;
+  const device = fakeDevice({ mapAsync: async () => { if (++reads === 1) throw error; } });
+  const mm = await GpuMatmul.create(device);
+  const mat = mm.upload([1, 2, 3, 4], 1, 4);
+  try {
+    await assert.rejects(mm.read(mat), e => e === error);
+    assert.equal((await mm.read(mat)).length, 4);
+    assert.equal(reads, 2);
+  } finally {
+    mat.dispose();
+    mm.dispose();
+  }
+});
