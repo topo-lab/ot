@@ -2,6 +2,8 @@
 // after a failure; unload drops the instance so its memory can be reclaimed,
 // and functions that need the module say so until the next load. The tests
 // run in order on one module graph (this file's process).
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -89,11 +91,40 @@ test("in Node, load() without a source reads the packaged binary, and a file: UR
   assert.equal(api.isLoaded(), true);
 });
 
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-
 for (const mode of ["success", "unload", "failure", "cancel"]) {
   test("release_source_on_settle " + mode, () => {
     execFileSync(process.execPath, ["--expose-gc", fileURLToPath(new URL("./load_gc.mjs", import.meta.url)), mode]);
   });
 }
+
+test("a rejected load overtaken by unload cannot clear a queued retry", async () => {
+  api.unload();
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const bad = api.load(held);
+  api.unload();
+  const retry = api.load(wasm);
+  release(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0));
+  await assert.rejects(bad);
+  await retry;
+  assert.equal(api.load(), retry);
+  assert.equal(api.emd([1], [1], [2]).cost, 2);
+});
+
+test("copied plans and scratch state across unload, reload and rejection", async () => {
+  await api.load(wasm);
+  const a = api.emd(H, H, C);
+  api.unload();
+  assert.throws(() => api.emd(H, H, C), notLoaded);
+  await api.load(wasm);
+  const b = api.emd([1], [0.25, 0.75], [0, 4]);
+  assert.throws(() => api.emd([1], [2], [0]), /mass/);
+  const again = api.emd(H, H, C);
+  assert.deepEqual([...b.plan], [0.25, 0.75]);
+  assert.equal(b.cost, 3);
+  for (const result of [a, again]) {
+    assert.equal(result.cost, 0);
+    assert.deepEqual([...result.plan], [0.5, 0, 0, 0.5]);
+  }
+  api.unload();
+});

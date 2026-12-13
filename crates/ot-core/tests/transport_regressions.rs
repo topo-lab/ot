@@ -530,3 +530,27 @@ fn euclidean_matches_scaled_norm() {
         }
     }
 }
+
+#[test]
+fn prepared_after_error() {
+    let mut solver = topolab_ot::emd::EmdSolver::new();
+    let opts = EmdOptions::default();
+    let a = [0.5, 0.5];
+    let costs = [0., 2., 2., 0.];
+    let saved = solver.solve(&a, &a, &costs, &opts).unwrap().clone();
+    assert!(matches!(
+        solver.solve(&a, &[1., 1.], &costs, &opts),
+        Err(OtError::MassMismatch { .. })
+    ));
+    let b = solver
+        .solve(&[1.], &[0.25, 0.75], &[0., 4.], &opts)
+        .unwrap();
+    assert_eq!(b.cost, 3.);
+    assert_eq!(b.mass, [0.25, 0.75]);
+    let again = solver.solve(&a, &a, &costs, &opts).unwrap();
+    for result in [&saved, again] {
+        assert_eq!(result.cost, 0.);
+        assert_eq!(result.support, [0, 3]);
+        assert_eq!(result.mass, a);
+    }
+}

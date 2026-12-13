@@ -30,7 +30,7 @@ materialized plan it returns, and continues if that plan fails certification.
 
 | API | Quantity | How to assess the result |
 |---|---|---|
-| `emd` | Unregularized transport cost `cost`, the plan (non-zero entries `support`/`mass` and the dense `plan`) and dual potentials `u`, `v` | `emdVerify` checks feasibility (each marginal within `tol · Σa` of the target), complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves; it returns `ok: true` only for a valid certificate at the supplied `tol`, and otherwise names the first violated condition in `reason`. `emd` rounds individual masses within 2⁻⁵² Σa of `a` and `b′ = b · Σa / Σb` before balancing the rounded totals. Its cost is optimal for the plan's marginals |
+| `emd` | Unregularized transport cost `cost`, the plan (non-zero entries `support`/`mass` and the dense `plan`) and dual potentials `u`, `v` | `emdVerify` checks feasibility (each marginal within `tol · Σa` of the target), complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves; it returns `ok: true` only for a valid certificate at the supplied `tol`, and otherwise names the first violated condition in `reason`. `emd` rounds individual masses within 2⁻⁵² Σa of `a` and `b′ = b × Σa / Σb` before balancing the rounded totals. Its cost is optimal for the plan's marginals |
 | `sinkhorn` | Transport cost `cost = ⟨P, M⟩` under the entropic plan (no entropy term); separate dual objective `dualValue` and potentials | Check `converged` (the L1 `marginalError` within `tol`, and `cost` and `dualValue` finite) and `marginalError`; regularization changes the problem |
 | `sinkhornDivergence` | `divergence = costXY − ½ costXX − ½ costYY`, the transport costs of the three solves | This is the transport-cost form, not the dual-objective form; `converged` requires all three solves to pass and `divergence` to be finite, `marginalError` is their maximum (`NaN` if any is `NaN`), and `iterations` their sum |
 | `wasserstein1d` | `W_p^p`, with `p = 1` by default (POT's `wasserstein_1d`) | Take the p-th root when a distance is needed |
@@ -55,7 +55,7 @@ Their marginal conditions are relative to the total mass, `|r_i − a_i| <
 tol · Σa` (at least the smallest positive double when `tol > 0`), so they do
 not depend on the scale of the masses; `tol = 0` never holds.
 Pairwise costs reject non-finite coordinates, a non-finite Minkowski exponent
-and costs that overflow. `"minkowski"` is the p-norm distance
+and costs that overflow or underflow to zero. `"minkowski"` is the p-norm distance
 `(Σ_k |x_k − y_k|^p)^(1/p)` (SciPy's `cdist`, POT's `ot.dist`; the `W_p`
 ground cost is its p-th power, which the caller takes). It is computed with
 every term scaled by the pair's largest coordinate difference, so it is

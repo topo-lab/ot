@@ -4,6 +4,7 @@
 <pre id="out"></pre>
 <script type="module">
 import { load, sinkhorn, sinkhornUnbalanced, pairwiseCost, GpuSinkhorn } from "../dist/src/index.js";
+import { gpuAfterRejection } from "./gpu_after_rejection.mjs";
 import { GpuMatmul } from "../dist/src/experimental.js";
 const log = (o) => { document.getElementById("out").textContent += JSON.stringify(o) + "\n"; console.log("RESULT:" + JSON.stringify(o)); return fetch("/result", { method: "POST", body: JSON.stringify(o) }).catch(() => {}); };
 function lcg(seed) { let s = BigInt(seed); return () => { s = (s * 6364136223846793005n + 1442695040888963407n) & 0xffffffffffffffffn; return Number(s >> 11n) / 2 ** 53; }; }
@@ -152,6 +153,11 @@ try {
   // Checks of the pre-publication fixes, on the device.
   {
     const checks = {}, cases = {};
+    for (const n of [2, 32]) {
+      const name = "gpu_after_rejection_" + n;
+      cases[name] = await gpuAfterRejection(gpu, n);
+      checks[name] = cases[name].ok;
+    }
     let s = 3;
     const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
     const pts = (k, d) => ({ coords: Float64Array.from({ length: k * d }, rnd), d });

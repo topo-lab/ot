@@ -106,6 +106,20 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
                             scaled_distance(xi, &yt, j, m, 2.)
                         };
                     }
+                } else {
+                    // Several individually rounded-to-zero squares can still
+                    // add up to a representable subnormal squared distance.
+                    for (j, o) in row.iter_mut().enumerate() {
+                        if *o < f64::MIN_POSITIVE {
+                            let norm = scaled_distance(xi, &yt, j, m, 2.);
+                            *o = norm * norm;
+                            if *o == 0. && norm > 0. {
+                                return Err(OtError::Unrepresentable(
+                                    "a squared distance between points of x and y underflows: rescale the points",
+                                ));
+                            }
+                        }
+                    }
                 }
             }
             Metric::Minkowski(p) => minkowski_row(xi, &yt, p, row),

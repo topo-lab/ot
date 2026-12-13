@@ -41,6 +41,13 @@ for (const [label, q, opts] of [
   assert.equal(r.converged, label !== "one step");
   const expected = loss(r.plan);
   assert.ok(r.cost >= 0 && Math.abs(r.cost - expected) < 1e-14, r.cost + " vs " + expected);
+  assert.ok(Math.abs(r.cost / expected - 1) < 1e-12, "a small positive loss must survive cancellation");
+});
+
+test("gw_cost_at_returned_plan with unequal support sizes and a zero row", () => {
+  const x = [0, 1, 2, 1, 0, 1, 2, 1, 0];
+  const r = ot.gromovWasserstein(x, D, [1, 0, 2], [2, 1], { reg: 0.5, maxIter: 1, innerMaxIter: 1 });
+  assert.ok(Math.abs(r.cost - loss(r.plan, x, D)) < 1e-13);
 });
 
 test("gw_stationary_counterexample", () => {
@@ -86,9 +93,67 @@ test("emd_bound_names_corrected_target", () => {
   const r = ot.emd(a, b, [1]);
   assert.ok(ot.emdVerify(a, b, [1], r).ok);
   assert.ok(Math.abs(r.plan[0] - b[0]) > 4.99e-10);
-  assert.ok(Math.abs(r.plan[0] - a[0]) <= Number.EPSILON);
+  const corrected = b[0] * (a[0] / b[0]);
+  assert.ok(Math.abs(r.plan[0] - corrected) <= Number.EPSILON);
   for (const file of ["../README.npm.md", "../docs/NUMERICAL_CONTRACTS.md", "../dist/src/index.d.ts"]) {
-    assert.match(text(file), /b[′'] = b · Σa\s*\/\s*Σb/, file);
+    assert.match(text(file), /b′ = b × Σa\s*\/\s*Σb/, file);
     assert.doesNotMatch(text(file), /2⁻⁵² Σa of `a` and `b`|2⁻⁵² Σa of them/, file);
   }
+});
+
+test("certificate_under_rescaling", () => {
+  for (const s of [2 ** -1060, 2 ** -1020, 1, 2 ** 900]) {
+    const a = [s, 3*s], b = [2*s, 2*s], M = [0, 1, 1, 0];
+    // The first column needs s from the second row, the only off-diagonal flow.
+    const r = ot.emd(a, b, M);
+    assert.equal(r.cost, s);
+    const [w, x, y, z] = r.plan;
+    assert.deepEqual([w+x, y+z], a);
+    assert.deepEqual([w+y, x+z], b);
+    assert.ok(ot.emdVerify(a, b, M, r).ok);
+    assert.throws(() => ot.emdVerify(a, [s, 2*s], M, r, { tol: 10 }), /mass/);
+    assert.throws(() => ot.emd(a, [s, 2*s], M), /mass/);
+    assert.equal(ot.emdVerify(a, b, M, { ...r, plan: [0, s, 2*s, s] }).ok, false);
+  }
+});
+
+test("gw_cost_at_returned_plan on a ten-point isometry and a stretch", () => {
+  const points = [[.10,.20],[.22,.28],[.34,.33],[.46,.36],[.58,.42],
+    [.66,.52],[.70,.64],[.66,.76],[.56,.80],[.30,.70]];
+  const distances = t => points.flatMap(([x,y]) => points.map(([u,v]) => Math.hypot(t*(x-u), y-v)));
+  const a = Array(10).fill(0.1), x = distances(1);
+  for (const t of [1, 1.5, 2]) {
+    const y = distances(t);
+    const r = ot.gromovWasserstein(x, y, a, a, { reg: 0.002, tol: 1e-6, maxIter: 300 });
+    const expected = loss(r.plan, x, y);
+    assert.ok(r.converged && Math.abs(r.cost / expected - 1) < 1e-9, r.cost + " vs " + expected);
+  }
+});
+
+test("scale_sweep", () => {
+  for (const k of [-550, -537, -523, -512, 0, 500, 512]) {
+    const s = 2 ** k;
+    const x = line([0]), y = line([s]);
+    assert.equal(ot.pairwiseCost(x, y, { metric: "euclidean" })[0] / s, 1);
+    if (k < -537 || k >= 512) {
+      assert.throws(() => ot.pairwiseCost(x, y), /rescale/);
+      assert.throws(() => ot.wasserstein1d([0], [s], { p: 2 }), /rescale/);
+      assert.throws(() => ot.slicedWasserstein(x, y, { projections: [1] }), /rescale/);
+    } else {
+      assert.equal(ot.pairwiseCost(x, y)[0] / s / s, 1);
+      assert.equal(ot.wasserstein1d([0], [s], { p: 2 }) / s / s, 1);
+      assert.equal(ot.slicedWasserstein(x, y, { projections: [1] }) / s, 1);
+    }
+  }
+});
+
+test("scaled_norm preserves a representable sum of underflowing squares", () => {
+  const x = ot.pointCloud([[0, 0, 0, 0]]), y = ot.pointCloud([Array(4).fill(2 ** -538)]);
+  assert.equal(ot.pairwiseCost(x, y)[0], Number.MIN_VALUE);
+  assert.equal(ot.pairwiseCost(x, y, { metric: "euclidean" })[0], 2 ** -537);
+});
+
+test("positive powered transport cost cannot silently underflow", () => {
+  assert.throws(() => ot.wasserstein1d([0], [1e-200], { p: 2 }), /underflow/);
+  assert.throws(() => ot.slicedWasserstein(line([0]), line([1e-200]), { projections: [1] }), /underflow/);
 });

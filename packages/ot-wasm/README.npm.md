@@ -62,7 +62,7 @@ Every computation runs in the Rust core (wasm) or, for `GpuSinkhorn` and
   square equal-mass problems up to n = 512 solved first as assignments
   (`emd`), and a check of the LP-duality certificate of a plan (`emdVerify`).
   For totals equal within a relative 1e−9, `emd` rescales the target to
-  `b′ = b · Σa / Σb`. It rounds individual masses within 2⁻⁵² Σa of `a`
+  `b′ = b × Σa / Σb`. It rounds individual masses within 2⁻⁵² Σa of `a`
   and `b′` before balancing the rounded totals. For `a = [1]` and
   `b = [1 + 5e−10]`, the column sum is 1, about 5e−10 below `b` and
   exactly equal to `b′`.

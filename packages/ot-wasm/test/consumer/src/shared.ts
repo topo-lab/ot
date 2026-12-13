@@ -11,7 +11,8 @@ import {
   emdVerify,
   gromovWasserstein,
   isLoaded,
-  load, unload,
+  load,
+  unload,
   pairwiseCost,
   pointCloud,
   randomDirections,
@@ -188,6 +189,26 @@ export function runCpu(expectedVersion: string): CpuReport {
   check(gw.plan.length === 9 && Number.isFinite(gw.cost) && gw.cost >= 0, `gromovWasserstein cost ${gw.cost}`);
   near(sum(gw.plan), 1, 1e-6, "GW plan mass");
   check(gw.marginalError < 1e-6, `GW marginal error ${gw.marginalError}`);
+
+  // Closed forms through the installed archive, in Node and a browser.
+  const split = { a: [1, 1, 1, 2], b: [3, 2], p: 2 };
+  check(call(() => wasserstein1d([0, 0, 0, 1e8], [0, 1e8], split)) === 0, "split atom");
+  const norm = call(() => pairwiseCost(pointCloud([[0]]), pointCloud([[1e-200]]), { metric: "euclidean" }));
+  check(norm.length === 1 && norm[0] === 1e-200, "representable Euclidean distance");
+  const tiny = call(() => emd([1e-315], [1e-315], [1]));
+  check(tiny.plan.length === 1 && tiny.plan[0] === 1e-315, "equal subnormal totals");
+  for (const solve of [() => emd([1e-315], [2e-315], [1]),
+    () => emdVerify([1e-315], [2e-315], [1], tiny, { tol: 10 })]) {
+    let rejected = false;
+    try { solve(); } catch (e) { rejected = e instanceof RangeError && /mass/.test(e.message); }
+    check(rejected, "unequal subnormal totals");
+  }
+  const metric = [0, 1, 1, 0];
+  const two = call(() => gromovWasserstein(metric, metric, [0.4, 0.6], [0.40001, 0.59999], { reg: 0.05, tol: 1e-4 }));
+  const diagonal = at(two.plan, 0, "P00") + at(two.plan, 3, "P11");
+  const offDiagonal = at(two.plan, 1, "P01") + at(two.plan, 2, "P10");
+  check(two.plan.length === 4 && two.cost >= 0, "two-point GW plan and cost");
+  near(two.cost, 2 * diagonal * offDiagonal, 1e-14, "GW loss on the returned plan");
 
   // persistence diagrams (README)
   const D: Vec = [0, 1, 0.2, 0.5], E: Vec = [0, 0.8, 0.3, 0.6];
