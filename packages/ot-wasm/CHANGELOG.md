@@ -9,6 +9,8 @@ no compatibility.
 
 ## Unreleased patch for `@topolab/ot` and `topolab-ot`
 
+- Gromov–Wasserstein reuses the previous plan for matrix products and
+  reads contiguous columns when evaluating the final loss.
 - One-dimensional and sliced Wasserstein transport combine weights at the
   same point before normalization. Splitting a mass no longer adds a cost.
 - Gromov–Wasserstein reports the square loss at the returned plan, including

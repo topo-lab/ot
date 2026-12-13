@@ -192,7 +192,6 @@ pub fn entropic_gromov_wasserstein(
         }
     };
     let mut tens = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64);
-    let mut tmp = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64); // D P
     let mut sk_opts = SinkhornOptions {
         reg: opts.reg,
         max_iter: opts.inner_max_iter,
@@ -209,19 +208,31 @@ pub fn entropic_gromov_wasserstein(
         memory_phase::capacity_repeat!(0.0, n, (n) as u64),
         memory_phase::capacity_repeat!(0.0, m, (m) as u64),
     );
+    // After the swap this holds the previous plan. The increment phase
+    // uses it to take a difference, the other products can use it as
+    // scratch. The inner solver then overwrites every entry.
     let mut new_plan = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64);
     let mut iters = 0;
     let mut converged = false;
     // f32 products while the plan still moves by more than `F32_SWITCH` per
     // outer step, f64 from then on (see the module notes).
-    let mut lo = Lo32::new(d1, &d2t, n, m);
+    let mut lo = opts.mixed_precision.then(|| Lo32::new(d1, &d2t, n, m));
     let mut phase = Precision::new(opts.mixed_precision);
     let mut last_step = f64::INFINITY;
     for _ in 0..opts.max_iter {
         match phase.now {
-            Phase::F32 => lo.gradient_tensor(&plan, &const_c, &mut tens),
-            Phase::Increment => lo.increment(d1, &d2t, &plan, &const_c, &mut tmp, &mut tens),
-            Phase::F64 => gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut tmp, &mut tens),
+            Phase::F32 => lo
+                .as_mut()
+                .unwrap()
+                .gradient_tensor(&plan, &const_c, &mut tens),
+            Phase::Increment => {
+                lo.as_mut()
+                    .unwrap()
+                    .increment(d1, &d2t, &plan, &const_c, &mut new_plan, &mut tens)
+            }
+            Phase::F64 => {
+                gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut new_plan, &mut tens)
+            }
         }
         finite_gradient(&tens)?;
         // the inner solve to a tenth of the last outer step, but not below
@@ -248,7 +259,7 @@ pub fn entropic_gromov_wasserstein(
             break;
         }
     }
-    let gw = square_loss(d1, d2, &plan, m);
+    let gw = square_loss(d1, d2, &plan, m, &mut new_plan, &mut d1sq_p, &mut d2sq_q);
     if !gw.is_finite() {
         return Err(OtError::Unrepresentable(
             "the Gromov–Wasserstein cost overflows: rescale the structure matrices",
@@ -269,23 +280,44 @@ pub fn entropic_gromov_wasserstein(
 /// ones. For each row k and target j, centre `D'[j,l]` at its mean under `P[k,:]`.
 /// The inner sum over l is `mass * (D[i,k] - mean)^2 + weighted variance`.
 /// This keeps all terms nonnegative even near an isometry, in O(nm(n+m)).
-fn square_loss(d1: &[f64], d2: &[f64], plan: &[f64], m: usize) -> f64 {
+fn square_loss(
+    d1: &[f64],
+    d2: &[f64],
+    plan: &[f64],
+    m: usize,
+    transposed: &mut [f64],
+    column: &mut [f64],
+    weights: &mut [f64],
+) -> f64 {
     let n = plan.len() / m;
+    // Read both factors contiguously in the innermost sum. A structure
+    // matrix can be symmetric only up to tolerance, so copy the column.
+    for (i, row) in plan.chunks_exact(m).enumerate() {
+        for (j, &v) in row.iter().enumerate() {
+            transposed[j * n + i] = v;
+        }
+    }
     let mut cost = 0.;
     for (k, row) in plan.chunks_exact(m).enumerate() {
         let mass: f64 = row.iter().sum();
         if mass == 0. {
             continue;
         }
-        for (j, distances) in d2.chunks_exact(m).enumerate() {
-            let mean: f64 = row.iter().zip(distances).map(|(w, d)| (w / mass) * d).sum();
+        for (w, &v) in weights.iter_mut().zip(row) {
+            *w = v / mass;
+        }
+        for (v, r) in column.iter_mut().zip(d1.chunks_exact(n)) {
+            *v = r[k];
+        }
+        for (col, distances) in transposed.chunks_exact(n).zip(d2.chunks_exact(m)) {
+            let mean: f64 = weights.iter().zip(distances).map(|(w, d)| w * d).sum();
             let variance: f64 = row
                 .iter()
                 .zip(distances)
                 .map(|(w, d)| w * (d - mean).powi(2))
                 .sum();
-            for i in 0..n {
-                cost += plan[i * m + j] * (mass * (d1[i * n + k] - mean).powi(2) + variance);
+            for (&p, &d) in col.iter().zip(column.iter()) {
+                cost += p * (mass * (d - mean).powi(2) + variance);
             }
         }
     }
@@ -439,9 +471,8 @@ struct Lo32 {
     tens: Vec<f32>,
     n: usize,
     m: usize,
-    /// Increment phase: `D P D'ᵀ` in f64 at the plan `prev` (empty before).
+    /// Increment phase: `D P D'ᵀ` at the previous plan (empty before).
     base: Vec<f64>,
-    prev: Vec<f64>,
 }
 
 impl Lo32 {
@@ -456,7 +487,6 @@ impl Lo32 {
             n,
             m,
             base: Vec::new(),
-            prev: Vec::new(),
         }
     }
 
@@ -472,12 +502,12 @@ impl Lo32 {
         tens: &mut [f64],
     ) {
         let (n, m) = (self.n, self.m);
-        if self.prev.is_empty() {
+        if self.base.is_empty() {
             self.base = memory_phase::capacity_repeat!(0.0, n * m, (n) as u64 * (m) as u64);
             matmul(d1, plan, tmp, n, n, m);
             matmul(tmp, d2t, &mut self.base, n, m, m);
         } else {
-            for ((x, &y), &z) in self.plan.iter_mut().zip(plan).zip(&self.prev) {
+            for ((x, &y), &z) in self.plan.iter_mut().zip(plan).zip(tmp.iter()) {
                 *x = (y - z) as f32;
             }
             matmul_f32_into(&self.d1, &self.plan, &mut self.tmp, n, n, m);
@@ -486,7 +516,6 @@ impl Lo32 {
                 *b += x as f64;
             }
         }
-        self.prev = plan.to_vec();
         for ((t, &c), &b) in tens.iter_mut().zip(const_c).zip(&self.base) {
             *t = 2.0 * (c - 2.0 * b);
         }
@@ -534,6 +563,34 @@ fn gradient_tensor(
 mod tests {
     use super::*;
     use crate::cost::{pairwise, Metric};
+
+    #[test]
+    fn centred_loss_reads_the_original_columns_and_skips_zero_mass() {
+        let d1 = [0., 1., 2., 1. + 1e-12, 0., 3., 2., 3., 0.];
+        let d2 = [0., 0.5, 0.5, 0.];
+        let plan = [0.25, 0.125, 0., 0., 0.5, 0.125];
+        let mut reference = 0.;
+        for k in 0..3 {
+            for j in 0..2 {
+                for i in 0..3 {
+                    for l in 0..2 {
+                        let d: f64 = d1[i * 3 + k] - d2[j * 2 + l];
+                        reference += plan[i * 2 + j] * plan[k * 2 + l] * d * d;
+                    }
+                }
+            }
+        }
+        let actual = square_loss(
+            &d1,
+            &d2,
+            &plan,
+            2,
+            &mut [f64::NAN; 6],
+            &mut [f64::NAN; 3],
+            &mut [f64::NAN; 2],
+        );
+        assert!((actual - reference).abs() < 1e-14);
+    }
 
     #[test]
     fn precision_switches_on_a_small_or_stalled_step() {
