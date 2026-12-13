@@ -300,7 +300,8 @@ export class GpuSinkhorn {
     // f32 weights are the roundings of the caller's: each entry within 2⁻²⁴ of
     // it relative, so each total within 2⁻²⁴ of its own (the entries are ≥ 0)
     const slack = (aF32 ? F32_EPS * massA : 0) + (bF32 ? F32_EPS * massB : 0);
-    if (regM === Infinity && Math.abs(massA - massB) > 1e-9 * Math.max(massA, massB, 1e-300) + slack) {
+    const scale = Math.max(massA, massB);
+    if (regM === Infinity && Math.abs(massA - massB) / scale > 1e-9 + slack / scale) {
       throw new RangeError(`balanced OT needs equal mass: sum(a)=${massA}, sum(b)=${massB}`);
     }
     // ε₀ = max C estimate: diameter² of the union bounding box.

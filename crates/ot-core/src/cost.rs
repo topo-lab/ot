@@ -23,10 +23,8 @@ pub enum Metric {
 ///
 /// Coordinates must be finite ([`OtError::InvalidEntry`] of `x` or `y`), a
 /// Minkowski exponent finite and at least 1, and every cost representable:
-/// a cost that overflows is [`OtError::Unrepresentable`], not `∞` (squared
-/// distances of points 10²⁰⁰ apart; the Euclidean distance there too, since
-/// it is the root of that square; a Minkowski distance only when the
-/// distance itself exceeds `f64::MAX`).
+/// points 10²⁰⁰ apart have a representable Euclidean distance, but their
+/// squared distance gives [`OtError::Unrepresentable`].
 pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f64>, OtError> {
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(9);
@@ -99,8 +97,14 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
             Metric::SqEuclidean | Metric::Euclidean => {
                 sq_dist_row(xi, &yt, row);
                 if metric == Metric::Euclidean {
-                    for o in row.iter_mut() {
-                        *o = o.sqrt();
+                    for (j, o) in row.iter_mut().enumerate() {
+                        // A subnormal square can lose most or all of the
+                        // distance. The norm may also fit when its square does not.
+                        *o = if o.is_normal() {
+                            o.sqrt()
+                        } else {
+                            scaled_distance(xi, &yt, j, m, 2.)
+                        };
                     }
                 }
             }
@@ -117,7 +121,7 @@ pub fn pairwise(x: &[f64], y: &[f64], d: usize, metric: Metric) -> Result<Vec<f6
 /// The refusal of a cost that overflows.
 fn overflow(metric: Metric) -> OtError {
     OtError::Unrepresentable(match metric {
-        Metric::Minkowski(_) => {
+        Metric::Euclidean | Metric::Minkowski(_) => {
             "a distance between points of x and y overflows: rescale the points"
         }
         _ => "a squared distance between points of x and y overflows: rescale the points",
@@ -170,25 +174,28 @@ fn coordinate_bound(v: &[f64], what: &'static str) -> Result<f64, OtError> {
 #[inline(never)]
 fn minkowski_row(x: &[f64], yt: &[f64], p: f64, row: &mut [f64]) {
     let m = row.len();
-    let inv = 1.0 / p;
     for (j, o) in row.iter_mut().enumerate() {
-        let diff = |k: usize| (x[k] - yt[k * m + j]).abs();
-        let mut top = 0.0;
-        for k in 0..x.len() {
-            let a = diff(k);
-            if a > top {
-                top = a;
-            }
+        *o = scaled_distance(x, yt, j, m, p);
+    }
+}
+
+fn scaled_distance(x: &[f64], yt: &[f64], j: usize, m: usize, p: f64) -> f64 {
+    let diff = |k: usize| (x[k] - yt[k * m + j]).abs();
+    let mut top = 0.0;
+    for k in 0..x.len() {
+        let a = diff(k);
+        if a > top {
+            top = a;
         }
-        *o = if top > 0.0 && x.len() > 1 {
-            let mut s = 0.0;
-            for k in 0..x.len() {
-                s += (diff(k) / top).powf(p);
-            }
-            top * s.powf(inv)
-        } else {
-            top
-        };
+    }
+    if top > 0.0 && x.len() > 1 {
+        let mut s = 0.0;
+        for k in 0..x.len() {
+            s += (diff(k) / top).powf(p);
+        }
+        top * s.powf(1.0 / p)
+    } else {
+        top
     }
 }
 
@@ -355,16 +362,19 @@ mod tests {
             let e = pairwise(&x, &xb, 3, Metric::Euclidean).unwrap_err();
             assert!(matches!(e, OtError::InvalidEntry { what: "y", .. }));
         }
-        // squared distances that overflow, and the Euclidean distance formed
-        // from them; the same points scaled down are fine
+        // A representable norm can have an unrepresentable square.
         x[0] = 1e200;
         let squared = OtError::Unrepresentable(
             "a squared distance between points of x and y overflows: rescale the points",
         );
-        for metric in [Metric::SqEuclidean, Metric::Euclidean] {
-            assert_eq!(pairwise(&x, &[0.0; 3], 3, metric).unwrap_err(), squared);
-            assert_eq!(pairwise(&[0.0; 3], &x, 3, metric).unwrap_err(), squared);
+        for (a, b) in [(&x[..], &[0.0; 3][..]), (&[0.0; 3][..], &x[..])] {
+            assert_eq!(pairwise(a, b, 3, Metric::SqEuclidean).unwrap_err(), squared);
+            assert_eq!(pairwise(a, b, 3, Metric::Euclidean).unwrap()[0], 1e200);
         }
+        assert!(matches!(
+            pairwise(&[f64::MAX], &[-f64::MAX], 1, Metric::Euclidean),
+            Err(OtError::Unrepresentable(_))
+        ));
         let h = 2f64.powi(500);
         assert_eq!(
             pairwise(&[h], &[-h], 1, Metric::Euclidean),

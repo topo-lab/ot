@@ -61,8 +61,11 @@ Every computation runs in the Rust core (wasm) or, for `GpuSinkhorn` and
 - **Exact optimal transport**: the transportation LP by network simplex, with
   square equal-mass problems up to n = 512 solved first as assignments
   (`emd`), and a check of the LP-duality certificate of a plan (`emdVerify`).
-  `emd`'s plan passes it at the default tolerance: its marginals are within
-  2⁻⁵² Σa of `a` and `b`, and its cost is optimal for those marginals.
+  For totals equal within a relative 1e−9, `emd` rescales the target to
+  `b′ = b · Σa / Σb`. It rounds individual masses within 2⁻⁵² Σa of `a`
+  and `b′` before balancing the rounded totals. For `a = [1]` and
+  `b = [1 + 5e−10]`, the column sum is 1, about 5e−10 below `b` and
+  exactly equal to `b′`.
 - **Entropic optimal transport**: Sinkhorn on the CPU (`sinkhorn`,
   `sinkhornPlan`, `sinkhornDivergence`) and on WebGPU (`GpuSinkhorn`).
 - **Unbalanced transport**: KL-penalised marginals (`sinkhornUnbalanced`, and

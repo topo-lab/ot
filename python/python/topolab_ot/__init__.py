@@ -358,7 +358,7 @@ class GromovResult:
         plan: The coupling, shape ``(n, m)``.
         iterations: Outer iterations.
         converged: A float64 outer step met ``tol`` with a converged inner solve
-            and a feasible plan; a local result, not a global optimum.
+            and a feasible plan.
         change: Frobenius norm of the last outer step; ``inf`` when none ran.
         marginal_error: Largest L1 error of the plan's row and column marginals.
     """
@@ -411,9 +411,7 @@ def pairwise_cost(x: Any, y: Any, *, metric: str = "sqeuclidean", p: float = 2) 
         ValueError: For a cloud that is not ``(n, d)`` with ``n, d >= 1``, clouds
             of different dimensions, a coordinate that is not finite, an unknown
             ``metric``, a bad ``p``, or a cost that is not representable (points
-            ``1e200`` apart for ``"sqeuclidean"`` and ``"euclidean"``, whose
-            squares overflow; a Minkowski distance only when it exceeds the
-            largest double itself).
+            ``1e200`` apart for ``"sqeuclidean"``, whose squares overflow).
         TypeError: For arguments of the wrong type.
     """
     X = _cloud(x, "x")
@@ -631,9 +629,9 @@ def emd(a: Any, b: Any, M: Any, *, max_pivots: int = 0) -> EmdResult:
     Square problems up to n = 512 with equal masses are first solved as
     assignments by shortest augmenting paths [13] and come with an exact
     certificate of optimality (``pivots`` is then 0). ``a`` and ``b`` need equal
-    total mass (relative 1e-9). The plan's marginals are ``a`` and ``b`` when
-    every mass is a whole multiple of the smallest positive one (uniform
-    masses), else within ``2**-52 * sum(a)`` of them.
+    total mass (relative 1e-9). The solver rescales the target to
+    ``b' = b * sum(a) / sum(b)`` and rounds individual masses within
+    ``2**-52 * sum(a)`` of ``a`` and ``b'`` before balancing the rounded totals.
 
     Args:
         a: Source weights, shape ``(n,)``, finite and non-negative with a positive total.
@@ -704,8 +702,7 @@ def emd_verify(a: Any, b: Any, M: Any, result: Any, *, tol: float = 1e-9) -> Emd
     ``<P, M> <= <Q, M> + tol * (S + <Q, |M|>)``.
 
     The certificate is about the plan it is given: :func:`emd` returns a plan
-    whose marginals are within ``2**-52 * sum(a)`` of ``a`` and ``b``, which the
-    default ``tol`` accepts at every scale of the masses.
+    with marginals ``a`` and ``b'`` up to integer rounding and balancing.
 
     Args:
         a: Source weights, shape ``(n,)``.
@@ -984,8 +981,8 @@ def gromov_wasserstein(
 ) -> GromovResult:
     """Entropic Gromov–Wasserstein (experimental) between ``(C1, a)`` and ``(C2, b)``, in POT's argument order [27, 28].
 
-    A non-convex problem: the result is a stationary point that depends on the
-    start. ``inner_max_iter`` bounds each inner Sinkhorn solve, and an exhausted
+    The plan can depend on the start. Convergence does not guarantee a local
+    minimum. ``inner_max_iter`` bounds each inner Sinkhorn solve, and an exhausted
     one keeps ``converged`` false.
 
     Args:

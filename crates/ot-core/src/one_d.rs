@@ -8,7 +8,7 @@
 //! Sliced Wasserstein (Rabin, Peyré, Delon, Bernot 2011; Bonneel, Rabin,
 //! Peyré, Pfister 2015) averages this 1-D cost over projection directions.
 
-use crate::util::{check_weights, sort_pairs};
+use crate::util::check_weights;
 use crate::OtError;
 
 /// `W_p^p` between the discrete measures `Σ a_i δ_{x_i}` and `Σ b_j δ_{y_j}` on ℝ.
@@ -36,8 +36,8 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
         });
     }
     check_exponent(p)?;
-    let sa = check_weights(a, "a")?;
-    let sb = check_weights(b, "b")?;
+    check_weights(a, "a")?;
+    check_weights(b, "b")?;
     for (v, what) in [(x, "x"), (y, "y")] {
         if let Some(i) = v.iter().position(|v| !v.is_finite()) {
             return Err(OtError::InvalidEntry {
@@ -48,7 +48,7 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
             });
         }
     }
-    let cost = sorted_cost(&argsort(x), &argsort(y), x, y, a, b, sa, sb, p);
+    let cost = sorted_cost(&atoms(x, a, "a")?, &atoms(y, b, "b")?, p);
     if !cost.is_finite() {
         return Err(OtError::Unrepresentable(
             "a cost |x − y|^p overflows: rescale the points or lower p",
@@ -69,37 +69,66 @@ fn check_exponent(p: f64) -> Result<(), OtError> {
     Ok(())
 }
 
-/// Indices of `v` in increasing order (ties by index, i.e. a stable argsort).
-fn argsort(v: &[f64]) -> Vec<usize> {
-    let mut keyed: Vec<(f64, usize)> = memory_phase::capacity_collect!(v.iter().copied().zip(0..));
-    sort_pairs(&mut keyed);
-    memory_phase::capacity_collect!(keyed.into_iter().map(|p| p.1))
+/// Merge equal locations before normalising. Subtracting separately rounded
+/// fractions (e.g. three fifths from 3/5) can otherwise send a spurious
+/// residual across the next gap. Sum in support order on both sides.
+fn atoms(x: &[f64], weights: &[f64], name: &'static str) -> Result<Vec<(f64, f64)>, OtError> {
+    let mut atoms: Vec<_> =
+        memory_phase::capacity_collect!(x.iter().copied().zip(weights.iter().copied()));
+    atoms.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
+    // Compact in place so a projection needs just one buffer per measure.
+    let (mut first, mut kept) = (0, 0);
+    while first < atoms.len() {
+        let mut end = first + 1;
+        while end < atoms.len() && atoms[first].0 == atoms[end].0 {
+            end += 1;
+        }
+        let mass = sum_weights(atoms[first..end].iter().map(|a| a.1));
+        if mass > 0.0 {
+            atoms[kept] = (atoms[first].0, mass);
+            kept += 1;
+        } else if !mass.is_finite() {
+            return Err(OtError::InvalidWeights(name));
+        }
+        first = end;
+    }
+    atoms.truncate(kept);
+    let total = sum_weights(atoms.iter().map(|a| a.1));
+    if !total.is_finite() {
+        return Err(OtError::InvalidWeights(name));
+    }
+    for atom in &mut atoms {
+        atom.1 /= total;
+    }
+    Ok(atoms)
 }
 
-/// Core merge on pre-sorted index permutations. Weights are divided by the
-/// given sums so mismatched totals are tolerated.
-#[allow(clippy::too_many_arguments)]
-fn sorted_cost(
-    ix: &[usize],
-    iy: &[usize],
-    x: &[f64],
-    y: &[f64],
-    a: &[f64],
-    b: &[f64],
-    sa: f64,
-    sb: f64,
-    p: f64,
-) -> f64 {
+// Neumaier summation keeps small addends when a coincident group is permuted.
+fn sum_weights(weights: impl Iterator<Item = f64>) -> f64 {
+    let (mut sum, mut correction) = (0., 0.);
+    for w in weights {
+        let t = sum + w;
+        correction += if sum >= w {
+            (sum - t) + w
+        } else {
+            (w - t) + sum
+        };
+        sum = t;
+    }
+    sum + correction
+}
+
+fn sorted_cost(x: &[(f64, f64)], y: &[(f64, f64)], p: f64) -> f64 {
     let mut i = 0;
     let mut j = 0;
-    let mut ra = a[ix[0]] / sa; // remaining mass at current x
-    let mut rb = b[iy[0]] / sb;
+    let mut ra = x[0].1;
+    let mut rb = y[0].1;
     let mut cost = 0.0;
     let int_p = p == 1.0 || p == 2.0;
     loop {
         let w = ra.min(rb);
         if w > 0.0 {
-            let dlt = (x[ix[i]] - y[iy[j]]).abs();
+            let dlt = (x[i].0 - y[j].0).abs();
             cost += w * if int_p {
                 if p == 1.0 {
                     dlt
@@ -123,14 +152,14 @@ fn sorted_cost(
         if rb <= 0.0 {
             j += 1;
         }
-        if i == ix.len() || j == iy.len() {
+        if i == x.len() || j == y.len() {
             break;
         }
         if ra <= 0.0 {
-            ra = a[ix[i]] / sa;
+            ra = x[i].1;
         }
         if rb <= 0.0 {
-            rb = b[iy[j]] / sb;
+            rb = y[j].1;
         }
     }
     cost

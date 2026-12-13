@@ -394,8 +394,8 @@ cannot represent (see Precision).
   `converged: false`. `maxIter: 0` is an error, and so are histograms of
   different masses.
 - `gromovWasserstein` needs symmetric structure matrices. Its status
-  describes local stopping and feasibility; different `initialPlan`s can
-  reach different stationary points.
+  reports the stopping and feasibility checks. Convergence does not
+  guarantee a local minimum. The plan can depend on `initialPlan`.
 - `sinkhornDivergence` reports `converged`, `marginalError` and
   `iterations` for its three solves together; `converged` also needs a
   finite `divergence`. Inspect them before using the value.

@@ -137,9 +137,8 @@ pub struct EmdOptions {
 #[derive(Clone, Debug)]
 pub struct EmdResult {
     /// Dense optimal plan `P` (n×m, row-major). Has at most `n + m − 1` non-zeros.
-    /// Its marginals are the given masses when every mass is a whole multiple
-    /// of the smallest positive one (uniform masses), else within `2⁻⁵² Σa`
-    /// of them (see the module notes on integer masses).
+    /// Its marginals are `a` and `b′ = b · Σa / Σb` up to integer rounding
+    /// and balancing (see the module notes on integer masses).
     pub plan: Vec<f64>,
     /// Optimal cost `⟨P, C⟩`.
     pub cost: f64,

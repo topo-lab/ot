@@ -79,8 +79,9 @@ pub const MASS_TOL: f64 = 1e-9;
 /// Check `sum(a) ≈ sum(b)`.
 #[inline(never)]
 pub fn check_balanced(sum_a: f64, sum_b: f64) -> Result<(), OtError> {
-    let scale = sum_a.abs().max(sum_b.abs()).max(1e-300);
-    if (sum_a - sum_b).abs() > MASS_TOL * scale {
+    // Divide by the positive larger total. A tolerance in mass units can
+    // underflow or round to a whole subnormal step.
+    if (sum_a - sum_b).abs() / sum_a.max(sum_b) > MASS_TOL {
         return Err(OtError::MassMismatch { sum_a, sum_b });
     }
     Ok(())

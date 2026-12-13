@@ -77,10 +77,8 @@ const METRICS = ["sqeuclidean", "euclidean", "minkowski"] as const;
 
 /**
  * The `n × m` cost matrix between two point clouds of the same dimension.
- * Coordinates must be finite and every cost representable (points `1e200`
- * apart are an error for `"sqeuclidean"` and `"euclidean"`, whose squares
- * overflow, not `Infinity`; a Minkowski distance is an error only when it
- * exceeds the largest double itself).
+ * Coordinates must be finite and every cost representable. Points `1e200`
+ * apart have a finite Euclidean distance but their squared distance overflows.
  */
 export function pairwiseCost(x: PointCloud, y: PointCloud, opts?: PairwiseCostOptions): Float64Array {
   need();
@@ -333,9 +331,9 @@ const KEEP = 1 << 16;
  * square problems up to n = 512 with equal masses are first solved as
  * assignments (shortest augmenting paths ([reference](https://topolab.ai/ot/docs/references/#jonker-and-volgenant-1987)))
  * and come with an exact certificate of optimality (`pivots` is then 0). `a`
- * and `b` need equal total mass (relative 1e-9). The plan's marginals are `a`
- * and `b` when every mass is a whole multiple of the smallest positive one
- * (uniform masses), else within 2⁻⁵² Σa of them.
+ * and `b` need equal total mass (relative 1e-9). The solver rescales the
+ * target to `b′ = b · Σa / Σb` and rounds individual masses within 2⁻⁵² Σa
+ * of `a` and `b′` before balancing the rounded totals.
  *
  * One call writes `a`, `b` and `M` into a scratch region of wasm memory that
  * the module keeps (no allocation once it has the size), runs the solver
@@ -456,9 +454,8 @@ function numbers(v: ArrayLike<unknown>): Float64Array {
  * the marginals of `P` has `⟨P, M⟩ ≤ ⟨Q, M⟩ + tol·(S + ⟨Q, |M|⟩)`.
  *
  * The certificate is about the plan it is given. {@link emd} returns a plan
- * whose marginals are within its documented rounding of `a` and `b`
- * (2⁻⁵² Σa), which the default `tol` accepts at every scale of the masses,
- * and a cost that is optimal for that plan's marginals.
+ * with marginals `a` and `b'` up to integer rounding and balancing.
+ * Its cost is optimal for that plan's marginals.
  *
  * The problem is checked as by {@link emd}: weights that are not finite and
  * non-negative with a positive finite total, masses that differ by more
@@ -681,7 +678,7 @@ export interface GromovResult {
   plan: Float64Array;
   /** Outer iterations. */
   iterations: number;
-  /** An f64 outer step met `tol` with a converged inner solve and a feasible plan; a local result, not a global optimum. */
+  /** An f64 outer step met `tol` with a converged inner solve and a feasible plan. */
   converged: boolean;
   /** Frobenius norm of the last outer step; `Infinity` when none ran. */
   change: number;
@@ -692,8 +689,8 @@ export interface GromovResult {
 /**
  * Entropic Gromov–Wasserstein (experimental) between the symmetric structure
  * matrices `C1` (n × n, weights `a`) and `C2` (m × m, weights `b`), in POT's
- * argument order. A non-convex problem: the result is a stationary point
- * that depends on the start. `innerMaxIter` bounds each inner Sinkhorn
+ * argument order. The plan can depend on the start. Convergence does not
+ * guarantee a local minimum. `innerMaxIter` bounds each inner Sinkhorn
  * solve, and an exhausted one keeps `converged` false.
  */
 export function gromovWasserstein(C1: Vec, C2: Vec, a: Vec, b: Vec, opts: GromovOptions): GromovResult {

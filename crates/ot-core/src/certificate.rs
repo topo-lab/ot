@@ -45,12 +45,12 @@
 //!
 //! **What it certifies.** The certificate is a statement about the plan it
 //! is given. [`crate::emd::emd`] returns a plan whose marginals are `a` and
-//! `b'` up to the rounding it documents (within `2⁻⁵² Σa`), which condition 2
+//! `b'` up to integer rounding and balancing, which condition 2
 //! accepts at the default `tol`; the returned cost is optimal for the plan's
 //! own marginals, up to the bound above.
 
 use crate::spell;
-use crate::util::MASS_TOL;
+use crate::util::check_balanced;
 
 /// What the certificate reads: a dense plan, its reported cost and the
 /// potentials (an [`EmdResult`](crate::emd::EmdResult), or one built by
@@ -338,7 +338,7 @@ fn check_problem(a: &[f64], b: &[f64], cost: &[f64], tol: f64) -> Result<(f64, f
     }
     let sa = weight_total(a).ok_or(ProblemError::Weights("a"))?;
     let sb = weight_total(b).ok_or(ProblemError::Weights("b"))?;
-    if (sa - sb).abs() > MASS_TOL * sa.max(sb).max(1e-300) {
+    if check_balanced(sa, sb).is_err() {
         return Err(ProblemError::Mass {
             sum_a: sa,
             sum_b: sb,
