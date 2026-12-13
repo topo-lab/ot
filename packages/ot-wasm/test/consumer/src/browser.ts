@@ -8,7 +8,7 @@ import { GpuSinkhorn, isLoaded, load } from "@topolab/ot";
 import { GpuMatmul } from "@topolab/ot/experimental";
 import manifest from "@topolab/ot/package.json";
 import wasmUrl from "@topolab/ot/ot.wasm?url";
-import { check, runCpu } from "./shared.js";
+import { check, runCpu, retryAfterWrongModule } from "./shared.js";
 import { exercise, runGpu } from "./gpu.js";
 import type { GpuReport } from "./gpu.js";
 
@@ -35,6 +35,7 @@ async function main(): Promise<unknown> {
   const cpu = runCpu(manifest.version);
   const gpu = await runGpu();
   const device = GpuSinkhorn.available ? await explicitDevice() : gpu;
+  await retryAfterWrongModule(asset, manifest.version);
   return { runtime: navigator.userAgent, version: manifest.version, wasmUrl, wasmBytes: asset.length, cpu, gpu, device };
 }
 

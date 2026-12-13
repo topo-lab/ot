@@ -88,3 +88,12 @@ test("in Node, load() without a source reads the packaged binary, and a file: UR
   await api.load();
   assert.equal(api.isLoaded(), true);
 });
+
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+for (const mode of ["success", "unload", "failure", "cancel"]) {
+  test("release_source_on_settle " + mode, () => {
+    execFileSync(process.execPath, ["--expose-gc", fileURLToPath(new URL("./load_gc.mjs", import.meta.url)), mode]);
+  });
+}

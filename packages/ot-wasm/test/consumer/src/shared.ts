@@ -11,6 +11,7 @@ import {
   emdVerify,
   gromovWasserstein,
   isLoaded,
+  load, unload,
   pairwiseCost,
   pointCloud,
   randomDirections,
@@ -223,4 +224,20 @@ export function runCpu(expectedVersion: string): CpuReport {
     tooLarge: { function: details.function, phase: details.phase, ...(details.estimateUnit === undefined ? {} : { estimateUnit: details.estimateUnit }) },
     calls,
   };
+}
+
+// Valid Wasm modules which fail after instantiation, once the glue starts
+// looking for the OT exports. Neither may prevent the real load that follows.
+export async function retryAfterWrongModule(bytes: Uint8Array, expectedVersion: string): Promise<void> {
+  const empty = [0, 97, 115, 109, 1, 0, 0, 0];
+  const memoryOnly = [...empty, 5, 3, 1, 0, 1, 7, 10, 1, 6, 109, 101, 109, 111, 114, 121, 2, 0];
+  for (const module of [empty, memoryOnly]) {
+    unload();
+    const rejected = await load(Uint8Array.from(module)).then(() => false, () => true);
+    check(rejected && !isLoaded(), "incomplete module rejected");
+    await load(bytes);
+    check(isLoaded() && version() === expectedVersion, "retry after wrong module");
+    check(emd([1], [1], [2]).cost === 2, "real solve after wrong module");
+  }
+  unload();
 }

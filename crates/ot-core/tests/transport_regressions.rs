@@ -445,3 +445,88 @@ fn unbalanced_results_that_cannot_be_represented_do_not_converge() {
     .unwrap();
     assert!(r.converged && r.mass.is_finite());
 }
+
+#[test]
+fn split_atom_preserves_measure() {
+    let y = [0., 1e8];
+    let b = [3., 2.];
+    for (x, a) in [
+        ([0., 0., 0., 1e8], [1., 1., 1., 2.]),
+        ([0., 1e8, 0., 0.], [1., 2., 1., 1.]),
+    ] {
+        for p in [1., 2., 3.] {
+            assert_eq!(wasserstein_1d(&x, &y, &a, &b, p), Ok(0.));
+            assert_eq!(wasserstein_1d(&y, &x, &b, &a, p), Ok(0.));
+            assert_eq!(sliced_wasserstein(&x, &y, 1, &a, &b, &[1.], p), Ok(0.));
+        }
+    }
+}
+
+#[test]
+fn gw_cost_at_returned_plan() {
+    use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+    let d = [0., 1., 1., 0.];
+    for (q, opts) in [
+        (
+            0.40001,
+            GromovOptions {
+                tol: 1e-4,
+                ..Default::default()
+            },
+        ),
+        (0.4000000004, GromovOptions::default()),
+        (
+            0.40001,
+            GromovOptions {
+                max_iter: 1,
+                inner_max_iter: 1,
+                ..Default::default()
+            },
+        ),
+    ] {
+        let r = entropic_gromov_wasserstein(&d, &[0.4, 0.6], &d, &[q, 1. - q], &opts).unwrap();
+        // On the two-point discrete metric the loss is one exactly when
+        // just one of the two coordinates agrees.
+        let [a, b, c, e] = r.plan[..] else {
+            panic!("expected a 2 by 2 plan")
+        };
+        let expected = 2. * (a + e) * (b + c);
+        assert!(
+            r.gw_dist >= 0. && (r.gw_dist - expected).abs() < 1e-14,
+            "{r:?} expected {expected}"
+        );
+    }
+}
+
+#[test]
+fn reject_unequal_subnormal_totals() {
+    for mass in [1., 1e-154, 1e-300, 1e-315, f64::from_bits(1)] {
+        let a = [mass];
+        let b = [2. * mass];
+        let r = emd(&a, &a, &[1.], &EmdOptions::default()).unwrap();
+        assert_eq!(r.plan, a);
+        assert!(verify(&a, &a, &[1.], &r, 1e-9).is_ok());
+        let verdict = verify(&a, &b, &[1.], &r, 10.);
+        let solve = emd(&a, &b, &[1.], &EmdOptions::default());
+        assert!(
+            matches!(solve, Err(OtError::MassMismatch { .. }))
+                && matches!(verdict,Err(ref e) if e.to_string().contains("equal mass")),
+            "{mass}: {solve:?} {verdict:?}"
+        );
+    }
+}
+
+#[test]
+fn euclidean_matches_scaled_norm() {
+    use topolab_ot::cost::{pairwise, Metric};
+    for gap in [1., 1e-154, 1e-160, 1e-200, 1e200] {
+        for metric in [Metric::Euclidean, Metric::Minkowski(2.)] {
+            let norm = pairwise(&[0., 0.], &[3. * gap, 4. * gap], 2, metric).unwrap()[0];
+            assert!(
+                (norm / gap - 5.).abs() < 2e-15,
+                "{metric:?} {gap:e} {norm:e}"
+            );
+            assert_eq!(pairwise(&[0.], &[gap], 1, metric), Ok(vec![gap]));
+        }
+    }
+}

@@ -6,7 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { emd, isLoaded, load, unload, version } from "@topolab/ot";
 import type { LoadSource } from "@topolab/ot";
-import { check, runCpu } from "./shared.js";
+import { check, runCpu, retryAfterWrongModule } from "./shared.js";
 import { runGpu } from "./gpu.js";
 
 // A Node project without the DOM lib has no WebAssembly global in its types
@@ -36,6 +36,7 @@ unload();
 check(!isLoaded(), "unload()");
 const wasmUrl = new URL(import.meta.resolve("@topolab/ot/ot.wasm"));
 const bytes = await readFile(wasmUrl);
+await retryAfterWrongModule(bytes, expectedVersion);
 const source: LoadSource = bytes;
 await load(source);
 check(isLoaded() && version() === expectedVersion, "load(bytes) after unload()");

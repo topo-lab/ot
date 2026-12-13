@@ -121,6 +121,7 @@ try {
       omegaNaN: await runCase(base, { reg: 0.1, omega: NaN }),
       scalingInvalid: await runCase(base, { reg: 0.1, epsilonScaling: Infinity }),
       balancedMassMismatch: await runCase({ ...base, b: [1, 1] }, { reg: 0.1 }),
+      subnormalMassMismatch: await runCase({ x: cloud([0], 1), y: cloud([1], 1), a: [1e-315], b: [2e-315] }, { reg: 0.1, maxIter: 2 }),
       scalingNearOne: await runCase(base, { reg: 0.01, epsilonScaling: 1 - 1e-16, maxIter: 50 }, 30000),
     };
     const noLeak = (c) => c.allocated === c.destroyed;
@@ -142,6 +143,7 @@ try {
       nanOmegaRejected: rejects(cases.omegaNaN, /omega/i),
       invalidScalingRejected: rejects(cases.scalingInvalid, /epsilonScaling/i),
       balancedMassMismatchRejected: rejects(cases.balancedMassMismatch, /equal mass/),
+      subnormalMassMismatchRejected: rejects(cases.subnormalMassMismatch, /equal mass/),
       // terminates either way (error naming the level cap, or a solve), no leak
       scalingNearOneTerminates: cases.scalingNearOne.timeout !== true && cases.scalingNearOne.setupError === undefined && cases.scalingNearOne.ms < 20000 && noLeak(cases.scalingNearOne),
     };
