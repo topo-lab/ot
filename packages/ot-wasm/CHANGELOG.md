@@ -7,24 +7,37 @@ package and version it ships in. The format follows
 [Semantic Versioning](https://semver.org/), under which a 0.x version promises
 no compatibility.
 
-## Unreleased patch for `@topolab/ot` and `topolab-ot`
+## `@topolab/ot` [0.2.1]
 
-- The network simplex stores flow on the spanning tree and checks candidate
-  arcs as it scans. This reduces peak memory for exact and diagram transport.
-- One-dimensional and sliced transport sort locations alone for equal
-  weights. Each projection reuses its coordinates for the sort.
-- Gromov–Wasserstein reuses the previous plan for matrix products and
-  reads contiguous columns when evaluating the final loss.
-- One-dimensional and sliced Wasserstein transport combine weights at the
-  same point before normalization. Splitting a mass no longer adds a cost.
-- Gromov–Wasserstein reports the square loss at the returned plan, including
-  when the iteration budget runs out. Convergence does not guarantee a local minimum.
-- Balanced solvers and EMD verification apply the relative mass tolerance
-  to subnormal totals. EMD checks columns against the rescaled target.
-- Euclidean distances remain valid when squaring would overflow or underflow.
-  Squared distances and powered transport costs that underflow to zero raise an error.
-- In JavaScript, loading can recover after a module with missing exports.
-  The loader releases the caller's source buffer once loading settles.
+- The JavaScript loader can retry after a WebAssembly module fails to export a
+  required function. It releases its reference to the input buffer when
+  loading succeeds or fails.
+- The WebAssembly build includes the shared solver changes in `topolab-ot`
+  0.1.2. WebGPU also checks the relative mass difference for subnormal totals.
+
+## Python package `topolab-ot` and Rust crate `topolab-ot` [0.1.2]
+
+- Gromov–Wasserstein evaluates the square loss on the returned plan even when
+  it reaches the iteration limit. Convergence does not guarantee a local
+  minimum.
+- One-dimensional and sliced Wasserstein transport combine weights at the same
+  location before normalization. Splitting mass among identical points no
+  longer adds spurious cost.
+- Balanced solvers and EMD verification check the relative difference between
+  total masses even for subnormal totals. EMD verification compares column
+  sums with the rescaled target.
+- Euclidean distances remain accurate when squaring would overflow or
+  underflow. A positive squared distance or powered transport cost that rounds
+  to zero raises an error.
+- Exact transport and persistence diagram matching use less peak memory
+  because the network simplex stores flow on tree edges and checks candidate
+  edges as it scans them.
+- For equal weights, one-dimensional and sliced transport sort coordinates
+  without an index array. Sliced transport reuses the projection buffer.
+  Gromov–Wasserstein reuses the previous plan as workspace.
+- On AArch64, the assignment solver uses NEON instructions for column
+  reduction and shortest path updates. It keeps the scalar tie rules and
+  checks the same optimality certificate.
 
 ## Python package `topolab-ot` and Rust crate `topolab-ot` [0.1.1]
 
