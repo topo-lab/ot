@@ -5,6 +5,7 @@
 // then a differential against the old TypeScript code itself
 // (test/oracles/typescript_0.2.mjs) on inputs the fixtures do not hold.
 import { test } from "node:test";
+import { runInNode } from "./alternate_node.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -108,7 +109,10 @@ test("randomDirections against the old TypeScript code on 2,000 random calls", (
   }
 });
 
-test("on x86-64 hosts Math.log is fdlibm's log as written", { skip: process.arch !== "x64" && "Math.log of this host fuses multiply-adds" }, () => {
+test("on x86-64 hosts Math.log is fdlibm's log as written", {
+  skip: process.arch !== "x64" && !process.env.OT_NODE_X64 && "Math.log of this host fuses multiply-adds",
+}, (t) => {
+  if (process.arch !== "x64") return runInNode(process.env.OT_NODE_X64, import.meta.url, t.name);
   const rand = rng(7);
   for (let t = 0; t < 200000; t++) {
     const x = rand() * 2 ** (Math.floor(rand() * 200) - 100);

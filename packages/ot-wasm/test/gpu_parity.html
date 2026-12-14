@@ -4,6 +4,7 @@
 <pre id="out"></pre>
 <script type="module">
 import { load, sinkhorn, sinkhornUnbalanced, pairwiseCost, GpuSinkhorn } from "../dist/src/index.js";
+import { gpuAfterRejection } from "./gpu_after_rejection.mjs";
 import { GpuMatmul } from "../dist/src/experimental.js";
 const log = (o) => { document.getElementById("out").textContent += JSON.stringify(o) + "\n"; console.log("RESULT:" + JSON.stringify(o)); return fetch("/result", { method: "POST", body: JSON.stringify(o) }).catch(() => {}); };
 function lcg(seed) { let s = BigInt(seed); return () => { s = (s * 6364136223846793005n + 1442695040888963407n) & 0xffffffffffffffffn; return Number(s >> 11n) / 2 ** 53; }; }
@@ -121,6 +122,7 @@ try {
       omegaNaN: await runCase(base, { reg: 0.1, omega: NaN }),
       scalingInvalid: await runCase(base, { reg: 0.1, epsilonScaling: Infinity }),
       balancedMassMismatch: await runCase({ ...base, b: [1, 1] }, { reg: 0.1 }),
+      subnormalMassMismatch: await runCase({ x: cloud([0], 1), y: cloud([1], 1), a: [1e-315], b: [2e-315] }, { reg: 0.1, maxIter: 2 }),
       scalingNearOne: await runCase(base, { reg: 0.01, epsilonScaling: 1 - 1e-16, maxIter: 50 }, 30000),
     };
     const noLeak = (c) => c.allocated === c.destroyed;
@@ -142,6 +144,7 @@ try {
       nanOmegaRejected: rejects(cases.omegaNaN, /omega/i),
       invalidScalingRejected: rejects(cases.scalingInvalid, /epsilonScaling/i),
       balancedMassMismatchRejected: rejects(cases.balancedMassMismatch, /equal mass/),
+      subnormalMassMismatchRejected: rejects(cases.subnormalMassMismatch, /equal mass/),
       // terminates either way (error naming the level cap, or a solve), no leak
       scalingNearOneTerminates: cases.scalingNearOne.timeout !== true && cases.scalingNearOne.setupError === undefined && cases.scalingNearOne.ms < 20000 && noLeak(cases.scalingNearOne),
     };
@@ -150,6 +153,11 @@ try {
   // Checks of the pre-publication fixes, on the device.
   {
     const checks = {}, cases = {};
+    for (const n of [2, 32]) {
+      const name = "gpu_after_rejection_" + n;
+      cases[name] = await gpuAfterRejection(gpu, n);
+      checks[name] = cases[name].ok;
+    }
     let s = 3;
     const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
     const pts = (k, d) => ({ coords: Float64Array.from({ length: k * d }, rnd), d });
@@ -213,6 +221,30 @@ try {
       thrown = false;
       try { p = mm.sync(); } catch { thrown = true; }
       checks.syncAfterDisposeRejects = !thrown && (await p.then(() => false, (e) => e.message === "GpuMatmul has been disposed"));
+    }
+    // 4 rows per workgroup. The last four rows require the second grid dimension.
+    {
+      const n = 1 << 18;
+      const r = await gpu.solve({
+        x: cloud(new Float64Array(n).fill(1), 1), y: cloud([0], 1),
+        a: new Float64Array(n).fill(1 / n), b: [1],
+      }, { reg: 1, maxIter: 1, checkEvery: 1, epsilonScaling: 0 });
+      checks.wrappedGrid = Math.abs(r.cost - 1) < 1e-5 && Math.abs(r.mass - 1) < 1e-5
+        && r.f.length === n && Math.abs(r.f[n - 1] - r.f[0]) < 1e-6 && Math.abs(r.f[n - 1]) > 0.5;
+    }
+    // A matrix with an aligned stride needs no padding. Use the device owned by the multiplier.
+    {
+      const mm = await GpuMatmul.create();
+      try {
+        const mat = mm.upload([1, -2, 3, -4], 1, 4);
+        try {
+          checks.ownedDeviceUpload = Array.from(await mm.read(mat)).join() === "1,-2,3,-4";
+        } finally {
+          mat.dispose();
+        }
+      } finally {
+        mm.dispose();
+      }
     }
     results.push({ kind: "gpu-regressions", ok: Object.values(checks).every(Boolean), checks, cases });
   }

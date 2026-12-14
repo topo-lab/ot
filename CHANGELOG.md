@@ -7,6 +7,19 @@ package and version it ships in. The format follows
 [Semantic Versioning](https://semver.org/), under which a 0.x version promises
 no compatibility.
 
+## Unreleased patch for `@topolab/ot` and `topolab-ot`
+
+- One-dimensional and sliced Wasserstein transport combine weights at the
+  same point before normalization. Splitting a mass no longer adds a cost.
+- Gromov–Wasserstein reports the square loss at the returned plan, including
+  when the iteration budget runs out. Convergence does not guarantee a local minimum.
+- Balanced solvers and EMD verification apply the relative mass tolerance
+  to subnormal totals. EMD checks columns against the rescaled target.
+- Euclidean distances remain valid when squaring would overflow or underflow.
+  Squared distances and powered transport costs that underflow to zero raise an error.
+- In JavaScript, loading can recover after a module with missing exports.
+  The loader releases the caller's source buffer once loading settles.
+
 ## Python package `topolab-ot` and Rust crate `topolab-ot` [0.1.1]
 
 - **The packages name their source repository.** The PyPI page of

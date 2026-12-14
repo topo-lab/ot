@@ -527,6 +527,17 @@ mod tests {
         }
     }
 
+    fn same_f32(p: f32, q: f32) -> bool {
+        p.to_bits() == q.to_bits() || (p.is_nan() && q.is_nan())
+    }
+
+    #[test]
+    fn kernel_comparison_ignores_only_nan_payloads() {
+        assert!(same_f32(f32::NAN, f32::from_bits(0x7fc0_1234)));
+        assert!(!same_f32(f32::NAN, f32::INFINITY));
+        assert!(!same_f32(0., -0.));
+    }
+
     /// Operands with infinities, NaN, f32::MAX and sums that overflow: ±∞ ·
     /// 0 in a real column (and, through the zero padding, in the padded
     /// ones), products past f32::MAX, a sum of finite products past it, NaN
@@ -554,6 +565,7 @@ mod tests {
             (8, 3, 8),
             (9, 4, 21),
             (16, 7, 24),
+            (1, 3, 5),
         ];
         for &(n, k, m) in &shapes {
             let mut a = entries(n * k, &mut s);
@@ -574,7 +586,10 @@ mod tests {
                     b[kk * m + 1] = 1.0;
                 }
             }
-            a[n * k - 1] = f32::NAN;
+            // A NaN in the only row would mask every infinite result.
+            if n > 1 {
+                a[n * k - 1] = f32::NAN;
+            }
             b[(k / 2) * m + m - 1] = f32::NAN;
             b[k * m / 2] = f32::NEG_INFINITY;
             if k * m > 2 {
@@ -592,10 +607,8 @@ mod tests {
                         x += a[i * k + kk] * b[kk * m + j];
                     }
                     let (g, w) = (got[i * m + j], want[i * m + j]);
-                    let same =
-                        |p: f32, q: f32| p.to_bits() == q.to_bits() || (p.is_nan() && q.is_nan());
                     assert!(
-                        same(g, w) && same(g, x),
+                        same_f32(g, w) && same_f32(g, x),
                         "({n},{k},{m}) at ({i},{j}): {g} vs {w} vs naive {x}"
                     );
                     infinite += usize::from(g.is_infinite());

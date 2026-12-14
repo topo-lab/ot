@@ -36,3 +36,12 @@ export function capacityOverflowExport(bytes, target, phase) {
    0x00, 0x0b); // unreachable
  });
 }
+
+// Simulate an out-of-order call at the Wasm boundary. The real Rust stream
+// rejects next(rows) before first(), returning -1 and a diagnostic.
+export function directionsBeforeStart(bytes) {
+  return replaceExport(bytes, 'directions_first', (index, leb) => Uint8Array.of(
+    0, 0x20, 2, // local.get rows
+    0x10, ...leb(index('directions_next')), 0x0b,
+  ));
+}

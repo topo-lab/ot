@@ -108,6 +108,13 @@ let generation = 0;
 /** What other modules forget on `unload()` (views of the memory, scratch addresses). */
 const resets: (() => void)[] = [];
 
+// The glue keeps this callback for the instance's lifetime. Define it
+// outside load so its closure cannot retain a caller's source buffer.
+function recovered(next: WebAssembly.Memory): void {
+  memory = next;
+  for (const reset of resets) reset();
+}
+
 /**
  * Load the module. Without `source` it is read from `ot.wasm` next to the
  * package's code (`@topolab/ot/ot.wasm`): from the file in Node, by
@@ -134,12 +141,12 @@ export function load(source?: LoadSource): Promise<void> {
             throw new Error("@topolab/ot: unload() was called while load() was in progress");
           }
           memory = w.memory;
-          __oom_on_recover((next: WebAssembly.Memory) => {
-            memory = next;
-            for (const reset of resets) reset();
-          });
+          __oom_on_recover(recovered);
         },
         (e: unknown) => {
+          // wasm-bindgen caches exports before finalisation can throw.
+          // The next load waits on settled, so it cannot own the glue yet.
+          __ot_unload();
           if (mine === generation) ready = null;
           throw e;
         },

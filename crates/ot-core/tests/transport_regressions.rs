@@ -445,3 +445,356 @@ fn unbalanced_results_that_cannot_be_represented_do_not_converge() {
     .unwrap();
     assert!(r.converged && r.mass.is_finite());
 }
+
+#[test]
+fn split_atom_preserves_measure() {
+    let y = [0., 1e8];
+    let b = [3., 2.];
+    for (x, a) in [
+        ([0., 0., 0., 1e8], [1., 1., 1., 2.]),
+        ([0., 1e8, 0., 0.], [1., 2., 1., 1.]),
+    ] {
+        for p in [1., 2., 3.] {
+            assert_eq!(wasserstein_1d(&x, &y, &a, &b, p), Ok(0.));
+            assert_eq!(wasserstein_1d(&y, &x, &b, &a, p), Ok(0.));
+            assert_eq!(sliced_wasserstein(&x, &y, 1, &a, &b, &[1.], p), Ok(0.));
+        }
+    }
+}
+
+#[test]
+fn gw_cost_at_returned_plan() {
+    use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+    let d = [0., 1., 1., 0.];
+    for (q, opts) in [
+        (
+            0.40001,
+            GromovOptions {
+                tol: 1e-4,
+                ..Default::default()
+            },
+        ),
+        (0.4000000004, GromovOptions::default()),
+        (
+            0.40001,
+            GromovOptions {
+                max_iter: 1,
+                inner_max_iter: 1,
+                ..Default::default()
+            },
+        ),
+    ] {
+        let r = entropic_gromov_wasserstein(&d, &[0.4, 0.6], &d, &[q, 1. - q], &opts).unwrap();
+        // On the two-point discrete metric the loss is one exactly when
+        // just one of the two coordinates agrees.
+        let [a, b, c, e] = r.plan[..] else {
+            panic!("expected a 2 by 2 plan")
+        };
+        let expected = 2. * (a + e) * (b + c);
+        assert!(
+            r.gw_dist >= 0. && (r.gw_dist - expected).abs() < 1e-14,
+            "{r:?} expected {expected}"
+        );
+    }
+}
+
+#[test]
+fn reject_unequal_subnormal_totals() {
+    for mass in [1., 1e-154, 1e-300, 1e-315, f64::from_bits(1)] {
+        let a = [mass];
+        let b = [2. * mass];
+        let r = emd(&a, &a, &[1.], &EmdOptions::default()).unwrap();
+        assert_eq!(r.plan, a);
+        assert!(verify(&a, &a, &[1.], &r, 1e-9).is_ok());
+        let verdict = verify(&a, &b, &[1.], &r, 10.);
+        let solve = emd(&a, &b, &[1.], &EmdOptions::default());
+        assert!(
+            matches!(solve, Err(OtError::MassMismatch { .. }))
+                && matches!(verdict,Err(ref e) if e.to_string().contains("equal mass")),
+            "{mass}: {solve:?} {verdict:?}"
+        );
+    }
+}
+
+#[test]
+fn euclidean_matches_scaled_norm() {
+    use topolab_ot::cost::{pairwise, Metric};
+    for gap in [1., 1e-154, 1e-160, 1e-200, 1e200] {
+        for metric in [Metric::Euclidean, Metric::Minkowski(2.)] {
+            let norm = pairwise(&[0., 0.], &[3. * gap, 4. * gap], 2, metric).unwrap()[0];
+            assert!(
+                (norm / gap - 5.).abs() < 2e-15,
+                "{metric:?} {gap:e} {norm:e}"
+            );
+            assert_eq!(pairwise(&[0.], &[gap], 1, metric), Ok(vec![gap]));
+        }
+    }
+}
+
+#[test]
+fn prepared_after_error() {
+    let mut solver = topolab_ot::emd::EmdSolver::new();
+    let opts = EmdOptions::default();
+    let a = [0.5, 0.5];
+    let costs = [0., 2., 2., 0.];
+    let saved = solver.solve(&a, &a, &costs, &opts).unwrap().clone();
+    assert!(matches!(
+        solver.solve(&a, &[1., 1.], &costs, &opts),
+        Err(OtError::MassMismatch { .. })
+    ));
+    let b = solver
+        .solve(&[1.], &[0.25, 0.75], &[0., 4.], &opts)
+        .unwrap();
+    assert_eq!(b.cost, 3.);
+    assert_eq!(b.mass, [0.25, 0.75]);
+    let again = solver.solve(&a, &a, &costs, &opts).unwrap();
+    for result in [&saved, again] {
+        assert_eq!(result.cost, 0.);
+        assert_eq!(result.support, [0, 3]);
+        assert_eq!(result.mass, a);
+    }
+}
+
+#[test]
+fn a_representable_gap_can_have_an_unrepresentable_square() {
+    use topolab_ot::cost::{pairwise, Metric};
+
+    let gap = 2.0_f64.powi(-540);
+    assert_eq!(pairwise(&[0.], &[gap], 1, Metric::Euclidean), Ok(vec![gap]));
+    assert!(matches!(
+        pairwise(&[0.], &[gap], 1, Metric::SqEuclidean),
+        Err(OtError::Unrepresentable(msg)) if msg.contains("underflows")
+    ));
+    assert_eq!(wasserstein_1d(&[0.], &[gap], &[1.], &[1.], 1.), Ok(gap));
+    for result in [
+        wasserstein_1d(&[0.], &[gap], &[1.], &[1.], 2.),
+        sliced_wasserstein(&[0.], &[gap], 1, &[1.], &[1.], &[1.], 2.),
+    ] {
+        assert!(matches!(
+            result, Err(OtError::Unrepresentable(msg)) if msg.contains("underflows")
+        ));
+    }
+    // Four squares below the rounding threshold sum to the smallest subnormal.
+    let side = 2.0_f64.powi(-538);
+    assert_eq!(
+        pairwise(&[0.; 4], &[side; 4], 4, Metric::SqEuclidean),
+        Ok(vec![f64::from_bits(1)])
+    );
+}
+
+#[test]
+fn compensated_totals_can_overflow_after_the_input_scan() {
+    // Each small addend rounds away beside MAX, but together they exceed
+    // half its last-place spacing. Neither measure can be normalised.
+    let small = 2.0_f64.powi(969);
+    let w = [f64::MAX, small, small, small];
+    assert_eq!(w.iter().sum::<f64>(), f64::MAX);
+    let x = [0., 1., 2., 3.];
+    assert_eq!(
+        wasserstein_1d(&x, &[0.], &w, &[1.], 1.),
+        Err(OtError::InvalidWeights("a"))
+    );
+    assert_eq!(
+        wasserstein_1d(&[0.], &x, &[1.], &w, 1.),
+        Err(OtError::InvalidWeights("b"))
+    );
+}
+
+#[test]
+fn gw_skips_empty_rows_and_rejects_overflow_in_the_final_sum() {
+    use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+
+    // With a singleton target the coupling is fixed. Only the two
+    // off-diagonal terms of the occupied source points contribute.
+    let opts = GromovOptions {
+        max_iter: 0,
+        ..Default::default()
+    };
+    let d = [0., 1., 4., 1., 0., 3., 4., 3., 0.];
+    let r = entropic_gromov_wasserstein(&d, &[0., 0.5, 0.5], &[0.], &[1.], &opts).unwrap();
+    assert_eq!(r.plan, [0., 0.5, 0.5]);
+    assert_eq!(r.gw_dist, 4.5);
+
+    // D²p is finite at both points but 2 * (1e154)^2 exceeds f64::MAX.
+    let large = [0., 1e154, 1e154, 0.];
+    assert!(matches!(
+        entropic_gromov_wasserstein(&large, &[1., 1.], &[0.], &[2.], &opts),
+        Err(OtError::Unrepresentable(msg)) if msg.contains("cost overflows")
+    ));
+}
+
+#[test]
+fn detailed_divergence_preserves_the_source_of_a_failed_self_solve() {
+    use std::error::Error;
+    use topolab_ot::sinkhorn::{sinkhorn_divergence_detailed, DivergenceTerm, SinkhornOptions};
+
+    let err = sinkhorn_divergence_detailed(
+        &[1.],
+        &[1.],
+        &[0.],
+        &[0.],
+        &[f64::NAN],
+        &SinkhornOptions::default(),
+    )
+    .unwrap_err();
+    assert_eq!(err.term, DivergenceTerm::Yy);
+    assert_eq!(
+        err.source().unwrap().downcast_ref::<OtError>(),
+        Some(&OtError::InvalidCost)
+    );
+}
+
+#[test]
+fn default_exponential_matches_the_scalar_path_across_the_normal_range() {
+    let eval = musl_math::Exp::default();
+    for x in [-745., -709., -1., -0., 0., 1., 709., 710.] {
+        assert_eq!(eval.eval(x).to_bits(), musl_math::exp(x).to_bits());
+    }
+}
+
+#[test]
+fn divergence_refuses_invalid_costs_in_each_of_the_three_solves() {
+    use topolab_ot::sinkhorn::{sinkhorn_divergence, SinkhornOptions};
+    for bad in 0..3 {
+        let mut costs = [[0.]; 3];
+        costs[bad][0] = f64::INFINITY;
+        assert_eq!(
+            sinkhorn_divergence(
+                &[1.],
+                &[1.],
+                &costs[0],
+                &costs[1],
+                &costs[2],
+                &SinkhornOptions::default(),
+            ),
+            Err(OtError::InvalidCost)
+        );
+    }
+}
+
+#[test]
+fn diagram_errors_identify_the_invalid_operand() {
+    use topolab_ot::persistence::{bottleneck, wasserstein};
+    let reversed = [2., 1.];
+    assert_eq!(
+        wasserstein(&[], &reversed, 2., 2.).unwrap_err(),
+        OtError::InvalidDiagram("dgm2")
+    );
+    assert_eq!(
+        bottleneck(&reversed, &[]).unwrap_err(),
+        OtError::InvalidDiagram("dgm1")
+    );
+}
+
+#[test]
+fn barycenter_checks_later_histograms_and_the_last_permitted_iterate() {
+    let opts = BarycenterOptions {
+        reg: 1.,
+        max_iter: 2,
+        debiased: false,
+        ..Default::default()
+    };
+    assert_eq!(
+        barycenter(&[1., -1.], 1, &[0.], &[0.5, 0.5], &opts).unwrap_err(),
+        OtError::InvalidWeights("hists")
+    );
+    let result = barycenter(&[1.], 1, &[0.], &[1.], &opts).unwrap();
+    assert_eq!(result.iterations, opts.max_iter);
+    assert!(result.converged);
+    assert_eq!(result.barycenter, [1.]);
+    assert_eq!(result.residual, 0.);
+}
+
+#[test]
+fn gw_detects_an_overflowing_mixed_precision_gradient() {
+    use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+
+    // The constant term fits f64, but the product of the two structure
+    // matrices through the initial coupling overflows f32.
+    let d = [0., 1e30, 1e30, 0.];
+    let p = [0.5, 0.5];
+    let opts = GromovOptions {
+        mixed_precision: true,
+        ..Default::default()
+    };
+    assert!(matches!(
+        entropic_gromov_wasserstein(&d, &p, &d, &p, &opts),
+        Err(OtError::Unrepresentable(msg)) if msg.contains("gradient")
+    ));
+}
+
+#[test]
+fn uniform_mass_overflow_is_reported_on_either_side() {
+    // Six equal terms sum to MAX in ordinary arithmetic. The low bits
+    // recovered by compensated summation put the total over the limit.
+    let w = [f64::from_bits(0x7fc5_5555_5555_5555); 6];
+    assert_eq!(w.iter().sum::<f64>(), f64::MAX);
+    let x = [5., 0., 1., 3., 2., 4.];
+    assert_eq!(
+        wasserstein_1d(&x, &[0.], &w, &[1.], 1.),
+        Err(OtError::InvalidWeights("a"))
+    );
+    assert_eq!(
+        wasserstein_1d(&[0.], &x, &[1.], &w, 1.),
+        Err(OtError::InvalidWeights("b"))
+    );
+}
+
+#[test]
+fn weighted_slices_propagate_cost_overflow_after_a_finite_projection() {
+    let x = [0., 0., 1., 1e200];
+    let a = [0.25, 0.75];
+    let solve = |dirs: &[f64]| sliced_wasserstein(&x, &[0., 0.], 2, &a, &[1.], dirs, 2.);
+    assert_eq!(solve(&[1., 0.]), Ok(0.75_f64.sqrt()));
+    assert_eq!(
+        solve(&[1., 0., 0., 1.]),
+        Err(OtError::Unrepresentable(
+            "a cost |x − y|^p overflows: rescale the points or lower p"
+        ))
+    );
+}
+
+#[test]
+fn a_plain_barycenter_rejects_a_vanishing_first_iterate() {
+    // At opposite ends of the support, the first geometric means
+    // contain exp(-cost / 2) in both entries.
+    let opts = BarycenterOptions {
+        reg: 1.0,
+        overrelaxation: false,
+        max_iter: 1,
+        ..Default::default()
+    };
+    let solve = |c| barycenter(&[1., 0., 0., 1.], 2, &[0., c, c, 0.], &[1., 1.], &opts);
+    assert_eq!(solve(0.).unwrap().barycenter, [0.5, 0.5]);
+    assert_eq!(
+        solve(2000.).unwrap_err(),
+        OtError::InvalidWeights("barycenter")
+    );
+}
+
+#[test]
+fn final_pricing_pass_respects_the_pivot_limit() {
+    // The two costs in column 0 differ by 3, below one ulp of column 1.
+    // After the first pivot the improvement needs the full precision pass.
+    let a = [1., 2.];
+    let c = [4., 1e17, 1., 1e17];
+    let solve = |max_pivots| emd(&a, &a, &c, &EmdOptions { max_pivots });
+    assert_eq!(solve(1).unwrap_err(), OtError::IterationLimit);
+    let r = solve(2).unwrap();
+    assert_eq!(r.pivots, 2);
+    assert_eq!(r.plan, [0., 1., 1., 1.]);
+}
+
+#[test]
+fn diagonal_nodes_count_towards_the_dense_diagram_budget() {
+    let d = [0., 1.].repeat(4096);
+    let err = topolab_ot::persistence::wasserstein(&d, &d, 1., 2.).unwrap_err();
+    assert!(matches!(
+        err,
+        OtError::TooLarge {
+            needed: 16_785_409,
+            limit: 16_777_216,
+            ..
+        }
+    ));
+}

@@ -21,9 +21,8 @@
 //! of the time at n = 64–512), and once the plan has stopped moving a tenth
 //! of a vanishing step would ask for a marginal error that Sinkhorn cannot
 //! reach on a near-permutation plan, whose blocks exchange mass only
-//! through near-zero entries. This is a non-convex problem: the result is a stationary point
-//! that depends on the initialisation, and agreement with other implementations
-//! is expected only up to that caveat.
+//! through near-zero entries. The result depends on the initialisation.
+//! Convergence does not guarantee a local minimum.
 //!
 //! **Stopping.** `converged` requires an f64 outer step within `tol`, the
 //! last inner Sinkhorn solve to have converged, and the returned plan's
@@ -249,9 +248,12 @@ pub fn entropic_gromov_wasserstein(
             break;
         }
     }
-    gradient_tensor(d1, &d2t, &plan, &const_c, n, m, &mut tmp, &mut tens);
-    // ⟨L ⊗ P, P⟩ = Σ_ijkl L(D_ik, D'_jl) P_ij P_kl  (tens holds the gradient 2·L⊗P)
-    let gw: f64 = 0.5 * tens.iter().zip(&plan).map(|(t, pp)| t * pp).sum::<f64>();
+    let gw = square_loss(d1, d2, &plan, m);
+    if !gw.is_finite() {
+        return Err(OtError::Unrepresentable(
+            "the Gromov–Wasserstein cost overflows: rescale the structure matrices",
+        ));
+    }
     let marginal_error = marginal_error(&plan, p, q);
     Ok(GromovResult {
         plan,
@@ -261,6 +263,33 @@ pub fn entropic_gromov_wasserstein(
         change: last_step,
         marginal_error,
     })
+}
+
+/// Evaluate the returned plan, whose marginals can differ from the requested
+/// ones. For each row k and target j, centre `D'[j,l]` at its mean under `P[k,:]`.
+/// The inner sum over l is `mass * (D[i,k] - mean)^2 + weighted variance`.
+/// This keeps all terms nonnegative even near an isometry, in O(nm(n+m)).
+fn square_loss(d1: &[f64], d2: &[f64], plan: &[f64], m: usize) -> f64 {
+    let n = plan.len() / m;
+    let mut cost = 0.;
+    for (k, row) in plan.chunks_exact(m).enumerate() {
+        let mass: f64 = row.iter().sum();
+        if mass == 0. {
+            continue;
+        }
+        for (j, distances) in d2.chunks_exact(m).enumerate() {
+            let mean: f64 = row.iter().zip(distances).map(|(w, d)| (w / mass) * d).sum();
+            let variance: f64 = row
+                .iter()
+                .zip(distances)
+                .map(|(w, d)| w * (d - mean).powi(2))
+                .sum();
+            for i in 0..n {
+                cost += plan[i * m + j] * (mass * (d1[i * n + k] - mean).powi(2) + variance);
+            }
+        }
+    }
+    cost
 }
 
 /// L¹ tolerance of the inner solve after an outer step of `step`: a tenth
@@ -505,6 +534,14 @@ fn gradient_tensor(
 mod tests {
     use super::*;
     use crate::cost::{pairwise, Metric};
+
+    #[test]
+    fn a_nonfinite_coupling_has_infinite_marginal_error() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let plan = [0.5, 0., value, 0.5];
+            assert_eq!(marginal_error(&plan, &[0.5; 2], &[0.5; 2]), f64::INFINITY);
+        }
+    }
 
     #[test]
     fn precision_switches_on_a_small_or_stalled_step() {

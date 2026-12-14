@@ -1,7 +1,5 @@
-// Citations in the repository's text read outside the documentation (README.md, the package's README files and
-// doc comments): no numbers, only ([reference](https://topolab.ai/ot/docs/references/#slug)) links to an entry
-// of the documentation's References page, and no author-year or arXiv citations in running prose. That every
-// slug is an entry of that page is checked where the documentation is built.
+// Numbers follow the entries of the OT References page in reading order.
+import MarkdownIt from "markdown-it";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -27,13 +25,26 @@ function walk(dir, filter) {
 const files = () =>
   [
     join(REPO, "README.md"),
+    join(REPO, "python", "README.md"),
+    join(REPO, "crates", "ot-core", "README.md"),
+    ...walk(join(PKG, "dist"), (n) => n.endsWith(".d.ts")),
     join(PKG, "README.md"),
     join(PKG, "README.npm.md"),
     ...walk(join(PKG, "src"), (n) => /\.ts$/.test(n)),
     ...walk(join(PKG, "gpu"), (n) => /\.ts$/.test(n)),
   ].filter((f) => existsSync(f));
 
-test("README and package sources cite without numbers, by links that read \"reference\"", () => {
+const entries = {
+  "schmitzer-2019": 2, "thibault-et-al-2021": 3, "jonker-and-volgenant-1987": 8,
+  "blackman-and-vigna-2021": 19, "steele-lea-and-flood-2014": 20, "marsaglia-1972": 21,
+  "marsaglia-and-bray-1964": 22, "sun-microsystems-1993": 23, "chizat-et-al-2018": 24,
+  "janati-cuturi-and-gramfort-2020": 28,
+};
+
+test("citations_follow_founder_rule in READMEs, sources and generated API comments", () => {
+  const markdown = new MarkdownIt();
+  const cited = new Set();
+  let generated = 0;
   const LINK = new RegExp(`\\[([^\\][()]+)\\]\\(${REFS_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^)]+)\\)`, "g");
   const bad = [];
   let seen = 0;
@@ -43,11 +54,19 @@ test("README and package sources cite without numbers, by links that read \"refe
     for (const m of text.matchAll(LINK)) {
       seen++;
       if (!/^[\p{Ll}\p{N}-]+$/u.test(m[2])) bad.push(`${rel}: #${m[2]} is not an entry's id`);
-      if (m[1] !== "reference") bad.push(`${rel}: a reference link reads "reference", not "${m[1]}"`);
+      const number = entries[m[2]];
+      if (!number || m[1] !== String(number)) bad.push(`${rel}: ${m[2]} needs [${number}], got [${m[1]}]`);
+      cited.add(m[2]);
+      if (file.endsWith(".d.ts")) generated++;
+      const rendered = markdown.renderInline(m[0]);
+      assert.ok(rendered.includes(`href="${REFS_URL}${m[2]}">${m[1]}</a>`), rendered);
     }
     for (const m of text.matchAll(/\[@[\wÀ-ɏ-]+/g)) bad.push(`${rel}: ${m[0]}…]: a site citation outside the site`);
   }
   assert.deepEqual(bad, []);
+  assert.deepEqual(cited, new Set(Object.keys(entries)));
+  assert.ok(generated > 0, "missing generated API citations");
+  assert.doesNotMatch(readFileSync(join(REPO, "docs/REFERENCES.md"), "utf8"), /^Used for:/im);
   assert.ok(seen >= 10, `expected reference links in README and doc comments, got ${seen}`);
 });
 
@@ -59,7 +78,7 @@ test("running prose in README and package sources has no author-year or arXiv ci
     [/\barXiv:\d{4}\.\d+|https?:\/\/arxiv\.org\//gi, "arXiv link in prose"],
   ];
   const hits = [];
-  for (const file of files().filter((f) => !f.endsWith(join("packages", "ot-wasm", "README.md")))) {
+  for (const file of files()) {
     const rel = file.slice(REPO.length + 1);
     readFileSync(file, "utf8")
       .split("\n")

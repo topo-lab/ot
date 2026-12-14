@@ -310,7 +310,8 @@ mod tests {
         r.observe(1.0);
         // plain decay at rate 0.96: ω* = 2/(1 + √0.04) = 1.666…
         let e = feed(&mut r, 1.0, 0.96, 2);
-        assert!((r.omega() - 2.0 / 1.2).abs() < 1e-12, "{}", r.omega());
+        let omega = r.omega();
+        assert!((omega - 2.0 / 1.2).abs() < 1e-12, "{omega}");
         // at ω ≥ ω* the rate is ω − 1: no change; then a stall resets to plain steps
         let w = r.omega();
         feed(&mut r, e, w - 1.0, 5);

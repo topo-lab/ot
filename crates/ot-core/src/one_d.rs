@@ -17,7 +17,7 @@ use crate::OtError;
 /// need not sum to one (they must have positive mass). Returns the transport
 /// *cost* (`W_p` to the power `p`), matching POT's `wasserstein_1d`. `p` must
 /// be finite and at least 1, the points finite ([`OtError::InvalidEntry`]),
-/// and a cost that overflows is [`OtError::Unrepresentable`].
+/// and a cost that overflows or underflows is [`OtError::Unrepresentable`].
 pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Result<f64, OtError> {
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(12);
@@ -36,8 +36,8 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
         });
     }
     check_exponent(p)?;
-    let sa = check_weights(a, "a")?;
-    let sb = check_weights(b, "b")?;
+    check_weights(a, "a")?;
+    check_weights(b, "b")?;
     for (v, what) in [(x, "x"), (y, "y")] {
         if let Some(i) = v.iter().position(|v| !v.is_finite()) {
             return Err(OtError::InvalidEntry {
@@ -48,7 +48,14 @@ pub fn wasserstein_1d(x: &[f64], y: &[f64], a: &[f64], b: &[f64], p: f64) -> Res
             });
         }
     }
-    let cost = sorted_cost(&argsort(x), &argsort(y), x, y, a, b, sa, sb, p);
+    let ix = argsort(x);
+    let iy = argsort(y);
+    let (cost, moved) = sorted_cost(atoms(&ix, x, a, "a")?, atoms(&iy, y, b, "b")?, p);
+    if cost == 0. && moved {
+        return Err(OtError::Unrepresentable(
+            "a cost |x − y|^p underflows: rescale the points or lower p",
+        ));
+    }
     if !cost.is_finite() {
         return Err(OtError::Unrepresentable(
             "a cost |x − y|^p overflows: rescale the points or lower p",
@@ -76,30 +83,56 @@ fn argsort(v: &[f64]) -> Vec<usize> {
     memory_phase::capacity_collect!(keyed.into_iter().map(|p| p.1))
 }
 
-/// Core merge on pre-sorted index permutations. Weights are divided by the
-/// given sums so mismatched totals are tolerated.
-#[allow(clippy::too_many_arguments)]
+/// Merge equal locations before normalising. Subtracting three rounded
+/// copies of 1/5 from 3/5 can otherwise send a residual across the next
+/// gap. Stream the groups so neither projection needs a second copy.
+fn atoms<'a>(
+    order: &'a [usize],
+    x: &'a [f64],
+    weights: &'a [f64],
+    name: &'static str,
+) -> Result<impl Iterator<Item = (f64, f64)> + 'a, OtError> {
+    let groups = || {
+        order
+            .chunk_by(|&i, &j| x[i] == x[j])
+            .map(|group| (x[group[0]], sum_weights(group.iter().map(|&i| weights[i]))))
+    };
+    let total = sum_weights(groups().map(|(_, w)| w));
+    if !total.is_finite() {
+        return Err(OtError::InvalidWeights(name));
+    }
+    Ok(groups().map(move |(x, w)| (x, w / total)))
+}
+
+// Neumaier summation keeps small addends when a coincident group is permuted.
+fn sum_weights(weights: impl Iterator<Item = f64>) -> f64 {
+    let (mut sum, mut correction) = (0., 0.);
+    for w in weights {
+        let t = sum + w;
+        correction += if sum >= w {
+            (sum - t) + w
+        } else {
+            (w - t) + sum
+        };
+        sum = t;
+    }
+    sum + correction
+}
+
 fn sorted_cost(
-    ix: &[usize],
-    iy: &[usize],
-    x: &[f64],
-    y: &[f64],
-    a: &[f64],
-    b: &[f64],
-    sa: f64,
-    sb: f64,
+    mut x: impl Iterator<Item = (f64, f64)>,
+    mut y: impl Iterator<Item = (f64, f64)>,
     p: f64,
-) -> f64 {
-    let mut i = 0;
-    let mut j = 0;
-    let mut ra = a[ix[0]] / sa; // remaining mass at current x
-    let mut rb = b[iy[0]] / sb;
+) -> (f64, bool) {
+    let (mut left, mut right) = (x.next(), y.next());
     let mut cost = 0.0;
+    let mut moved = false;
     let int_p = p == 1.0 || p == 2.0;
-    loop {
+    while let (Some((a, ra)), Some((b, rb))) = (left, right) {
         let w = ra.min(rb);
         if w > 0.0 {
-            let dlt = (x[ix[i]] - y[iy[j]]).abs();
+            let dlt = (a - b).abs();
+            moved |= dlt != 0.;
             cost += w * if int_p {
                 if p == 1.0 {
                     dlt
@@ -110,30 +143,12 @@ fn sorted_cost(
                 dlt.powf(p)
             };
         }
-        ra -= w;
-        rb -= w;
-        // Subtracting min(ra, rb) leaves at least one residual exactly zero;
-        // advance whichever atom is exhausted (both, if equal). Every positive
-        // residual is kept: a tiny mass can carry a large cost between
-        // distant supports, so a mass tolerance (it was 1e-9) is no bound on
-        // the error in the cost.
-        if ra <= 0.0 {
-            i += 1;
-        }
-        if rb <= 0.0 {
-            j += 1;
-        }
-        if i == ix.len() || j == iy.len() {
-            break;
-        }
-        if ra <= 0.0 {
-            ra = a[ix[i]] / sa;
-        }
-        if rb <= 0.0 {
-            rb = b[iy[j]] / sb;
-        }
+        // Never discard a positive residual: even a tiny mass can
+        // contribute a large cost between distant supports.
+        left = if ra == w { x.next() } else { Some((a, ra - w)) };
+        right = if rb == w { y.next() } else { Some((b, rb - w)) };
     }
-    cost
+    (cost, moved)
 }
 
 /// Sliced Wasserstein distance between point clouds in ℝ^d.
