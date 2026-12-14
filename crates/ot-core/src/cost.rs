@@ -385,10 +385,13 @@ mod tests {
             assert_eq!(pairwise(a, b, 3, Metric::SqEuclidean).unwrap_err(), squared);
             assert_eq!(pairwise(a, b, 3, Metric::Euclidean).unwrap()[0], 1e200);
         }
-        assert!(matches!(
-            pairwise(&[f64::MAX], &[-f64::MAX], 1, Metric::Euclidean),
-            Err(OtError::Unrepresentable(_))
-        ));
+        let distance = OtError::Unrepresentable(
+            "a distance between points of x and y overflows: rescale the points",
+        );
+        assert_eq!(
+            pairwise(&[f64::MAX], &[-f64::MAX], 1, Metric::Euclidean).unwrap_err(),
+            distance
+        );
         let h = 2f64.powi(500);
         assert_eq!(
             pairwise(&[h], &[-h], 1, Metric::Euclidean),
@@ -401,9 +404,6 @@ mod tests {
         let m = Metric::Minkowski(2.5);
         assert_eq!(pairwise(&x, &[0.0; 3], 3, m).unwrap()[0], 1e200);
         let big = |d: usize| pairwise(&vec![1e308; d], &vec![0.0; d], d, m);
-        let distance = OtError::Unrepresentable(
-            "a distance between points of x and y overflows: rescale the points",
-        );
         assert_eq!(big(8).unwrap_err(), distance);
         assert!((big(4).unwrap()[0] / 1e308 - 4f64.powf(0.4)).abs() < 1e-15);
         assert_eq!(

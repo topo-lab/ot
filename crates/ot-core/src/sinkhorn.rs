@@ -157,6 +157,12 @@ pub fn plan_from_potentials(
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(10);
     check_plan_shapes(a, b, cost, f, g)?;
+    Ok(assemble_plan(a, b, cost, f, g, reg))
+}
+
+// Both public entry points check shapes first. The checked entry point
+// additionally validates the inputs before allocating and the plan after.
+fn assemble_plan(a: &[f64], b: &[f64], cost: &[f64], f: &[f64], g: &[f64], reg: f64) -> Vec<f64> {
     let m = b.len();
     let inv = 1.0 / reg;
     let ek = ExpK::new();
@@ -175,7 +181,7 @@ pub fn plan_from_potentials(
             *o = weighted_exp(ai * bj, (fi + gj - c) * inv, &ek);
         }
     }
-    Ok(p)
+    p
 }
 
 /// The shapes [`plan_from_potentials`] needs: `f` of the length of `a`, `g`
@@ -237,7 +243,9 @@ pub fn sinkhorn_plan(
             return Err(OtError::InvalidWeights(what));
         }
     }
-    let plan = plan_from_potentials(a, b, cost, f, g, reg)?;
+    #[cfg(target_arch = "wasm32")]
+    memory_phase::set(10);
+    let plan = assemble_plan(a, b, cost, f, g, reg);
     if let Some(k) = plan.iter().position(|p| !p.is_finite()) {
         // Found only here, so that a plan that is finite costs no extra pass.
         let (i, j) = (k / b.len(), k % b.len());
@@ -1490,6 +1498,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn divergence_source_identifies_the_unbalanced_cross_solve() {
+        use std::error::Error;
+        let err = sinkhorn_divergence_detailed(
+            &[1.],
+            &[2.],
+            &[0.],
+            &[0.],
+            &[0.],
+            &SinkhornOptions::default(),
+        )
+        .unwrap_err();
+        assert_eq!(err.term, DivergenceTerm::Xy);
+        assert_eq!(
+            err.source().unwrap().downcast_ref::<OtError>(),
+            Some(&OtError::MassMismatch {
+                sum_a: 1.,
+                sum_b: 2.
+            })
+        );
+    }
+
+    #[test]
     fn a_plan_of_mismatched_lengths_is_an_error_not_a_truncated_plan() {
         let shape = |expected, got, what| {
             Err(OtError::Shape {
@@ -1889,7 +1919,9 @@ mod tests {
         assert!(cols.converged && cols.marginal_error < 1e-10);
         // scalings beyond τ are absorbed: K̂ row 0 ≈ e^-100, u_0 ≈ 1e43
         let big = sinkhorn(&a, &[0.3, 0.7], &[100.0, 101.0, 0.0, 1.0], &opts).unwrap();
-        assert!(big.converged && big.f[0] > 90.0, "f0 = {}", big.f[0]);
+        assert!(big.converged);
+        let f0 = big.f[0];
+        assert!(f0 > 90.0, "f0 = {f0}");
         // symmetric problem with a vanishing row (diagonal cost 5000)
         let sym = symmetric_sinkhorn(&a, &[5000.0, 5000.0, 5000.0, 0.0], &opts).unwrap();
         assert!(sym.converged && sym.marginal_error < 1e-10);

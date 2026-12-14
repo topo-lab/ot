@@ -53,7 +53,7 @@
 //! candidate values left in it, warm-starting each test from the last
 //! feasible matchings.
 
-use crate::emd::diagonal_matching;
+use crate::emd::{diagonal_matching, EmdOptions};
 use crate::util::sort_pairs;
 use crate::OtError;
 
@@ -85,6 +85,71 @@ fn too_many_cost_entries(count: u64) -> OtError {
 #[cfg(test)]
 mod memory_budget_tests {
     use super::*;
+
+    #[test]
+    fn a_pivot_limit_is_an_error_even_during_the_underflow_check() {
+        // Two identical points need a pivot to connect the trees and
+        // another to move mass. Squaring the tiny costs first rounds
+        // them to zero, so only the order-one check needs those pivots.
+        let opts = EmdOptions { max_pivots: 1 };
+        let d = [0., 1e-200];
+        for order in [1., 2.] {
+            assert_eq!(
+                wasserstein_with_options(&d, &d, order, f64::INFINITY, &opts),
+                Err(OtError::IterationLimit)
+            );
+            assert_eq!(
+                wasserstein(&d, &d, order, f64::INFINITY).unwrap().distance,
+                0.
+            );
+        }
+    }
+
+    #[test]
+    fn a_small_pivot_budget_preserves_input_and_range_errors() {
+        let opts = EmdOptions { max_pivots: 1 };
+        let inf = f64::INFINITY;
+        let solve = |x: &[f64], y: &[f64], q, p| wasserstein_with_options(x, y, q, p, &opts);
+        let d = [0., 2.];
+        let bad = [2., 0.];
+        assert_eq!(
+            solve(&bad, &d, 1., inf),
+            Err(OtError::InvalidDiagram("dgm1"))
+        );
+        assert_eq!(
+            solve(&d, &bad, 1., inf),
+            Err(OtError::InvalidDiagram("dgm2"))
+        );
+        assert_eq!(
+            solve(&d, &d, 0., inf),
+            Err(OtError::InvalidParameter {
+                name: "order",
+                value: 0.,
+                valid: "finite and ≥ 1"
+            })
+        );
+        assert_eq!(
+            solve(&d, &d, 1., 0.),
+            Err(OtError::InvalidParameter {
+                name: "internal_p",
+                value: 0.,
+                valid: "≥ 1 or Infinity"
+            })
+        );
+        // Incompatible essential parts and one-sided diagrams need no pivots.
+        assert_eq!(solve(&[0., inf], &d, 1., inf).unwrap().distance, inf);
+        assert_eq!(solve(&d, &[], 1., inf).unwrap().matching, [(Some(0), None)]);
+        assert_eq!(solve(&[], &d, 1., inf).unwrap().matching, [(None, Some(0))]);
+        assert_eq!(solve(&[0., 1e200], &d, 2., inf), Err(power_overflow(2.)));
+        let huge = [-1e308, 1e308, -1e308, 1e308];
+        assert_eq!(solve(&huge, &[], 1., inf), Err(power_overflow(1.)));
+        assert_eq!(
+            solve(&[0., 1e-200], &[], 2., inf),
+            Err(OtError::Unrepresentable(
+                "the distances to the power order underflow: scale the diagrams up or lower order"
+            ))
+        );
+    }
 
     #[test]
     fn dense_budget_checks_boundary_and_integer_overflow_before_allocation() {
@@ -299,6 +364,18 @@ pub fn wasserstein(
     order: f64,
     internal_p: f64,
 ) -> Result<DiagramMatching, OtError> {
+    wasserstein_with_options(dgm1, dgm2, order, internal_p, &EmdOptions::default())
+}
+
+// The pivot budget applies separately to each simplex solve, including
+// the order-one check when the sum of powers is too small to trust.
+fn wasserstein_with_options(
+    dgm1: &[f64],
+    dgm2: &[f64],
+    order: f64,
+    internal_p: f64,
+    opts: &EmdOptions,
+) -> Result<DiagramMatching, OtError> {
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(9);
     let x = split(dgm1, "dgm1")?;
@@ -361,7 +438,7 @@ pub fn wasserstein(
             c[n * cols + j] = to_diag(v);
         }
         // Integer supplies: every flow the simplex produces is an integer.
-        let r = diagonal_matching(n, m, &c)?;
+        let r = diagonal_matching(n, m, &c, opts)?;
         total += r.cost;
         for (&e, &p) in r.support.iter().zip(&r.mass) {
             let (i, j) = (e / cols, e % cols);
@@ -377,7 +454,7 @@ pub fn wasserstein(
     // and tells whether the diagrams differ at all.
     if order > 1.0
         && total < POWER_SUM_FLOOR
-        && wasserstein(dgm1, dgm2, 1.0, internal_p)?.distance != 0.0
+        && wasserstein_with_options(dgm1, dgm2, 1.0, internal_p, opts)?.distance != 0.0
     {
         return Err(OtError::Unrepresentable(
             "the distances to the power order underflow: scale the diagrams up or lower order",

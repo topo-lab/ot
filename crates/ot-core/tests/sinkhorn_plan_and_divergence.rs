@@ -5,7 +5,8 @@
 
 use topolab_ot::sinkhorn::{
     plan_from_potentials, sinkhorn, sinkhorn_divergence, sinkhorn_divergence_detailed,
-    sinkhorn_plan, symmetric_sinkhorn, DivergenceError, DivergenceTerm, SinkhornOptions,
+    sinkhorn_divergence_dual, sinkhorn_plan, symmetric_sinkhorn, DivergenceError, DivergenceTerm,
+    SinkhornOptions,
 };
 use topolab_ot::OtError;
 
@@ -241,6 +242,10 @@ fn an_error_names_the_solve_it_comes_from() {
             std::error::Error::source(&e).map(|s| s.to_string()),
             Some(shape.to_string())
         );
+        assert_eq!(
+            sinkhorn_divergence_dual(&H, &H, xy, xx, yy, &opts),
+            Err(shape.clone())
+        );
         // `?` into an OtError keeps the error alone, as sinkhorn_divergence returns it
         assert_eq!(OtError::from(e), shape);
         assert_eq!(
@@ -256,4 +261,17 @@ fn an_error_names_the_solve_it_comes_from() {
             error: OtError::InvalidParameter { name: "reg", .. }
         })
     ));
+}
+
+#[test]
+fn unequal_mass_is_rejected_before_the_cost_matrix() {
+    let opts = SinkhornOptions::default();
+    let e = sinkhorn(&H, &[2.], &[], &opts).unwrap_err();
+    assert_eq!(
+        e,
+        OtError::MassMismatch {
+            sum_a: 1.,
+            sum_b: 2.
+        }
+    );
 }

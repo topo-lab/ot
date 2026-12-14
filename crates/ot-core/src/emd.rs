@@ -319,13 +319,18 @@ const ASSIGNMENT_MAX: usize = 512;
 /// priced: rerouting such a pair through the two diagonals costs no more and
 /// is always feasible (the diagonal–diagonal arc carries one unit per matched
 /// pair), so some optimum avoids them.
-pub(crate) fn diagonal_matching(n: usize, m: usize, cost: &[f64]) -> Result<EmdSparse, OtError> {
+pub(crate) fn diagonal_matching(
+    n: usize,
+    m: usize,
+    cost: &[f64],
+    opts: &EmdOptions,
+) -> Result<EmdSparse, OtError> {
     let (rows, cols) = (n + 1, m + 1);
     let mut a = memory_phase::capacity_repeat!(1.0, rows, (rows) as u64);
     a[n] = m as f64;
     let mut b = memory_phase::capacity_repeat!(1.0, cols, (cols) as u64);
     b[m] = n as f64;
-    let mut ns = NetworkSimplex::new(rows, cols, cost, &EmdOptions::default());
+    let mut ns = NetworkSimplex::new(rows, cols, cost, opts);
     for i in 0..n {
         let ci = cost[i * cols + m];
         for j in 0..m {
@@ -1800,10 +1805,7 @@ mod tests {
             (Unit::Mass(third), vec![1.0; 3], vec![2.0, 1.0])
         );
         // whole multiples, unequal totals: powers of two
-        assert!(matches!(
-            integer_masses(&[0.5, 0.5], &[0.25, 0.25]).0,
-            Unit::Pow2(_)
-        ));
+        assert_eq!(integer_masses(&[0.5, 0.5], &[0.25, 0.25]).0, Unit::Pow2(51));
         // 2^K reaches 2^1081 for subnormal totals and back
         assert_eq!(exponent(1.0), 0);
         assert_eq!(exponent(f64::MIN_POSITIVE / 4.0), -1024);
@@ -2166,7 +2168,8 @@ mod tests {
                 b[m] = n as f64;
                 let full = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
                 certify(&a, &b, &c, &full, 1e-9);
-                let r = EmdResult::from(diagonal_matching(n, m, &c).unwrap());
+                let r =
+                    EmdResult::from(diagonal_matching(n, m, &c, &EmdOptions::default()).unwrap());
                 assert!((r.cost - full.cost).abs() <= 1e-12 * full.cost.max(1.0));
                 assert!(r
                     .plan
