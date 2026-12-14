@@ -117,7 +117,7 @@ test("load takes a DataView and bytes from another realm, and names a file path 
   for (const [name, source] of Object.entries(sources)) {
     ot.unload();
     await ot.load(source());
-    assert.equal(ot.version(), "0.2.0", name);
+    assert.equal(ot.version(), "0.2.1", name);
   }
   ot.unload();
   await assert.rejects(ot.load("/no/such/ot.wasm"), {
