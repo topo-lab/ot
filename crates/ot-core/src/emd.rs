@@ -29,7 +29,7 @@
 //! `BlockSearchPivotRule::findEnteringArc` (block size `max(√arcs, 10)`,
 //! restarting at `next_arc`), with LEMON's tree arrays (`parent`, `pred`,
 //! `pred_dir`, `thread`, `rev_thread`, `succ_num`, `last_succ`,
-//! `dirty_revs`) and its state and direction constants. The feasible start,
+//! `dirty_revs`) and its direction constants. The feasible start,
 //! the integer masses, the cycle sums that certify pivots, the double-double
 //! potentials, the full pass and the diagonal matching are not from LEMON. The file has no external dependencies.
 //!
@@ -191,8 +191,6 @@ impl From<EmdSparse> for EmdResult {
     }
 }
 
-const STATE_TREE: i8 = 0;
-const STATE_LOWER: i8 = 1;
 const DIR_UP: i8 = 1; // pred arc is (u → parent)
 const DIR_DOWN: i8 = -1; // pred arc is (parent → u)
 const NONE: usize = usize::MAX;
@@ -346,6 +344,31 @@ pub(crate) fn diagonal_matching(
     Ok(ns.extract())
 }
 
+/// The initial forest has fewer than n + m edges. Prepend the two
+/// incident links of each edge to visit neighbours in reverse insertion
+/// order, with two allocations for the entire forest.
+struct Forest {
+    head: Vec<usize>,
+    links: Vec<(usize, f64, usize)>,
+}
+
+impl Forest {
+    fn new(nodes: usize) -> Self {
+        Self {
+            head: memory_phase::capacity_repeat!(NONE, nodes, nodes as u64),
+            links: memory_phase::capacity_vec!(2 * nodes, 2 * nodes as u64),
+        }
+    }
+
+    fn add(&mut self, u: usize, v: usize, arc: usize, flow: f64) {
+        for w in [u, v] {
+            let next = self.head[w];
+            self.head[w] = self.links.len();
+            self.links.push((arc, flow, next));
+        }
+    }
+}
+
 /// Network simplex on the complete bipartite transportation graph.
 ///
 /// Nodes: sources `0..n`, targets `n..n+m`, artificial root `n+m`.
@@ -360,9 +383,9 @@ struct NetworkSimplex<'a> {
     cost: &'a [f64],
     max_pivots: usize,
 
-    /// Flow per arc (real, then artificial): integers, the masses times `2^K`.
+    /// Integer flow on the arc `pred[u]`, indexed by its child u.
+    /// Arcs outside the tree have zero flow.
     flow: Vec<f64>,
-    state: Vec<i8>,
     /// Pricing copy of the real arc costs: `C_e` for arcs at their lower
     /// bound, `+∞` for tree arcs, for arcs set aside until the next full
     /// pass and for arcs never priced.
@@ -414,7 +437,6 @@ impl<'a> NetworkSimplex<'a> {
         // arc count, which `n * m` in a 32-bit usize could wrap
         debug_assert_eq!(n.checked_mul(m), Some(cost.len()));
         let arc_num = cost.len();
-        let all_arcs = arc_num + node_num;
         let max_pivots = if opts.max_pivots == 0 {
             100usize
                 .saturating_mul(node_num)
@@ -432,8 +454,7 @@ impl<'a> NetworkSimplex<'a> {
             root: node_num,
             cost,
             max_pivots,
-            flow: memory_phase::capacity_repeat!(0.0, all_arcs, (all_arcs) as u64),
-            state: memory_phase::capacity_repeat!(STATE_LOWER, all_arcs, (all_arcs) as u64),
+            flow: memory_phase::capacity_repeat!(0.0, node_num, node_num as u64),
             price: cost.to_vec(),
             unit: Unit::Pow2(0),
             active: memory_phase::capacity_repeat!(false, node_num, (node_num) as u64),
@@ -469,17 +490,14 @@ impl<'a> NetworkSimplex<'a> {
         let mut closed: Vec<f64> = memory_phase::capacity_collect!(qb
             .iter()
             .map(|&q| if q > 0.0 { 0.0 } else { f64::INFINITY }));
-        let mut adj: Vec<Vec<usize>> =
-            memory_phase::capacity_repeat!(Vec::new(), self.node_num, (self.node_num) as u64);
+        let mut adj = Forest::new(self.node_num);
         for i in 0..n {
             let mut rem = qa[i];
             while rem > 0.0 {
                 let j = cheapest(&self.price[i * m..(i + 1) * m], &closed);
                 let x = rem.min(qb[j]);
                 let e = i * m + j;
-                self.flow[e] = x;
-                adj[i].push(e);
-                adj[n + j].push(e);
+                adj.add(i, n + j, e, x);
                 rem -= x;
                 qb[j] -= x;
                 if qb[j] == 0.0 {
@@ -494,19 +512,16 @@ impl<'a> NetworkSimplex<'a> {
     fn init_diagonal(&mut self, a: &[f64], b: &[f64]) {
         let (n, m) = (self.n, self.m);
         let (qa, qb) = self.masses(a, b);
-        let mut adj: Vec<Vec<usize>> =
-            memory_phase::capacity_repeat!(Vec::new(), self.node_num, (self.node_num) as u64);
-        let mut put = |s: &mut Self, i: usize, j: usize, x: f64| {
+        let mut adj = Forest::new(self.node_num);
+        let mut put = |i: usize, j: usize, x: f64| {
             let e = i * m + j;
-            s.flow[e] = x;
-            adj[i].push(e);
-            adj[n + j].push(e);
+            adj.add(i, n + j, e, x);
         };
         for i in 0..n - 1 {
-            put(self, i, m - 1, qa[i]);
+            put(i, m - 1, qa[i]);
         }
         for j in 0..m - 1 {
-            put(self, n - 1, j, qb[j]);
+            put(n - 1, j, qb[j]);
         }
         self.build_tree(&adj);
     }
@@ -536,7 +551,7 @@ impl<'a> NetworkSimplex<'a> {
     /// The tree of the greedy forest: each tree (in order of its first node)
     /// hangs from the root by its first node's artificial arc; preorder by
     /// depth-first search, then `succ_num`, `last_succ` and the potentials.
-    fn build_tree(&mut self, adj: &[Vec<usize>]) {
+    fn build_tree(&mut self, adj: &Forest) {
         let (n, m, root) = (self.n, self.m, self.root);
         let mut seen = memory_phase::capacity_repeat!(false, self.node_num, (self.node_num) as u64);
         let mut order =
@@ -553,7 +568,10 @@ impl<'a> NetworkSimplex<'a> {
             stack.push(s);
             while let Some(u) = stack.pop() {
                 order.push(u);
-                for &e in adj[u].iter().rev() {
+                let mut link = adj.head[u];
+                while link != NONE {
+                    let (e, flow, next) = adj.links[link];
+                    link = next;
                     let (w, dir) = if u < n {
                         (n + e % m, DIR_DOWN)
                     } else {
@@ -562,6 +580,7 @@ impl<'a> NetworkSimplex<'a> {
                     if !seen[w] {
                         seen[w] = true;
                         self.set_tree_arc(w, u, e, dir);
+                        self.flow[w] = flow;
                         stack.push(w);
                     }
                 }
@@ -594,7 +613,6 @@ impl<'a> NetworkSimplex<'a> {
         self.parent[u] = parent;
         self.pred[u] = e;
         self.pred_dir[u] = dir;
-        self.state[e] = STATE_TREE;
         if e < self.arc_num {
             self.price[e] = f64::INFINITY;
         }
@@ -606,7 +624,9 @@ impl<'a> NetworkSimplex<'a> {
     /// incremental updates. Returns a bound on the distance of every `π_u`
     /// (high plus low part) from the exact sum over its tree path: each step
     /// adds at most `2⁻¹⁰⁵ (|π_parent| + |π_u|)`.
-    fn refresh_potentials(&mut self) -> f64 {
+    /// The second result records whether every path sum was exact.
+    fn refresh_potentials(&mut self) -> (f64, bool) {
+        let mut exact = true;
         let root = self.root;
         self.pi[root] = 0.0;
         self.pi_lo[root] = 0.0;
@@ -622,11 +642,12 @@ impl<'a> NetworkSimplex<'a> {
             let (hi, lo) = two_sum(s, self.pi_lo[p] + t);
             self.pi[u] = hi;
             self.pi_lo[u] = lo;
+            exact &= t == 0.0;
             err[u] = err[p] + EPS2 * (self.pi[p].abs() + hi.abs());
             bound = bound.max(err[u]);
             u = self.thread[u];
         }
-        bound
+        (bound, exact)
     }
 
     #[inline]
@@ -712,11 +733,7 @@ impl<'a> NetworkSimplex<'a> {
                 let seg = segment_min(price, pi_i, pit);
                 if seg < min {
                     // same expression as segment_min, so == finds the first arc attaining it
-                    let k = price
-                        .iter()
-                        .zip(pit)
-                        .position(|(&c, &p)| c + pi_i - p == seg)
-                        .unwrap_or(0);
+                    let k = first_equal(price, pit, |c, p| c + pi_i - p == seg).unwrap_or(0);
                     found = e + k;
                     min = seg;
                 }
@@ -787,23 +804,39 @@ impl<'a> NetworkSimplex<'a> {
             self.price[e] = self.cost[e];
         }
         self.set_aside.clear();
-        let slack = 2.0 * self.refresh_potentials();
+        let (bound, exact) = self.refresh_potentials();
+        let slack = 2.0 * bound;
         let (n, m) = (self.n, self.m);
         let rel = 1.0 / (1u64 << 51) as f64;
+        // Until the first certified pivot the tree is unchanged. Check
+        // candidates as we find them. After that point, keep the original
+        // scan order and snapshot of candidates for the remaining pivots.
         let mut cands = Vec::new();
         for i in 0..n {
             let pi_i = self.pi[i];
             for j in 0..m {
                 let (c, pj) = (self.price[i * m + j], self.pi[n + j]);
                 if c + pi_i - pj < rel * (c.abs() + pi_i.abs() + pj.abs()) + slack {
-                    cands.push(i * m + j);
+                    let e = i * m + j;
+                    if cands.is_empty() {
+                        // With exact path sums, a zero reduced cost can
+                        // never improve. Check the addition's low part too.
+                        if exact && c + pi_i == pj && two_sum(c, pi_i).1 == 0.0 {
+                            continue;
+                        }
+                        self.in_arc = e;
+                        if !self.certify() {
+                            continue;
+                        }
+                    }
+                    cands.push(e);
                 }
             }
         }
         let mut pivoted = false;
         for e in cands {
             self.in_arc = e;
-            if self.price[e] < f64::INFINITY && self.certify() {
+            if !pivoted || (self.price[e] < f64::INFINITY && self.certify()) {
                 self.accurate = true;
                 self.pivot()?;
                 pivoted = true;
@@ -835,7 +868,7 @@ impl<'a> NetworkSimplex<'a> {
         let mut u = first;
         while u != join {
             if self.pred_dir[u] == DIR_UP {
-                let d = self.flow[self.pred[u]];
+                let d = self.flow[u];
                 if d < delta {
                     delta = d;
                     u_out = u;
@@ -848,7 +881,7 @@ impl<'a> NetworkSimplex<'a> {
         let mut u = second;
         while u != join {
             if self.pred_dir[u] == DIR_DOWN {
-                let d = self.flow[self.pred[u]];
+                let d = self.flow[u];
                 if d <= delta {
                     delta = d;
                     u_out = u;
@@ -872,18 +905,15 @@ impl<'a> NetworkSimplex<'a> {
     fn change_flow(&mut self) {
         let val = self.delta;
         if val > 0.0 {
-            self.flow[self.in_arc] += val;
             let join = self.join;
             let mut u = self.arc_source(self.in_arc);
             while u != join {
-                let e = self.pred[u];
-                self.flow[e] -= (self.pred_dir[u] as f64) * val;
+                self.flow[u] -= (self.pred_dir[u] as f64) * val;
                 u = self.parent[u];
             }
             let mut u = self.arc_target(self.in_arc);
             while u != join {
-                let e = self.pred[u];
-                self.flow[e] += (self.pred_dir[u] as f64) * val;
+                self.flow[u] += (self.pred_dir[u] as f64) * val;
                 u = self.parent[u];
             }
         }
@@ -892,12 +922,10 @@ impl<'a> NetworkSimplex<'a> {
     /// The entering arc joins the tree, the leaving arc drops to its lower
     /// bound (its flow is exactly 0: flows are integers).
     fn exchange_arcs(&mut self) {
-        self.state[self.in_arc] = STATE_TREE;
         self.price[self.in_arc] = f64::INFINITY;
         let e_out = self.pred[self.u_out];
         #[cfg(test)]
-        assert_eq!(self.flow[e_out], 0.0, "leaving arc {e_out} keeps flow");
-        self.state[e_out] = STATE_LOWER;
+        assert_eq!(self.flow[self.u_out], 0.0, "leaving arc {e_out} keeps flow");
         if e_out < self.arc_num {
             self.price[e_out] = self.cost[e_out];
         }
@@ -990,6 +1018,7 @@ impl<'a> NetworkSimplex<'a> {
             let mut p = self.parent[u];
             while u != u_in {
                 self.pred[u] = self.pred[p];
+                self.flow[u] = self.flow[p];
                 self.pred_dir[u] = -self.pred_dir[p];
                 tmp_sc += self.succ_num[u] - self.succ_num[p];
                 self.succ_num[u] = tmp_sc;
@@ -1005,6 +1034,10 @@ impl<'a> NetworkSimplex<'a> {
             };
             self.succ_num[u_in] = old_succ_num;
         }
+
+        // The entering arc carried no flow before this pivot. After the
+        // reversal all other flows have followed their predecessor arcs.
+        self.flow[u_in] = self.delta;
 
         // Ancestors of v_in whose subtree ended at v_in now end at the moved
         // subtree's last node. If that includes `join`, the second sweep below
@@ -1139,8 +1172,7 @@ impl<'a> NetworkSimplex<'a> {
                     s == p && t == v
                 };
                 assert!(ok, "pred_dir {dir} wrong at {v}");
-                assert_eq!(self.state[e], STATE_TREE);
-                let f = self.flow[e];
+                let f = self.flow[v];
                 assert!(f >= 0.0 && f == f.round(), "flow {f} at {v}");
                 assert!(f > 0.0 || dir == DIR_UP, "zero-flow arc points down at {v}");
                 if e < self.arc_num {
@@ -1165,13 +1197,15 @@ impl<'a> NetworkSimplex<'a> {
         self.refresh_potentials();
         let (n, m, cost) = (self.n, self.m, self.cost);
         // arcs off the tree are at their lower bound 0: the flow is on tree arcs
-        let mut support: Vec<usize> = memory_phase::capacity_collect!(self.pred[..self.node_num]
-            .iter()
-            .copied()
-            .filter(|&e| e < self.arc_num && self.flow[e] > 0.0));
-        support.sort_unstable();
+        let mut support: Vec<usize> = memory_phase::capacity_collect!(
+            (0..self.node_num).filter(|&u| self.pred[u] < self.arc_num && self.flow[u] > 0.0)
+        );
+        support.sort_unstable_by_key(|&u| self.pred[u]);
         let mass: Vec<f64> =
-            memory_phase::capacity_collect!(support.iter().map(|&e| self.unit.mass(self.flow[e])));
+            memory_phase::capacity_collect!(support.iter().map(|&u| self.unit.mass(self.flow[u])));
+        for u in &mut support {
+            *u = self.pred[*u];
+        }
         let total = support
             .iter()
             .zip(&mass)
@@ -1201,18 +1235,38 @@ impl<'a> NetworkSimplex<'a> {
     }
 }
 
-/// `min_k price_k + pi_i − pit_k` over a row segment, four lanes, branch-free
+// AArch64 has a vector minimum that ignores a single NaN, just as
+// the comparison does when the running minimum starts at infinity.
+// On WebAssembly the comparison vectorises without extra NaN handling.
+#[inline]
+fn lane_min(best: f64, value: f64) -> f64 {
+    if cfg!(target_arch = "aarch64") {
+        best.min(value)
+    } else if value < best {
+        value
+    } else {
+        best
+    }
+}
+
+/// `min_k price_k + pi_i − pit_k` over a row segment, sixteen lanes, branch-free
 /// (`price` is `+∞` on tree arcs, so they never win).
 #[inline]
 fn segment_min(price: &[f64], pi_i: f64, pit: &[f64]) -> f64 {
     let pit = &pit[..price.len()];
-    let mut mn = [f64::INFINITY; 4];
-    let mut cc = price.chunks_exact(4);
-    let mut pc = pit.chunks_exact(4);
+    let mut mn = [f64::INFINITY; 16];
+    let mut cc = price.chunks_exact(16);
+    let mut pc = pit.chunks_exact(16);
     for (c, p) in (&mut cc).zip(&mut pc) {
-        for l in 0..4 {
+        for l in 0..16 {
             let v = c[l] + pi_i - p[l];
-            mn[l] = if v < mn[l] { v } else { mn[l] };
+            mn[l] = lane_min(mn[l], v);
+        }
+    }
+    for lane in 0..4 {
+        for group in 1..4 {
+            let v = mn[4 * group + lane];
+            mn[lane] = lane_min(mn[lane], v);
         }
     }
     let lo = if mn[1] < mn[0] { mn[1] } else { mn[0] };
@@ -1287,14 +1341,20 @@ fn integer_masses(a: &[f64], b: &[f64]) -> (Unit, Vec<f64>, Vec<f64>) {
 #[inline]
 fn segment_min_dd(price: &[f64], pi_i: f64, lo_i: f64, pit: &[f64], plo: &[f64]) -> f64 {
     let (pit, plo) = (&pit[..price.len()], &plo[..price.len()]);
-    let mut mn = [f64::INFINITY; 4];
-    let mut cc = price.chunks_exact(4);
-    let mut pc = pit.chunks_exact(4);
-    let mut lc = plo.chunks_exact(4);
+    let mut mn = [f64::INFINITY; 16];
+    let mut cc = price.chunks_exact(16);
+    let mut pc = pit.chunks_exact(16);
+    let mut lc = plo.chunks_exact(16);
     for ((c, p), l) in (&mut cc).zip(&mut pc).zip(&mut lc) {
-        for k in 0..4 {
+        for k in 0..16 {
             let v = c[k] + (pi_i - p[k]) + (lo_i - l[k]);
-            mn[k] = if v < mn[k] { v } else { mn[k] };
+            mn[k] = lane_min(mn[k], v);
+        }
+    }
+    for lane in 0..4 {
+        for group in 1..4 {
+            let v = mn[4 * group + lane];
+            mn[lane] = lane_min(mn[lane], v);
         }
     }
     let lo = if mn[1] < mn[0] { mn[1] } else { mn[0] };
@@ -1323,7 +1383,7 @@ fn cheapest(price: &[f64], closed: &[f64]) -> usize {
     for (p, c) in (&mut pc).zip(&mut cc) {
         for l in 0..4 {
             let v = p[l] + c[l];
-            mn[l] = if v < mn[l] { v } else { mn[l] };
+            mn[l] = lane_min(mn[l], v);
         }
     }
     let mut best = mn[0].min(mn[1]).min(mn[2].min(mn[3]));
@@ -1331,11 +1391,24 @@ fn cheapest(price: &[f64], closed: &[f64]) -> usize {
         best = best.min(p + c);
     }
     assert!(best < f64::INFINITY, "a row with mass and no open column");
-    price
-        .iter()
-        .zip(closed)
-        .position(|(&p, &c)| p + c == best)
-        .unwrap()
+    first_equal(price, closed, |p, c| p + c == best).unwrap()
+}
+
+/// Inspect four costs at a time, resolving ties in the original arc order.
+#[inline]
+fn first_equal(x: &[f64], y: &[f64], hit: impl Fn(f64, f64) -> bool) -> Option<usize> {
+    let mut left = x.chunks_exact(4);
+    let mut right = y.chunks_exact(4);
+    for (i, (a, b)) in (&mut left).zip(&mut right).enumerate() {
+        if hit(a[0], b[0]) | hit(a[1], b[1]) | hit(a[2], b[2]) | hit(a[3], b[3]) {
+            return (0..4).find(|&j| hit(a[j], b[j])).map(|j| 4 * i + j);
+        }
+    }
+    let tail = left.remainder();
+    tail.iter()
+        .zip(right.remainder())
+        .position(|(&a, &b)| hit(a, b))
+        .map(|j| x.len() - tail.len() + j)
 }
 
 /// `x + y` as `(s, e)` with `s + e = x + y` exactly (Knuth's TwoSum).
@@ -1399,6 +1472,71 @@ mod tests {
     /// LP duality certificate (fails the test with the verifier's message).
     pub(crate) fn certify(a: &[f64], b: &[f64], c: &[f64], r: &EmdResult, tol: f64) {
         assert_eq!(verify(a, b, c, r, tol), Ok(()));
+    }
+
+    #[test]
+    fn block_minima_respect_the_first_tie_in_each_tail() {
+        for n in 1..70 {
+            let mut row = vec![2.0; n];
+            let pi = vec![1.0; n];
+            let lo = vec![0.0; n];
+            for k in (0..n).rev() {
+                row[k] = 0.5;
+                let min = segment_min(&row, 0.0, &pi);
+                assert_eq!(min, -0.5);
+                assert_eq!(segment_min_dd(&row, 0.0, 0.0, &pi, &lo), min);
+                assert_eq!(first_equal(&row, &pi, |x, y| x - y == min), Some(k));
+                assert_eq!(cheapest(&row, &lo), k);
+            }
+        }
+    }
+
+    #[test]
+    fn tree_flows_match_the_integer_marginals_after_each_pivot() {
+        // Non-square, repeated costs, several components and zero masses.
+        // Keep the exact supplies small enough that every sum is integral.
+        for (n, m) in [(3, 7), (11, 6), (8, 9), (31, 17)] {
+            for seed in 0..16 {
+                let mut a = vec![0.; n];
+                let mut b = vec![0.; m];
+                for k in 0..(3 * n + m) {
+                    a[(7 * k + seed) % (n - 1)] += 1.;
+                    b[(11 * k + 2 * seed) % (m - 1)] += 1.;
+                }
+                let costs: Vec<_> = (0..n * m)
+                    .map(|e| ((e * (e + seed) + 3 * seed) % 13) as f64 - 6.)
+                    .collect();
+                let mut ns = NetworkSimplex::new(n, m, &costs, &EmdOptions::default());
+                ns.init(&a, &b);
+                let check = |ns: &NetworkSimplex<'_>| {
+                    assert_eq!(ns.flow.len(), n + m);
+                    let mut rows = vec![0.; n];
+                    let mut cols = vec![0.; m];
+                    for u in 0..n + m {
+                        let e = ns.pred[u];
+                        if e < n * m {
+                            let x = ns.unit.mass(ns.flow[u]);
+                            rows[e / m] += x;
+                            cols[e % m] += x;
+                        } else {
+                            assert_eq!(ns.flow[u], 0.);
+                        }
+                    }
+                    assert_eq!(rows, a);
+                    assert_eq!(cols, b);
+                };
+                check(&ns);
+                while ns.find_entering_arc() {
+                    assert!(ns.certify());
+                    ns.pivot().unwrap();
+                    check(&ns);
+                }
+                ns.solve().unwrap();
+                check(&ns);
+                let r = EmdResult::from(ns.extract());
+                certify(&a, &b, &costs, &r, 1e-12);
+            }
+        }
     }
 
     #[test]

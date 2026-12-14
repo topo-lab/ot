@@ -3,7 +3,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import vm from "node:vm";
 import * as ot from "../dist/src/index.js";
 import { GpuMatmul } from "../dist/src/experimental.js";
@@ -113,7 +112,7 @@ test("load takes a DataView and bytes from another realm, and names a file path 
       u.set(bytes);
       return u;
     },
-    "file URL": () => pathToFileURL(wasmFile.pathname),
+    "file URL": () => wasmFile,
   };
   for (const [name, source] of Object.entries(sources)) {
     ot.unload();
