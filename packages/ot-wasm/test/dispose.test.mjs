@@ -5,6 +5,7 @@
 // (decision o8; the same rule as @topolab/tda's handles). No GPU is
 // needed: the objects are built on a stand-in device that counts destroy().
 import { test } from "node:test";
+import { runInNode } from "./alternate_node.mjs";
 import assert from "node:assert/strict";
 import ts from "typescript";
 import { GpuMatmul, GpuMatrix } from "../dist/src/experimental.js";
@@ -97,6 +98,7 @@ test("`using` natively, where this Node parses it", async (t) => {
   try {
     run = new Function("make", "{ using h = make(); }");
   } catch {
+    if (process.env.OT_NODE24) return runInNode(process.env.OT_NODE24, import.meta.url, t.name);
     t.skip("this Node does not parse `using`");
     return;
   }

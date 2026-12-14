@@ -408,8 +408,7 @@ pub fn emd_verify(
     match certificate::verify(a, b, cost, claim, tol) {
         Ok(()) => Ok(String::new()),
         Err(Rejection::Violation(v)) => Ok(v.message_with(sp)),
-        Err(Rejection::Problem(p)) => Err(p.message_with(sp)),
-        // a kind of rejection added later: refused, with its message
+        // Invalid problems and any future rejection kinds are errors.
         Err(r) => Err(r.message_with(sp)),
     }
 }

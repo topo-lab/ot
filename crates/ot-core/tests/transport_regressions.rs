@@ -722,3 +722,79 @@ fn gw_detects_an_overflowing_mixed_precision_gradient() {
         Err(OtError::Unrepresentable(msg)) if msg.contains("gradient")
     ));
 }
+
+#[test]
+fn uniform_mass_overflow_is_reported_on_either_side() {
+    // Six equal terms sum to MAX in ordinary arithmetic. The low bits
+    // recovered by compensated summation put the total over the limit.
+    let w = [f64::from_bits(0x7fc5_5555_5555_5555); 6];
+    assert_eq!(w.iter().sum::<f64>(), f64::MAX);
+    let x = [5., 0., 1., 3., 2., 4.];
+    assert_eq!(
+        wasserstein_1d(&x, &[0.], &w, &[1.], 1.),
+        Err(OtError::InvalidWeights("a"))
+    );
+    assert_eq!(
+        wasserstein_1d(&[0.], &x, &[1.], &w, 1.),
+        Err(OtError::InvalidWeights("b"))
+    );
+}
+
+#[test]
+fn weighted_slices_propagate_cost_overflow_after_a_finite_projection() {
+    let x = [0., 0., 1., 1e200];
+    let a = [0.25, 0.75];
+    let solve = |dirs: &[f64]| sliced_wasserstein(&x, &[0., 0.], 2, &a, &[1.], dirs, 2.);
+    assert_eq!(solve(&[1., 0.]), Ok(0.75_f64.sqrt()));
+    assert_eq!(
+        solve(&[1., 0., 0., 1.]),
+        Err(OtError::Unrepresentable(
+            "a cost |x − y|^p overflows: rescale the points or lower p"
+        ))
+    );
+}
+
+#[test]
+fn a_plain_barycenter_rejects_a_vanishing_first_iterate() {
+    // At opposite ends of the support, the first geometric means
+    // contain exp(-cost / 2) in both entries.
+    let opts = BarycenterOptions {
+        reg: 1.0,
+        overrelaxation: false,
+        max_iter: 1,
+        ..Default::default()
+    };
+    let solve = |c| barycenter(&[1., 0., 0., 1.], 2, &[0., c, c, 0.], &[1., 1.], &opts);
+    assert_eq!(solve(0.).unwrap().barycenter, [0.5, 0.5]);
+    assert_eq!(
+        solve(2000.).unwrap_err(),
+        OtError::InvalidWeights("barycenter")
+    );
+}
+
+#[test]
+fn final_pricing_pass_respects_the_pivot_limit() {
+    // The two costs in column 0 differ by 3, below one ulp of column 1.
+    // After the first pivot the improvement needs the full precision pass.
+    let a = [1., 2.];
+    let c = [4., 1e17, 1., 1e17];
+    let solve = |max_pivots| emd(&a, &a, &c, &EmdOptions { max_pivots });
+    assert_eq!(solve(1).unwrap_err(), OtError::IterationLimit);
+    let r = solve(2).unwrap();
+    assert_eq!(r.pivots, 2);
+    assert_eq!(r.plan, [0., 1., 1., 1.]);
+}
+
+#[test]
+fn diagonal_nodes_count_towards_the_dense_diagram_budget() {
+    let d = [0., 1.].repeat(4096);
+    let err = topolab_ot::persistence::wasserstein(&d, &d, 1., 2.).unwrap_err();
+    assert!(matches!(
+        err,
+        OtError::TooLarge {
+            needed: 16_785_409,
+            limit: 16_777_216,
+            ..
+        }
+    ));
+}

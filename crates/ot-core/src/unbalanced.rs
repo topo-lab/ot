@@ -481,7 +481,9 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(far.converged && far.f[0] > 50.0, "f0 = {}", far.f[0]);
+        assert!(far.converged);
+        let f0 = far.f[0];
+        assert!(f0 > 50.0, "f0 = {f0}");
         // ρ = ∞ is balanced Sinkhorn
         let b = [0.6, 0.4];
         let c = [0.0, 1.0, 0.5, 0.2];
