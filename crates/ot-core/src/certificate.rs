@@ -49,7 +49,7 @@
 //! accepts at the default `tol`; the returned cost is optimal for the plan's
 //! own marginals, up to the bound above.
 
-use crate::emd::{scale as units, scale2};
+use crate::emd::{exponent, scale as units, scale2};
 use crate::spell;
 use crate::util::check_balanced;
 
@@ -446,7 +446,11 @@ fn violation(
     // the range check, since claims can come from outside the solver.
     let values = cost.iter().chain(r.u).chain(r.v).copied();
     let max = values.clone().fold(0.0_f64, |a, x| a.max(x.abs()));
+    // Large opposite potentials can cancel down to an ordinary cost.
+    // Leave space below that cost for the tolerance and weighted errors.
+    // Two factors below 2^451 leave over 120 bits for accumulation.
     let k = units::shift(max, values);
+    let k = if k > 0 { k.min(exponent(max) - 450) } else { k };
     let mk = units::mass_shift(mass);
     let restore = |x| scale2(x, k + mk);
     let (mut primal, mut s, mut g, mut viol) = (0.0, 0.0, 0.0, 0.0);
@@ -481,7 +485,8 @@ fn violation(
     if ![primal, s, g + viol, bound].iter().all(|x| x.is_finite()) {
         return Some(Violation::Arithmetic);
     }
-    if (primal - scale2(r.cost, -k - mk)).abs() > bound {
+    let reported = scale2(r.cost, -k - mk);
+    if (primal - reported).abs() > bound || (bound == 0.0 && reported == 0.0 && r.cost != 0.0) {
         return Some(Violation::CostMismatch {
             reported: r.cost,
             primal: restore(primal),
@@ -803,6 +808,22 @@ mod tests {
 #[cfg(test)]
 mod range_tests {
     use super::*;
+
+    #[test]
+    fn scaling_cannot_round_a_false_cost_to_zero() {
+        let a = [0.5, 0.5];
+        let c = [0.0, 1e308, 1e308, 0.0];
+        let r = Claim {
+            plan: &[0.5, 0.0, 0.0, 0.5],
+            cost: f64::from_bits(1),
+            u: &[0.0; 2],
+            v: &[0.0; 2],
+        };
+        assert!(matches!(
+            verify(&a, &a, &c, r, 1e-9),
+            Err(Rejection::Violation(Violation::CostMismatch { .. }))
+        ));
+    }
 
     #[test]
     fn nonfinite_certificate_arithmetic_cannot_pass() {

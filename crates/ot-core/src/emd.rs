@@ -70,7 +70,7 @@
 //! block's best so far. Tree arcs and arcs never priced read `+∞` from a
 //! pricing copy of the costs.
 //!
-//! **Certified pivots.** The potentials `π` are updated incrementally and
+//! **Reduced-cost checks.** The potentials `π` are updated incrementally and
 //! only guide the search. A candidate enters only if its reduced cost, summed
 //! over its cycle in the tree (the arc's cost, then the costs on the two tree
 //! paths to their meeting point, accumulated with error-free sums), is
@@ -1246,12 +1246,12 @@ impl<'a> NetworkSimplex<'a> {
             v[j] = (0..n)
                 .filter(|&i| self.active[i])
                 .map(|i| cost[i * m + j] - u[i])
-                .fold(f64::INFINITY, f64::min);
+                .try_fold(f64::INFINITY, |best, x| finite(x).map(|x| best.min(x)))?;
         }
         for i in (0..n).filter(|&i| !self.active[i]) {
             u[i] = (0..m)
                 .map(|j| cost[i * m + j] - v[j])
-                .fold(f64::INFINITY, f64::min);
+                .try_fold(f64::INFINITY, |best, x| finite(x).map(|x| best.min(x)))?;
         }
         let mut out = EmdSparse {
             support,
@@ -1473,7 +1473,7 @@ fn down(x: f64) -> f64 {
 }
 
 /// `⌊log₂ x⌋` for a positive finite `x` (subnormals included).
-fn exponent(x: f64) -> i32 {
+pub(crate) fn exponent(x: f64) -> i32 {
     let bits = x.to_bits();
     let e = ((bits >> 52) & 0x7ff) as i32;
     if e == 0 {
