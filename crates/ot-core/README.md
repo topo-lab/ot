@@ -3,14 +3,14 @@
 Optimal transport in pure Rust, with no dependencies outside topolab:
 
 - exact transport by network simplex (`emd`), with dual potentials and an LP-duality certificate;
-- entropic transport by Sinkhorn, with ε-scaling, and the Sinkhorn divergence;
+- entropic transport by Sinkhorn, with ε-scaling, and half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018);
 - 1-D and sliced Wasserstein distances;
 - unbalanced (KL-penalised) entropic transport;
 - fixed-support entropic barycenters, plain or debiased (debiased: experimental);
 - entropic Gromov–Wasserstein (experimental);
 - the exact Wasserstein and bottleneck distances between persistence diagrams.
 
-This is the engine of the npm package [`@topolab/ot`](https://www.npmjs.com/package/@topolab/ot) (0.2.1), compiled natively.
+This is the engine of the npm package [`@topolab/ot`](https://www.npmjs.com/package/@topolab/ot) (0.2.2), compiled natively.
 It builds for every target, `wasm32-unknown-unknown` included. Random directions and the persistence-diagram distances give the same bits on every target. The other solvers call the platform's `exp`, `ln` and `powf`, so their last bits can differ between targets.
 
 ```rust

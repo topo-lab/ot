@@ -21,7 +21,7 @@
 //! sweep is two mat-vecs instead of `2nm` exponentials, and the row marginal
 //! error `Σ_i a_i |u_i (K̂ b∘v)_i − 1|` falls out of the row update, so it is
 //! screened after **every** sweep at no extra cost. A candidate stop is
-//! certified against the full two-marginal residual before it is accepted.
+//! checked against the full two-marginal residual before it is accepted.
 //! Scalings are absorbed into
 //! `f̂, ĝ` (and `K̂` rebuilt) at every ε level and whenever they leave
 //! `[1/τ, τ]`; a sweep in which a row or column of `K̂` vanishes is redone in
@@ -37,11 +37,10 @@
 //! `ε₀ = max C` and geometrically decrease to the target, warm-starting the
 //! potentials, which reduces the iteration count at small ε.
 //!
-//! **Sinkhorn divergence** (Genevay, Peyré, Cuturi 2018; Feydy et al. 2019):
-//! `S_ε(α,β) = OT_ε(α,β) − ½ OT_ε(α,α) − ½ OT_ε(β,β)`, here with `OT_ε` the
-//! transport cost `⟨P, C⟩` of the entropic plan (POT's `sinkhorn2`), not the
-//! entropic dual of Feydy et al., whose positivity and metrisation results
-//! are not claimed for it. Symmetric terms use the symmetric fixed-point
+//! [`sinkhorn_divergence`] returns half the **Sinkhorn loss** [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018).
+//! Each term in `OT_ε(α,β) − ½ OT_ε(α,α) − ½ OT_ε(β,β)` uses the sharp
+//! Sinkhorn cost `⟨P, C⟩` of the entropic plan (POT's `sinkhorn2`).
+//! Symmetric terms use the symmetric fixed-point
 //! iteration `f ← ½(f + T(f))`, which on the kernel is `u ← √(u / K̂(a∘u))`.
 
 use crate::fastmath::{self, ExpK};
@@ -86,7 +85,7 @@ pub struct SinkhornOptions {
     /// Log-domain sweeps (the fallback of [`Method::Dense`] on a vanishing
     /// kernel row or column): check convergence every `check_every` sweeps
     /// (the screen costs a pass over the cost). Kernel sweeps of both methods
-    /// screen every sweep for free. Both methods certify candidate stops
+    /// screen every sweep for free. Both methods check candidate stops
     /// against the full reported residual.
     pub check_every: usize,
     /// Over-relax the scaling updates at the target ε with a monotone
@@ -118,7 +117,10 @@ pub struct SinkhornResult {
     pub g: Vec<f64>,
     /// Transport cost `⟨P, C⟩` of the final (approximately feasible) plan.
     pub transport_cost: f64,
-    /// Dual objective `⟨f, a⟩ + ⟨g, b⟩` (equals `OT_ε` at convergence).
+    /// Potential sum `⟨f, a⟩ + ⟨g, b⟩`. For probability measures this equals
+    /// the dual objective at convergence. Before convergence it gives no bound.
+    /// The dual objective is `dual_value − reg · (ΣP − Σa · Σb)`, with
+    /// `P` from [`sinkhorn_plan`].
     pub dual_value: f64,
     /// Final L¹ violation of [`Self::plan`], with sequential row/column sums.
     pub marginal_error: f64,
@@ -365,12 +367,12 @@ pub fn sinkhorn(
     })
 }
 
-/// Sinkhorn divergence `S_ε(α, β)` for point clouds with a supplied cost
+/// Half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018) for point clouds with a supplied cost
 /// function via the three cost matrices `C_xy` (n×m), `C_xx` (n×n), `C_yy` (m×m).
 ///
-/// Returns `(S_ε, OT_ε(α,β), OT_ε(α,α), OT_ε(β,β))` where each `OT_ε` is the
-/// **transport cost** `⟨P, C⟩` of the entropic plan (not the entropic dual),
-/// matching POT's `sinkhorn2`. The divergence built from dual values is
+/// Returns `(W̄_{c,ε}/2, OT_ε(α,β), OT_ε(α,α), OT_ε(β,β))` where each
+/// `OT_ε` is the sharp Sinkhorn cost `⟨P, C⟩` of the entropic plan,
+/// matching POT's `sinkhorn2`. The divergence built from potential sums is
 /// available via [`sinkhorn_divergence_dual`]; the same values with whether
 /// the three solves converged via [`sinkhorn_divergence_detailed`].
 pub fn sinkhorn_divergence(
@@ -385,11 +387,11 @@ pub fn sinkhorn_divergence(
     Ok((r.divergence, r.cost_xy, r.cost_xx, r.cost_yy))
 }
 
-/// The Sinkhorn divergence with the status of its three solves
+/// Half the Sinkhorn loss with the status of its three solves
 /// ([`sinkhorn_divergence_detailed`]): npm's `SinkhornDivergenceResult`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SinkhornDivergenceResult {
-    /// `S_ε(α, β) = cost_xy − ½ (cost_xx + cost_yy)`.
+    /// `W̄_{c,ε}/2 = cost_xy − ½ (cost_xx + cost_yy)`.
     pub divergence: f64,
     /// `OT_ε(α, β)`: the transport cost of the plan between `a` and `b`.
     pub cost_xy: f64,
@@ -500,8 +502,9 @@ pub fn sinkhorn_divergence_detailed(
     })
 }
 
-/// Same as [`sinkhorn_divergence`] but combining dual objectives
-/// `⟨f,a⟩+⟨g,b⟩`, which is the definition in Feydy et al. 2019 (their Eq. 2).
+/// Returns `xy − ½(xx + yy)` using the potential sums `⟨f,a⟩ + ⟨g,b⟩`.
+/// For probability measures at convergence this gives the Sinkhorn divergence
+/// [5](https://topolab.ai/ot/docs/references/#feydy-et-al-2019).
 pub fn sinkhorn_divergence_dual(
     a: &[f64],
     b: &[f64],
@@ -659,7 +662,7 @@ pub(crate) fn plan_stats(
 
 type PlanStatistics = (f64, f64, f64);
 
-/// Statistics belong only to the final certified iterate. They travel with
+/// Statistics belong only to the final iterate that passed the marginal-error check. They travel with
 /// the run result, rather than being cached across mutable scaling states.
 #[derive(Default)]
 struct ScalingResult {
@@ -883,7 +886,7 @@ impl<'s, 'a> Scaling<'s, 'a> {
     }
 
     /// Full residual in the arithmetic of this consumer's returned result.
-    /// When a plan is requested, write it here so an uncertified materialized
+    /// When a plan is requested, write it here so an unchecked materialized
     /// plan resumes iteration rather than only changing the final status.
     fn certify(
         &mut self,
@@ -1475,7 +1478,7 @@ fn absorbed_potential(potential: f64, scale: f64, eps: f64) -> f64 {
     }
 }
 
-/// The potentials exported by the dense method, also used to certify a stop.
+/// The potentials exported by the dense method, also used for the stopping criterion.
 fn dense_potentials(f: &mut [f64], g: &mut [f64], u: &[f64], v: &[f64], eps: f64) {
     for (out, &scale) in f.iter_mut().zip(u).chain(g.iter_mut().zip(v)) {
         *out = if scale > 0.0 { eps * scale.ln() } else { 0.0 };

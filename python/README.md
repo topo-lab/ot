@@ -1,7 +1,7 @@
 # topolab-ot
 
 Discrete optimal transport for Python: exact transport by network simplex,
-Sinkhorn and its divergence, unbalanced transport, fixed-support barycenters,
+Sinkhorn and half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018), unbalanced transport, fixed-support barycenters,
 entropic Gromov–Wasserstein, 1-D and sliced Wasserstein, and the Wasserstein
 and bottleneck distances between persistence diagrams.
 
@@ -45,7 +45,7 @@ called natively. Names are in snake_case (`pairwiseCost` is `pairwise_cost`,
 | Function | Computes |
 |---|---|
 | `emd`, `emd_verify` | exact transport (the transportation LP) and a check of its LP-duality certificate |
-| `sinkhorn`, `sinkhorn_plan`, `sinkhorn_divergence` | entropic transport, its plan from the potentials, the Sinkhorn divergence |
+| `sinkhorn`, `sinkhorn_plan`, `sinkhorn_divergence` | entropic transport, its plan from the potentials, half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018) |
 | `sinkhorn_unbalanced` | entropic transport with KL-penalised marginals |
 | `barycenter` | fixed-support entropic barycenter, plain or debiased (experimental) |
 | `gromov_wasserstein` | entropic Gromov–Wasserstein (experimental) |

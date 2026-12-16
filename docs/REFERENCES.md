@@ -77,7 +77,7 @@ The notices and licence texts are in `THIRD_PARTY_LICENSES.md`.
 
 ### `gpu/sinkhorn.wgsl` — WebGPU kernel
 - Charlier, B., Feydy, J., Glaunès, J., Collin, F.-D., Durif, G. (2021). Kernel operations on the GPU, with autodiff, without memory overflows. *J. Mach. Learn. Res.* 22. arXiv:2004.11127. (online log-sum-exp reduction pattern)
-- Ye, Z. et al. (2026). FlashSinkhorn. arXiv:2602.03067. (tiled log-domain Sinkhorn on GPUs)
+- FlashSinkhorn [37](https://topolab.ai/ot/docs/references/#ye-et-al-2026). Tiled log-domain Sinkhorn on GPUs.
 
 ### Interpolation shown in the demo
 - McCann, R. J. (1997). A convexity principle for interacting gases. *Adv. Math.* 128(1). (displacement interpolation)

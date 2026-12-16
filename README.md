@@ -104,7 +104,7 @@ fn main() -> Result<(), OtError> {
 ## What it computes
 
 - Exact transport (the transportation linear program) by network simplex, with dual potentials and a check of the LP-duality certificate.
-- Entropic transport by Sinkhorn, with ε-scaling, its plan, and the Sinkhorn divergence.
+- Entropic transport by Sinkhorn, with ε-scaling, its plan, and half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018).
 - Unbalanced entropic transport, with a Kullback–Leibler penalty on the marginals.
 - One-dimensional and sliced Wasserstein distances.
 - Fixed-support entropic barycenters, plain or debiased (debiased: experimental).

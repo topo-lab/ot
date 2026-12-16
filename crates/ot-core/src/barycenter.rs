@@ -13,8 +13,8 @@
 //! ```
 //!
 //! with the geometric-mean form used by POT's `bregman.barycenter`, and the
-//! optional **debiasing** of Janati, Cuturi, Gramfort 2020 (ICML,
-//! arXiv:2006.02575, Alg. 1) which removes the entropic shrinkage:
+//! optional **debiasing** [28](https://topolab.ai/ot/docs/references/#janati-cuturi-and-gramfort-2020)
+//! to remove the shrinking bias using
 //! `p ← d ∘ Π_k (Kᵀu_k)^{λ_k}`, `d ← sqrt(d ∘ p / (K d))`.
 //!
 //! **Plain IBP: stabilised kernel scaling.** As in [`crate::sinkhorn`]

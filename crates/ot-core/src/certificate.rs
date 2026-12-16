@@ -49,6 +49,7 @@
 //! accepts at the default `tol`; the returned cost is optimal for the plan's
 //! own marginals, up to the bound above.
 
+use crate::emd::{exponent, scale as units, scale2};
 use crate::spell;
 use crate::util::check_balanced;
 
@@ -122,6 +123,8 @@ pub enum Violation {
     },
     /// `plan`, `u` or `v` (named) holds a non-finite entry.
     NotFinite(&'static str),
+    /// A sum needed to check the claim is outside the floating-point range.
+    Arithmetic,
     /// The reported cost is not finite.
     CostNotFinite(f64),
     /// `|r_i − a_i| ≥ tol · Σa` (or `NaN`).
@@ -259,6 +262,7 @@ impl Violation {
                 got,
             } => format!("{what}: expected length {expected}, got {got}"),
             Violation::NotFinite(what) => format!("{what} contains a non-finite entry"),
+            Violation::Arithmetic => units::RANGE.to_string(),
             Violation::CostNotFinite(c) => {
                 format!("reported cost {} is not finite", sp.number(*c))
             }
@@ -438,6 +442,17 @@ fn violation(
             });
         }
     }
+    // Work in common cost and mass units. Include both potentials in
+    // the range check, since claims can come from outside the solver.
+    let values = cost.iter().chain(r.u).chain(r.v).copied();
+    let max = values.clone().fold(0.0_f64, |a, x| a.max(x.abs()));
+    // Large opposite potentials can cancel down to an ordinary cost.
+    // Leave space below that cost for the tolerance and weighted errors.
+    // Two factors below 2^451 leave over 120 bits for accumulation.
+    let k = units::shift(max, values);
+    let k = if k > 0 { k.min(exponent(max) - 450) } else { k };
+    let mk = units::mass_shift(mass);
+    let restore = |x| scale2(x, k + mk);
     let (mut primal, mut s, mut g, mut viol) = (0.0, 0.0, 0.0, 0.0);
     let (mut worst, mut at, mut at_rc) = (0.0, (0, 0), 0.0);
     for i in 0..n {
@@ -446,14 +461,18 @@ fn violation(
             if !(p >= 0.0) {
                 return Some(Violation::NegativeEntry { i, j });
             }
-            let rc = reduced_cost(c, r.u[i], r.v[j]);
+            let (p, c) = (scale2(p, -mk), scale2(c, -k));
+            let rc = reduced_cost(c, scale2(r.u[i], -k), scale2(r.v[j], -k));
             primal += p * c;
             s += p * c.abs();
             g += p * rc.abs();
             // rows[i] and cols[j] are finite here (within tol · Σa of a
             // finite target), so f64::min and Math.min agree up to the sign of a
             // zero, which only `w > 0` reads
-            let w = rows[i].min(cols[j]) * (-rc - tol * c.abs());
+            let w = scale2(rows[i].min(cols[j]), -mk) * (-rc - tol * c.abs());
+            if !rc.is_finite() || !w.is_finite() {
+                return Some(Violation::Arithmetic);
+            }
             if w > 0.0 {
                 viol += w;
                 if w > worst {
@@ -462,19 +481,24 @@ fn violation(
             }
         }
     }
-    if !((primal - r.cost).abs() <= tol * s) {
+    let bound = tol * s;
+    if ![primal, s, g + viol, bound].iter().all(|x| x.is_finite()) {
+        return Some(Violation::Arithmetic);
+    }
+    let reported = scale2(r.cost, -k - mk);
+    if (primal - reported).abs() > bound || (bound == 0.0 && reported == 0.0 && r.cost != 0.0) {
         return Some(Violation::CostMismatch {
             reported: r.cost,
-            primal,
+            primal: restore(primal),
         });
     }
-    if !(g + viol <= tol * s) {
-        let bound = tol * s;
+    if g + viol > bound {
+        let (g, viol, bound) = (restore(g), restore(viol), restore(bound));
         return Some(if viol > g {
             Violation::DualInfeasible {
                 i: at.0,
                 j: at.1,
-                reduced: at_rc,
+                reduced: scale2(at_rc, k),
                 slackness: g,
                 violations: viol,
                 bound,
@@ -778,5 +802,46 @@ mod tests {
             "row marginal 0: 1 vs 1"
         );
         assert_eq!(check(&[1.0], &[1.0], &[2.0], Claim::from(&r), 1e-300), "");
+    }
+}
+
+#[cfg(test)]
+mod range_tests {
+    use super::*;
+
+    #[test]
+    fn scaling_cannot_round_a_false_cost_to_zero() {
+        let a = [0.5, 0.5];
+        let c = [0.0, 1e308, 1e308, 0.0];
+        let r = Claim {
+            plan: &[0.5, 0.0, 0.0, 0.5],
+            cost: f64::from_bits(1),
+            u: &[0.0; 2],
+            v: &[0.0; 2],
+        };
+        assert_eq!(
+            verify(&a, &a, &c, r, 1e-9),
+            Err(Rejection::Violation(Violation::CostMismatch {
+                reported: r.cost,
+                primal: 0.0
+            }))
+        );
+    }
+
+    #[test]
+    fn nonfinite_certificate_arithmetic_cannot_pass() {
+        let a = [1.0, 1.0];
+        let c = [f64::MAX, f64::from_bits(1), 0.0, f64::MAX];
+        let claim = Claim {
+            plan: &[1.0, 0.0, 0.0, 1.0],
+            cost: 0.0,
+            u: &[0.0; 2],
+            v: &[0.0; 2],
+        };
+        for u in [&[0.0; 2], &[-f64::MAX; 2], &[f64::MAX / 2.0; 2]] {
+            let err = verify(&a, &a, &c, Claim { u, ..claim }, 1e-9).unwrap_err();
+            assert_eq!(err, Rejection::Violation(Violation::Arithmetic));
+            assert_eq!(err.to_string(), units::RANGE.to_string());
+        }
     }
 }

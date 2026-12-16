@@ -76,3 +76,18 @@ test("emd takes plain arrays; arguments out of range are RangeErrors, the pivot 
   // the scratch still works after errors
   assert.ok(Math.abs(api.emd([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 1]).cost - 1.1) < 1e-12);
 });
+
+test("emd certifies extreme costs on both paths and reports overflow", () => {
+  for (const s of [8e307, 1e308, 1.7e308, 1e-308]) {
+    for (const w of [0.25, 0.5]) {
+      const a = [w, 1 - w], b = [1 - w, w], c = [s, s, s / 2, s];
+      const r = api.emd(a, b, c, { maxPivots: 1 });
+      assert.deepEqual([...r.plan], [0, w, 1 - w, 0]);
+      assert.ok(Math.abs(r.cost / s - (1 + w) / 2) < 1e-14);
+      assert.equal(api.emdVerify(a, b, c, r).ok, true);
+    }
+  }
+  assert.throws(() => api.emd([2], [2], [1e308]), {
+    name: "RangeError", message: "exact transport exceeds floating-point range. Rescale the costs or weights.",
+  });
+});

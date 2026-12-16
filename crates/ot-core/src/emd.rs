@@ -33,10 +33,10 @@
 //! the integer masses, the cycle sums that certify pivots, the double-double
 //! potentials, the full pass and the diagonal matching are not from LEMON. The file has no external dependencies.
 //!
-//! No constant in the solver has the dimension of a cost: costs are only
+//! Pivot decisions use relative error bounds. Costs are only
 //! compared with costs, sums of costs and their own rounding, so multiplying
 //! every cost by `k` changes nothing but the rounding of `kC` (see the last
-//! paragraph of **Certified pivots**).
+//! paragraph of **Reduced-cost checks**).
 //!
 //! **Integer masses.** If every mass is a whole multiple `k·w` of the
 //! smallest positive mass `w` (as computed in floating point) and the two
@@ -70,7 +70,7 @@
 //! block's best so far. Tree arcs and arcs never priced read `+∞` from a
 //! pricing copy of the costs.
 //!
-//! **Certified pivots.** The potentials `π` are updated incrementally and
+//! **Reduced-cost checks.** The potentials `π` are updated incrementally and
 //! only guide the search. A candidate enters only if its reduced cost, summed
 //! over its cycle in the tree (the arc's cost, then the costs on the two tree
 //! paths to their meeting point, accumulated with error-free sums), is
@@ -90,7 +90,9 @@
 //! `C + (π_i − π_j) + (lo_i − lo_j)`, where close high parts cancel exactly.
 //! When the solve ends, no arc's exact reduced cost is below `−L² 2⁻¹⁰⁵`
 //! times the absolute costs on its cycle: the plan is optimal for the given
-//! costs to that precision, at every scale. Scaling the costs by `k` (all of `kC`
+//! costs to that precision. Extreme costs are scaled by powers of two.
+//! If a priced sum, a cycle check or a returned value exceeds the floating-point
+//! range, the solver returns [`OtError::Unrepresentable`]. Scaling the costs by `k` (all of `kC`
 //! normal) keeps the plan when it is the unique optimum; where `C` has
 //! several optimal plans, the rounding of `kC` can make one of them strictly
 //! better, and that one is returned.
@@ -124,12 +126,15 @@ use crate::util::{check_balanced, check_cost, check_weights};
 use crate::OtError;
 
 mod assignment;
+pub(crate) mod scale;
+use scale::finite;
 
 /// Options for the exact solver.
 #[derive(Clone, Debug, Default)]
 pub struct EmdOptions {
-    /// Maximum number of simplex pivots (0 = automatic: `100 · (n+m) · max(n,m)`),
-    /// a guard against a defect: reaching it returns `OtError::IterationLimit`.
+    /// Maximum number of simplex pivots. The default `0` selects
+    /// `max(1000, 100 · (n + m) · max(n, m))`. Needing more pivots
+    /// returns [`OtError::IterationLimit`].
     pub max_pivots: usize,
 }
 
@@ -234,6 +239,7 @@ pub fn emd_sparse(
 #[derive(Clone, Debug, Default)]
 pub struct EmdSolver {
     work: assignment::Work,
+    scaled: Vec<f64>,
     out: EmdSparse,
 }
 
@@ -242,6 +248,7 @@ impl EmdSolver {
     pub const fn new() -> Self {
         Self {
             work: assignment::Work::new(),
+            scaled: Vec::new(),
             out: EmdSparse {
                 support: Vec::new(),
                 mass: Vec::new(),
@@ -268,17 +275,31 @@ impl EmdSolver {
         check_balanced(sa, sb)?;
         let scale = sa / sb;
         let w = a[0];
-        // the assignment path checks that the costs are finite in its first pass
-        if n == m
-            && n <= ASSIGNMENT_MAX
-            && cost.len() == n * m
+        // Keep the dense scratch only for repeated small assignments.
+        let mut scratch = Vec::new();
+        let assignment = n == m && n <= ASSIGNMENT_MAX && cost.len() == n * m;
+        let (cost, k) = scale::costs(
+            cost,
+            if assignment {
+                &mut self.scaled
+            } else {
+                &mut scratch
+            },
+        );
+        // In a matrix spanning almost the entire exponent range, a smaller
+        // shift may have been necessary. Keep Dijkstra's prices in range.
+        if assignment
+            && !cost
+                .iter()
+                .any(|x| x.is_finite() && x.abs() >= 2f64.powi(900))
             && w > 0.0
             && equal_a
             && equal_b
             && b[0] * scale == w
         {
-            match self.work.solve(n, cost, w, &mut self.out) {
+            match self.work.solve_with::<false>(n, cost, w, k, &mut self.out) {
                 assignment::Outcome::Solved => return Ok(&self.out),
+                assignment::Outcome::OutOfRange => return Err(scale::RANGE),
                 assignment::Outcome::NonFinite => return Err(OtError::InvalidCost),
                 assignment::Outcome::Declined => {}
             }
@@ -286,9 +307,9 @@ impl EmdSolver {
         check_cost(cost, n, m)?;
         let b_scaled: Vec<f64> = memory_phase::capacity_collect!(b.iter().map(|&x| x * scale));
         let mut ns = NetworkSimplex::new(n, m, cost, opts);
-        ns.init(a, &b_scaled);
+        ns.init(a, &b_scaled)?;
         ns.solve()?;
-        self.out = ns.extract();
+        self.out = ns.extract(k)?;
         Ok(&self.out)
     }
 }
@@ -330,18 +351,20 @@ pub(crate) fn diagonal_matching(
     a[n] = m as f64;
     let mut b = memory_phase::capacity_repeat!(1.0, cols, (cols) as u64);
     b[m] = n as f64;
+    let mut scratch = Vec::new();
+    let (cost, k) = scale::costs(cost, &mut scratch);
     let mut ns = NetworkSimplex::new(rows, cols, cost, opts);
     for i in 0..n {
         let ci = cost[i * cols + m];
         for j in 0..m {
-            if cost[i * cols + j] >= ci + cost[n * cols + j] {
+            if cost[i * cols + j] >= finite(ci + cost[n * cols + j])? {
                 ns.price[i * cols + j] = f64::INFINITY;
             }
         }
     }
-    ns.init_diagonal(&a, &b);
+    ns.init_diagonal(&a, &b)?;
     ns.solve()?;
-    Ok(ns.extract())
+    ns.extract(k)
 }
 
 /// The initial forest has fewer than n + m edges. Prepend the two
@@ -483,7 +506,7 @@ impl<'a> NetworkSimplex<'a> {
     }
 
     /// Integer masses (see the module notes), the greedy forest and its tree.
-    fn init(&mut self, a: &[f64], b: &[f64]) {
+    fn init(&mut self, a: &[f64], b: &[f64]) -> Result<(), OtError> {
         let (n, m) = (self.n, self.m);
         let (qa, mut qb) = self.masses(a, b);
         // Greedy allocation: each row to its cheapest columns with demand left.
@@ -505,11 +528,11 @@ impl<'a> NetworkSimplex<'a> {
                 }
             }
         }
-        self.build_tree(&adj);
+        self.build_tree(&adj)
     }
 
     /// The diagram start: every point to the other side's diagonal.
-    fn init_diagonal(&mut self, a: &[f64], b: &[f64]) {
+    fn init_diagonal(&mut self, a: &[f64], b: &[f64]) -> Result<(), OtError> {
         let (n, m) = (self.n, self.m);
         let (qa, qb) = self.masses(a, b);
         let mut adj = Forest::new(self.node_num);
@@ -523,7 +546,7 @@ impl<'a> NetworkSimplex<'a> {
         for j in 0..m - 1 {
             put(n - 1, j, qb[j]);
         }
-        self.build_tree(&adj);
+        self.build_tree(&adj)
     }
 
     /// Integer masses; rows and columns without mass are never priced.
@@ -551,7 +574,7 @@ impl<'a> NetworkSimplex<'a> {
     /// The tree of the greedy forest: each tree (in order of its first node)
     /// hangs from the root by its first node's artificial arc; preorder by
     /// depth-first search, then `succ_num`, `last_succ` and the potentials.
-    fn build_tree(&mut self, adj: &Forest) {
+    fn build_tree(&mut self, adj: &Forest) -> Result<(), OtError> {
         let (n, m, root) = (self.n, self.m, self.root);
         let mut seen = memory_phase::capacity_repeat!(false, self.node_num, (self.node_num) as u64);
         let mut order =
@@ -606,7 +629,8 @@ impl<'a> NetworkSimplex<'a> {
         }
         self.parent[root] = NONE;
         self.pred[root] = NONE;
-        self.refresh_potentials();
+        self.refresh_potentials()?;
+        Ok(())
     }
 
     fn set_tree_arc(&mut self, u: usize, parent: usize, e: usize, dir: i8) {
@@ -625,7 +649,7 @@ impl<'a> NetworkSimplex<'a> {
     /// (high plus low part) from the exact sum over its tree path: each step
     /// adds at most `2⁻¹⁰⁵ (|π_parent| + |π_u|)`.
     /// The second result records whether every path sum was exact.
-    fn refresh_potentials(&mut self) -> (f64, bool) {
+    fn refresh_potentials(&mut self) -> Result<(f64, bool), OtError> {
         let mut exact = true;
         let root = self.root;
         self.pi[root] = 0.0;
@@ -640,14 +664,13 @@ impl<'a> NetworkSimplex<'a> {
             let x = -(self.pred_dir[u] as f64) * self.arc_cost(self.pred[u]);
             let (s, t) = two_sum(self.pi[p], x);
             let (hi, lo) = two_sum(s, self.pi_lo[p] + t);
-            self.pi[u] = hi;
-            self.pi_lo[u] = lo;
+            (self.pi[u], self.pi_lo[u]) = finite_parts(hi, lo)?;
             exact &= t == 0.0;
-            err[u] = err[p] + EPS2 * (self.pi[p].abs() + hi.abs());
+            err[u] = finite(err[p] + EPS2 * (self.pi[p].abs() + hi.abs()))?;
             bound = bound.max(err[u]);
             u = self.thread[u];
         }
-        (bound, exact)
+        Ok((bound, exact))
     }
 
     #[inline]
@@ -677,13 +700,13 @@ impl<'a> NetworkSimplex<'a> {
         }
     }
 
-    /// Solve: block-search passes with certified pivots; when a pass finds no
+    /// Solve: block search with a sign check before each pivot; when a pass finds no
     /// candidate, a full pass with fresh potentials; stop when that pivots on
     /// nothing.
     fn solve(&mut self) -> Result<(), OtError> {
         loop {
-            while self.find_entering_arc() {
-                if self.certify() {
+            while self.find_entering_arc()? {
+                if self.certify()? {
                     self.pivot()?;
                 } else {
                     self.price[self.in_arc] = f64::INFINITY;
@@ -700,7 +723,7 @@ impl<'a> NetworkSimplex<'a> {
     /// `next_arc`, attaining the most negative reduced cost of the first block
     /// that holds a negative one (with double-double potentials in accurate
     /// mode).
-    fn find_entering_arc(&mut self) -> bool {
+    fn find_entering_arc(&mut self) -> Result<bool, OtError> {
         let m = self.m;
         let n = self.n;
         let total = self.arc_num;
@@ -752,11 +775,12 @@ impl<'a> NetworkSimplex<'a> {
             }
         }
         if found == NONE {
-            return false;
+            return Ok(false);
         }
+        finite(min)?;
         self.in_arc = found;
         self.next_arc = e;
-        true
+        Ok(true)
     }
 
     /// Sum the entering arc's reduced cost over its cycle: its cost, then
@@ -765,7 +789,7 @@ impl<'a> NetworkSimplex<'a> {
     /// with error-free sums (`hi + lo`). With `L` terms, the computed sum is
     /// within `2⁻⁵³ |sum| + L² 2⁻¹⁰⁶ Σ|C|` of the exact one, so it is
     /// certainly negative when below `−L² 2⁻¹⁰⁵ Σ|C|`; that is the test.
-    fn certify(&mut self) -> bool {
+    fn certify(&mut self) -> Result<bool, OtError> {
         let e = self.in_arc;
         let mut u = self.arc_source(e);
         let mut v = self.arc_target(e);
@@ -790,7 +814,7 @@ impl<'a> NetworkSimplex<'a> {
             }
         }
         self.join = u;
-        hi + lo < -(len * len * EPS2) * abs
+        Ok(finite(hi + lo)? < -finite((len * len * EPS2) * abs)?)
     }
 
     /// The final check: arcs set aside are priced again, the potentials are
@@ -804,11 +828,11 @@ impl<'a> NetworkSimplex<'a> {
             self.price[e] = self.cost[e];
         }
         self.set_aside.clear();
-        let (bound, exact) = self.refresh_potentials();
+        let (bound, exact) = self.refresh_potentials()?;
         let slack = 2.0 * bound;
         let (n, m) = (self.n, self.m);
         let rel = 1.0 / (1u64 << 51) as f64;
-        // Until the first certified pivot the tree is unchanged. Check
+        // Until the first pivot the tree is unchanged. Check
         // candidates as we find them. After that point, keep the original
         // scan order and snapshot of candidates for the remaining pivots.
         let mut cands = Vec::new();
@@ -816,7 +840,12 @@ impl<'a> NetworkSimplex<'a> {
             let pi_i = self.pi[i];
             for j in 0..m {
                 let (c, pj) = (self.price[i * m + j], self.pi[n + j]);
-                if c + pi_i - pj < rel * (c.abs() + pi_i.abs() + pj.abs()) + slack {
+                if c == f64::INFINITY {
+                    continue;
+                }
+                let rc = finite(c + pi_i - pj)?;
+                let bound = finite(rel * (c.abs() + pi_i.abs() + pj.abs()) + slack)?;
+                if rc < bound {
                     let e = i * m + j;
                     if cands.is_empty() {
                         // With exact path sums, a zero reduced cost can
@@ -825,7 +854,7 @@ impl<'a> NetworkSimplex<'a> {
                             continue;
                         }
                         self.in_arc = e;
-                        if !self.certify() {
+                        if !self.certify()? {
                             continue;
                         }
                     }
@@ -836,7 +865,7 @@ impl<'a> NetworkSimplex<'a> {
         let mut pivoted = false;
         for e in cands {
             self.in_arc = e;
-            if !pivoted || (self.price[e] < f64::INFINITY && self.certify()) {
+            if !pivoted || (self.price[e] < f64::INFINITY && self.certify()?) {
                 self.accurate = true;
                 self.pivot()?;
                 pivoted = true;
@@ -1084,7 +1113,7 @@ impl<'a> NetworkSimplex<'a> {
     /// reduced cost: for arc `s → t`, `C + π_s − π_t = 0`. Incremental, so
     /// it drifts; the potentials only guide the search, and
     /// [`Self::refresh_potentials`] recomputes them for the full pass.
-    fn update_potential(&mut self) {
+    fn update_potential(&mut self) -> Result<(), OtError> {
         let u_in = self.u_in;
         let v_in = self.v_in;
         let c = (self.pred_dir[u_in] as f64) * self.arc_cost(self.in_arc);
@@ -1097,16 +1126,18 @@ impl<'a> NetworkSimplex<'a> {
             let (sh, sl) = two_sum(s, t + t2 + (self.pi_lo[v_in] - self.pi_lo[u_in]));
             while u != end {
                 let (h, l) = two_sum(self.pi[u], sh);
-                (self.pi[u], self.pi_lo[u]) = two_sum(h, l + self.pi_lo[u] + sl);
+                let (hi, lo) = two_sum(h, l + self.pi_lo[u] + sl);
+                (self.pi[u], self.pi_lo[u]) = finite_parts(hi, lo)?;
                 u = self.thread[u];
             }
         } else {
             let sigma = self.pi[v_in] - self.pi[u_in] - c;
             while u != end {
-                self.pi[u] += sigma;
+                self.pi[u] = finite(self.pi[u] + sigma)?;
                 u = self.thread[u];
             }
         }
+        Ok(())
     }
 
     /// One pivot on `self.in_arc`, whose cycle [`Self::certify`] has summed
@@ -1120,7 +1151,7 @@ impl<'a> NetworkSimplex<'a> {
         self.change_flow();
         self.exchange_arcs();
         self.update_tree_structure();
-        self.update_potential();
+        self.update_potential()?;
         #[cfg(test)]
         self.check_invariants();
         Ok(())
@@ -1193,8 +1224,8 @@ impl<'a> NetworkSimplex<'a> {
     /// The plan (flows in units of [`Unit`]), its cost and fresh potentials
     /// as duals; massless columns, then massless rows, get the largest
     /// potentials their dual constraints allow.
-    fn extract(&mut self) -> EmdSparse {
-        self.refresh_potentials();
+    fn extract(&self, shift: i32) -> Result<EmdSparse, OtError> {
+        // The terminating full pass already refreshed every potential.
         let (n, m, cost) = (self.n, self.m, self.cost);
         // arcs off the tree are at their lower bound 0: the flow is on tree arcs
         let mut support: Vec<usize> = memory_phase::capacity_collect!(
@@ -1206,10 +1237,6 @@ impl<'a> NetworkSimplex<'a> {
         for u in &mut support {
             *u = self.pred[*u];
         }
-        let total = support
-            .iter()
-            .zip(&mass)
-            .fold(0.0, |t, (&e, &p)| t + p * cost[e]);
         // Duals: reduced cost C_ij + π_i − π_j ≥ 0 ⇒ u_i = −π_i, v_j = π_j.
         let mut u: Vec<f64> = memory_phase::capacity_collect!((0..n).map(|i| -self.pi[i]));
         let mut v: Vec<f64> = memory_phase::capacity_collect!((0..m).map(|j| self.pi[n + j]));
@@ -1217,22 +1244,31 @@ impl<'a> NetworkSimplex<'a> {
             v[j] = (0..n)
                 .filter(|&i| self.active[i])
                 .map(|i| cost[i * m + j] - u[i])
-                .fold(f64::INFINITY, f64::min);
+                .try_fold(f64::INFINITY, |best, x| finite(x).map(|x| best.min(x)))?;
         }
         for i in (0..n).filter(|&i| !self.active[i]) {
             u[i] = (0..m)
                 .map(|j| cost[i * m + j] - v[j])
-                .fold(f64::INFINITY, f64::min);
+                .try_fold(f64::INFINITY, |best, x| finite(x).map(|x| best.min(x)))?;
         }
-        EmdSparse {
+        let mut out = EmdSparse {
             support,
             mass,
-            cost: total,
+            cost: 0.0,
             u,
             v,
             pivots: self.pivots,
-        }
+        };
+        scale::finish(&mut out, cost, shift)?;
+        Ok(out)
     }
+}
+
+#[inline]
+fn finite_parts(hi: f64, lo: f64) -> Result<(f64, f64), OtError> {
+    (hi.is_finite() && lo.is_finite())
+        .then_some((hi, lo))
+        .ok_or(scale::RANGE)
 }
 
 // AArch64 has a vector minimum that ignores a single NaN, just as
@@ -1249,6 +1285,17 @@ fn lane_min(best: f64, value: f64) -> f64 {
     }
 }
 
+/// Masked arcs carry +∞. Make any non-finite value on a priced arc win
+/// the minimum, so the block search reports it before selecting a pivot.
+#[inline]
+fn priced(c: f64, value: f64) -> f64 {
+    if (c != f64::INFINITY) & !value.is_finite() {
+        f64::NEG_INFINITY
+    } else {
+        value
+    }
+}
+
 /// `min_k price_k + pi_i − pit_k` over a row segment, sixteen lanes, branch-free
 /// (`price` is `+∞` on tree arcs, so they never win).
 #[inline]
@@ -1259,7 +1306,7 @@ fn segment_min(price: &[f64], pi_i: f64, pit: &[f64]) -> f64 {
     let mut pc = pit.chunks_exact(16);
     for (c, p) in (&mut cc).zip(&mut pc) {
         for l in 0..16 {
-            let v = c[l] + pi_i - p[l];
+            let v = priced(c[l], c[l] + pi_i - p[l]);
             mn[l] = lane_min(mn[l], v);
         }
     }
@@ -1273,7 +1320,7 @@ fn segment_min(price: &[f64], pi_i: f64, pit: &[f64]) -> f64 {
     let hi = if mn[3] < mn[2] { mn[3] } else { mn[2] };
     let mut out = if hi < lo { hi } else { lo };
     for (&c, &p) in cc.remainder().iter().zip(pc.remainder()) {
-        let v = c + pi_i - p;
+        let v = priced(c, c + pi_i - p);
         if v < out {
             out = v;
         }
@@ -1347,7 +1394,7 @@ fn segment_min_dd(price: &[f64], pi_i: f64, lo_i: f64, pit: &[f64], plo: &[f64])
     let mut lc = plo.chunks_exact(16);
     for ((c, p), l) in (&mut cc).zip(&mut pc).zip(&mut lc) {
         for k in 0..16 {
-            let v = c[k] + (pi_i - p[k]) + (lo_i - l[k]);
+            let v = priced(c[k], c[k] + (pi_i - p[k]) + (lo_i - l[k]));
             mn[k] = lane_min(mn[k], v);
         }
     }
@@ -1366,7 +1413,7 @@ fn segment_min_dd(price: &[f64], pi_i: f64, lo_i: f64, pit: &[f64], plo: &[f64])
         .zip(pc.remainder())
         .zip(lc.remainder())
     {
-        let v = c + (pi_i - p) + (lo_i - l);
+        let v = priced(c, c + (pi_i - p) + (lo_i - l));
         if v < out {
             out = v;
         }
@@ -1431,7 +1478,7 @@ fn down(x: f64) -> f64 {
 }
 
 /// `⌊log₂ x⌋` for a positive finite `x` (subnormals included).
-fn exponent(x: f64) -> i32 {
+pub(crate) fn exponent(x: f64) -> i32 {
     let bits = x.to_bits();
     let e = ((bits >> 52) & 0x7ff) as i32;
     if e == 0 {
@@ -1442,7 +1489,10 @@ fn exponent(x: f64) -> i32 {
 }
 
 /// `x · 2^k`, exact while the result is normal, for any `k` the masses need.
-fn scale2(mut x: f64, mut k: i32) -> f64 {
+pub(crate) fn scale2(mut x: f64, mut k: i32) -> f64 {
+    if k == 0 {
+        return x;
+    }
     while k > 1000 {
         x *= 2f64.powi(1000);
         k -= 1000;
@@ -1507,7 +1557,7 @@ mod tests {
                     .map(|e| ((e * (e + seed) + 3 * seed) % 13) as f64 - 6.)
                     .collect();
                 let mut ns = NetworkSimplex::new(n, m, &costs, &EmdOptions::default());
-                ns.init(&a, &b);
+                ns.init(&a, &b).unwrap();
                 let check = |ns: &NetworkSimplex<'_>| {
                     assert_eq!(ns.flow.len(), n + m);
                     let mut rows = vec![0.; n];
@@ -1526,14 +1576,14 @@ mod tests {
                     assert_eq!(cols, b);
                 };
                 check(&ns);
-                while ns.find_entering_arc() {
-                    assert!(ns.certify());
+                while ns.find_entering_arc().unwrap() {
+                    assert!(ns.certify().unwrap());
                     ns.pivot().unwrap();
                     check(&ns);
                 }
                 ns.solve().unwrap();
                 check(&ns);
-                let r = EmdResult::from(ns.extract());
+                let r = EmdResult::from(ns.extract(0).unwrap());
                 certify(&a, &b, &costs, &r, 1e-12);
             }
         }
@@ -1843,11 +1893,11 @@ mod tests {
         let a = [0.5, 0.5];
         let c = [1.0, 2.0, 1.0, 100.0];
         let mut ns = NetworkSimplex::new(2, 2, &c, &EmdOptions::default());
-        ns.init(&a, &a);
+        ns.init(&a, &a).unwrap();
         ns.pi[2] = -1e9;
         ns.pi[3] = -1e9;
         ns.solve().unwrap();
-        let r = EmdResult::from(ns.extract());
+        let r = EmdResult::from(ns.extract(0).unwrap());
         assert_eq!((r.cost, r.pivots), (1.5, 2));
         certify(&a, &a, &c, &r, 1e-12);
         // Improvements that are not: arcs that only look improving fail their
@@ -1855,7 +1905,7 @@ mod tests {
         ns.pi[2] = 1e9;
         ns.pi[3] = 1e9;
         ns.solve().unwrap();
-        assert_eq!((ns.extract().cost, ns.pivots), (1.5, 2));
+        assert_eq!((ns.extract(0).unwrap().cost, ns.pivots), (1.5, 2));
     }
 
     #[test]
@@ -2200,5 +2250,137 @@ mod tests {
         assert!(verify(&a, &b, &c, &fake, 1e-12)
             .unwrap_err()
             .contains("negative"));
+    }
+}
+
+#[cfg(test)]
+mod range_tests {
+    use super::*;
+
+    #[test]
+    fn only_masked_arcs_may_price_at_infinity() {
+        let a = [0.25, 0.75];
+        let b = [0.75, 0.25];
+        let c = [1.0, f64::MAX, 0.5, 1.0];
+        let mut ns = NetworkSimplex::new(2, 2, &c, &EmdOptions::default());
+        ns.init(&a, &b).unwrap();
+        ns.pi[0] = f64::MAX;
+        assert_eq!(ns.find_entering_arc(), Err(scale::RANGE));
+        assert_eq!(ns.solve(), Err(scale::RANGE));
+        ns.accurate = true;
+        assert_eq!(ns.find_entering_arc(), Err(scale::RANGE));
+        ns.price[1] = f64::NAN;
+        assert_eq!(ns.full_pass(), Err(scale::RANGE));
+        ns.in_arc = 1;
+        let bad = [1e308, 1e308, -1e308, 1e308];
+        ns.cost = &bad;
+        assert_eq!(ns.certify(), Err(scale::RANGE));
+        assert_eq!(ns.refresh_potentials(), Err(scale::RANGE));
+    }
+
+    #[test]
+    fn reject_overflow_during_tree_construction_and_extraction() {
+        let opts = EmdOptions::default();
+        let tiny = f64::from_bits(1);
+        // A subnormal on the unused arc prevents any lossless downshift.
+        let a = [0.25, 0.75];
+        let b = [0.75, 0.25];
+        let c = [-1e308, tiny, 1e308, 0.0];
+        assert_eq!(emd(&a, &b, &c, &opts).unwrap_err(), scale::RANGE);
+        let c = [tiny, 1e308, 1e308, 0.0];
+        assert_eq!(
+            diagonal_matching(1, 1, &c, &opts).unwrap_err(),
+            scale::RANGE
+        );
+        // The path between two points on the same side also needs a
+        // representable difference, even when the pruning sums are finite.
+        let c = [tiny, 1e308, tiny, -1e308, 0.0, 0.0];
+        assert_eq!(
+            diagonal_matching(2, 1, &c, &opts).unwrap_err(),
+            scale::RANGE
+        );
+
+        // Neither an empty column nor an empty row may hide a nonfinite
+        // dual candidate behind a smaller finite value.
+        let c = [8.5e307, tiny, 0.0, 1e308];
+        let mut ns = NetworkSimplex::new(2, 2, &c, &opts);
+        ns.init(&a, &[1.0, 0.0]).unwrap();
+        assert_eq!(ns.extract(0).unwrap_err(), scale::RANGE);
+        let c = [-1e308, tiny, 1e308, 0.0];
+        let mut ns = NetworkSimplex::new(2, 2, &c, &opts);
+        ns.init(&[1.0, 0.0], &b).unwrap();
+        assert_eq!(ns.extract(0).unwrap_err(), scale::RANGE);
+    }
+
+    #[test]
+    fn reject_overflow_in_bounds_and_cycle_sums() {
+        let opts = EmdOptions::default();
+        let a = [0.25, 0.75];
+        let b = [0.75, 0.25];
+        // A finite negative reduced cost but an overflowing sum of
+        // absolute costs in its certificate, in either search pass.
+        let c = [5e307, 6e307, 5e307, 7e307];
+        let mut ns = NetworkSimplex::new(2, 2, &c, &opts);
+        ns.init(&a, &b).unwrap();
+        assert_eq!(ns.solve(), Err(scale::RANGE));
+        assert_eq!(ns.full_pass(), Err(scale::RANGE));
+        ns.price[1] = 1.2e308;
+        assert_eq!(ns.full_pass(), Err(scale::RANGE));
+        let bad = [9e307, 1.1e308, 0.0, 0.0];
+        ns.cost = &bad;
+        assert_eq!(ns.full_pass(), Err(scale::RANGE));
+
+        // After a certified first pivot, recompute the second cycle on
+        // the new tree. Its absolute sum exceeds the floating-point range.
+        let c = [4e307, 4e307, 6e307, 4e307, 5e307, 7e307];
+        let mut ns = NetworkSimplex::new(2, 3, &c, &opts);
+        ns.init(&[0.125, 0.875], &[0.5, 0.25, 0.25]).unwrap();
+        assert_eq!(ns.full_pass(), Err(scale::RANGE));
+        assert_eq!(ns.pivots, 1);
+    }
+
+    #[test]
+    fn reject_nonfinite_potential_updates_in_both_modes() {
+        let c = [0.5, 0.6, 0.5, 0.7];
+        for accurate in [false, true] {
+            let mut ns = NetworkSimplex::new(2, 2, &c, &EmdOptions::default());
+            ns.init(&[0.25, 0.75], &[0.75, 0.25]).unwrap();
+            ns.in_arc = 1;
+            assert!(ns.certify().unwrap());
+            // Exercise the update in isolation with opposite extreme
+            // potentials on the two ends of the entering arc.
+            ns.pi[0] = f64::MAX;
+            ns.pi[3] = -f64::MAX;
+            ns.accurate = accurate;
+            assert_eq!(ns.pivot(), Err(scale::RANGE));
+        }
+    }
+
+    #[test]
+    fn extreme_diagonal_and_unpriced_pairs() {
+        let inf = f64::INFINITY;
+        let c = [1e308, 1.2e308, 1.2e308, 0.0];
+        let r = diagonal_matching(1, 1, &c, &EmdOptions::default()).unwrap();
+        assert_eq!((r.support, r.cost), (vec![0, 3], 1e308));
+        let c = [inf, 5e307, 5e307, 0.0];
+        let r = diagonal_matching(1, 1, &c, &EmdOptions::default()).unwrap();
+        assert_eq!((r.support, r.cost), (vec![1, 2], 1e308));
+    }
+
+    #[test]
+    fn mass_and_cost_use_independent_units() {
+        for (w, c) in [(1e308, 1e-308), (1e-308, 1e308)] {
+            let r = emd(&[w], &[w], &[c], &EmdOptions::default()).unwrap();
+            assert_eq!(r.cost, w * c);
+            crate::certificate::verify(&[w], &[w], &[c], &r, 1e-9).unwrap();
+        }
+        let tiny = f64::from_bits(1);
+        assert_eq!(
+            emd(&[0.25], &[0.25], &[tiny], &EmdOptions::default()).unwrap_err(),
+            scale::RANGE
+        );
+        let opts = EmdOptions::default();
+        let r = emd(&[0.5, 0.5], &[1.0], &[-1e308, 1e308], &opts);
+        assert_eq!(r.unwrap_err(), scale::RANGE);
     }
 }

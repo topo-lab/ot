@@ -1,10 +1,9 @@
 //! Entropic Gromov–Wasserstein (experimental).
 //!
-//! `GW² = min_{P ∈ Π(p,q)} Σ_{ijkl} (D_ik − D'_jl)² P_ij P_kl` (Mémoli 2011,
-//! FoCM 11). Solved by the projected-gradient scheme of Peyré, Cuturi, Solomon
-//! 2016 (*Gromov-Wasserstein averaging of kernel and distance matrices*, ICML):
-//! with the square loss decomposition `L(a,b) = a² + b² − 2ab`, the gradient
-//! tensor is (their Prop. 1)
+//! The Gromov–Wasserstein discrepancy [30](https://topolab.ai/ot/docs/references/#peyré-cuturi-and-solomon-2016)
+//! is evaluated at the returned plan `P` as `Σ_{ijkl} (D_ik − D'_jl)² P_ij P_kl`.
+//! With the square loss decomposition `L(a,b) = a² + b² − 2ab`, the gradient
+//! tensor is
 //!
 //! ```text
 //! (L ⊗ P)_ij = [D² p]_i + [D'² q]_j − 2 [D P D'ᵀ]_ij
@@ -103,7 +102,8 @@ impl Default for GromovOptions {
 pub struct GromovResult {
     /// Coupling `P` (n×m).
     pub plan: Vec<f64>,
-    /// GW objective `Σ (D_ik − D'_jl)² P_ij P_kl` at the returned plan.
+    /// Gromov–Wasserstein discrepancy `Σ (D_ik − D'_jl)² P_ij P_kl` at
+    /// the returned entropic plan, without a square root or a factor of ½.
     pub gw_dist: f64,
     /// Outer iterations.
     pub iterations: usize,

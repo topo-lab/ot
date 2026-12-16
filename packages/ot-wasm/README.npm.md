@@ -67,7 +67,8 @@ Every computation runs in the Rust core (wasm) or, for `GpuSinkhorn` and
   `b = [1 + 5e−10]`, the column sum is 1, about 5e−10 below `b` and
   exactly equal to `b′`.
 - **Entropic optimal transport**: Sinkhorn on the CPU (`sinkhorn`,
-  `sinkhornPlan`, `sinkhornDivergence`) and on WebGPU (`GpuSinkhorn`).
+  `sinkhornPlan`) and on WebGPU (`GpuSinkhorn`). The CPU function
+  `sinkhornDivergence` returns half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018).
 - **Unbalanced transport**: KL-penalised marginals (`sinkhornUnbalanced`, and
   `GpuSinkhorn` with a finite `regM`).
 - **Barycenters**: fixed-support entropic barycenters by iterative Bregman

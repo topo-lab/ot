@@ -116,15 +116,17 @@ function disposeThis(this: { dispose(): void }): void {
 /** Options of {@link GpuMatmul.create}. */
 export interface GpuMatmulOptions {
   /**
-   * Products of at most this many floating-point operations (2·n·k·m) run in
-   * wasm instead of on the GPU. Default: the measured crossover, 2·200³.
-   * 0 sends every product to the GPU, `Infinity` every product to wasm.
+   * Applies to `multiply` and `chain` with host arrays. Calls with at most this
+   * many operations (2·n·k·m per product, summed for a chain) run in wasm.
+   * The default is the measured crossover, 2·200³. Zero sends every such call
+   * to the GPU and `Infinity` sends all of them to wasm. Host calls share
+   * buffers and run one at a time. `product` always runs on the GPU.
    */
   cpuMaxFlops?: number;
 }
 
 /**
- * f32 matrix products on WebGPU, with small products in wasm. Free its
+ * f32 matrix products on WebGPU, with small host-array products in wasm. Free its
  * buffers (and the device it created, if it created one) with
  * {@link GpuMatmul.dispose}, or declare it with `using`.
  */

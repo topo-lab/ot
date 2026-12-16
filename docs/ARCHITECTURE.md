@@ -11,15 +11,15 @@ ot-wasm/
 │   │   ├── src/relax.rs        # over-relaxed scaling steps: dual-ascent safeguard, adaptive ω (Young's relation)
 │   │   ├── src/fastmath.rs     # vectorisable exp, fixed-lane reductions (no algebraic_*, MSRV 1.86)
 │   │   ├── src/linalg.rs       # register-tiled matrix products, f64 and f32 (bit-identical to the naive loops); public matmul_f32 for GpuMatmul
-│   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots certified by exact cycle sums (the pivot's tree update derived from LEMON, see THIRD_PARTY_LICENSES.md); plans as non-zero entries (`emd_sparse`); `EmdSolver` keeps buffers between solves
-│   │   ├── src/emd/assignment.rs # square equal-mass problems (n ≤ 512) first: Jonker–Volgenant shortest augmenting paths (wasm SIMD kernels with scalar twins), kept only with an exact LP certificate (per-arc screen, exact signs)
+│   │   ├── src/emd.rs          # exact OT: primal network simplex from a greedy feasible forest, integer masses, block pivoting over vectorised row segments, pivots only when the cycle sum proves a negative reduced cost (the pivot's tree update derived from LEMON, see THIRD_PARTY_LICENSES.md); plans as non-zero entries (`emd_sparse`); `EmdSolver` keeps buffers between solves
+│   │   ├── src/emd/assignment.rs # square equal-mass problems (n ≤ 512) first: Jonker–Volgenant shortest augmenting paths (wasm SIMD kernels with scalar twins), kept only with an exact LP certificate (reduced-cost check on every arc, exact sign tests)
 │   │   ├── src/persistence.rs  # persistence diagrams: exact W_q (diagonal-augmented simplex; powers from musl_math::pow) and bottleneck (k-d tree matching)
 │   │   ├── src/one_d.rs        # 1-D closed form (quantile merge), sliced Wasserstein
 │   │   ├── src/unbalanced.rs   # KL-unbalanced Sinkhorn on the stabilised kernel
 │   │   ├── src/barycenter.rs   # fixed-support IBP barycenters on stabilised kernels (log-domain fallback), Janati debiasing
 │   │   ├── src/gromov.rs       # entropic Gromov–Wasserstein (experimental; f32 products early, then an f64 product updated by f32 products of the plan's change, f64 to close)
 │   │   ├── tests/oracle.rs     # POT / SciPy / GUDHI / Hera fixture comparisons
-│   │   ├── tests/*validation.rs, transport_regressions.rs # error paths, audit fixes, stopping certificates, initial plans
+│   │   ├── tests/*validation.rs, transport_regressions.rs # error paths, audit fixes, stopping criteria, initial plans
 │   │   └── benches/solvers.rs  # criterion
 │   ├── musl-math/              # musl's exp, log, pow, hypot in Rust, bit for bit (copy of @topolab/tda's rust/musl-math; UPSTREAM.json, scripts/sync-musl-math.mjs)
 │   ├── musl-math-oracle/       # musl's recorded results (5.2M random cases + edges), checked natively (tests/oracle.rs) and on wasm32 (ot-wasm/tests/musl_math.rs); not linked into the .wasm
@@ -105,12 +105,12 @@ ot-wasm/
   on user input: every solver validates and returns `OtError`, including
   non-finite controls (`reg`, `tol`, exponents), ε schedules over 1024
   levels and costs or kernels that overflow.
-- `converged` is reported only when the solver's stopping certificate holds:
+- `converged` is reported only when the solver's stopping criterion holds:
   balanced Sinkhorn's reported L1 marginal error at most `tol` (a cheap
   in-loop estimate only triggers that full check), the barycenter's
   histogram change and coupling residual, Gromov–Wasserstein's f64 step
-  with a converged inner solve and a feasible plan, all three solves of the
-  Sinkhorn divergence. `certificate::verify` (behind `emdVerify`)
+  with a converged inner solve and a feasible plan, all three solves for
+  `sinkhornDivergence` (half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018)). `certificate::verify` (behind `emdVerify`)
   fails closed: a non-finite input or tolerance is a violation or an error,
   never a pass.
 - Results are plain objects of typed arrays, numbers and booleans, with no
@@ -137,7 +137,12 @@ ot-wasm/
   and moves typed arrays (the WebGPU drivers also build pipelines and
   buffers). The old TypeScript code of both is kept as a test oracle in
   `packages/ot-wasm/test/oracles/`, outside the npm package.
-- The exact solver has no constant with the dimension of a cost: it starts
+- Assignment, network simplex and diagonal matching rescale extreme costs
+  by powers of two. The shift preserves every matrix entry, even when
+  costs span many orders of magnitude. The objective uses the plan's
+  nonzero entries and an independent scale for the weights. Non-finite
+  pricing, cycle sums or restored outputs return an error.
+- The exact solver starts
   from a feasible basis (no big-M), keeps integer flows, and takes a pivot
   only when the cycle's reduced cost, summed from the cycle's own costs with
   error-free sums, is certainly negative; termination follows from strongly

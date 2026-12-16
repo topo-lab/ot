@@ -82,9 +82,10 @@ export interface GpuSinkhornResult {
   /** Total mass of the plan. */
   mass: number;
   /**
-   * The residual of the last check. Balanced: ‖P1 − a‖₁ of the plan of the returned `g` and of `f` before its
-   * last row update, a plan whose column sums are `b` (up to f32 rounding); the returned `f` is that update, so
-   * the plan of the returned potentials has row sums `a` and column sums within `marginalError` of `b`.
+   * In balanced transport this is ‖P1 − a‖₁ for the returned `g` and `f` before its last row update.
+   * With `omega = 1`, that plan has columns `b`. The returned potentials give rows `a` and columns
+   * within `marginalError` of `b`, up to f32 rounding. With `omega > 1`, the last update is
+   * over-relaxed and neither marginal is guaranteed exact. Use `sinkhornPlan` to check both.
    * Unbalanced: max|Δf|/ε of that last row update. `Infinity` when no check ran.
    */
   marginalError: number;

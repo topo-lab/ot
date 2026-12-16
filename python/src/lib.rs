@@ -325,7 +325,7 @@ fn sinkhorn_plan<'py>(
     Ok(array(py, out))
 }
 
-/// Sinkhorn divergence: `(divergence, cost_xy, cost_xx, cost_yy, converged,
+/// Half the Sinkhorn loss and the three sharp Sinkhorn costs in `(divergence, cost_xy, cost_xx, cost_yy, converged,
 /// marginal_error, iterations)`.
 #[pyfunction]
 fn sinkhorn_divergence<'py>(
@@ -440,7 +440,7 @@ fn emd<'py>(
             Err(OtError::IterationLimit) => {
                 // the solver's own limit is the pivot guard of the options
                 let limit = if max_pivots == 0 {
-                    "default, 100 · (n + m) · max(n, m)".to_string()
+                    "default, max(1000, 100 · (n + m) · max(n, m))".to_string()
                 } else {
                     js(max_pivots as f64)
                 };
