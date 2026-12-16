@@ -798,3 +798,71 @@ fn diagonal_nodes_count_towards_the_dense_diagram_budget() {
         }
     ));
 }
+
+#[test]
+fn exact_transport_at_the_limits_of_the_cost_range() {
+    for s in [8e307, 1e308, 1.7e308, f64::MAX, 1e-308, 1e-310] {
+        let c = [s, s, s / 2.0, s];
+        for w in [0.25, 0.5] {
+            let a = [w, 1.0 - w];
+            let b = [a[1], a[0]];
+            let r = emd(&a, &b, &c, &EmdOptions { max_pivots: 1 }).unwrap();
+            assert_eq!(r.plan, [0.0, w, 1.0 - w, 0.0], "s={s:e}, w={w}");
+            assert_eq!(r.pivots, usize::from(w == 0.25));
+            assert!((r.cost / s - (1.0 + w) / 2.0).abs() < 1e-12);
+            verify(&a, &b, &c, &r, 1e-9).unwrap();
+        }
+    }
+}
+
+#[test]
+fn exact_transport_preserves_small_costs_next_to_large_ones() {
+    for w in [0.25, 0.5] {
+        let a = [w, 1.0 - w];
+        let b = [a[1], a[0]];
+        for small in [1e-100, 1e-308] {
+            let c = [1e308, small, small, 1e308];
+            let r = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+            assert_eq!(r.plan, [0.0, w, 1.0 - w, 0.0]);
+            assert!((r.cost / small - 1.0).abs() < 1e-14);
+            verify(&a, &b, &c, &r, 1e-9).unwrap();
+        }
+    }
+}
+
+#[test]
+fn exact_transport_commutes_with_binary_scaling() {
+    for w in [0.25, 0.5] {
+        let a = [w, 1.0 - w];
+        let b = [a[1], a[0]];
+        for c in [[1.0, 1.0, 0.5, 1.0], [-0.5, -1.0, 0.25, 0.0], [1.0; 4]] {
+            let base = emd(&a, &b, &c, &EmdOptions::default()).unwrap();
+            // Every power for which the dyadic inputs and products stay exact.
+            for k in -1070..=1023 {
+                let f = if k < -1022 {
+                    f64::from_bits(1 << (1074 + k))
+                } else {
+                    2.0_f64.powi(k)
+                };
+                let scaled = c.map(|x| x * f);
+                let r = emd(&a, &b, &scaled, &EmdOptions::default()).unwrap();
+                assert_eq!(r.plan, base.plan, "k={k}");
+                assert_eq!(r.cost, base.cost * f, "k={k}");
+                verify(&a, &b, &scaled, &r, 1e-9).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn exact_transport_refuses_unrepresentable_results() {
+    for w in [[2.0, 2.0], [1.0, 3.0]] {
+        let err = emd(&w, &w, &[1e308; 4], &EmdOptions::default()).unwrap_err();
+        assert_eq!(
+            err,
+            OtError::Unrepresentable(
+                "exact transport exceeds floating-point range. Rescale the costs or weights."
+            )
+        );
+    }
+}

@@ -98,3 +98,16 @@ def test_matrices_flat_or_2d_give_the_same_bits():
 
 def test_point_clouds_from_lists():
     assert np.array_equal(ot.pairwise_cost(X.tolist(), Y.tolist()), ot.pairwise_cost(X, Y))
+
+
+def test_emd_extreme_costs():
+    for s in (8e307, 1e308, 1.7e308, 1e-308):
+        for w in (0.25, 0.5):
+            a, b, c = [w, 1 - w], [1 - w, w], [[s, s], [s / 2, s]]
+            result = ot.emd(a, b, c, max_pivots=1)
+            np.testing.assert_array_equal(result.plan, [[0, w], [1 - w, 0]])
+            assert abs(result.cost / s - (1 + w) / 2) < 1e-14
+            assert ot.emd_verify(a, b, c, result).ok
+    with pytest.raises(ValueError) as err:
+        ot.emd([2], [2], [1e308])
+    assert str(err.value) == "exact transport exceeds floating-point range. Rescale the costs or weights."
