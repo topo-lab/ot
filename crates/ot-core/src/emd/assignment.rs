@@ -50,6 +50,8 @@ pub(crate) enum Outcome {
     Declined,
     /// A cost is NaN or infinite.
     NonFinite,
+    /// A certified result cannot be expressed in the original units.
+    OutOfRange,
 }
 
 /// Buffers of the search and the certificate, kept between solves so that
@@ -145,16 +147,18 @@ impl Work {
     /// The optimal assignment for the `n × n` costs `c` (row-major), each
     /// pair carrying mass `w`, written to `out` when it is certified (`out`
     /// is unspecified otherwise).
+    #[cfg(test)]
     pub(crate) fn solve(&mut self, n: usize, c: &[f64], w: f64, out: &mut EmdSparse) -> Outcome {
-        self.solve_with::<false>(n, c, w, out)
+        self.solve_with::<false>(n, c, w, 0, out)
     }
 
     /// The scalar kernels can also be selected at compile time as a test oracle.
-    fn solve_with<const SCALAR: bool>(
+    pub(super) fn solve_with<const SCALAR: bool>(
         &mut self,
         n: usize,
         c: &[f64],
         w: f64,
+        shift: i32,
         out: &mut EmdSparse,
     ) -> Outcome {
         self.prepare(n);
@@ -173,12 +177,14 @@ impl Work {
             .extend(self.x.iter().enumerate().map(|(i, &j)| i * n + j));
         out.mass.clear();
         memory_phase::capacity_resize!(out.mass, n, (n) as u64, w);
-        out.cost = out.support.iter().fold(0.0, |t, &e| t + w * c[e]);
         out.u.clear();
         out.u.extend_from_slice(&self.u);
         out.v.clear();
         out.v.extend_from_slice(&self.hi);
         out.pivots = 0;
+        if super::scale::finish(out, c, shift).is_err() {
+            return Outcome::OutOfRange;
+        }
         Outcome::Solved
     }
 
@@ -1035,9 +1041,9 @@ mod tests {
     fn simplex_cost(n: usize, c: &[f64]) -> f64 {
         let a = vec![1.0; n];
         let mut ns = NetworkSimplex::new(n, n, c, &EmdOptions::default());
-        ns.init(&a, &a);
+        ns.init(&a, &a).unwrap();
         ns.solve().unwrap();
-        ns.extract().cost
+        ns.extract(0).unwrap().cost
     }
 
     #[test]

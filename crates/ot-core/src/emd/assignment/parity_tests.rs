@@ -25,7 +25,7 @@ fn compare(n: usize, c: &[f64], w: f64) -> (Outcome, EmdSparse) {
     let outcome = Work::new().solve(n, c, w, &mut actual);
     assert_eq!(
         outcome,
-        Work::new().solve_with::<true>(n, c, w, &mut scalar),
+        Work::new().solve_with::<true>(n, c, w, 0, &mut scalar),
         "n={n}"
     );
     if outcome == Outcome::Solved {
@@ -142,9 +142,9 @@ fn assignment_kernel_parity_through_cutoff() {
             assert_plan(actual, &scalar);
         } else {
             let mut simplex = NetworkSimplex::new(n, n, &c, &opts);
-            simplex.init(&a, &a);
+            simplex.init(&a, &a).unwrap();
             simplex.solve().unwrap();
-            assert_plan(actual, &simplex.extract());
+            assert_plan(actual, &simplex.extract(0).unwrap());
             assert!(actual.pivots > 0, "n={n}");
             assert_eq!(actual.support, scalar.support, "n={n}");
         }
