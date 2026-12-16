@@ -225,7 +225,10 @@ class SinkhornResult:
         f: Dual potential on the sources, shape ``(n,)``.
         g: Dual potential on the targets, shape ``(m,)``.
         cost: Transport cost ``<P, M>`` of the entropic plan (no entropy term).
-        dual_value: Value of the dual objective.
+        dual_value: Potential sum ``<f, a> + <g, b>``. For probability measures it equals
+            the dual objective at convergence. Before convergence it gives no bound.
+            The dual objective is ``dual_value - reg * (sum(P) - sum(a) * sum(b))``,
+            with ``P`` from :func:`sinkhorn_plan`.
         marginal_error: L1 error of the plan's marginals at the end.
         iterations: Sweeps over all epsilon levels.
         converged: True exactly when the finite ``marginal_error`` is at most
@@ -248,7 +251,7 @@ class SinkhornDivergenceResult:
     """Result of :func:`sinkhorn_divergence`.
 
     Attributes:
-        divergence: ``cost_xy - cost_xx / 2 - cost_yy / 2`` (transport-cost form).
+        divergence: Half the Sinkhorn loss, ``cost_xy - cost_xx / 2 - cost_yy / 2``.
         cost_xy: Transport cost of the solve between ``a`` and ``b``.
         cost_xx: Transport cost of the solve of ``a`` with itself.
         cost_yy: Transport cost of the solve of ``b`` with itself.
@@ -353,8 +356,9 @@ class GromovResult:
     """Result of :func:`gromov_wasserstein`.
 
     Attributes:
-        cost: The square-loss objective ``sum (C1_ik - C2_jl)**2 P_ij P_kl`` at
-            the returned plan (not its square root).
+        cost: Gromov–Wasserstein discrepancy, the square loss
+            ``sum (C1_ik - C2_jl)**2 P_ij P_kl`` at the returned plan,
+            without a square root or a factor of one half.
         plan: The coupling, shape ``(n, m)``.
         iterations: Outer iterations.
         converged: A float64 outer step met ``tol`` with a converged inner solve
@@ -538,10 +542,10 @@ def sinkhorn_divergence(
     tol: float = 1e-9,
     epsilon_scaling: float = 0.5,
 ) -> SinkhornDivergenceResult:
-    """The Sinkhorn divergence ``S(a, b) = OT(a, b) - OT(a, a) / 2 - OT(b, b) / 2`` [5, 6].
+    """Half the Sinkhorn loss [6], ``OT(a, b) - OT(a, a) / 2 - OT(b, b) / 2``.
 
-    Each ``OT`` is the transport cost ``<P, C>`` of the entropic plan (not the
-    entropic dual), matching POT's ``sinkhorn2``. Check ``converged`` (all three
+    Each ``OT`` is the sharp Sinkhorn cost ``<P, C>`` of the entropic plan,
+    matching POT's ``sinkhorn2``. Check ``converged`` (all three
     solves) before using the value.
 
     Args:
@@ -560,7 +564,6 @@ def sinkhorn_divergence(
         TypeError: For arguments of the wrong type.
 
     References:
-        [5] https://topolab.ai/ot/docs/references/#feydy-et-al-2019
         [6] https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018
     """
     r, it, t, s = _entropic(reg, max_iter, tol, epsilon_scaling)
@@ -584,7 +587,7 @@ def sinkhorn_unbalanced(
     tol: float = 1e-10,
     epsilon_scaling: float = 0.5,
 ) -> UnbalancedResult:
-    """KL-unbalanced entropic optimal transport: the plan's marginals are penalised by ``reg_m`` instead of fixed [8, 9].
+    """KL-unbalanced entropic optimal transport: the plan's marginals are penalised by ``reg_m`` instead of fixed [24, 25].
 
     Args:
         a: Source weights, shape ``(n,)``, finite and non-negative.
@@ -608,8 +611,8 @@ def sinkhorn_unbalanced(
         TypeError: For arguments of the wrong type.
 
     References:
-        [8] https://topolab.ai/ot/docs/references/#chizat-et-al-2018
-        [9] https://topolab.ai/ot/docs/references/#séjourné-et-al-2019
+        [24] https://topolab.ai/ot/docs/references/#chizat-et-al-2018
+        [25] https://topolab.ai/ot/docs/references/#séjourné-et-al-2019
     """
     r, it, t, s = _entropic(reg, max_iter, tol, epsilon_scaling)
     rm = _num(reg_m, "reg_m")
@@ -624,10 +627,13 @@ def sinkhorn_unbalanced(
 
 
 def emd(a: Any, b: Any, M: Any, *, max_pivots: int = 0) -> EmdResult:
-    """Exact optimal transport (the transportation LP) by network simplex [10, 11, 12], at any cost scale.
+    """Exact optimal transport (the transportation LP) by network simplex [9, 11, 12].
+
+    The solver rescales extreme costs by powers of two and restores the cost
+    and potentials in the original units.
 
     Square problems up to n = 512 with equal masses are first solved as
-    assignments by shortest augmenting paths [13] and come with an exact
+    assignments by shortest augmenting paths [8] and come with an exact
     certificate of optimality (``pivots`` is then 0). ``a`` and ``b`` need equal
     total mass (relative 1e-9). The solver rescales the target to
     ``b' = b * sum(a) / sum(b)`` and rounds individual masses within
@@ -637,23 +643,24 @@ def emd(a: Any, b: Any, M: Any, *, max_pivots: int = 0) -> EmdResult:
         a: Source weights, shape ``(n,)``, finite and non-negative with a positive total.
         b: Target weights, shape ``(m,)``, of the same total mass.
         M: Cost matrix, shape ``(n, m)`` (or its ``n * m`` entries), finite.
-        max_pivots: Most network simplex pivots, a guard against a defect
-            (reaching it raises ``RuntimeError``). 0: ``100 * (n + m) * max(n, m)``.
+        max_pivots: Maximum number of network simplex pivots. The default
+            ``0`` selects ``max(1000, 100 * (n + m) * max(n, m))``.
 
     Returns:
         An :class:`EmdResult`.
 
     Raises:
         ValueError: For bad weights, unequal masses, an ``M`` of the wrong size
-            or with a non-finite entry, or a bad ``max_pivots``.
-        RuntimeError: When the pivot limit is reached.
+            or with a non-finite entry, a bad ``max_pivots``, or arithmetic
+            outside the floating-point range in the solve or its result.
+        RuntimeError: When the solver needs more pivots than the limit.
         TypeError: For arguments of the wrong type.
 
     References:
-        [10] https://topolab.ai/ot/docs/references/#orlin-1997
+        [9] https://topolab.ai/ot/docs/references/#orlin-1997
         [11] https://topolab.ai/ot/docs/references/#grigoriadis-1986
         [12] https://topolab.ai/ot/docs/references/#bonneel-et-al-2011
-        [13] https://topolab.ai/ot/docs/references/#jonker-and-volgenant-1987
+        [8] https://topolab.ai/ot/docs/references/#jonker-and-volgenant-1987
     """
     A = _vector(a, "a")
     B = _vector(b, "b")
@@ -859,10 +866,10 @@ def random_directions(count: int, d: int, *, seed: int = 1) -> np.ndarray:
 
     The ``projections`` of :func:`sliced_wasserstein`. d = 2 normalises a
     uniform point of the unit disc; d = 3 maps it to the sphere by the
-    disc-to-sphere map [19]; d >= 4 normalises standard normals from the polar
-    method [20]; d = 1 gives +1 or -1. Disc points are drawn by rejection from
-    pairs of 32-bit outputs of xoshiro128** [21] scaled to [-1, 1), seeded by
-    splitmix32 [22]. The logarithm is fdlibm's [23], not the host's, so a seed
+    disc-to-sphere map [21]; d >= 4 normalises standard normals from the polar
+    method [22]; d = 1 gives +1 or -1. Disc points are drawn by rejection from
+    pairs of 32-bit outputs of xoshiro128** [19] scaled to [-1, 1), seeded by
+    splitmix32 [20]. The logarithm is fdlibm's [23], not the host's, so a seed
     gives the same bits wherever it runs, and the same as the npm package.
 
     Args:
@@ -880,10 +887,10 @@ def random_directions(count: int, d: int, *, seed: int = 1) -> np.ndarray:
         TypeError: For arguments of the wrong type.
 
     References:
-        [19] https://topolab.ai/ot/docs/references/#marsaglia-1972
-        [20] https://topolab.ai/ot/docs/references/#marsaglia-and-bray-1964
-        [21] https://topolab.ai/ot/docs/references/#blackman-and-vigna-2021
-        [22] https://topolab.ai/ot/docs/references/#steele-lea-and-flood-2014
+        [21] https://topolab.ai/ot/docs/references/#marsaglia-1972
+        [22] https://topolab.ai/ot/docs/references/#marsaglia-and-bray-1964
+        [19] https://topolab.ai/ot/docs/references/#blackman-and-vigna-2021
+        [20] https://topolab.ai/ot/docs/references/#steele-lea-and-flood-2014
         [23] https://topolab.ai/ot/docs/references/#sun-microsystems-1993
     """
     c = _u32(count, "count", 1)
@@ -913,10 +920,10 @@ def barycenter(
     tol: float = 1e-10,
     debiased: bool = False,
 ) -> BarycenterResult:
-    """Fixed-support entropic barycenter of ``k`` histograms on ``n`` points [24, 25].
+    """Fixed-support entropic barycenter of ``k`` histograms on ``n`` points [26, 27].
 
     Plain iterative Bregman projections are stable; ``debiased=True`` is
-    experimental [26]. Check ``converged``: an exhausted ``max_iter`` returns the
+    experimental [28]. Check ``converged``: an exhausted ``max_iter`` returns the
     last iterate.
 
     Args:
@@ -942,9 +949,9 @@ def barycenter(
         TypeError: For arguments of the wrong type.
 
     References:
-        [24] https://topolab.ai/ot/docs/references/#benamou-et-al-2015
-        [25] https://topolab.ai/ot/docs/references/#cuturi-and-doucet-2014
-        [26] https://topolab.ai/ot/docs/references/#janati-cuturi-and-gramfort-2020
+        [26] https://topolab.ai/ot/docs/references/#benamou-et-al-2015
+        [27] https://topolab.ai/ot/docs/references/#cuturi-and-doucet-2014
+        [28] https://topolab.ai/ot/docs/references/#janati-cuturi-and-gramfort-2020
     """
     r = _num(reg, "reg")
     it = _u32(max_iter, "max_iter", 1)
@@ -979,7 +986,7 @@ def gromov_wasserstein(
     inner_max_iter: int = 1000,
     initial_plan: Any = None,
 ) -> GromovResult:
-    """Entropic Gromov–Wasserstein (experimental) between ``(C1, a)`` and ``(C2, b)``, in POT's argument order [27, 28].
+    """Entropic Gromov–Wasserstein (experimental) between ``(C1, a)`` and ``(C2, b)``, in POT's argument order [29, 30].
 
     The plan can depend on the start. Convergence does not guarantee a local
     minimum. ``inner_max_iter`` bounds each inner Sinkhorn solve, and an exhausted
@@ -1008,8 +1015,8 @@ def gromov_wasserstein(
         TypeError: For arguments of the wrong type.
 
     References:
-        [27] https://topolab.ai/ot/docs/references/#mémoli-2011
-        [28] https://topolab.ai/ot/docs/references/#peyré-cuturi-and-solomon-2016
+        [29] https://topolab.ai/ot/docs/references/#mémoli-2011
+        [30] https://topolab.ai/ot/docs/references/#peyré-cuturi-and-solomon-2016
     """
     r = _num(reg, "reg")
     it = _u32(max_iter, "max_iter", 0)
@@ -1044,7 +1051,7 @@ def _matching(out: tuple[float, np.ndarray]) -> DiagramMatching:
 
 
 def diagram_wasserstein(D: Any, E: Any, *, order: float, internal_p: float = math.inf) -> DiagramMatching:
-    """The exact Wasserstein distance of order ``order`` between two persistence diagrams of one homology dimension [29].
+    """The exact Wasserstein distance of order ``order`` between two persistence diagrams of one homology dimension [31].
 
     Essential points (``death = inf``) are matched among their own kind by their
     finite coordinate; differing counts give ``inf`` (as GUDHI and Hera).
@@ -1078,7 +1085,7 @@ def diagram_wasserstein(D: Any, E: Any, *, order: float, internal_p: float = mat
         TypeError: For arguments of the wrong type.
 
     References:
-        [29] https://topolab.ai/ot/docs/references/#mileyko-mukherjee-and-harer-2011
+        [31] https://topolab.ai/ot/docs/references/#mileyko-mukherjee-and-harer-2011
     """
     q = _num(order, "order")
     ip = _num(internal_p, "internal_p")
@@ -1086,7 +1093,7 @@ def diagram_wasserstein(D: Any, E: Any, *, order: float, internal_p: float = mat
 
 
 def diagram_bottleneck(D: Any, E: Any) -> DiagramMatching:
-    """The exact bottleneck distance (L-infinity ground metric) between two persistence diagrams, with an optimal matching [30, 31].
+    """The exact bottleneck distance (L-infinity ground metric) between two persistence diagrams, with an optimal matching [33, 34].
 
     Essential points are matched as by :func:`diagram_wasserstein`, and
     differing counts give ``inf``. Distances between finite points and to the
@@ -1106,7 +1113,7 @@ def diagram_bottleneck(D: Any, E: Any) -> DiagramMatching:
         TypeError: For arguments of the wrong type.
 
     References:
-        [30] https://topolab.ai/ot/docs/references/#efrat-itai-and-katz-2001
-        [31] https://topolab.ai/ot/docs/references/#kerber-morozov-and-nigmetov-2017
+        [33] https://topolab.ai/ot/docs/references/#efrat-itai-and-katz-2001
+        [34] https://topolab.ai/ot/docs/references/#kerber-morozov-and-nigmetov-2017
     """
     return _matching(_native.diagram_bottleneck(_diagram(D, "D"), _diagram(E, "E")))

@@ -33,10 +33,10 @@
 //! the integer masses, the cycle sums that certify pivots, the double-double
 //! potentials, the full pass and the diagonal matching are not from LEMON. The file has no external dependencies.
 //!
-//! No constant in the solver has the dimension of a cost: costs are only
+//! Pivot decisions use relative error bounds. Costs are only
 //! compared with costs, sums of costs and their own rounding, so multiplying
 //! every cost by `k` changes nothing but the rounding of `kC` (see the last
-//! paragraph of **Certified pivots**).
+//! paragraph of **Reduced-cost checks**).
 //!
 //! **Integer masses.** If every mass is a whole multiple `k·w` of the
 //! smallest positive mass `w` (as computed in floating point) and the two
@@ -90,7 +90,9 @@
 //! `C + (π_i − π_j) + (lo_i − lo_j)`, where close high parts cancel exactly.
 //! When the solve ends, no arc's exact reduced cost is below `−L² 2⁻¹⁰⁵`
 //! times the absolute costs on its cycle: the plan is optimal for the given
-//! costs to that precision, at every scale. Scaling the costs by `k` (all of `kC`
+//! costs to that precision. Extreme costs are scaled by powers of two.
+//! If a priced sum, a cycle check or a returned value exceeds the floating-point
+//! range, the solver returns [`OtError::Unrepresentable`]. Scaling the costs by `k` (all of `kC`
 //! normal) keeps the plan when it is the unique optimum; where `C` has
 //! several optimal plans, the rounding of `kC` can make one of them strictly
 //! better, and that one is returned.
@@ -130,8 +132,9 @@ use scale::finite;
 /// Options for the exact solver.
 #[derive(Clone, Debug, Default)]
 pub struct EmdOptions {
-    /// Maximum number of simplex pivots (0 = automatic: `100 · (n+m) · max(n,m)`),
-    /// a guard against a defect: reaching it returns `OtError::IterationLimit`.
+    /// Maximum number of simplex pivots. The default `0` selects
+    /// `max(1000, 100 · (n + m) · max(n, m))`. Needing more pivots
+    /// returns [`OtError::IterationLimit`].
     pub max_pivots: usize,
 }
 
@@ -698,7 +701,7 @@ impl<'a> NetworkSimplex<'a> {
         }
     }
 
-    /// Solve: block-search passes with certified pivots; when a pass finds no
+    /// Solve: block search with a sign check before each pivot; when a pass finds no
     /// candidate, a full pass with fresh potentials; stop when that pivots on
     /// nothing.
     fn solve(&mut self) -> Result<(), OtError> {
@@ -830,7 +833,7 @@ impl<'a> NetworkSimplex<'a> {
         let slack = 2.0 * bound;
         let (n, m) = (self.n, self.m);
         let rel = 1.0 / (1u64 << 51) as f64;
-        // Until the first certified pivot the tree is unchanged. Check
+        // Until the first pivot the tree is unchanged. Check
         // candidates as we find them. After that point, keep the original
         // scan order and snapshot of candidates for the remaining pivots.
         let mut cands = Vec::new();

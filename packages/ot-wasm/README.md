@@ -103,7 +103,7 @@ console.log(ot.diagramBottleneck(D, E).distance.toFixed(6));                  //
 | Solver | Where | Status | Oracle |
 |---|---|---|---|
 | Pairwise costs (squared Euclidean, Euclidean, Minkowski distance `\|x − y\|_p`) | `ot-core::cost` | stable | SciPy `cdist`; hand-computed |
-| Entropic OT: stabilised kernel scaling with absorption ([2](https://topolab.ai/ot/docs/references/#schmitzer-2019)) and safeguarded over-relaxation ([3](https://topolab.ai/ot/docs/references/#thibault-et-al-2021)) by default, log-domain fallback, ε-scaling for large cost spread / ε, dense method, Sinkhorn divergence `S_ε` | `ot-core::sinkhorn` | stable | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms |
+| Entropic OT: stabilised kernel scaling with absorption ([2](https://topolab.ai/ot/docs/references/#schmitzer-2019)) and safeguarded over-relaxation ([3](https://topolab.ai/ot/docs/references/#thibault-et-al-2021)) by default, log-domain fallback, ε-scaling for large cost spread / ε, dense method, half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018) | `ot-core::sinkhorn` | stable | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms |
 | Exact OT (transportation LP) by network simplex; square problems with equal masses (n ≤ 512) first as assignments (shortest augmenting paths ([8](https://topolab.ai/ot/docs/references/#jonker-and-volgenant-1987))), returned with an exact optimality certificate | `ot-core::emd` | stable | POT `emd`; LP-duality certificate on random instances; brute force and exact integer optima |
 | 1-D closed form (`W_p^p`) and sliced Wasserstein | `ot-core::one_d` | stable | POT `wasserstein_1d`, `sliced_wasserstein_distance`; exact EMD on 1-D inputs |
 | KL-unbalanced Sinkhorn (same stabilised kernel, over-relaxed) | `ot-core::unbalanced` | stable | POT `sinkhorn_unbalanced` |
@@ -113,7 +113,7 @@ console.log(ot.diagramBottleneck(D, E).distance.toFixed(6));                  //
 | LP-duality certificate of an exact result (`emdVerify`): feasibility relative to the total mass, complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves | `ot-core::certificate` | stable | recorded verdicts and messages; a second implementation in JavaScript on 20,000 random results |
 | Reproducible unit directions on the sphere (`randomDirections`): xoshiro128** ([19](https://topolab.ai/ot/docs/references/#blackman-and-vigna-2021)), the disc-to-sphere map ([21](https://topolab.ai/ot/docs/references/#marsaglia-1972)) (d = 3), polar-method normals ([22](https://topolab.ai/ot/docs/references/#marsaglia-and-bray-1964)) (d ≥ 4), fdlibm's logarithm ([23](https://topolab.ai/ot/docs/references/#sun-microsystems-1993)), reproducible bit for bit from a seed | `ot-core::directions` | stable | a recorded output, bit for bit; the reference xoshiro128** stream |
 | **WebGPU** log-domain Sinkhorn, on-the-fly cost, O(n+m) memory, unbalanced + over-relaxation knobs | `packages/ot-wasm/gpu` | stable (d ≤ 4, f32) | f64 CPU solver (parity scenarios in headless Chrome) |
-| **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small products in wasm, matrices can stay on the GPU; imported from `@topolab/ot/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
+| **WebGPU** tiled matrix product `GpuMatmul` (GW gradient building block): small host-array products in wasm, resident products on the GPU; imported from `@topolab/ot/experimental`, not the root | `packages/ot-wasm/gpu/matmul.ts`, `ot-core::linalg` | experimental (f32) | f64 product, ≤ 1e-6 relative to the largest entry, on both paths |
 
 Stable means part of the API that this package intends to keep: a change to it
 is listed in [CHANGELOG.md](CHANGELOG.md). Experimental means it may change or go away in
@@ -219,7 +219,7 @@ Option names follow POT (`reg`, `regM`, `tol`, `maxIter`).
 | `pairwiseCost` | function | `pairwiseCost(x, y, { metric, p })`: the n×m cost matrix between two point clouds; `metric` `"sqeuclidean"` (default), `"euclidean"` or `"minkowski"`, the Minkowski distance `\|x − y\|_p` of SciPy's `cdist` and POT's `ot.dist` (raise it to `p` for the `W_p` ground cost). |
 | `sinkhorn` | function | `sinkhorn(a, b, M, { reg, maxIter, tol, epsilonScaling, method, overrelaxation })`: entropic OT. |
 | `sinkhornPlan` | function | `sinkhornPlan(a, b, M, f, g, reg)`: the dense entropic plan from the potentials of `sinkhorn` or `sinkhornUnbalanced`. |
-| `sinkhornDivergence` | function | `sinkhornDivergence(a, b, MXY, MXX, MYY, { reg, maxIter, tol, epsilonScaling })`: `S_ε` from the three cost matrices, where each `OT_ε` is the transport cost `⟨P, C⟩` of the entropic plan (not the entropic dual), matching POT's `sinkhorn2`. |
+| `sinkhornDivergence` | function | `sinkhornDivergence(a, b, MXY, MXX, MYY, { reg, maxIter, tol, epsilonScaling })`: half the Sinkhorn loss, `costXY − ½ costXX − ½ costYY`, from the three sharp Sinkhorn costs `⟨P, C⟩` of the entropic plans. |
 | `sinkhornUnbalanced` | function | `sinkhornUnbalanced(a, b, M, { reg, regM, maxIter, tol, epsilonScaling })`: KL-unbalanced entropic OT; `regM` is the marginal penalty (POT's `reg_m`). |
 | `emd` | function | `emd(a, b, M, { maxPivots })`: exact OT by network simplex (assignments first for equal masses, n ≤ 512). |
 | `emdVerify` | function | `emdVerify(a, b, M, result, { tol })`: the LP-duality certificate of an `emd` result, `{ ok, reason }`. |
@@ -268,7 +268,7 @@ APIs that may change or go away in any release.
 
 | Export | Kind | What it is |
 |---|---|---|
-| `GpuMatmul` | class | f32 matrix products on WebGPU, small ones in wasm: `await GpuMatmul.create(device?, { cpuMaxFlops })`, `multiply`, `chain`, `upload`, `product`, `read`, `sync`, `dispose()`; works with `using`. `dispose` frees its buffers and destroys the device if `create` made it. |
+| `GpuMatmul` | class | f32 matrix products on WebGPU, with small host-array products in wasm: `await GpuMatmul.create(device?, { cpuMaxFlops })`, `multiply`, `chain`, `upload`, `product`, `read`, `sync`, `dispose()`; works with `using`. `dispose` frees its buffers and destroys the device if `create` made it. |
 | `GpuMatrix` | class | A matrix in GPU memory made by `upload` or `product`: `rows`, `cols`, `dispose()`; works with `using`. |
 | `GpuMatmulOptions` | type | Options of `GpuMatmul.create`. |
 
@@ -369,7 +369,7 @@ cannot represent (see Precision).
   reported L1 `marginalError` is at most `tol` and `cost` and `dualValue` are
   finite (a cost that overflows is not a result). Failed full residual checks
   continue within the iteration budget. `tol: 0` requires an evaluated
-  floating-point zero, not proof of exact real feasibility. Certification uses
+  floating-point zero, not proof of exact real feasibility. The marginal-error check uses
   the plan reconstructed from exported potentials, with sequential marginal
   sums; see the numerical contracts.
 - With over-relaxation (the default) and a cost spread below 1500 ε, `sinkhorn`

@@ -132,7 +132,11 @@ export interface SinkhornResult {
   g: Float64Array;
   /** Transport cost `⟨P, M⟩` of the entropic plan (no entropy term). */
   cost: number;
-  /** Value of the dual objective. */
+  /**
+   * Potential sum `⟨f, a⟩ + ⟨g, b⟩`. For probability measures it equals the dual objective
+   * at convergence. Before convergence it gives no bound. The dual objective is
+   * `dualValue − reg · (ΣP − Σa · Σb)`, with `P` from {@link sinkhornPlan}.
+   */
   dualValue: number;
   /** L¹ error of the plan's marginals at the end. */
   marginalError: number;
@@ -207,7 +211,7 @@ onUnload(() => { planScratch = new Float64Array(0); });
 
 /** Result of {@link sinkhornDivergence}. */
 export interface SinkhornDivergenceResult {
-  /** `S_ε(α, β) = costXY − ½ costXX − ½ costYY` (transport-cost form). */
+  /** Half the Sinkhorn loss, `costXY − ½ costXX − ½ costYY`. */
   divergence: number;
   /** Transport cost of the solve between `a` and `b`. */
   costXY: number;
@@ -224,11 +228,12 @@ export interface SinkhornDivergenceResult {
 }
 
 /**
- * The Sinkhorn divergence `S_ε(α, β) = OT_ε(α, β) − ½ OT_ε(α, α) − ½ OT_ε(β, β)`
+ * Returns half the Sinkhorn loss `W̄_{c,ε}` [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018),
+ * `OT_ε(α, β) − ½ OT_ε(α, α) − ½ OT_ε(β, β)`,
  * from the cost matrices between the supports of `a` and `b` (`MXY`, n × m),
  * of `a` with itself (`MXX`, n × n) and of `b` with itself (`MYY`, m × m).
- * Each `OT_ε` is the transport cost `⟨P, C⟩` of the entropic plan (not the
- * entropic dual), matching POT's `sinkhorn2`. Check `converged` (all three
+ * Each `OT_ε` is the sharp Sinkhorn cost `⟨P, C⟩` of the entropic plan,
+ * matching POT's `sinkhorn2`. Check `converged` (all three
  * solves) before using the value.
  */
 export function sinkhornDivergence(a: Vec, b: Vec, MXY: Vec, MXX: Vec, MYY: Vec, opts: EntropicOptions): SinkhornDivergenceResult {
@@ -290,7 +295,7 @@ export function sinkhornUnbalanced(a: Vec, b: Vec, M: Vec, opts: UnbalancedOptio
 
 /** Options of {@link emd}. */
 export interface EmdOptions {
-  /** Most network simplex pivots, a guard against a defect (reaching it throws an `Error`). 0 (default): `100 · (n + m) · max(n, m)`. */
+  /** Needing more simplex pivots throws an `Error`. The default `0` selects `max(1000, 100 · (n + m) · max(n, m))`. */
   maxPivots?: number;
 }
 
@@ -327,8 +332,9 @@ onUnload(() => {
 const KEEP = 1 << 16;
 
 /**
- * Exact OT (the transportation LP) by network simplex, at any cost scale;
- * square problems up to n = 512 with equal masses are first solved as
+ * Exact OT (the transportation LP) by network simplex. The solver rescales extreme costs
+ * by powers of two. A `RangeError` reports an unrepresentable result or failed arithmetic
+ * in the optimality check. Square problems up to n = 512 with equal masses are first solved as
  * assignments (shortest augmenting paths ([8](https://topolab.ai/ot/docs/references/#jonker-and-volgenant-1987)))
  * and come with an exact certificate of optimality (`pivots` is then 0). `a`
  * and `b` need equal total mass (relative 1e-9). The solver rescales the
@@ -358,7 +364,7 @@ export function emd(a: Vec, b: Vec, M: Vec, opts?: EmdOptions): EmdResult {
   const k = raw.emd_run(n, m, l, maxPivots);
   if (k < 0) {
     // the solver's own limit is the pivot guard of the options
-    const message = raw.emd_error().replace("iteration limit reached", `the pivot limit (maxPivots ${maxPivots || "default, 100 · (n + m) · max(n, m)"}) was reached`);
+    const message = raw.emd_error().replace("iteration limit reached", `the pivot limit (maxPivots ${maxPivots || "default, max(1000, 100 · (n + m) · max(n, m))"}) was reached`);
     if (scratchLen > KEEP) {
       raw.emd_reserve(0);
       scratchLen = 0;
@@ -672,7 +678,7 @@ export interface GromovOptions {
 
 /** Result of {@link gromovWasserstein}. */
 export interface GromovResult {
-  /** The square-loss objective `Σ (C1_ik − C2_jl)² P_ij P_kl` at the returned plan (not its square root). */
+  /** Gromov–Wasserstein discrepancy [30](https://topolab.ai/ot/docs/references/#peyré-cuturi-and-solomon-2016), the square loss `Σ (C1_ik − C2_jl)² P_ij P_kl` at the returned plan, without a square root or a factor of ½. */
   cost: number;
   /** The coupling (n × m). */
   plan: Float64Array;

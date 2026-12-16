@@ -158,7 +158,7 @@ pub fn sinkhorn_plan_packed(
     api::sinkhorn_plan(a, b, cost, f, g, reg).map_err(err)
 }
 
-/// Sinkhorn divergence with the status of its three solves. Returns `[S,
+/// Half the Sinkhorn loss with the status of its three solves. Returns `[S,
 /// cost_xy, cost_xx, cost_yy, converged, marginal_error, iterations]`: 1 only
 /// if all three converged, the largest marginal error, the total sweeps.
 #[wasm_bindgen]

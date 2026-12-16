@@ -8,7 +8,7 @@
 // tree reduction in workgroup memory, so a row costs n_in/RT sequential
 // steps instead of n_in, and n_out/4 workgroups keep the GPU busy at
 // moderate n. No subgroup operations are used, so it runs wherever WebGPU does (Safari
-// included). No n×m buffer ever exists (KeOps / FlashSinkhorn pattern). The
+// included). No n×m buffer ever exists (KeOps / FlashSinkhorn [37](https://topolab.ai/ot/docs/references/#ye-et-al-2026)). The
 // same kernel serves both half-steps: bind (X, Y, log b, g → f) for the row
 // step and (Y, X, log a, f → g) for the column step.
 //

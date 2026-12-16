@@ -3,7 +3,7 @@
 Optimal transport in pure Rust, with no dependencies outside topolab:
 
 - exact transport by network simplex (`emd`), with dual potentials and an LP-duality certificate;
-- entropic transport by Sinkhorn, with ε-scaling, and the Sinkhorn divergence;
+- entropic transport by Sinkhorn, with ε-scaling, and half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018);
 - 1-D and sliced Wasserstein distances;
 - unbalanced (KL-penalised) entropic transport;
 - fixed-support entropic barycenters, plain or debiased (debiased: experimental);

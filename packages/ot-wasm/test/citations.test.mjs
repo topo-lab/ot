@@ -38,7 +38,8 @@ const entries = {
   "schmitzer-2019": 2, "thibault-et-al-2021": 3, "jonker-and-volgenant-1987": 8,
   "blackman-and-vigna-2021": 19, "steele-lea-and-flood-2014": 20, "marsaglia-1972": 21,
   "marsaglia-and-bray-1964": 22, "sun-microsystems-1993": 23, "chizat-et-al-2018": 24,
-  "janati-cuturi-and-gramfort-2020": 28,
+  "janati-cuturi-and-gramfort-2020": 28, "genevay-peyré-and-cuturi-2018": 6,
+  "peyré-cuturi-and-solomon-2016": 30, "ye-et-al-2026": 37,
 };
 
 test("citations_follow_founder_rule in READMEs, sources and generated API comments", () => {

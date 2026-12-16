@@ -228,7 +228,7 @@ pub fn sinkhorn_plan(
     ot_core::sinkhorn::sinkhorn_plan(a, b, cost, f, g, reg).map_err(named(TRANSPORT))
 }
 
-/// Sinkhorn divergence (transport-cost form) with the status of its three
+/// Half the Sinkhorn loss with the status of its three
 /// solves ([`ot_core::sinkhorn::sinkhorn_divergence_detailed`]): `[S,
 /// cost_xy, cost_xx, cost_yy, converged, marginal_error, iterations]`; an
 /// error names the cost matrix of the solve it comes from.
@@ -624,6 +624,8 @@ pub fn barycenter_detailed(
     Ok(out)
 }
 
+/// `cost` is the Gromov–Wasserstein discrepancy `Σ (C1_ik − C2_jl)² P_ij P_kl`
+/// at the returned plan `P`.
 /// Entropic GW between `(C1, a)` and `(C2, b)` (POT's argument order),
 /// packed as `[cost, iterations, converged, change, marginal_error,
 /// plan...]`, with the inner budget and an initial coupling (empty: the
