@@ -223,7 +223,7 @@ version = "0.1.1"
 
 [[package]]
 name = "topolab-ot"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "topolab-memory-phase",
  "topolab-musl-math",
@@ -231,7 +231,7 @@ dependencies = [
 
 [[package]]
 name = "topolab-ot-python"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "numpy",
  "pyo3",

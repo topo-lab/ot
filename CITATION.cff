@@ -10,7 +10,7 @@ authors:
 license: MIT
 repository-code: "https://github.com/topo-lab/ot"
 url: "https://topolab.ai/ot/docs/"
-version: 0.2.1
+version: 0.2.2
 keywords:
   - optimal transport
   - Sinkhorn

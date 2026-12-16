@@ -7,6 +7,23 @@ package and version it ships in. The format follows
 [Semantic Versioning](https://semver.org/), under which a 0.x version promises
 no compatibility.
 
+## `@topolab/ot` [0.2.2]
+
+- WebAssembly includes the exact transport fixes in `topolab-ot` 0.1.3.
+- The WebGPU documentation specifies which marginals hold with over-relaxation
+  and which matrix products use the CPU threshold.
+
+## Python package `topolab-ot` and Rust crate `topolab-ot` [0.1.3]
+
+- Exact transport rescales extreme costs by powers of two before solving.
+  At a cost scale of `1e308`, an overflowing reduced cost could previously
+  leave the initial plan unchanged even when a cheaper plan existed.
+  Assignment, network simplex, diagram matching and the independent
+  optimality check now guard against non-finite arithmetic.
+- The API documentation gives the pivot limit, the correction from the
+  Sinkhorn potential sum to the dual objective, and the normalizations
+  of the Sinkhorn loss and Gromov–Wasserstein discrepancy.
+
 ## `@topolab/ot` [0.2.1]
 
 - The JavaScript loader can retry after a WebAssembly module fails to export a

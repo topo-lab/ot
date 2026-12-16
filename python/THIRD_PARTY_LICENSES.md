@@ -165,8 +165,8 @@ offered under MIT, alone or beside another licence, is used under MIT.
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT | MIT text 6 |
 | topolab-memory-phase | 0.1.1 | MIT | topolab (see LICENSE and the notices above) |
 | topolab-musl-math | 0.1.1 | MIT | topolab (see LICENSE and the notices above) |
-| topolab-ot | 0.1.2 | MIT AND BSL-1.0 AND SunPro | topolab (see LICENSE and the notices above) |
-| topolab-ot-python | 0.1.2 | MIT AND BSL-1.0 AND SunPro | topolab (see LICENSE and the notices above) |
+| topolab-ot | 0.1.3 | MIT AND BSL-1.0 AND SunPro | topolab (see LICENSE and the notices above) |
+| topolab-ot-python | 0.1.3 | MIT AND BSL-1.0 AND SunPro | topolab (see LICENSE and the notices above) |
 
 ### MIT text 1: libc 0.2.191
 
