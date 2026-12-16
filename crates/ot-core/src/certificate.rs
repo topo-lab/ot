@@ -819,10 +819,13 @@ mod range_tests {
             u: &[0.0; 2],
             v: &[0.0; 2],
         };
-        assert!(matches!(
+        assert_eq!(
             verify(&a, &a, &c, r, 1e-9),
-            Err(Rejection::Violation(Violation::CostMismatch { .. }))
-        ));
+            Err(Rejection::Violation(Violation::CostMismatch {
+                reported: r.cost,
+                primal: 0.0
+            }))
+        );
     }
 
     #[test]
@@ -835,7 +838,7 @@ mod range_tests {
             u: &[0.0; 2],
             v: &[0.0; 2],
         };
-        for u in [&[0.0; 2], &[-f64::MAX; 2]] {
+        for u in [&[0.0; 2], &[-f64::MAX; 2], &[f64::MAX / 2.0; 2]] {
             let err = verify(&a, &a, &c, Claim { u, ..claim }, 1e-9).unwrap_err();
             assert_eq!(err, Rejection::Violation(Violation::Arithmetic));
             assert_eq!(err.to_string(), units::RANGE.to_string());

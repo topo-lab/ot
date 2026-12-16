@@ -60,7 +60,7 @@ test("citations_follow_founder_rule in READMEs, sources and generated API commen
       cited.add(m[2]);
       if (file.endsWith(".d.ts")) generated++;
       const rendered = markdown.renderInline(m[0]);
-      assert.ok(rendered.includes(`href="${REFS_URL}${m[2]}">${m[1]}</a>`), rendered);
+      assert.ok(rendered.includes(`href="${REFS_URL}${encodeURIComponent(m[2])}">${m[1]}</a>`), rendered);
     }
     for (const m of text.matchAll(/\[@[\wÀ-ɏ-]+/g)) bad.push(`${rel}: ${m[0]}…]: a site citation outside the site`);
   }

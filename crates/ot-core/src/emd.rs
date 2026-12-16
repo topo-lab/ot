@@ -664,8 +664,7 @@ impl<'a> NetworkSimplex<'a> {
             let x = -(self.pred_dir[u] as f64) * self.arc_cost(self.pred[u]);
             let (s, t) = two_sum(self.pi[p], x);
             let (hi, lo) = two_sum(s, self.pi_lo[p] + t);
-            self.pi[u] = finite(hi)?;
-            self.pi_lo[u] = finite(lo)?;
+            (self.pi[u], self.pi_lo[u]) = finite_parts(hi, lo)?;
             exact &= t == 0.0;
             err[u] = finite(err[p] + EPS2 * (self.pi[p].abs() + hi.abs()))?;
             bound = bound.max(err[u]);
@@ -1128,8 +1127,7 @@ impl<'a> NetworkSimplex<'a> {
             while u != end {
                 let (h, l) = two_sum(self.pi[u], sh);
                 let (hi, lo) = two_sum(h, l + self.pi_lo[u] + sl);
-                self.pi[u] = finite(hi)?;
-                self.pi_lo[u] = finite(lo)?;
+                (self.pi[u], self.pi_lo[u]) = finite_parts(hi, lo)?;
                 u = self.thread[u];
             }
         } else {
@@ -1264,6 +1262,13 @@ impl<'a> NetworkSimplex<'a> {
         scale::finish(&mut out, cost, shift)?;
         Ok(out)
     }
+}
+
+#[inline]
+fn finite_parts(hi: f64, lo: f64) -> Result<(f64, f64), OtError> {
+    (hi.is_finite() && lo.is_finite())
+        .then_some((hi, lo))
+        .ok_or(scale::RANGE)
 }
 
 // AArch64 has a vector minimum that ignores a single NaN, just as
@@ -2261,6 +2266,7 @@ mod range_tests {
         ns.init(&a, &b).unwrap();
         ns.pi[0] = f64::MAX;
         assert_eq!(ns.find_entering_arc(), Err(scale::RANGE));
+        assert_eq!(ns.solve(), Err(scale::RANGE));
         ns.accurate = true;
         assert_eq!(ns.find_entering_arc(), Err(scale::RANGE));
         ns.price[1] = f64::NAN;
@@ -2270,6 +2276,84 @@ mod range_tests {
         ns.cost = &bad;
         assert_eq!(ns.certify(), Err(scale::RANGE));
         assert_eq!(ns.refresh_potentials(), Err(scale::RANGE));
+    }
+
+    #[test]
+    fn reject_overflow_during_tree_construction_and_extraction() {
+        let opts = EmdOptions::default();
+        let tiny = f64::from_bits(1);
+        // A subnormal on the unused arc prevents any lossless downshift.
+        let a = [0.25, 0.75];
+        let b = [0.75, 0.25];
+        let c = [-1e308, tiny, 1e308, 0.0];
+        assert_eq!(emd(&a, &b, &c, &opts).unwrap_err(), scale::RANGE);
+        let c = [tiny, 1e308, 1e308, 0.0];
+        assert_eq!(
+            diagonal_matching(1, 1, &c, &opts).unwrap_err(),
+            scale::RANGE
+        );
+        // The path between two points on the same side also needs a
+        // representable difference, even when the pruning sums are finite.
+        let c = [tiny, 1e308, tiny, -1e308, 0.0, 0.0];
+        assert_eq!(
+            diagonal_matching(2, 1, &c, &opts).unwrap_err(),
+            scale::RANGE
+        );
+
+        // Neither an empty column nor an empty row may hide a nonfinite
+        // dual candidate behind a smaller finite value.
+        let c = [8.5e307, tiny, 0.0, 1e308];
+        let mut ns = NetworkSimplex::new(2, 2, &c, &opts);
+        ns.init(&a, &[1.0, 0.0]).unwrap();
+        assert_eq!(ns.extract(0).unwrap_err(), scale::RANGE);
+        let c = [-1e308, tiny, 1e308, 0.0];
+        let mut ns = NetworkSimplex::new(2, 2, &c, &opts);
+        ns.init(&[1.0, 0.0], &b).unwrap();
+        assert_eq!(ns.extract(0).unwrap_err(), scale::RANGE);
+    }
+
+    #[test]
+    fn reject_overflow_in_bounds_and_cycle_sums() {
+        let opts = EmdOptions::default();
+        let a = [0.25, 0.75];
+        let b = [0.75, 0.25];
+        // A finite negative reduced cost but an overflowing sum of
+        // absolute costs in its certificate, in either search pass.
+        let c = [5e307, 6e307, 5e307, 7e307];
+        let mut ns = NetworkSimplex::new(2, 2, &c, &opts);
+        ns.init(&a, &b).unwrap();
+        assert_eq!(ns.solve(), Err(scale::RANGE));
+        assert_eq!(ns.full_pass(), Err(scale::RANGE));
+        ns.price[1] = 1.2e308;
+        assert_eq!(ns.full_pass(), Err(scale::RANGE));
+        let bad = [9e307, 1.1e308, 0.0, 0.0];
+        ns.cost = &bad;
+        assert_eq!(ns.full_pass(), Err(scale::RANGE));
+
+        // After a certified first pivot, recompute the second cycle on
+        // the new tree. Its absolute sum exceeds the floating-point range.
+        let c = [4e307, 4e307, 6e307, 4e307, 5e307, 7e307];
+        let mut ns = NetworkSimplex::new(2, 3, &c, &opts);
+        ns.init(&[0.125, 0.875], &[0.5, 0.25, 0.25]).unwrap();
+        assert_eq!(ns.full_pass(), Err(scale::RANGE));
+        assert_eq!(ns.pivots, 1);
+    }
+
+    #[test]
+    fn reject_nonfinite_potential_updates_in_both_modes() {
+        let c = [0.5, 0.6, 0.5, 0.7];
+        for accurate in [false, true] {
+            let mut ns = NetworkSimplex::new(2, 2, &c, &EmdOptions::default());
+            ns.init(&[0.25, 0.75], &[0.75, 0.25]).unwrap();
+            ns.in_arc = 1;
+            assert!(ns.certify().unwrap());
+            // Exercise the update in isolation with opposite extreme
+            // potentials on the two ends of the entering arc.
+            ns.pi[0] = f64::MAX;
+            ns.pi[3] = -f64::MAX;
+            ns.accurate = accurate;
+            assert_eq!(ns.pivot(), Err(scale::RANGE));
+        }
     }
 
     #[test]
