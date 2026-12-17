@@ -48,9 +48,10 @@ def answer(p):
         return {"barycenter": bar.tolist()}
     if k == "gromov":
         c, w = arr(p["C"]), arr(p["w"])
-        plan, log = ot.gromov.entropic_gromov_wasserstein(c, c, w, w, epsilon=p["reg"], G0=arr(p["initial"]), max_iter=10000, tol=1e-12,
-                                                          log=True, numItermax=100000, stopThr=1e-13)
-        return {"plan": plan.tolist(), "cost": float(log["gw_dist"])}
+        plan = ot.gromov.entropic_gromov_wasserstein(c, c, w, w, epsilon=p["reg"], G0=arr(p["initial"]), max_iter=10000, tol=1e-12,
+                                                     numItermax=100000, stopThr=1e-13)
+        terms = ot.gromov.init_matrix(c, c, w, w, "square_loss")
+        return {"plan": plan.tolist(), "cost": float(ot.gromov.gwloss(*terms, plan))}
     if k == "diagrams":
         X, Y = arr(p["D"]).reshape(-1, 2), arr(p["E"]).reshape(-1, 2)
         w = {f"{q},{ip}": float(gudhi.wasserstein.wasserstein_distance(X, Y, order=q, internal_p=ip)) for q, ip in p["grid"]}

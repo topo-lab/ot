@@ -658,7 +658,7 @@ pub fn gromov_detailed(
     .map_err(named(GROMOV))?;
     let mut out = Vec::with_capacity(5 + r.plan.len());
     out.extend_from_slice(&[
-        r.gw_dist,
+        r.gw_discrepancy,
         r.iterations as f64,
         f64::from(u8::from(r.converged)),
         r.change,

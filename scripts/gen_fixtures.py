@@ -190,10 +190,11 @@ for seed, (n, m, reg) in enumerate([(8, 8, 0.1), (20, 20, 0.05)]):
     C1 = ot.dist(X, X); C2 = ot.dist(Y, Y)
     C1 /= C1.max(); C2 /= C2.max()
     p = np.full(n, 1 / n); q = np.full(m, 1 / m)
-    G, log = ot.gromov.entropic_gromov_wasserstein(C1, C2, p, q, "square_loss", epsilon=reg, log=True, max_iter=10000, tol=1e-10)
+    G = ot.gromov.entropic_gromov_wasserstein(C1, C2, p, q, "square_loss", epsilon=reg, max_iter=10000, tol=1e-10)
+    terms = ot.gromov.init_matrix(C1, C2, p, q, "square_loss")
     cases.append({"n": n, "m": m, "reg": reg, "c1": C1.ravel().tolist(), "c2": C2.ravel().tolist(),
                   "p": p.tolist(), "q": q.tolist(), "plan": np.asarray(G).ravel().tolist(),
-                  "gw_dist": float(log["gw_dist"])})
+                  "gw_discrepancy": float(ot.gromov.gwloss(*terms, G))})
 dump("gromov", {"oracle": "POT ot.gromov.entropic_gromov_wasserstein square_loss", "cases": cases})
 print("done")
 

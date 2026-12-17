@@ -24,8 +24,7 @@ const INDEX = pathToFileURL(`${PKG}dist/src/index.js`).href;
 const WASM = `${PKG}pkg/ot_wasm_bg.wasm`;
 const api = await import(INDEX);
 await api.load(readFileSync(WASM));
-// Saved results keep the field names of the 0.1 API (transportCost, gwDist,
-// verdict), which report.py and py_bench.py read.
+// Saved results use the field names read by report.py and py_bench.py.
 const cloud = (coords, d) => ({ coords, d });
 
 const argv = process.argv.slice(2);
@@ -178,7 +177,7 @@ function build(c, label, tol) {
     }
     case "gromovWasserstein": {
       const d1 = load(`gw_d1_${n}`), d2 = load(`gw_d2_${n}`), p = uniform(n);
-      return { call: () => api.gromovWasserstein(d1, d2, p, p, { reg: c.reg, tol, maxIter: 100000 }), keep: (r) => ({ gwDist: r.cost, plan: r.plan, iterations: r.iterations, converged: r.converged, change: r.change, marginalError: r.marginalError }) };
+      return { call: () => api.gromovWasserstein(d1, d2, p, p, { reg: c.reg, tol, maxIter: 100000 }), keep: (r) => ({ gwDiscrepancy: r.cost, plan: r.plan, iterations: r.iterations, converged: r.converged, change: r.change, marginalError: r.marginalError }) };
     }
     case "diagramWasserstein": {
       const A = load(c.a), B = load(c.b), order = label.includes("order=2") ? 2 : 1;

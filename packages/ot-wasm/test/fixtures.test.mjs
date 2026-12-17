@@ -271,7 +271,7 @@ test("barycenter fixtures (POT IBP and debiased)", async () => {
 test("gromov fixtures (POT entropic GW, in POT's argument order C1, C2, p, q)", async () => {
   for (const c of await fx("gromov")) {
     const r = api.gromovWasserstein(c.c1, c.c2, c.p, c.q, { reg: c.reg, tol: 1e-10, maxIter: 10000 });
-    assert.ok(Math.abs(r.cost - c.gw_dist) < 1e-4 * Math.max(1e-3, Math.abs(c.gw_dist)));
+    assert.ok(Math.abs(r.cost - c.gw_discrepancy) < 1e-4 * Math.max(1e-3, Math.abs(c.gw_discrepancy)));
     assert.equal(r.plan.length, c.n * c.m);
   }
 });

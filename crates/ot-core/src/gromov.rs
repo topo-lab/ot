@@ -104,7 +104,7 @@ pub struct GromovResult {
     pub plan: Vec<f64>,
     /// Gromov–Wasserstein discrepancy `Σ (D_ik − D'_jl)² P_ij P_kl` at
     /// the returned entropic plan, without a square root or a factor of ½.
-    pub gw_dist: f64,
+    pub gw_discrepancy: f64,
     /// Outer iterations.
     pub iterations: usize,
     /// Whether the outer step met `tol` with a converged inner solve and a
@@ -268,7 +268,7 @@ pub fn entropic_gromov_wasserstein(
     let marginal_error = marginal_error(&plan, p, q);
     Ok(GromovResult {
         plan,
-        gw_dist: gw,
+        gw_discrepancy: gw,
         iterations: iters,
         converged,
         change: last_step,
@@ -681,7 +681,7 @@ mod tests {
             .map(|(a, b)| (a - b).abs())
             .sum();
         assert!(dp < 1e-8, "plan L1 diff {dp}");
-        assert!((mixed.gw_dist - exact.gw_dist).abs() < 1e-11);
+        assert!((mixed.gw_discrepancy - exact.gw_discrepancy).abs() < 1e-11);
     }
 
     #[test]
@@ -712,6 +712,6 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(r.gw_dist < 0.05, "gw={}", r.gw_dist);
+        assert!(r.gw_discrepancy < 0.05, "gw={}", r.gw_discrepancy);
     }
 }

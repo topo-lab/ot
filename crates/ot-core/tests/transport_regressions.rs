@@ -492,7 +492,7 @@ fn gw_cost_at_returned_plan() {
         };
         let expected = 2. * (a + e) * (b + c);
         assert!(
-            r.gw_dist >= 0. && (r.gw_dist - expected).abs() < 1e-14,
+            r.gw_discrepancy >= 0. && (r.gw_discrepancy - expected).abs() < 1e-14,
             "{r:?} expected {expected}"
         );
     }
@@ -613,7 +613,7 @@ fn gw_skips_empty_rows_and_rejects_overflow_in_the_final_sum() {
     let d = [0., 1., 4., 1., 0., 3., 4., 3., 0.];
     let r = entropic_gromov_wasserstein(&d, &[0., 0.5, 0.5], &[0.], &[1.], &opts).unwrap();
     assert_eq!(r.plan, [0., 0.5, 0.5]);
-    assert_eq!(r.gw_dist, 4.5);
+    assert_eq!(r.gw_discrepancy, 4.5);
 
     // D²p is finite at both points but 2 * (1e154)^2 exceeds f64::MAX.
     let large = [0., 1e154, 1e154, 0.];

@@ -657,7 +657,7 @@ fn gromov_solve<'py>(
         Ok(entropic_gromov_wasserstein(&c1, &a, &c2, &b, &opts).map_err(named(GROMOV))?)
     })?;
     Ok((
-        r.gw_dist,
+        r.gw_discrepancy,
         r.iterations,
         r.converged,
         r.change,

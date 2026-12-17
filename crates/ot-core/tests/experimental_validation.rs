@@ -107,7 +107,11 @@ fn gw_initial_plan_and_mass_are_feasible_and_starts_can_differ() {
         },
     )
     .unwrap();
-    assert!(product.converged && aligned.converged && product.gw_dist > aligned.gw_dist + 0.1);
+    assert!(
+        product.converged
+            && aligned.converged
+            && product.gw_discrepancy > aligned.gw_discrepancy + 0.1
+    );
     assert!(aligned.marginal_error <= 1e-12);
 }
 

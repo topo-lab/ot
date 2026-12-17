@@ -93,7 +93,7 @@ def ours_stats(case):
         r, ref = ours(case, "gromovWasserstein"), cm.read_cal("js", case["id"])["ref"]
         T = np.asarray(r["plan"], float).reshape(n, n)
         out = {"gw_loss": cm.gw_loss(T, cm.load(f"gw_d1_{n}"), cm.load(f"gw_d2_{n}")), "plan_l1_ref": cm.l1(T, np.asarray(ref["plan"], float).reshape(n, n)),
-               "gwDist": r["gwDist"], "iterations": r["iterations"]}
+               "gwDiscrepancy": r["gwDiscrepancy"], "iterations": r["iterations"]}
     elif fn == "sinkhornDivergence":
         ref = cm.read_cal("js", case["id"])["ref"]
         out = {lab: cm.rel(ours(case, lab)["divergence"], ref["divergence"]) for lab in case["ours"]}

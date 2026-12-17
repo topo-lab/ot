@@ -359,7 +359,7 @@ struct GwCase {
     c2: Vec<f64>,
     p: Vec<f64>,
     q: Vec<f64>,
-    gw_dist: f64,
+    gw_discrepancy: f64,
 }
 
 #[test]
@@ -381,10 +381,10 @@ fn gromov_matches_pot_loosely() {
         )
         .unwrap();
         assert!(
-            (r.gw_dist - c.gw_dist).abs() < 1e-4 * c.gw_dist.abs().max(1e-3),
+            (r.gw_discrepancy - c.gw_discrepancy).abs() < 1e-4 * c.gw_discrepancy.abs().max(1e-3),
             "gw {} vs POT {}",
-            r.gw_dist,
-            c.gw_dist
+            r.gw_discrepancy,
+            c.gw_discrepancy
         );
     }
 }

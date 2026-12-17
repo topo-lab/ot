@@ -7,6 +7,20 @@ package and version it ships in. The format follows
 [Semantic Versioning](https://semver.org/), under which a 0.x version promises
 no compatibility.
 
+## `@topolab/ot` [0.3.0] and Python package and Rust crate `topolab-ot` [0.2.0] (unreleased)
+
+### Breaking change and migration
+
+| TypeScript | Rust | Python |
+| --- | --- | --- |
+| `GromovResult.cost` → `cost` (unchanged) | `GromovResult.gw_dist` → `gw_discrepancy` | `GromovResult.cost` → `cost` (unchanged) |
+
+The Rust field holds the Gromov–Wasserstein discrepancy evaluated at the
+returned plan, without entropy, a square root or a factor of ½. In
+[Peyré, Cuturi & Solomon, §2.2](https://proceedings.mlr.press/v48/peyre16.pdf),
+the loss compares a single pair of matrix entries. The field sums that
+loss over the plan twice. The calculation is unchanged. There is no alias.
+
 ## `@topolab/ot` [0.2.2]
 
 - WebAssembly includes the exact transport fixes in `topolab-ot` 0.1.3.
