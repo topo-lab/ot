@@ -2343,3 +2343,47 @@ mod tests {
         .is_err());
     }
 }
+
+#[cfg(test)]
+mod dual_tests {
+    use super::*;
+
+    #[test]
+    fn generalized_kl_at_returned_potentials() {
+        // Feydy et al. (8–9), Séjourné et al. (7).
+        let a = [1.];
+        let opts = SinkhornOptions {
+            reg: 1.,
+            max_iter: 0,
+            epsilon_scaling: None,
+            ..Default::default()
+        };
+        let expected = |c: f64| 1. - (-c).exp();
+        for method in [Method::Dense, Method::Log] {
+            let options = SinkhornOptions {
+                method,
+                ..opts.clone()
+            };
+            for r in [
+                sinkhorn(&a, &a, &[1.], &options).unwrap(),
+                symmetric_sinkhorn(&a, &[1.], &options).unwrap(),
+            ] {
+                assert!(
+                    (r.dual_value - expected(1.)).abs() < 1e-15,
+                    "{}",
+                    r.dual_value
+                );
+            }
+            let div = sinkhorn_divergence_dual(&a, &a, &[1.], &[2.], &[3.], &options).unwrap();
+            assert!((div - (expected(1.) - 0.5 * (expected(2.) + expected(3.)))).abs() < 1e-15);
+            let full = SinkhornOptions {
+                max_iter: 100,
+                ..options
+            };
+            let r = sinkhorn(&[2.], &[2.], &[0.], &full).unwrap();
+            assert!((r.dual_value - (2. - 2. * 2_f64.ln())).abs() < 1e-12);
+        }
+        let huge = [1e200];
+        assert!(sinkhorn_divergence_dual(&huge, &huge, &[1.], &[2.], &[3.], &opts).is_err());
+    }
+}
