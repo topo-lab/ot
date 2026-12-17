@@ -51,7 +51,7 @@ console.log(exact.cost.toFixed(6));                  // '1.333333'
 console.log(ot.emdVerify(a, b, M, exact).ok);        // true
 
 const soft = ot.sinkhorn(a, b, M, { reg: 0.1 });     // entropic transport
-console.log(soft.converged, soft.cost.toFixed(4));   // true, '1.3334'
+console.log(soft.converged, soft.transportCost.toFixed(4));   // true, '1.3334'
 ```
 
 `load(url)` (in Node a `file:` URL is read from the file), a `Response`, the
@@ -103,7 +103,7 @@ console.log(ot.diagramBottleneck(D, E).distance.toFixed(6));                  //
 | Solver | Where | Status | Oracle |
 |---|---|---|---|
 | Pairwise costs (squared Euclidean, Euclidean, Minkowski distance `\|x − y\|_p`) | `ot-core::cost` | stable | SciPy `cdist`; hand-computed |
-| Entropic OT: stabilised kernel scaling with absorption ([2](https://topolab.ai/ot/docs/references/#schmitzer-2019)) and safeguarded over-relaxation ([3](https://topolab.ai/ot/docs/references/#thibault-et-al-2021)) by default, log-domain fallback, ε-scaling for large cost spread / ε, dense method, half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018) | `ot-core::sinkhorn` | stable | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms |
+| Entropic OT: stabilised kernel scaling with absorption ([2](https://topolab.ai/ot/docs/references/#schmitzer-2019)) and safeguarded over-relaxation ([3](https://topolab.ai/ot/docs/references/#thibault-et-al-2021)) by default, log-domain fallback, ε-scaling for large cost spread / ε, Sinkhorn–Knopp method, half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018) | `ot-core::sinkhorn` | stable | POT `sinkhorn(method='sinkhorn_log')`, `sinkhorn2`; closed forms |
 | Exact OT (transportation LP) by network simplex; square problems with equal masses (n ≤ 512) first as assignments (shortest augmenting paths ([8](https://topolab.ai/ot/docs/references/#jonker-and-volgenant-1987))), returned with an exact optimality certificate | `ot-core::emd` | stable | POT `emd`; LP-duality certificate on random instances; brute force and exact integer optima |
 | 1-D closed form (`W_p^p`) and sliced Wasserstein | `ot-core::one_d` | stable | POT `wasserstein_1d`, `sliced_wasserstein_distance`; exact EMD on 1-D inputs |
 | KL-unbalanced Sinkhorn (same stabilised kernel, over-relaxed) | `ot-core::unbalanced` | stable | POT `sinkhorn_unbalanced` |
@@ -118,7 +118,7 @@ console.log(ot.diagramBottleneck(D, E).distance.toFixed(6));                  //
 Stable means part of the API that this package intends to keep: a change to it
 is listed in [CHANGELOG.md](CHANGELOG.md). Experimental means it may change or go away in
 any release. The label, not the entry point, tells which is which:
-`gromovWasserstein` and `barycenter`'s `debiased: true` are experimental and are
+`entropicGromovWasserstein` and `barycenter`'s `debiased: true` are experimental and are
 exported from the root, while the `@topolab/ot/experimental` entry holds
 the GPU matrix product only. Diagnostic fields of `CapacityDetails` are marked
 `@internal` in the type declarations and are not part of the stable API.
@@ -224,10 +224,10 @@ Option names follow POT (`reg`, `regM`, `tol`, `maxIter`).
 | `emd` | function | `emd(a, b, M, { maxPivots })`: exact OT by network simplex (assignments first for equal masses, n ≤ 512). |
 | `emdVerify` | function | `emdVerify(a, b, M, result, { tol })`: the LP-duality certificate of an `emd` result, `{ ok, reason }`. |
 | `wasserstein1d` | function | `wasserstein1d(x, y, { a, b, p })`: `W_p^p` on the line, p = 1 by default (POT's `wasserstein_1d`). |
-| `slicedWasserstein` | function | `slicedWasserstein(x, y, { a, b, projections, p })`: the sliced distance `W_p` over the given directions, p = 2 by default (POT's `sliced_wasserstein_distance`). |
+| `slicedWasserstein` | function | `slicedWasserstein(x, y, { a, b, projections, p })`: The sliced Wasserstein estimate SWₚ is the pth root of the mean projected Wₚᵖ over the supplied directions. The default is p = 2. For two unit atoms separated vertically by one unit, the two coordinate directions give SW₂ = 1/√2. (POT's `sliced_wasserstein_distance`). |
 | `randomDirections` | function | `randomDirections(count, d, { seed })`: unit directions, uniform on the sphere and reproducible, `count × d`. |
 | `barycenter` | function | `barycenter(hists, n, M, weights, { reg, maxIter, tol, debiased })`: fixed-support entropic barycenter (`debiased` is experimental). |
-| `gromovWasserstein` | function | `gromovWasserstein(C1, C2, a, b, { reg, maxIter, tol, innerMaxIter, initialPlan })`: entropic Gromov–Wasserstein (experimental), in POT's argument order. |
+| `entropicGromovWasserstein` | function | `entropicGromovWasserstein(C1, C2, a, b, { reg, maxIter, tol, innerMaxIter, initialPlan })`: entropic Gromov–Wasserstein (experimental), in POT's argument order. |
 | `diagramWasserstein` | function | `diagramWasserstein(D, E, { order, internalP })`: exact Wasserstein distance between two persistence diagrams of one homology dimension; `order` is required, `internalP` defaults to `Infinity`. Throws `RangeError` when a distance to the power `order` overflows, or underflows while the diagrams differ. |
 | `diagramBottleneck` | function | `diagramBottleneck(D, E)`: exact bottleneck distance between two persistence diagrams of one homology dimension. |
 | `GpuSinkhorn` | class | WebGPU entropic OT between point clouds, f32: `GpuSinkhorn.available`, `await GpuSinkhorn.create(device?)`, `await solver.solve({ x, y, a, b }, { reg, maxIter, tol, epsilonScaling, checkEvery, levelSweeps, regM, omega })`. It keeps no buffer between solves, so it has no `dispose`. |
@@ -239,9 +239,9 @@ Option names follow POT (`reg`, `regM`, `tol`, `maxIter`).
 | `EntropicOptions` | type | `{ reg, maxIter, tol, epsilonScaling }`, the options of `sinkhornDivergence` and the base of the next two. |
 | `SinkhornOptions` | type | Options of `sinkhorn`. |
 | `UnbalancedOptions` | type | Options of `sinkhornUnbalanced`. |
-| `SinkhornResult` | type | `{ f, g, cost, dualValue, marginalError, iterations, converged }`. |
+| `SinkhornResult` | type | `{ f, g, transportCost, dualValue, marginalError, iterations, converged }`. |
 | `SinkhornDivergenceResult` | type | `{ divergence, costXY, costXX, costYY, converged, marginalError, iterations }`. |
-| `UnbalancedResult` | type | `{ f, g, cost, mass, iterations, converged }`. |
+| `UnbalancedResult` | type | `{ f, g, transportCost, mass, iterations, converged }`. |
 | `EmdOptions` | type | Options of `emd`. |
 | `EmdResult` | type | `{ cost, pivots, support, mass, u, v, plan }`. |
 | `EmdPlan` | type | What `emdVerify` reads: `{ plan, cost, u, v }` (an `EmdResult`, or one built by hand). |
@@ -254,13 +254,13 @@ Option names follow POT (`reg`, `regM`, `tol`, `maxIter`).
 | `CapacityDetails` | type | Reservation bytes, input sizes, parameters, memory limits and labelled capacity estimates (see Errors). |
 | `BarycenterOptions` | type | Options of `barycenter`. |
 | `BarycenterResult` | type | `{ barycenter, iterations, converged, change, residual }`. |
-| `GromovOptions` | type | Options of `gromovWasserstein`. |
-| `GromovResult` | type | `{ cost, plan, iterations, converged, change, marginalError }`. |
+| `EntropicGromovWassersteinOptions` | type | Options of `entropicGromovWasserstein`. |
+| `EntropicGromovWassersteinResult` | type | `{ cost, plan, iterations, converged, change, marginalError }`. |
 | `DiagramWassersteinOptions` | type | Options of `diagramWasserstein`. |
 | `DiagramMatching` | type | `{ distance, matching }`. |
 | `GpuSinkhornProblem` | type | `{ x, y, a, b }` for `GpuSinkhorn.solve`. |
 | `GpuSinkhornOptions` | type | Options of `GpuSinkhorn.solve`. |
-| `GpuSinkhornResult` | type | `{ f, g, cost, mass, marginalError, iterations, converged, timeMs }`. |
+| `GpuSinkhornResult` | type | `{ f, g, transportCost, mass, stoppingResidual, iterations, converged, timeMs }`. |
 
 ### `@topolab/ot/experimental`
 
@@ -366,7 +366,7 @@ cannot represent (see Precision).
 ### Behaviour worth knowing
 
 - Balanced CPU `sinkhorn` reports `converged: true` exactly when its finite
-  reported L1 `marginalError` is at most `tol` and `cost` and `dualValue` are
+  reported L1 `marginalError` is at most `tol` and `transportCost` and `dualValue` are
   finite (a cost that overflows is not a result). Failed full residual checks
   continue within the iteration budget. `tol: 0` requires an evaluated
   floating-point zero, not proof of exact real feasibility. The marginal-error check uses
@@ -393,14 +393,14 @@ cannot represent (see Precision).
   coupling residual meet `tol`; otherwise it returns the last iterate with
   `converged: false`. `maxIter: 0` is an error, and so are histograms of
   different masses.
-- `gromovWasserstein` needs symmetric structure matrices. Its status
+- `entropicGromovWasserstein` needs symmetric structure matrices. Its status
   reports the stopping and feasibility checks. Convergence does not
   guarantee a local minimum. The plan can depend on `initialPlan`.
 - `sinkhornDivergence` reports `converged`, `marginalError` and
   `iterations` for its three solves together; `converged` also needs a
   finite `divergence`. Inspect them before using the value.
 - `sinkhornUnbalanced` stops when a sweep at the final ε moves no potential
-  by more than `tol · ε`; `converged` also needs a finite `cost`, `mass`,
+  by more than `tol · ε`; `converged` also needs a finite `transportCost`, `mass`,
   `f` and `g`, and potentials that resolve ε (`max |f_i| + max |g_j| <
   2⁵² · reg` over the points of positive weight), which fails for
   `reg / max(M)` below about 1e-16 and for a very large `regM` with unequal
@@ -462,7 +462,7 @@ row; for sliced Wasserstein the size is the number of points on each side, and f
 | Workload and parameters | Node 24 | Chrome | WebKit | Native Rust |
 |---|---:|---:|---:|---:|
 | emd, n by n, weights 1/n, cost = squared Euclidean between two independent uniform clouds in the unit square [0,1]^2, maxPivots omitted (the default) | 8192 | 8192 | 8192 | 32768 |
-| sinkhorn, same n by n cost and uniform weights as emd, reg 0.1, tol 1e-6, maxIter 10000 (the default), epsilonScaling 0.5 (the default), method log (the default), overrelaxation true (the default) | 8192 | 8192 | 8192 | 32768 |
+| sinkhorn, same n by n cost and uniform weights as emd, reg 0.1, tol 1e-6, maxIter 10000 (the default), epsilonScaling 0.5 (the default), method sinkhornStabilized (the default), overrelaxation true (the default) | 8192 | 8192 | 8192 | 32768 |
 | slicedWasserstein, two uniform clouds in the unit square [0,1]^2, p 2, four axis directions (1,0), (-1,0), (0,1), (0,-1). Size is the number of points on each side | 33554432 | 33554432 | 33554432 | 10000000 |
 | wasserstein1d, two independent uniform samples in [0,1], p 1, weights omitted (uniform). The return value is W_1^1. Size is the sample length | 67108864 | 67108864 | 67108864 | 10000000 |
 
@@ -471,7 +471,7 @@ The next size tested in each runtime, and what stopped it:
 | Workload | Node next size / stop | Chrome next size / stop | WebKit next size / stop | Native next size / stop |
 |---|---|---|---|---|
 | EMD | 16384 `TOO_LARGE` | 16384 `TOO_LARGE` | 16384 `TOO_LARGE` | 65536 timeout at 60000 ms |
-| Sinkhorn | 16384 `TOO_LARGE` | 16384 `TOO_LARGE` | 16384 `TOO_LARGE` | 65536 killed at the 64 GiB resident-memory guard |
+| Sinkhorn | 16384 `TOO_LARGE` | 16384 `TOO_LARGE` | 16384 `TOO_LARGE` | 65,536 points per side. The run stopped at the 64 GiB resident-memory limit. |
 | Sliced Wasserstein | 67108864 `TOO_LARGE` | 67108864 `TOO_LARGE` | 67108864 `TOO_LARGE` | ceiling 10000000; returned ok |
 | Wasserstein 1D | 134217728 `TOO_LARGE` | 134217728 `TOO_LARGE` | 134217728 `TOO_LARGE` | ceiling 10000000; returned ok |
 
@@ -503,3 +503,13 @@ Please report vulnerabilities privately, by email to security@topolab.ai.
 
 MIT ([LICENSE](LICENSE)); third-party notices in
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+### Diagram matching inputs
+
+First persistence diagram D and second persistence diagram E. Rust names these arguments `dgm1` and `dgm2`, respectively.
+
+For Sinkhorn, unbalanced Sinkhorn and GPU Sinkhorn, `transportCost` has the same meaning as Rust and Python `transport_cost`. Transport cost ⟨P,C⟩, excluding entropy and marginal penalties.
+
+A matched pair identifies entries in a diagram matching. Rust exposes `distances::MatchedPair` and `distances::DistanceError` in TDA and `persistence::Pair` and `OtError` in OT. See [34](https://topolab.ai/ot/docs/references/#kerber-morozov-and-nigmetov-2017), §2.
+
+For EMD verification, `result`, `EmdPlan` and Rust `Claim` denote the same input. Proposed EMD solution to verify, comprising the dense transport plan, reported transport cost and the two dual potentials.

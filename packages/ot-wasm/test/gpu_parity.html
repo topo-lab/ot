@@ -33,7 +33,7 @@ try {
     let shift = 0; for (let i = 0; i < n; i++) shift += g.f[i] - cpu.f[i]; shift /= n;
     let fErr = 0; for (let i = 0; i < n; i++) fErr = Math.max(fErr, Math.abs(g.f[i] - shift - cpu.f[i]));
     let gErr = 0; for (let j = 0; j < m; j++) gErr = Math.max(gErr, Math.abs(g.g[j] + shift - cpu.g[j]));
-    results.push({ kind: "parity", n, m, d, reg, cpuCost: cpu.cost, gpuCost: g.cost, relCostErr: Math.abs(g.cost - cpu.cost) / cpu.cost, fErr, gErr, gpuMass: g.mass, gpuIters: g.iterations, gpuConverged: g.converged, gpuMarginalErr: g.marginalError, cpuMs: +tCpu.toFixed(1), gpuMs: +g.timeMs.toFixed(1) });
+    results.push({ kind: "parity", n, m, d, reg, cpuCost: cpu.transportCost, gpuCost: g.transportCost, relCostErr: Math.abs(g.transportCost - cpu.transportCost) / cpu.transportCost, fErr, gErr, gpuMass: g.mass, gpuIters: g.iterations, gpuConverged: g.converged, gpuMarginalErr: g.stoppingResidual, cpuMs: +tCpu.toFixed(1), gpuMs: +g.timeMs.toFixed(1) });
   }
   // Unbalanced (KL penalty regM) vs CPU, d=1 and d=4 point clouds, over-relaxation ω=1.5
   {
@@ -42,7 +42,7 @@ try {
       const C = pairwiseCost(pr.x, pr.y);
       const cpu = sinkhornUnbalanced(pr.a, pr.b, C, { reg, regM, tol: 1e-12, maxIter: 20000 });
       const g = await gpu.solve(pr, { reg, regM, tol: 1e-5, maxIter: 5000 });
-      results.push({ kind: "parity-unbalanced", n, m, d, reg, regM, cpuCost: cpu.cost, gpuCost: g.cost, relCostErr: Math.abs(g.cost - cpu.cost) / cpu.cost, cpuMass: cpu.mass, gpuMass: g.mass, massErr: Math.abs(g.mass - cpu.mass), gpuConverged: g.converged });
+      results.push({ kind: "parity-unbalanced", n, m, d, reg, regM, cpuCost: cpu.transportCost, gpuCost: g.transportCost, relCostErr: Math.abs(g.transportCost - cpu.transportCost) / cpu.transportCost, cpuMass: cpu.mass, gpuMass: g.mass, massErr: Math.abs(g.mass - cpu.mass), gpuConverged: g.converged });
     }
     const pr = problem(200, 150, 2, 77);
     const C = pairwiseCost(pr.x, pr.y);
@@ -50,7 +50,7 @@ try {
     const plain = await gpu.solve(pr, { reg: 0.02, tol: 1e-6, maxIter: 5000, omega: 1.0 });
     const over = await gpu.solve(pr, { reg: 0.02, tol: 1e-6, maxIter: 5000, omega: 1.5 });
     const noScale = await gpu.solve(pr, { reg: 0.02, tol: 1e-6, maxIter: 5000, epsilonScaling: 0 });
-    results.push({ kind: "parity-omega", cpuCost: cpu.cost, plainCost: plain.cost, overCost: over.cost, noScaleCost: noScale.cost, relCostErr: Math.max(Math.abs(plain.cost - cpu.cost), Math.abs(over.cost - cpu.cost), Math.abs(noScale.cost - cpu.cost)) / cpu.cost, plainIters: plain.iterations, overIters: over.iterations, noScaleIters: noScale.iterations, gpuConverged: plain.converged && over.converged && noScale.converged });
+    results.push({ kind: "parity-omega", cpuCost: cpu.transportCost, plainCost: plain.transportCost, overCost: over.transportCost, noScaleCost: noScale.transportCost, relCostErr: Math.max(Math.abs(plain.transportCost - cpu.transportCost), Math.abs(over.transportCost - cpu.transportCost), Math.abs(noScale.transportCost - cpu.transportCost)) / cpu.transportCost, plainIters: plain.iterations, overIters: over.iterations, noScaleIters: noScale.iterations, gpuConverged: plain.converged && over.converged && noScale.converged });
     // error paths
     const errs = [];
     for (const [p, o] of [[{ ...pr, x: cloud(new Float64Array(1000), 5), y: cloud(new Float64Array(750), 5) }, { reg: 0.1 }], [pr, { reg: 0 }], [{ ...pr, a: [1, -1] }, { reg: 0.1 }], [{ ...pr, x: cloud(pr.x.coords.subarray(0, 4), 2) }, { reg: 0.1 }], [{ ...pr, a: new Float64Array(200) }, { reg: 0.1 }], [{ ...pr, a: (() => { const a = new Float64Array(200); a[0] = NaN; return a; })() }, { reg: 0.1 }]]) {
@@ -62,7 +62,7 @@ try {
     const az = Float64Array.from(pr.a); az[3] = 0; const sz = az.reduce((x, y) => x + y); for (let i = 0; i < az.length; i++) az[i] /= sz;
     const zero = await gpu.solve({ ...pr, a: az }, { reg: 0.02, tol: 1e-6, maxIter: 5000 });
     const cpuZero = sinkhorn(az, pr.b, C, { reg: 0.02, tol: 1e-10, maxIter: 20000 });
-    results.push({ kind: "budget-and-zero", shortConverged: short.converged, shortIters: short.iterations, zeroRelErr: Math.abs(zero.cost - cpuZero.cost) / cpuZero.cost, zeroF3: zero.f[3], available: GpuSinkhorn.available });
+    results.push({ kind: "budget-and-zero", shortConverged: short.converged, shortIters: short.iterations, zeroRelErr: Math.abs(zero.transportCost - cpuZero.transportCost) / cpuZero.transportCost, zeroF3: zero.f[3], available: GpuSinkhorn.available });
   }
   // Safety (2026-09-26 audit): rejected or pathological input must fail fast
   // with a clear error and leave no GPU buffer behind. Every case runs in its
@@ -169,8 +169,8 @@ try {
       const pending = gpu.solve({ x: X, y: Y, a, b: w() }, { reg: 1e-3, maxIter: 50 });
       a.fill(0);
       const raced = await pending;
-      cases.weightsCopied = { base: [base.converged, base.marginalError], raced: [raced.converged, raced.marginalError] };
-      checks.weightsCopied = raced.converged === base.converged && Math.abs(raced.marginalError - base.marginalError) <= 1e-6 * base.marginalError;
+      cases.weightsCopied = { base: [base.converged, base.stoppingResidual], raced: [raced.converged, raced.stoppingResidual] };
+      checks.weightsCopied = raced.converged === base.converged && Math.abs(raced.stoppingResidual - base.stoppingResidual) <= 1e-6 * base.stoppingResidual;
     }
     // Float32Array weights of different lengths: their totals differ by their f32 rounding
     {
@@ -181,7 +181,7 @@ try {
     // coordinates ×1e19 put the f32 kernels out of range: not converged (its mass was 7e-35)
     {
       const big = await gpu.solve({ x: cloud([0, 0, 1, 1].map((v) => v * 1e19), 2), y: cloud([0.2, 0.1, 0.9, 1.2].map((v) => v * 1e19), 2), a: [0.5, 0.5], b: [0.5, 0.5] }, { reg: 1 });
-      cases.hugeCoordinates = { converged: big.converged, mass: big.mass, marginalError: big.marginalError };
+      cases.hugeCoordinates = { converged: big.converged, mass: big.mass, stoppingResidual: big.stoppingResidual };
       checks.hugeCoordinatesNotConverged = big.converged === false || Math.abs(big.mass - 1) <= 1e-4;
     }
     // maxIter 0 checks the starting plan, as on the CPU
@@ -189,16 +189,16 @@ try {
       const zero = await gpu.solve({ x: cloud([0], 1), y: cloud([0], 1), a: [1], b: [1] }, { reg: 1, maxIter: 0 });
       const cpu = sinkhorn([1], [1], [0], { reg: 1, maxIter: 0 });
       const off = await gpu.solve({ x: cloud([0, 1], 1), y: cloud([0, 1], 1), a: [0.5, 0.5], b: [0.5, 0.5] }, { reg: 0.1, maxIter: 0, epsilonScaling: 0 });
-      cases.maxIterZero = { feasible: [zero.converged, zero.marginalError, zero.iterations], cpu: [cpu.converged, cpu.marginalError], other: [off.converged, off.marginalError] };
-      checks.maxIterZeroChecksTheStart = zero.converged === true && zero.iterations === 0 && zero.marginalError <= 1e-6 && cpu.converged === true && off.converged === false && Number.isFinite(off.marginalError);
+      cases.maxIterZero = { feasible: [zero.converged, zero.stoppingResidual, zero.iterations], cpu: [cpu.converged, cpu.marginalError], other: [off.converged, off.stoppingResidual] };
+      checks.maxIterZeroChecksTheStart = zero.converged === true && zero.iterations === 0 && zero.stoppingResidual <= 1e-6 && cpu.converged === true && off.converged === false && Number.isFinite(off.stoppingResidual);
       // unbalanced: no sweep and not converged, as on the CPU
       const ub = await gpu.solve({ x: cloud([0], 1), y: cloud([0], 1), a: [1], b: [1] }, { reg: 1, regM: 1, maxIter: 0 });
       const ubCpu = sinkhornUnbalanced([1], [1], [0], { reg: 1, regM: 1, maxIter: 0 });
-      cases.maxIterZero.unbalanced = [ub.converged, ub.marginalError, ub.iterations, ubCpu.converged];
-      checks.maxIterZeroUnbalancedAsOnTheCpu = ub.converged === false && ub.iterations === 0 && ub.marginalError === Infinity && ubCpu.converged === false;
+      cases.maxIterZero.unbalanced = [ub.converged, ub.stoppingResidual, ub.iterations, ubCpu.converged];
+      checks.maxIterZeroUnbalancedAsOnTheCpu = ub.converged === false && ub.iterations === 0 && ub.stoppingResidual === Infinity && ubCpu.converged === false;
     }
     // a cost over reg that overflows f32 is refused before the GPU runs
-    checks.costOverRegRejected = await gpu.solve({ x: cloud([0], 1), y: cloud([1e15], 1), a: [1], b: [1] }, { reg: 1e-20 }).then(() => false, (e) => e instanceof RangeError && /too small/.test(e.message));
+    checks.transportCostOverRegRejected = await gpu.solve({ x: cloud([0], 1), y: cloud([1e15], 1), a: [1], b: [1] }, { reg: 1e-20 }).then(() => false, (e) => e instanceof RangeError && /too small/.test(e.message));
     // an unknown key of the problem or of a point cloud is a TypeError, as an unknown option is
     checks.unknownProblemKeyRejected = await gpu.solve({ x: cloud([0], 1), y: cloud([1], 1), a: [1], b: [1], c: [0] }, { reg: 1 }).then(() => false, (e) => e instanceof TypeError && e.message === 'GpuSinkhorn.solve: unknown key "c" in problem');
     checks.unknownCloudKeyRejected = await gpu.solve({ x: { ...cloud([0], 1), n: 1 }, y: cloud([1], 1), a: [1], b: [1] }, { reg: 1 }).then(() => false, (e) => e instanceof TypeError && e.message === 'GpuSinkhorn.solve: unknown key "n" in x');
@@ -229,7 +229,7 @@ try {
         x: cloud(new Float64Array(n).fill(1), 1), y: cloud([0], 1),
         a: new Float64Array(n).fill(1 / n), b: [1],
       }, { reg: 1, maxIter: 1, checkEvery: 1, epsilonScaling: 0 });
-      checks.wrappedGrid = Math.abs(r.cost - 1) < 1e-5 && Math.abs(r.mass - 1) < 1e-5
+      checks.wrappedGrid = Math.abs(r.transportCost - 1) < 1e-5 && Math.abs(r.mass - 1) < 1e-5
         && r.f.length === n && Math.abs(r.f[n - 1] - r.f[0]) < 1e-6 && Math.abs(r.f[n - 1]) > 0.5;
     }
     // A matrix with an aligned stride needs no padding. Use the device owned by the multiplier.
@@ -337,10 +337,10 @@ try {
   for (const [n, reg] of [[2048, 0.01], [4096, 0.01], [8192, 0.01]]) {
     const pr = problem(n, n, 2, 99 + n);
     const g = await gpu.solve(pr, { reg, tol: 1e-5, maxIter: 2000, checkEvery: 20 });
-    results.push({ kind: "scale", n, reg, gpuCost: g.cost, gpuIters: g.iterations, gpuConverged: g.converged, gpuMs: +g.timeMs.toFixed(1) });
+    results.push({ kind: "scale", n, reg, gpuCost: g.transportCost, gpuIters: g.iterations, gpuConverged: g.converged, gpuMs: +g.timeMs.toFixed(1) });
   }
   // CPU wasm timing at 2048 for reference (one run)
-  { const pr = problem(2048, 2048, 2, 99 + 2048); const C = pairwiseCost(pr.x, pr.y); const t0 = performance.now(); const cpu = sinkhorn(pr.a, pr.b, C, { reg: 0.01, tol: 1e-5, maxIter: 2000 }); results.push({ kind: "cpu-ref", n: 2048, reg: 0.01, cpuCost: cpu.cost, cpuIters: cpu.iterations, cpuMs: +(performance.now() - t0).toFixed(1) }); }
+  { const pr = problem(2048, 2048, 2, 99 + 2048); const C = pairwiseCost(pr.x, pr.y); const t0 = performance.now(); const cpu = sinkhorn(pr.a, pr.b, C, { reg: 0.01, tol: 1e-5, maxIter: 2000 }); results.push({ kind: "cpu-ref", n: 2048, reg: 0.01, cpuCost: cpu.transportCost, cpuIters: cpu.iterations, cpuMs: +(performance.now() - t0).toFixed(1) }); }
   for (const r of results) await log(r);
   await log({ done: true });
 } catch (e) { await log({ error: String(e && e.stack || e) }); }

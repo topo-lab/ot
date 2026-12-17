@@ -178,13 +178,13 @@
    ]
   },
   "gw_128": {
-   "gromovWasserstein": [
+   "entropicGromovWasserstein": [
     80.3772,
     82.5385
    ]
   },
   "gw_256": {
-   "gromovWasserstein": [
+   "entropicGromovWasserstein": [
     805.0207,
     924.7059
    ]

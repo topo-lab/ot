@@ -242,9 +242,9 @@ Medians per call in milliseconds; ratio = Python median ÷ ot-wasm median. "then
 | n=512, k=4, ε=0.002 | 13.6 | 13.3 | 1,152 | 84.5 | 17.6 | 1.29 |
 | n=1024, k=4, ε=0.002 | 43.9 | 40.3 | 4,379 | 99.8 | 67 | 1.53 |
 
-### gromovWasserstein
+### entropicGromovWasserstein
 
-| size | `gromovWasserstein` | then (d56320f) | `ot.gromov.entropic_gromov_wasserstein` | ratio |
+| size | `entropicGromovWasserstein` | then (d56320f) | `ot.gromov.entropic_gromov_wasserstein` | ratio |
 |---|---|---|---|---|
 | n=8, ε=0.05 | 0.149 | 0.155 | 145 | 969 |
 | n=16, ε=0.05 | 1.08 | 1.09 | 53.8 | 49.9 |

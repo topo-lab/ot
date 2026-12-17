@@ -21,7 +21,7 @@ print(exact.plan.shape)                              # (3, 3)
 print(ot.emd_verify(a, b, M, exact).ok)              # True: the LP-duality certificate holds
 
 soft = ot.sinkhorn(a, b, M, reg=0.1)                 # entropic transport
-print(soft.converged, f"{soft.cost:.4f}")            # True 1.3334
+print(soft.converged, f"{soft.transport_cost:.4f}")            # True 1.3334
 ```
 
 ## Install
@@ -48,7 +48,7 @@ called natively. Names are in snake_case (`pairwiseCost` is `pairwise_cost`,
 | `sinkhorn`, `sinkhorn_plan`, `sinkhorn_divergence` | entropic transport, its plan from the potentials, half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018) |
 | `sinkhorn_unbalanced` | entropic transport with KL-penalised marginals |
 | `barycenter` | fixed-support entropic barycenter, plain or debiased (experimental) |
-| `gromov_wasserstein` | entropic Gromov–Wasserstein (experimental) |
+| `entropic_gromov_wasserstein` | entropic Gromov–Wasserstein (experimental) |
 | `wasserstein_1d`, `sliced_wasserstein`, `random_directions` | transport on the line, its average over directions, seeded unit directions |
 | `diagram_wasserstein`, `diagram_bottleneck` | exact distances between persistence diagrams, with a matching |
 | `pairwise_cost` | squared Euclidean, Euclidean and Minkowski cost matrices |

@@ -26,7 +26,7 @@ const readA=read('a'),readB=read('b');
 function output(r){
  if(fn.endsWith('Complex')){let z=[];for(let i=0;i<r.filtrations.length;i++){let v=Array.from(r.vertices.subarray(r.offsets[i],r.offsets[i+1]));z.push(v.length,r.filtrations[i],...v);}return z;}
  if(r.pairs){let z=[];r.pairs.forEach((p,d)=>{for(let i=0;i<p.length;i+=2)z.push(d,p[i],p[i+1]);});return z;}
- if(fn==='sinkhorn')return [r.cost,r.marginalError];
+ if(fn==='sinkhorn')return [r.transportCost,r.marginalError];
  return [typeof r==='number'?r:r.distance??r.cost];
 }
 for await(const line of readline.createInterface({input:process.stdin})){const k=+line;let r;const t=performance.now();for(let i=0;i<k;i++)r=call();const ms=(performance.now()-t)/k;console.log(JSON.stringify({ms,output:output(r).map(x=>Number.isFinite(x)?x:'inf')}));}

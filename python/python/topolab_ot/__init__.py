@@ -41,7 +41,7 @@ __all__ = [
     "sliced_wasserstein",
     "random_directions",
     "barycenter",
-    "gromov_wasserstein",
+    "entropic_gromov_wasserstein",
     "diagram_wasserstein",
     "diagram_bottleneck",
     "SinkhornResult",
@@ -50,7 +50,7 @@ __all__ = [
     "EmdResult",
     "EmdVerification",
     "BarycenterResult",
-    "GromovResult",
+    "EntropicGromovWassersteinResult",
     "DiagramMatching",
 ]
 
@@ -224,22 +224,19 @@ class SinkhornResult:
     Attributes:
         f: Dual potential on the sources, shape ``(n,)``.
         g: Dual potential on the targets, shape ``(m,)``.
-        cost: Transport cost ``<P, M>`` of the entropic plan (no entropy term).
-        dual_value: Potential sum ``<f, a> + <g, b>``. For probability measures it equals
-            the dual objective at convergence. Before convergence it gives no bound.
-            The dual objective is ``dual_value - reg * (sum(P) - sum(a) * sum(b))``,
-            with ``P`` from :func:`sinkhorn_plan`.
+        transport_cost: Transport cost ``<P, M>`` of the entropic plan (no entropy term).
+        dual_value: Generalized KL dual ⟨a,f⟩ + ⟨b,g⟩ − ε(ΣP − Σa·Σb) at the returned potentials.
         marginal_error: L1 error of the plan's marginals at the end.
         iterations: Sweeps over all epsilon levels.
         converged: True exactly when the finite ``marginal_error`` is at most
-            ``tol`` and ``cost`` and ``dual_value`` are finite. The residual uses
+            ``tol`` and ``transport_cost`` and ``dual_value`` are finite. The residual uses
             :func:`sinkhorn_plan`'s arithmetic and sequential marginal sums;
             ``tol=0`` requires an evaluated floating-point zero.
     """
 
     f: np.ndarray
     g: np.ndarray
-    cost: float
+    transport_cost: float
     dual_value: float
     marginal_error: float
     iterations: int
@@ -276,19 +273,19 @@ class UnbalancedResult:
     Attributes:
         f: Dual potential on the sources, shape ``(n,)``.
         g: Dual potential on the targets, shape ``(m,)``.
-        cost: Transport cost ``<P, M>`` of the plan (no entropy or penalty terms).
+        transport_cost: Transport cost ``<P, M>`` of the plan (no entropy or penalty terms).
         mass: Total mass of the plan.
         iterations: Sweeps over all epsilon levels.
         converged: Whether a sweep at the final epsilon moved no potential by
             more than ``tol * reg`` within ``max_iter`` sweeps there, with a
-            finite ``cost``, ``mass``, ``f`` and ``g``, and potentials that
+            finite ``transport_cost``, ``mass``, ``f`` and ``g``, and potentials that
             resolve epsilon: ``max |f_i| + max |g_j| < 2**52 * reg`` over the
             points of positive weight.
     """
 
     f: np.ndarray
     g: np.ndarray
-    cost: float
+    transport_cost: float
     mass: float
     iterations: int
     converged: bool
@@ -352,8 +349,8 @@ class BarycenterResult:
 
 
 @dataclass(frozen=True)
-class GromovResult:
-    """Result of :func:`gromov_wasserstein`.
+class EntropicGromovWassersteinResult:
+    """Result of :func:`entropic_gromov_wasserstein`.
 
     Attributes:
         cost: Gromov–Wasserstein discrepancy, the square loss
@@ -431,7 +428,7 @@ def pairwise_cost(x: Any, y: Any, *, metric: str = "sqeuclidean", p: float = 2) 
 
 # ---------------------------------------------------------------- entropic OT
 
-_METHODS = ("log", "dense")
+_METHODS = ("sinkhorn_stabilized", "sinkhorn_knopp")
 
 
 def sinkhorn(
@@ -443,7 +440,7 @@ def sinkhorn(
     max_iter: int = 10000,
     tol: float = 1e-9,
     epsilon_scaling: float = 0.5,
-    method: str = "log",
+    method: str = "sinkhorn_stabilized",
     overrelaxation: bool = True,
 ) -> SinkhornResult:
     """Entropic optimal transport between the weights ``a`` and ``b`` for the cost ``M`` [1, 2].
@@ -460,8 +457,8 @@ def sinkhorn(
         epsilon_scaling: epsilon-scaling ratio in (0, 1), or 0 for none [7].
             Over-relaxed solves skip the schedule when the cost spread is below
             1500 epsilon, and return to it if the cold start stalls.
-        method: ``"log"`` (stabilised, default) [2] or ``"dense"``
-            (multiplicative; falls back to the log domain on underflow).
+        method: ``"sinkhorn_stabilized"`` (default) [2]. Stabilized Sinkhorn scaling with absorption into the potentials and a log-domain fallback.
+            ``"sinkhorn_knopp"``. Sinkhorn–Knopp multiplicative scaling of exp(−C/ε), with optional overrelaxation and a log-domain fallback for a vanishing kernel row or column.
         overrelaxation: Over-relaxed sweeps at the target epsilon [3, 4] (the
             same fixed point in fewer sweeps); ``False`` runs plain sweeps.
 
@@ -487,9 +484,9 @@ def sinkhorn(
     A = _vector(a, "a")
     B = _vector(b, "b")
     C = _matrix(M, "M", A.size, B.size)
-    code = (1 if over else 3) if meth == "dense" else (0 if over else 2)
+    code = (1 if over else 3) if meth == "sinkhorn_knopp" else (0 if over else 2)
     cost, dual, err, iters, conv, f, g = _native.sinkhorn_solve(A, B, C, r, it, t, s, code)
-    return SinkhornResult(f=f, g=g, cost=cost, dual_value=dual, marginal_error=err, iterations=iters, converged=conv)
+    return SinkhornResult(f=f, g=g, transport_cost=cost, dual_value=dual, marginal_error=err, iterations=iters, converged=conv)
 
 
 def sinkhorn_plan(a: Any, b: Any, M: Any, f: Any, g: Any, reg: float) -> np.ndarray:
@@ -620,7 +617,7 @@ def sinkhorn_unbalanced(
     B = _vector(b, "b")
     C = _matrix(M, "M", A.size, B.size)
     cost, mass, iters, conv, f, g = _native.unbalanced_solve(A, B, C, r, rm, it, t, s)
-    return UnbalancedResult(f=f, g=g, cost=cost, mass=mass, iterations=iters, converged=conv)
+    return UnbalancedResult(f=f, g=g, transport_cost=cost, mass=mass, iterations=iters, converged=conv)
 
 
 # ---------------------------------------------------------------- exact OT
@@ -974,7 +971,7 @@ def barycenter(
     return BarycenterResult(barycenter=bar, iterations=iters, converged=conv, change=change, residual=residual)
 
 
-def gromov_wasserstein(
+def entropic_gromov_wasserstein(
     C1: Any,
     C2: Any,
     a: Any,
@@ -985,8 +982,10 @@ def gromov_wasserstein(
     tol: float = 1e-9,
     inner_max_iter: int = 1000,
     initial_plan: Any = None,
-) -> GromovResult:
+) -> EntropicGromovWassersteinResult:
     """Entropic Gromov–Wasserstein (experimental) between ``(C1, a)`` and ``(C2, b)``, in POT's argument order [29, 30].
+
+    Structure matrices C₁ and C₂ carry weights p and q respectively. TS and Python take (C1, C2, a, b) with a = p and b = q. Rust takes (d1, p, d2, q).
 
     The plan can depend on the start. Convergence does not guarantee a local
     minimum. ``inner_max_iter`` bounds each inner Sinkhorn solve, and an exhausted
@@ -1006,7 +1005,7 @@ def gromov_wasserstein(
             different stationary points.
 
     Returns:
-        A :class:`GromovResult`.
+        A :class:`EntropicGromovWassersteinResult`.
 
     Raises:
         ValueError: For structure matrices of the wrong size, not finite or not
@@ -1028,7 +1027,7 @@ def gromov_wasserstein(
     X = _matrix(C1, "C1", A.size, A.size)
     Y = _matrix(C2, "C2", B.size, B.size)
     cost, iters, conv, change, err, plan = _native.gromov_solve(X, Y, A, B, r, it, t, inner, start)
-    return GromovResult(cost=cost, plan=plan.reshape(A.size, B.size), iterations=iters, converged=conv, change=change, marginal_error=err)
+    return EntropicGromovWassersteinResult(cost=cost, plan=plan.reshape(A.size, B.size), iterations=iters, converged=conv, change=change, marginal_error=err)
 
 
 # ---------------------------------------------------------------- persistence diagrams

@@ -27,19 +27,19 @@ function __oomEstimate(details) {
         n=i.n;m=i.m;const ratio=m/n,d=i.dimension;
         working=x=>8*ratio*x*x+8*x*(d*(1+2*ratio)+ratio);
         law='Pairwise cost matrix 8*n*m bytes plus 8*(d*n+2*d*m+m) input/transpose/row bytes; fixed dimension and aspect ratio.';
-    } else if(['emd','emdVerify','sinkhorn','sinkhornPlan','sinkhornUnbalanced','sinkhornDivergence','gromovWasserstein','barycenter'].includes(fn) && i.n>0 && i.m>0) {
+    } else if(['emd','emdVerify','sinkhorn','sinkhornPlan','sinkhornUnbalanced','sinkhornDivergence','entropicGromovWasserstein','barycenter'].includes(fn) && i.n>0 && i.m>0) {
         n=i.n;m=i.m;const ratio=m/n;
-        working=fn==='gromovWasserstein' ? x=>128*(1+ratio+ratio*ratio)*x*x+512*(1+ratio)*x
+        working=fn==='entropicGromovWasserstein' ? x=>128*(1+ratio+ratio*ratio)*x*x+512*(1+ratio)*x
             :fn==='barycenter' ? x=>64*x*x+64*x*i.m
             :fn==='sinkhornDivergence' ? x=>32*(1+ratio+ratio*ratio)*x*x+512*(1+ratio)*x
             :x=>(fn==='sinkhornPlan'?24:64)*ratio*x*x+512*(1+ratio)*x;
         law=fn==='barycenter' ? 'Barycenter O(n^2+n*k), fixed number k of histograms; cost, kernel and scaling buffers.'
-            :fn==='gromovWasserstein' ? 'Gromov-Wasserstein O(n^2+m^2+n*m), fixed support ratio; costs, gradients and plans.'
+            :fn==='entropicGromovWasserstein' ? 'Gromov-Wasserstein O(n^2+m^2+n*m), fixed support ratio; costs, gradients and plans.'
             :fn==='sinkhornDivergence' ? 'Sinkhorn divergence O(n*m+n^2+m^2), fixed support ratio; three cost matrices.'
             :'Dense OT O(n*m+n+m), fixed support ratio; cost, solver scratch and transport plan. Conservative full-working-set allowance.';
         unit=fn==='barycenter'?'support points':'source points';
-        if(((fn==='emd'&&p.maxPivots===0)||(fn==='sinkhorn'&&p.method==='log'&&p.overrelaxation===true&&p.reg===0.1&&p.maxIter===10000&&p.tol===0.000001&&p.epsilonScaling===0.5)) && n===m)
-            reference={size:8192,limitBytes:4294967296,unit:'points per side',parameters:'uniform unit-square squared-Euclidean costs and masses; default EMD or log Sinkhorn reg=0.1, tol=1e-6, maxIter=10000, epsilonScaling=0.5'};
+        if(((fn==='emd'&&p.maxPivots===0)||(fn==='sinkhorn'&&p.method==='sinkhornStabilized'&&p.overrelaxation===true&&p.reg===0.1&&p.maxIter===10000&&p.tol===0.000001&&p.epsilonScaling===0.5)) && n===m)
+            reference={size:8192,limitBytes:4294967296,unit:'points per side',parameters:'uniform unit-square squared-Euclidean costs and masses; default EMD or stabilized Sinkhorn reg=0.1, tol=1e-6, maxIter=10000, epsilonScaling=0.5'};
     } else if((fn==='wasserstein1d'||fn==='slicedWasserstein') && i.n>0 && i.m>0) {
         n=i.n;m=i.m;degree=1;const ratio=m/n,d=i.dimension??1;
         working=x=>64*(1+ratio)*x+8*d*(1+ratio)*x+(fn==='slicedWasserstein'?16*(1+ratio)*x+8*(i.projectionElements??0):0);

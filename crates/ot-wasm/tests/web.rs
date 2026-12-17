@@ -217,7 +217,7 @@ fn detailed_exports_report_convergence_and_errors() {
         thrown(e),
         (true, "maxIter must be at least 1, got 0".to_string())
     );
-    // gromovWasserstein(C1, C2, a, b)
+    // entropicGromovWasserstein(C1, C2, a, b)
     let g = gromov_detailed(
         &C2,
         &C2,

@@ -196,7 +196,7 @@ fn emd_verify_reproduces_the_typescript_verdicts_and_messages() {
         } else {
             match &got {
                 Err(err @ Rejection::Violation(_)) => {
-                    assert_eq!(err.to_string(), e["reason"].as_str().unwrap(), "{label}")
+                    assert_eq!(err.to_string(), e["reason"].as_str().unwrap().replacen("duality gap:", "Combined complementary slackness and dual feasibility error exceeds tolerance:", 1), "{label}")
                 }
                 other => panic!("{label}: expected a violation, got {other:?}"),
             }

@@ -1959,12 +1959,12 @@ mod tests {
         assert!(verify(&a, &b, &c, &bad, 1e-12)
             .unwrap_err()
             .contains("differs from"));
-        // consistent plan and cost but wrong potentials: a duality gap
+        // consistent plan and cost but wrong potentials: a Combined complementary slackness and dual feasibility error exceeds tolerance
         let mut bad = r.clone();
         bad.u = vec![-100.0; 2];
-        assert!(verify(&a, &b, &c, &bad, 1e-12)
-            .unwrap_err()
-            .contains("duality gap"));
+        assert!(verify(&a, &b, &c, &bad, 1e-12).unwrap_err().contains(
+            "Combined complementary slackness and dual feasibility error exceeds tolerance"
+        ));
         let mut bad = r.clone();
         bad.plan[3] = -0.5;
         bad.plan[2] += 0.5; // keep... marginals broken anyway; negativity is checked after marginals
@@ -2079,9 +2079,9 @@ mod tests {
             v: vec![0.0; 3],
             pivots: 0,
         };
-        assert!(verify(&a, &a, &c, &swapped, 1e-9)
-            .unwrap_err()
-            .starts_with("duality gap"));
+        assert!(verify(&a, &a, &c, &swapped, 1e-9).unwrap_err().starts_with(
+            "Combined complementary slackness and dual feasibility error exceeds tolerance"
+        ));
         let r = emd(&a, &a, &c, &EmdOptions::default()).unwrap();
         assert!((r.cost - 2.0 / 3.0).abs() < 1e-15);
         certify(&a, &a, &c, &r, 1e-12);
@@ -2103,9 +2103,9 @@ mod tests {
             v: vec![-k; 2],
             pivots: 0,
         };
-        assert!(verify(&a, &a, &c, &swapped, 1e-9)
-            .unwrap_err()
-            .starts_with("duality gap"));
+        assert!(verify(&a, &a, &c, &swapped, 1e-9).unwrap_err().starts_with(
+            "Combined complementary slackness and dual feasibility error exceeds tolerance"
+        ));
         let identity = EmdResult {
             plan: vec![0.5, 0.0, 0.0, 0.5],
             cost: 0.0,

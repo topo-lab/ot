@@ -35,6 +35,7 @@ const files = () =>
   ].filter((f) => existsSync(f));
 
 const entries = {
+  "kerber-morozov-and-nigmetov-2017": 34,
   "schmitzer-2019": 2, "thibault-et-al-2021": 3, "jonker-and-volgenant-1987": 8,
   "blackman-and-vigna-2021": 19, "steele-lea-and-flood-2014": 20, "marsaglia-1972": 21,
   "marsaglia-and-bray-1964": 22, "sun-microsystems-1993": 23, "chizat-et-al-2018": 24,

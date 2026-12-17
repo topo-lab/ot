@@ -61,7 +61,7 @@ use crate::OtError;
 pub struct UnbalancedOptions {
     /// Entropic regularisation ε > 0.
     pub reg: f64,
-    /// Marginal relaxation ρ > 0 ("reach"). Larger = closer to balanced; `∞` is
+    /// Marginal relaxation weight ρ > 0. Larger values enforce the marginals more strongly. For the GeomLoss convention with exponent p, ρ = reachᵖ. `∞` is
     /// balanced, so `a` and `b` must then have equal mass (up to `MASS_TOL`).
     pub reg_m: f64,
     /// Maximum sweeps at the final ε.

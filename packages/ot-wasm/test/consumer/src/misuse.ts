@@ -7,7 +7,7 @@ import {
   diagramWasserstein,
   emd,
   emdVerify,
-  gromovWasserstein,
+  entropicGromovWasserstein,
   load,
   pairwiseCost,
   pointCloud,
@@ -65,8 +65,8 @@ export async function misuse(): Promise<void> {
   diagramWasserstein([0, 1], [0, 2], {});
   // @ts-expect-error projections are required
   slicedWasserstein(x, x, { p: 2 });
-  // @ts-expect-error gromovWasserstein needs a, b and its options
-  gromovWasserstein(M, M);
+  // @ts-expect-error entropicGromovWasserstein needs a, b and its options
+  entropicGromovWasserstein(M, M);
   // @ts-expect-error an EmdPlan needs u and v
   emdVerify(a, b, M, { plan: [0.5, 0, 0, 0.5], cost: 0 });
 

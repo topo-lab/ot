@@ -118,8 +118,11 @@ export interface EntropicOptions {
 
 /** Options of {@link sinkhorn}. */
 export interface SinkhornOptions extends EntropicOptions {
-  /** `"log"` (stabilised, default) or `"dense"` (multiplicative; falls back to the log domain on underflow). */
-  method?: "log" | "dense";
+  /**
+   * `"sinkhornStabilized"` (default). Stabilized Sinkhorn scaling with absorption into the potentials and a log-domain fallback.
+   * `"sinkhornKnopp"`. Sinkhorn–Knopp multiplicative scaling of exp(−C/ε), with optional overrelaxation and a log-domain fallback for a vanishing kernel row or column.
+   */
+  method?: "sinkhornStabilized" | "sinkhornKnopp";
   /** Over-relaxed sweeps at the target ε (default `true`; the same fixed point in fewer sweeps). `false` runs plain sweeps. */
   overrelaxation?: boolean;
 }
@@ -131,25 +134,23 @@ export interface SinkhornResult {
   /** Dual potential on the targets (length m). */
   g: Float64Array;
   /** Transport cost `⟨P, M⟩` of the entropic plan (no entropy term). */
-  cost: number;
+  transportCost: number;
   /**
-   * Potential sum `⟨f, a⟩ + ⟨g, b⟩`. For probability measures it equals the dual objective
-   * at convergence. Before convergence it gives no bound. The dual objective is
-   * `dualValue − reg · (ΣP − Σa · Σb)`, with `P` from {@link sinkhornPlan}.
+   * Generalized KL dual ⟨a,f⟩ + ⟨b,g⟩ − ε(ΣP − Σa·Σb) at the returned potentials.
    */
   dualValue: number;
   /** L¹ error of the plan's marginals at the end. */
   marginalError: number;
   /** Sweeps over all ε levels. */
   iterations: number;
-  /** True exactly when the finite reported `marginalError` is at most `tol` and `cost` and `dualValue` are finite
+  /** True exactly when the finite reported `marginalError` is at most `tol` and `transportCost` and `dualValue` are finite
    * (a cost that overflows is not a result).
    * The residual uses `sinkhornPlan` arithmetic and sequential marginal sums.
    * `tol: 0` requires an evaluated floating-point zero, not exact real feasibility. */
   converged: boolean;
 }
 
-const METHODS = ["log", "dense"] as const;
+const METHODS = ["sinkhornStabilized", "sinkhornKnopp"] as const;
 
 /** Options read the same way by every entropic CPU solver. */
 function entropic(o: Partial<EntropicOptions>, tol: number): [number, number, number, number] {
@@ -170,12 +171,12 @@ export function sinkhorn(a: Vec, b: Vec, M: Vec, opts: SinkhornOptions): Sinkhor
   need();
   const o = options<SinkhornOptions>(opts, "opts", "sinkhorn", ["reg", "maxIter", "tol", "epsilonScaling", "method", "overrelaxation"]);
   const [reg, maxIter, tol, scaling] = entropic(o, 1e-9);
-  const method = o.method === undefined ? "log" : oneOf(o.method, "method", METHODS);
+  const method = o.method === undefined ? "sinkhornStabilized" : oneOf(o.method, "method", METHODS);
   const over = o.overrelaxation === undefined || bool(o.overrelaxation, "overrelaxation");
   // [cost, dualValue, marginalError, iterations, converged, f (n), g (m)]
-  const r = raw.sinkhorn_solve(f64(a, "a"), f64(b, "b"), f64(M, "M"), reg, maxIter, tol, scaling, method === "dense" ? (over ? 1 : 3) : over ? 0 : 2);
+  const r = raw.sinkhorn_solve(f64(a, "a"), f64(b, "b"), f64(M, "M"), reg, maxIter, tol, scaling, method === "sinkhornKnopp" ? (over ? 1 : 3) : over ? 0 : 2);
   const n = a.length;
-  return { f: r.subarray(5, 5 + n), g: r.subarray(5 + n), cost: r[0], dualValue: r[1], marginalError: r[2], iterations: r[3], converged: r[4] === 1 };
+  return { f: r.subarray(5, 5 + n), g: r.subarray(5 + n), transportCost: r[0], dualValue: r[1], marginalError: r[2], iterations: r[3], converged: r[4] === 1 };
 }
 
 /**
@@ -263,14 +264,14 @@ export interface UnbalancedResult {
   /** Dual potential on the targets (length m). */
   g: Float64Array;
   /** Transport cost `⟨P, M⟩` of the plan (no entropy or penalty terms). */
-  cost: number;
+  transportCost: number;
   /** Total mass of the plan. */
   mass: number;
   /** Sweeps over all ε levels. */
   iterations: number;
   /**
    * Whether a sweep at the final ε moved no potential by more than `tol · ε` within `maxIter` sweeps there, with a
-   * finite `cost`, `mass`, `f` and `g`, and potentials that resolve ε: `max |f_i| + max |g_j| < 2⁵² · reg` over the
+   * finite `transportCost`, `mass`, `f` and `g`, and potentials that resolve ε: `max |f_i| + max |g_j| < 2⁵² · reg` over the
    * points of positive weight. Beyond that the rounding of the potentials alone is of the order of `reg`, so the plan is not
    * determined and a sweep can stop moving them far from the solution; this happens for `reg / max(M)` below about
    * 1e-16, and for a very large `regM` with unequal masses. Such a run returns its last iterate with `converged: false`,
@@ -288,7 +289,7 @@ export function sinkhornUnbalanced(a: Vec, b: Vec, M: Vec, opts: UnbalancedOptio
   // [cost, mass, iterations, converged, f (n), g (m)]
   const out = raw.unbalanced_solve(f64(a, "a"), f64(b, "b"), f64(M, "M"), reg, regM, maxIter, tol, scaling);
   const n = a.length;
-  return { f: out.subarray(4, 4 + n), g: out.subarray(4 + n), cost: out[0], mass: out[1], iterations: out[2], converged: out[3] === 1 };
+  return { f: out.subarray(4, 4 + n), g: out.subarray(4 + n), transportCost: out[0], mass: out[1], iterations: out[2], converged: out[3] === 1 };
 }
 
 // ---------------------------------------------------------------- exact OT
@@ -662,8 +663,8 @@ export function barycenter(hists: Vec, n: number, M: Vec, weights: Vec, opts: Ba
   return { iterations: out[0], converged: out[1] === 1, change: out[2], residual: out[3], barycenter: out.subarray(4) };
 }
 
-/** Options of {@link gromovWasserstein}. */
-export interface GromovOptions {
+/** Options of {@link entropicGromovWasserstein}. */
+export interface EntropicGromovWassersteinOptions {
   /** Entropic regularisation ε > 0 of the inner Sinkhorn solves. Required. */
   reg: number;
   /** Most outer iterations (an integer ≥ 0). Default 1000. */
@@ -676,8 +677,8 @@ export interface GromovOptions {
   initialPlan?: Vec;
 }
 
-/** Result of {@link gromovWasserstein}. */
-export interface GromovResult {
+/** Result of {@link entropicGromovWasserstein}. */
+export interface EntropicGromovWassersteinResult {
   /** Gromov–Wasserstein discrepancy [30](https://topolab.ai/ot/docs/references/#peyré-cuturi-and-solomon-2016), the square loss `Σ (C1_ik − C2_jl)² P_ij P_kl` at the returned plan, without a square root or a factor of ½. */
   cost: number;
   /** The coupling (n × m). */
@@ -699,9 +700,10 @@ export interface GromovResult {
  * guarantee a local minimum. `innerMaxIter` bounds each inner Sinkhorn
  * solve, and an exhausted one keeps `converged` false.
  */
-export function gromovWasserstein(C1: Vec, C2: Vec, a: Vec, b: Vec, opts: GromovOptions): GromovResult {
+/** Structure matrices C₁ and C₂ carry weights p and q respectively. TS and Python take (C1, C2, a, b) with a = p and b = q. Rust takes (d1, p, d2, q). */
+export function entropicGromovWasserstein(C1: Vec, C2: Vec, a: Vec, b: Vec, opts: EntropicGromovWassersteinOptions): EntropicGromovWassersteinResult {
   need();
-  const o = options<GromovOptions>(opts, "opts", "gromovWasserstein", ["reg", "maxIter", "tol", "innerMaxIter", "initialPlan"]);
+  const o = options<EntropicGromovWassersteinOptions>(opts, "opts", "entropicGromovWasserstein", ["reg", "maxIter", "tol", "innerMaxIter", "initialPlan"]);
   const reg = num(o.reg, "reg");
   const maxIter = o.maxIter === undefined ? 1000 : u32(o.maxIter, "maxIter", 0);
   const tol = o.tol === undefined ? 1e-9 : num(o.tol, "tol");

@@ -12,14 +12,14 @@ const PKG = fileURLToPath(new URL("..", import.meta.url));
 const manifest = JSON.parse(readFileSync(`${PKG}package.json`, "utf8"));
 
 const ROOT_VALUES = [
-  "GpuSinkhorn", "barycenter", "diagramBottleneck", "diagramWasserstein", "emd", "emdVerify", "gromovWasserstein",
+  "GpuSinkhorn", "barycenter", "diagramBottleneck", "diagramWasserstein", "emd", "emdVerify", "entropicGromovWasserstein",
   "isLoaded", "load", "pairwiseCost", "pointCloud", "randomDirections", "sinkhorn", "sinkhornDivergence", "sinkhornPlan",
   "sinkhornUnbalanced", "slicedWasserstein", "unload", "version", "wasserstein1d",
 ];
 const ROOT_TYPES = [
   "BarycenterOptions", "BarycenterResult", "CapacityDetails", "CapacityError", "DiagramMatching", "DiagramWassersteinOptions", "EmdOptions", "EmdPlan",
   "EmdResult", "EmdVerification", "EmdVerifyOptions", "EntropicOptions", "GpuSinkhornOptions", "GpuSinkhornProblem",
-  "GpuSinkhornResult", "GromovOptions", "GromovResult", "LoadSource", "MetricName", "PairwiseCostOptions", "PointCloud",
+  "GpuSinkhornResult", "EntropicGromovWassersteinOptions", "EntropicGromovWassersteinResult", "LoadSource", "MetricName", "PairwiseCostOptions", "PointCloud",
   "RandomDirectionsOptions", "SinkhornDivergenceResult", "SinkhornOptions", "SinkhornResult", "SlicedWassersteinOptions",
   "UnbalancedOptions", "UnbalancedResult", "Vec", "Wasserstein1dOptions",
 ];

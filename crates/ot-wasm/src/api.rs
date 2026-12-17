@@ -12,7 +12,7 @@ use ot_core::certificate::{self, Claim, Rejection, Spelling};
 use ot_core::cost::{pairwise, Metric};
 use ot_core::directions::Directions;
 use ot_core::emd::{EmdOptions, EmdSolver};
-use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
+use ot_core::gromov::{entropic_gromov_wasserstein, EntropicGromovWassersteinOptions};
 use ot_core::linalg;
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
 use ot_core::persistence::{bottleneck, wasserstein, DiagramMatching};
@@ -45,7 +45,7 @@ pub const DIVERGENCE_XX: Names = &[("cost", "MXX")];
 /// `sinkhornDivergence`, solve of `b` with itself (`ot-core` calls its one
 /// weight vector `a`).
 pub const DIVERGENCE_YY: Names = &[("cost", "MYY"), ("a", "b")];
-/// `gromovWasserstein(C1, C2, a, b)`: `ot-core` calls the weights `p`, `q`.
+/// `entropicGromovWasserstein(C1, C2, a, b)`: `ot-core` calls the weights `p`, `q`.
 pub const GROMOV: Names = &[
     ("d1", "C1"),
     ("d2", "C2"),
@@ -53,7 +53,7 @@ pub const GROMOV: Names = &[
     ("q", "b"),
     ("initial_plan", "initialPlan"),
     (
-        "initial_plan_marginal_error",
+        "the marginal error of initial_plan",
         "the marginal error of initialPlan",
     ),
 ];
@@ -120,6 +120,18 @@ impl Failure {
                 value,
                 valid,
             },
+            OtError::TooLarge {
+                needed,
+                unit,
+                limit,
+                ..
+            } => OtError::TooLarge {
+                what: "diagramWasserstein",
+                needed,
+                unit,
+                limit,
+                hint: "(about 4096 finite points per side); use fewer points or diagramBottleneck",
+            },
             OtError::InvalidDiagram(w) => OtError::InvalidDiagram(r(w)),
             OtError::InvalidCost if r("cost") != "cost" => {
                 return format!("{}: cost matrix must be finite", r("cost"));
@@ -168,9 +180,9 @@ fn sinkhorn_options(
         max_iter,
         tol,
         method: if method == 1 || method == 3 {
-            Method::Dense
+            Method::SinkhornKnopp
         } else {
-            Method::Log
+            Method::SinkhornStabilized
         },
         epsilon_scaling: if epsilon_scaling > 0.0 {
             Some(epsilon_scaling)
@@ -178,7 +190,7 @@ fn sinkhorn_options(
             None
         },
         check_every: 10,
-        // methods 2 and 3: log and dense without over-relaxation
+        // methods 2 and 3: stabilized and Sinkhorn–Knopp without over-relaxation
         overrelaxation: method != 2 && method != 3,
     }
 }
@@ -646,7 +658,7 @@ pub fn gromov_detailed(
         a,
         c2,
         b,
-        &GromovOptions {
+        &EntropicGromovWassersteinOptions {
             reg,
             max_iter,
             tol,

@@ -6,7 +6,7 @@ ot-wasm/
 ├── crates/
 │   ├── ot-core/                # pure Rust solvers, f64; no runtime dependency but musl-math
 │   │   ├── src/cost.rs         # pairwise cost matrices
-│   │   ├── src/sinkhorn.rs     # Sinkhorn: stabilised kernel scaling (default, over-relaxed), log-domain fallback, dense method, ε-scaling, symmetric fixed point, S_ε, plan from potentials
+│   │   ├── src/sinkhorn.rs     # Sinkhorn: stabilised kernel scaling (default, over-relaxed), log-domain fallback, Sinkhorn–Knopp method, ε-scaling, symmetric fixed point, S_ε, plan from potentials
 │   │   ├── src/kernel.rs       # stabilised kernel K̂ = exp((f̂+ĝ−C)/ε): build, exp-free ε halving, fused row/column pass, absorption, ε schedule
 │   │   ├── src/relax.rs        # over-relaxed scaling steps: dual-ascent safeguard, adaptive ω (Young's relation)
 │   │   ├── src/fastmath.rs     # vectorisable exp, fixed-lane reductions (no algebraic_*, MSRV 1.86)

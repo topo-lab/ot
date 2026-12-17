@@ -76,7 +76,7 @@ test('GPU solve: unknown options, entries that are not numbers, cost over reg an
   const two = { x: cloud(0, 1), y: cloud(0, 1), a: [0.5, 0.5], b: [0.5, 0.5] };
   for (const [input, opts, error] of [
     [problem, { reg: 0.1, maxiter: 5 }, { name: 'TypeError', message: 'GpuSinkhorn.solve: unknown option "maxiter" (did you mean "maxIter"?)' }],
-    [problem, { reg: 0.1, method: 'log' }, { name: 'TypeError', message: 'GpuSinkhorn.solve: unknown option "method"' }],
+    [problem, { reg: 0.1, method: 'sinkhornStabilized' }, { name: 'TypeError', message: 'GpuSinkhorn.solve: unknown option "method"' }],
     [{ ...two, a: ['0.5', 0.5] }, { reg: 0.1 }, { name: 'TypeError', message: 'a[0] must be a number, got string 0.5' }],
     [{ ...two, b: [0.5, null] }, { reg: 0.1 }, { name: 'TypeError', message: 'b[1] must be a number, got null' }],
     // |x − y|² up to 1e30 over reg = 1e-20 overflows f32 in the kernels

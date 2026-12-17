@@ -12,7 +12,7 @@ test("convergence certifies independently summed sinkhornPlan marginals", () => 
     [[0, 0.3, 0.7], [0.6, 0.4], [0.7, 0.2, 0, 0.2, 0.8, 0.1], 0.05],
   ];
   for (const [a, b, M, reg] of cases) {
-    for (const method of ["log", "dense"]) for (const overrelaxation of [false, true]) {
+    for (const method of ["sinkhornStabilized", "sinkhornKnopp"]) for (const overrelaxation of [false, true]) {
       for (const tol of [0, Number.EPSILON, 1e-12, 1e-6]) for (const maxIter of [0, 1, 1000]) {
         const options = { reg, method, overrelaxation, tol, maxIter, epsilonScaling: 0 };
         const r = sinkhorn(a, b, M, options);

@@ -384,7 +384,7 @@ fn unbalanced_barycenter_gromov_paths() {
             )
     );
 
-    // gromovWasserstein(C1, C2, a, b): [cost, iterations, converged, change, marginal_error, plan...]
+    // entropicGromovWasserstein(C1, C2, a, b): [cost, iterations, converged, change, marginal_error, plan...]
     let c3 = [0.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 1.0, 0.0];
     let w = [1.0 / 3.0; 3];
     for initial in [
@@ -457,7 +457,7 @@ fn unbalanced_barycenter_gromov_paths() {
     );
     assert_eq!(
         msg(gromov_detailed(&C2, &C2, &H, &H, 0.05, 10, 1e-9, 10, &[1.0, 0.0, 0.0, 0.0]).unwrap_err()),
-        "the marginal error of initialPlan must be at most 1e-10 times the larger of the total mass \
+        "The marginal error of initialPlan exceeds the allowed tolerance. Expected at most 1e-10 times the larger of the total mass \
          and 1 (a coupling of the two weight vectors), got 1"
     );
     assert_eq!(

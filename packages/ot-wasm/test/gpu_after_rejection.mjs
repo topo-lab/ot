@@ -17,7 +17,7 @@ export async function gpuAfterRejection(gpu, n) {
     }
     const residual = v => v.reduce((s, x) => s + Math.abs(x - 1 / n), 0);
     const expected = shift ** 2 + gap ** 2 / (1 + Math.exp(gap ** 2 / reg));
-    return { cost: r.cost, expected, converged: r.converged, row: residual(rows), column: residual(cols) };
+    return { cost: r.transportCost, expected, converged: r.converged, row: residual(rows), column: residual(cols) };
   };
 
   const device = gpu.device;

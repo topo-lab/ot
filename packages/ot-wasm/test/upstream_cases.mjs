@@ -51,7 +51,7 @@ export function execute(c) {
       const r = c.kind === "sinkhorn" ? api.sinkhorn(p.a, p.b, M, options)
         : api.sinkhornUnbalanced(p.a, p.b, M, { ...options, regM: p.regM === "Infinity" ? Infinity : p.regM });
       const plan = Array.from(api.sinkhornPlan(p.a, p.b, M, r.f, r.g, p.reg));
-      const cost = c.kind === "unbalanced_entropy" ? plan.reduce((sum, value, k) => sum + value * p.M[k], 0) : r.cost;
+      const cost = c.kind === "unbalanced_entropy" ? plan.reduce((sum, value, k) => sum + value * p.M[k], 0) : r.transportCost;
       return { plan, cost, mass: plan.reduce((sum, v) => sum + v, 0), converged: r.converged };
     }
     case "barycenter":
@@ -60,7 +60,7 @@ export function execute(c) {
       return { barycenter: Array.from(r.barycenter), converged: r.converged };
     }
     case "gromov": {
-      const r = api.gromovWasserstein(p.C1, p.C2, p.a, p.b, {
+      const r = api.entropicGromovWasserstein(p.C1, p.C2, p.a, p.b, {
         ...options, maxIter: 1000, innerMaxIter: 100000, initialPlan: p.initialPlan,
       });
       return { plan: Array.from(r.plan), cost: r.cost, converged: r.converged };

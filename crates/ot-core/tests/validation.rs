@@ -3,7 +3,7 @@
 use topolab_ot::barycenter::{barycenter, BarycenterOptions};
 use topolab_ot::cost::{pairwise, Metric};
 use topolab_ot::emd::{emd, EmdOptions};
-use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+use topolab_ot::gromov::{entropic_gromov_wasserstein, EntropicGromovWassersteinOptions};
 use topolab_ot::one_d::{sliced_wasserstein, wasserstein_1d};
 use topolab_ot::sinkhorn::{
     sinkhorn, sinkhorn_divergence, symmetric_sinkhorn, Method, SinkhornOptions,
@@ -198,7 +198,7 @@ fn sinkhorn_dense_falls_back_to_log_when_kernel_underflows() {
     let c_row = [5000.0, 5000.0, 0.0, 1.0];
     let dense = SinkhornOptions {
         reg: 1.0,
-        method: Method::Dense,
+        method: Method::SinkhornKnopp,
         epsilon_scaling: None,
         tol: 1e-12,
         ..Default::default()
@@ -209,7 +209,7 @@ fn sinkhorn_dense_falls_back_to_log_when_kernel_underflows() {
         &a,
         &c_row,
         &SinkhornOptions {
-            method: Method::Log,
+            method: Method::SinkhornStabilized,
             ..dense.clone()
         },
     )
@@ -228,7 +228,7 @@ fn sinkhorn_dense_falls_back_to_log_when_kernel_underflows() {
         &a,
         &c_col,
         &SinkhornOptions {
-            method: Method::Log,
+            method: Method::SinkhornStabilized,
             ..dense.clone()
         },
     )
@@ -261,7 +261,7 @@ fn sinkhorn_dense_reports_non_convergence_within_budget() {
             reg: 0.05,
             max_iter: 2,
             tol: 1e-14,
-            method: Method::Dense,
+            method: Method::SinkhornKnopp,
             epsilon_scaling: None,
             ..Default::default()
         },
@@ -276,7 +276,7 @@ fn sinkhorn_dense_reports_non_convergence_within_budget() {
             reg: 0.05,
             max_iter: 2,
             tol: 1e-14,
-            method: Method::Log,
+            method: Method::SinkhornStabilized,
             epsilon_scaling: None,
             ..Default::default()
         },
@@ -594,7 +594,7 @@ fn gromov_validation() {
             &H,
             &d,
             &H,
-            &GromovOptions {
+            &EntropicGromovWassersteinOptions {
                 reg: 0.0,
                 ..Default::default()
             }
@@ -603,29 +603,59 @@ fn gromov_validation() {
         invalid("reg", 0.0)
     );
     assert!(matches!(
-        entropic_gromov_wasserstein(&[1.0], &H, &d, &H, &GromovOptions::default()),
+        entropic_gromov_wasserstein(
+            &[1.0],
+            &H,
+            &d,
+            &H,
+            &EntropicGromovWassersteinOptions::default()
+        ),
         Err(OtError::Shape { .. })
     ));
     assert!(matches!(
-        entropic_gromov_wasserstein(&d, &H, &[1.0], &H, &GromovOptions::default()),
+        entropic_gromov_wasserstein(
+            &d,
+            &H,
+            &[1.0],
+            &H,
+            &EntropicGromovWassersteinOptions::default()
+        ),
         Err(OtError::Shape { .. })
     ));
     assert_eq!(
-        entropic_gromov_wasserstein(&d, &[1.0, 0.0], &d, &[0.3, 0.3], &GromovOptions::default())
-            .unwrap_err(),
+        entropic_gromov_wasserstein(
+            &d,
+            &[1.0, 0.0],
+            &d,
+            &[0.3, 0.3],
+            &EntropicGromovWassersteinOptions::default()
+        )
+        .unwrap_err(),
         OtError::MassMismatch {
             sum_a: 1.0,
             sum_b: 0.6
         }
     );
     assert_eq!(
-        entropic_gromov_wasserstein(&d, &[0.0, 0.0], &d, &H, &GromovOptions::default())
-            .unwrap_err(),
+        entropic_gromov_wasserstein(
+            &d,
+            &[0.0, 0.0],
+            &d,
+            &H,
+            &EntropicGromovWassersteinOptions::default()
+        )
+        .unwrap_err(),
         OtError::InvalidWeights("p")
     );
     assert_eq!(
-        entropic_gromov_wasserstein(&d, &H, &d, &[-1.0, 2.0], &GromovOptions::default())
-            .unwrap_err(),
+        entropic_gromov_wasserstein(
+            &d,
+            &H,
+            &d,
+            &[-1.0, 2.0],
+            &EntropicGromovWassersteinOptions::default()
+        )
+        .unwrap_err(),
         OtError::InvalidWeights("q")
     );
     // max_iter hit: not converged
@@ -637,7 +667,7 @@ fn gromov_validation() {
         &w,
         &d2,
         &w,
-        &GromovOptions {
+        &EntropicGromovWassersteinOptions {
             reg: 0.05,
             max_iter: 1,
             tol: 1e-15,

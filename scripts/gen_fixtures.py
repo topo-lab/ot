@@ -262,7 +262,7 @@ for seed, (m1, s1, m2, s2) in enumerate([(0.0, 1.0, 2.0, 1.0), (0.0, 1.0, 0.0, 3
     cases.append({"n": n, "x": x.tolist(), "y": y.tolist(), "w2_sq_exact": (m1 - m2) ** 2 + (s1 - s2) ** 2})
 dump("gaussian_1d", {"oracle": "closed form W2^2 between 1-D Gaussians (quantile discretisation, n=4000)", "cases": cases})
 
-# --- POT: extra Sinkhorn cases with zero weights and both POT methods, plus dense-method fixtures at large eps
+# --- POT: extra Sinkhorn cases with zero weights and both POT methods, plus Sinkhorn–Knopp fixtures at large eps
 cases = []
 for seed, (n, m, d, reg) in enumerate([(12, 9, 2, 0.3), (30, 30, 2, 2.0)]):
     rng = rnd(1000 + seed)

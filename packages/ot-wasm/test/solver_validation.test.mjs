@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { load, sinkhorn, sinkhornDivergence, sinkhornPlan, sinkhornUnbalanced, emd, slicedWasserstein, randomDirections, barycenter, gromovWasserstein, wasserstein1d, diagramBottleneck, pairwiseCost, pointCloud } from "../dist/src/index.js";
+import { load, sinkhorn, sinkhornDivergence, sinkhornPlan, sinkhornUnbalanced, emd, slicedWasserstein, randomDirections, barycenter, entropicGromovWasserstein, wasserstein1d, diagramBottleneck, pairwiseCost, pointCloud } from "../dist/src/index.js";
 await load(readFileSync(new URL("../pkg/ot_wasm_bg.wasm", import.meta.url)));
 const H = [0.5, 0.5], C = [0, 1, 1, 0];
 const line = (...v) => ({ coords: Float64Array.from(v), d: 1 });
@@ -19,7 +19,7 @@ test("divergence reports whether all three transport solves converged", () => {
 test("Sinkhorn and divergence certify the reported residual, including zero tolerance", () => {
   const a = [0.3, 0.7], b = [0.6, 0.4], M = [0, 0.2, 0.8, 0.1];
   for (const tol of [0, Number.EPSILON / 4, Number.EPSILON, 1e-12, 1e-6]) {
-    for (const method of ["log", "dense"]) for (const overrelaxation of [false, true]) {
+    for (const method of ["sinkhornStabilized", "sinkhornKnopp"]) for (const overrelaxation of [false, true]) {
       const r = sinkhorn(a, b, M, {reg: 0.05, tol, method, overrelaxation, maxIter: 1000, epsilonScaling: 0});
       assert.equal(r.converged, Number.isFinite(r.marginalError) && r.marginalError <= tol);
       if (!r.converged) assert.equal(r.iterations, 1000, "failed certification must use the remaining budget");
@@ -53,13 +53,13 @@ test("a zero-weight point whose kernel entry overflows gives finite results", ()
     const r = sinkhorn(z, z, Mzz, opts);
     assert.equal(r.converged, true, `epsilonScaling ${epsilonScaling}: marginalError ${r.marginalError}`);
     assert.ok(r.marginalError <= 1e-9);
-    assert.ok(Math.abs(r.cost - two.cost) <= 1e-12 * two.cost, `cost ${r.cost} vs ${two.cost}`);
+    assert.ok(Math.abs(r.transportCost - two.transportCost) <= 1e-12 * two.transportCost, `cost ${r.transportCost} vs ${two.transportCost}`);
     assert.ok([...r.f].every(Number.isFinite));
     const plan = sinkhornPlan(z, z, Mzz, r.f, r.g, 0.001);
     assert.ok(plan.every(Number.isFinite));
     assert.deepEqual([...plan.subarray(3, 6)], [0, 0, 0]);
     const unequal = sinkhorn(z, [0.4, 0, 0.6], Mzz, opts);
-    assert.ok(unequal.converged && Number.isFinite(unequal.cost), `marginalError ${unequal.marginalError}`);
+    assert.ok(unequal.converged && Number.isFinite(unequal.transportCost), `marginalError ${unequal.marginalError}`);
     const d = sinkhornDivergence(z, z, Mzz, Mzz, Mzz, opts);
     assert.equal(d.converged, true);
     assert.equal(d.divergence, 0);
@@ -77,7 +77,7 @@ test("integer controls reject truncation or wraparound at the wasm boundary, as 
     range(() => slicedWasserstein({ coords: Float64Array.of(0), d: bad }, line(1), { projections: [1] }), "x.d");
     range(() => randomDirections(bad, 2), "count");
   }
-  assert.throws(() => sinkhorn(H, H, C, { reg: 0.5, method: "unknown" }), { name: "RangeError", message: 'method must be "log" or "dense", got "unknown"' });
+  assert.throws(() => sinkhorn(H, H, C, { reg: 0.5, method: "unknown" }), { name: "RangeError", message: 'method must be "sinkhornStabilized" or "sinkhornKnopp", got "unknown"' });
   assert.throws(() => sinkhorn(H, H, C, { reg: 0.5, overrelaxation: "no" }), { name: "TypeError", message: "overrelaxation must be a boolean, got string no" });
   assert.throws(() => sinkhorn(H, H, C, { reg: 0.5, maxIter: "10" }), { name: "TypeError", message: "maxIter must be a number, got string 10" });
   range(() => randomDirections(1, 0), "d");
@@ -89,7 +89,7 @@ test("required options are TypeErrors when missing", () => {
   assert.throws(() => sinkhorn(H, H, C), { name: "TypeError", message: "reg must be a number, got undefined" });
   assert.throws(() => sinkhornUnbalanced(H, H, C, { reg: 1 }), { name: "TypeError", message: "regM must be a number, got undefined" });
   assert.throws(() => barycenter(H, 2, C, [1]), { name: "TypeError", message: "reg must be a number, got undefined" });
-  assert.throws(() => gromovWasserstein(C, C, H, H), { name: "TypeError", message: "reg must be a number, got undefined" });
+  assert.throws(() => entropicGromovWasserstein(C, C, H, H), { name: "TypeError", message: "reg must be a number, got undefined" });
   assert.throws(() => slicedWasserstein(line(0), line(1)), { name: "TypeError", message: "projections must be a Float64Array or an array of numbers, got undefined" });
 });
 
@@ -100,7 +100,7 @@ test("a relaxed cold start that stalls restarts on the ε schedule: the README's
   for (const reg of [0.05, 0.02, 0.01]) {
     const r = sinkhorn(w, w, M, { reg });
     assert.ok(r.converged && r.marginalError <= 1e-9 && r.iterations < 300, `reg ${reg}: ${r.iterations} sweeps, ${r.marginalError}`);
-    assert.equal(r.cost.toFixed(6), "1.333333");
+    assert.equal(r.transportCost.toFixed(6), "1.333333");
   }
   // without ε-scaling there is nothing to restart on: the run says it did not converge
   assert.equal(sinkhorn(w, w, M, { reg: 0.05, epsilonScaling: 0 }).converged, false);
@@ -125,7 +125,7 @@ test("a Vec is a Float64Array or an array of numbers: other typed arrays are Typ
 
 test("derived numerical overflow is rejected by experimental solvers", () => {
   assert.throws(() => barycenter(H, 2, [1e308, 1e308, 1e308, 1e308], [1], { reg: 1e-308 }), { name: "RangeError", message: /^reg must be large enough that the largest cost \(at least 1\) over reg is finite, got / });
-  assert.throws(() => gromovWasserstein([0, 1e308, 1e308, 0], C, H, H, { reg: 0.5 }), { name: "RangeError", message: "the gradient of the objective overflows: rescale the structure matrices" });
+  assert.throws(() => entropicGromovWasserstein([0, 1e308, 1e308, 0], C, H, H, { reg: 0.5 }), { name: "RangeError", message: "the gradient of the objective overflows: rescale the structure matrices" });
 });
 
 test("CPU wasm rejects unbounded scaling schedules, invalid ratios and nonfinite stopping tolerances", () => {
@@ -153,6 +153,6 @@ test("CPU wasm rejects overflowing histogram mass and infinite unbalanced penalt
   const inf = sinkhornUnbalanced(H, b, C, { reg: 0.1, regM: Infinity, tol: 1e-12 });
   const bal = sinkhorn(H, b, C, { reg: 0.1, tol: 1e-12 });
   assert.ok(inf.converged && [...inf.f, ...inf.g].every(Number.isFinite));
-  assert.ok(Math.abs(inf.mass - 1) < 1e-12 && Math.abs(inf.cost - bal.cost) < 1e-12);
+  assert.ok(Math.abs(inf.mass - 1) < 1e-12 && Math.abs(inf.transportCost - bal.transportCost) < 1e-12);
   assert.throws(() => sinkhornUnbalanced(H, [0.5, 1], C, { reg: 0.1, regM: Infinity }), { name: "RangeError", message: /equal mass/ });
 });

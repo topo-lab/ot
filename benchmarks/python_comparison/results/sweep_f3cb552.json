@@ -237,7 +237,7 @@
      1e-12
     ]
    },
-   "gromovWasserstein": {
+   "entropicGromovWasserstein": {
     "measure": "plan_l1_ref",
     "target": 1e-06,
     "ours": [
@@ -304,7 +304,7 @@
    "sinkhornDivergence": 1e-12,
    "sinkhornUnbalanced": 1e-13,
    "barycenter": 1e-14,
-   "gromovWasserstein": 1e-12,
+   "entropicGromovWasserstein": 1e-12,
    "GpuSinkhorn.solve": 1e-10
   },
   "sizes": {
@@ -392,7 +392,7 @@
     512,
     1024
    ],
-   "gromovWasserstein": [
+   "entropicGromovWasserstein": [
     8,
     16,
     32,
@@ -7003,9 +7003,9 @@
    "crossover": []
   },
   {
-   "function": "gromovWasserstein",
+   "function": "entropicGromovWasserstein",
    "series": "",
-   "ours": "gromovWasserstein",
+   "ours": "entropicGromovWasserstein",
    "python": "ot.gromov.entropic_gromov_wasserstein",
    "points": [
     {

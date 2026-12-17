@@ -11,7 +11,7 @@ const names={
  emd_reserve:'emd',emd_run:'emd',emd_error:'emd',emd_verify:'emdVerify',wasserstein_1d_solve:'wasserstein1d',
  sinkhorn_plan:'sinkhornPlan',sinkhorn_plan_packed:'sinkhornPlan',sinkhorn_divergence_detailed:'sinkhornDivergence',
  directions_first:'randomDirections',directions_next:'randomDirections',directions_error:'randomDirections',
- unbalanced_solve:'sinkhornUnbalanced',barycenter_detailed:'barycenter',gromov_detailed:'gromovWasserstein',
+ unbalanced_solve:'sinkhornUnbalanced',barycenter_detailed:'barycenter',gromov_detailed:'entropicGromovWasserstein',
  persistence_wasserstein:'diagramWasserstein',persistence_bottleneck:'diagramBottleneck',matmul_f32:'GpuMatmul'
 };
 const blocks=[];
@@ -40,8 +40,8 @@ for(const m of src.matchAll(re)) {
  // arguments of the binding that are not options of the public function (sizes already in `input`)
  const internal = {emd_run:['n','m','len'], sinkhorn_plan_packed:['n','m'], emd_verify:['reported'], directions_first:['rows'], directions_next:['rows']}[name] ?? [];
  const params=(name==='emd_reserve' ? ['maxPivots:arguments[3]??0'] : args.filter(n=>!arrays.includes(n) && !internal.includes(n)).flatMap(n=> {
-   // sinkhorn_solve's method code: 0 log, 1 dense (over-relaxed), 2 log, 3 dense (plain)
-   if (name==='sinkhorn_solve' && n==='method') return ['"method": (method % 2 ? "dense" : "log")', '"overrelaxation": method < 2'];
+   // sinkhorn_solve's method code: 0 sinkhornStabilized, 1 sinkhornKnopp (over-relaxed), 2 sinkhornStabilized, 3 sinkhornKnopp (plain)
+   if (name==='sinkhorn_solve' && n==='method') return ['"method": (method % 2 ? "sinkhornKnopp" : "sinkhornStabilized")', '"overrelaxation": method < 2'];
    if (name==='pairwise_cost' && n==='metric') return ['"metric": ["sqeuclidean","euclidean","minkowski"][metric]'];
    return [`${JSON.stringify(publicNames[n]??n)}: ${n}`];
  })).join(',');

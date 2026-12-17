@@ -28,7 +28,7 @@ use ot_core::certificate::{self, Claim, JsSpelling, Rejection, Spelling};
 use ot_core::cost::{pairwise, Metric};
 use ot_core::directions::Directions;
 use ot_core::emd::{EmdOptions, EmdSolver};
-use ot_core::gromov::{entropic_gromov_wasserstein, GromovOptions};
+use ot_core::gromov::{entropic_gromov_wasserstein, EntropicGromovWassersteinOptions};
 use ot_core::one_d::{sliced_wasserstein, wasserstein_1d};
 use ot_core::persistence::{bottleneck, wasserstein, DiagramMatching};
 use ot_core::sinkhorn::{
@@ -93,6 +93,18 @@ impl Failure {
                 index,
                 value,
                 valid,
+            },
+            OtError::TooLarge {
+                needed,
+                unit,
+                limit,
+                ..
+            } => OtError::TooLarge {
+                what: "diagramWasserstein",
+                needed,
+                unit,
+                limit,
+                hint: "(about 4096 finite points per side); use fewer points or diagramBottleneck",
             },
             OtError::InvalidDiagram(w) => OtError::InvalidDiagram(r(w)),
             OtError::InvalidCost if r("cost") != "cost" => {
@@ -252,13 +264,13 @@ fn sinkhorn_options(
         max_iter,
         tol,
         method: if method == 1 || method == 3 {
-            Method::Dense
+            Method::SinkhornKnopp
         } else {
-            Method::Log
+            Method::SinkhornStabilized
         },
         epsilon_scaling: (epsilon_scaling > 0.0).then_some(epsilon_scaling),
         check_every: 10,
-        // methods 2 and 3: log and dense without over-relaxation
+        // methods 2 and 3: stabilized and Sinkhorn–Knopp without over-relaxation
         overrelaxation: method != 2 && method != 3,
     }
 }
@@ -274,7 +286,7 @@ type Solve<'py> = (
 );
 
 /// Entropic OT: `(cost, dual_value, marginal_error, iterations, converged, f, g)`.
-/// `method` 0 = log, 1 = dense, 2 = log without over-relaxation, 3 = dense without.
+/// `method` 0 = stabilized, 1 = Sinkhorn–Knopp, 2 and 3 disable over-relaxation.
 #[pyfunction]
 fn sinkhorn_solve<'py>(
     py: Python<'py>,
@@ -641,12 +653,12 @@ fn gromov_solve<'py>(
     inner_max_iter: usize,
     initial_plan: PyReadonlyArray1<'py, f64>,
 ) -> PyResult<(f64, usize, bool, f64, f64, Bound<'py, PyArray1<f64>>)> {
-    const F: &str = "gromov_wasserstein";
+    const F: &str = "entropic_gromov_wasserstein";
     let (c1, c2) = (copy(&c1, F, "C1")?, copy(&c2, F, "C2")?);
     let (a, b) = (copy(&a, F, "a")?, copy(&b, F, "b")?);
     let start = copy(&initial_plan, F, "initial_plan")?;
     let r = engine(py, F, move || {
-        let opts = GromovOptions {
+        let opts = EntropicGromovWassersteinOptions {
             reg,
             max_iter,
             tol,

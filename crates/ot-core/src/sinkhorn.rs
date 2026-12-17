@@ -11,7 +11,7 @@
 //! P_ij = a_i b_j exp((f_i + g_j − C_ij)/ε)
 //! ```
 //!
-//! **Default ([`Method::Log`]): stabilised kernel scaling.** Following
+//! **Default ([`Method::SinkhornStabilized`]): stabilised kernel scaling.** Following
 //! Schmitzer 2019 (*Stabilized Sparse Scaling Algorithms for Entropy
 //! Regularized Transport Problems*, SIAM J. Sci. Comput. 41(3),
 //! arXiv:1610.06519, Alg. 2), the potentials are split as `f = f̂ + ε ln u`
@@ -30,7 +30,7 @@
 //! **Log-domain iterations** (the stabilised form of Schmitzer 2019 and
 //! Feydy et al. 2019, *Interpolating between Optimal Transport and MMD using
 //! Sinkhorn Divergences*, AISTATS, arXiv:1810.08278) are the fallback above
-//! and the fallback of [`Method::Dense`], the classical multiplicative form
+//! and the fallback of [`Method::SinkhornKnopp`], the classical multiplicative form
 //! (`u = a ./ K v` on `K = exp(−C/ε)`) without stabilisation.
 //!
 //! **ε-scaling** (Schmitzer 2019 §3; Kosowsky & Yuille 1994): start at
@@ -58,14 +58,10 @@ thread_local! {
 /// How the Sinkhorn iterations are carried out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
-    /// Stabilised iterations (default; safe for any ε): kernel scaling with
-    /// absorption, log-domain sweeps where the kernel underflows.
-    Log,
-    /// Multiplicative iterations on `K = exp(−C/ε)`, over-relaxed at the
-    /// target ε like [`Method::Log`]. Faster for large ε, but under/overflows
-    /// when `max(C)/ε ≳ 700`. Falls back to log-domain sweeps automatically
-    /// if `K` underflows to zero in a row or column.
-    Dense,
+    /// Stabilized Sinkhorn scaling with absorption into the potentials and a log-domain fallback. This is the default.
+    SinkhornStabilized,
+    /// Sinkhorn–Knopp multiplicative scaling of exp(−C/ε), with optional overrelaxation and a log-domain fallback for a vanishing kernel row or column.
+    SinkhornKnopp,
 }
 
 /// Solver options.
@@ -82,7 +78,7 @@ pub struct SinkhornOptions {
     /// Use ε-scaling: geometric schedule from `max(C)` down to `reg` with this
     /// ratio per step (`0 < ratio < 1`). `None` disables scaling.
     pub epsilon_scaling: Option<f64>,
-    /// Log-domain sweeps (the fallback of [`Method::Dense`] on a vanishing
+    /// Log-domain sweeps (the fallback of [`Method::SinkhornKnopp`] on a vanishing
     /// kernel row or column): check convergence every `check_every` sweeps
     /// (the screen costs a pass over the cost). Kernel sweeps of both methods
     /// screen every sweep for free. Both methods check candidate stops
@@ -100,7 +96,7 @@ impl Default for SinkhornOptions {
             reg: 0.1,
             max_iter: 10_000,
             tol: 1e-9,
-            method: Method::Log,
+            method: Method::SinkhornStabilized,
             epsilon_scaling: Some(0.5),
             check_every: 10,
             overrelaxation: true,
@@ -117,10 +113,9 @@ pub struct SinkhornResult {
     pub g: Vec<f64>,
     /// Transport cost `⟨P, C⟩` of the final (approximately feasible) plan.
     pub transport_cost: f64,
-    /// Potential sum `⟨f, a⟩ + ⟨g, b⟩`. For probability measures this equals
-    /// the dual objective at convergence. Before convergence it gives no bound.
-    /// The dual objective is `dual_value − reg · (ΣP − Σa · Σb)`, with
-    /// `P` from [`sinkhorn_plan`].
+    /// Generalized KL dual at the returned potentials, including the
+    /// reference mass: ⟨a,f⟩ + ⟨b,g⟩ − ε(ΣP − Σa·Σb), with
+    /// `P` from [`sinkhorn_plan`]. See Feydy et al. (8–9) and Séjourné et al. (7).
     pub dual_value: f64,
     /// Final L¹ violation of [`Self::plan`], with sequential row/column sums.
     pub marginal_error: f64,
@@ -322,14 +317,14 @@ pub fn sinkhorn(
     // With over-relaxed sweeps, ε-scaling's warm starts usually only pay off
     // when the cost spread is large against ε (see `kernel::SCALING_SPREAD`);
     // `fallback` is the schedule to restart on if the single level stalls.
-    let relaxed = opts.method == Method::Log && opts.overrelaxation;
+    let relaxed = opts.method == Method::SinkhornStabilized && opts.overrelaxation;
     let (schedule, fallback) = kernel::schedule_for(cost, opts.reg, opts.epsilon_scaling, relaxed)?;
     let mut f = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
     let mut g = memory_phase::capacity_repeat!(0.0, m, (m) as u64);
     // The full residual is authoritative, including for zero tolerance and
     // zero budget. Cheap in-loop estimates only trigger its certification.
-    let (iterations, transport_cost, marginal_error) = match opts.method {
-        Method::Log => {
+    let (iterations, transport_cost, marginal_error, mass) = match opts.method {
+        Method::SinkhornStabilized => {
             let mut s = Scaling::new(&state);
             let watch = fallback.is_some().then(kernel::Progress::new);
             let mut result = s.run(&mut f, &mut g, &schedule, opts, None, watch);
@@ -345,17 +340,17 @@ pub fn sinkhorn(
                 result = s.run(&mut f, &mut g, &full, &rest, None, None);
                 result.iterations += spent;
             }
-            let (tc, err, _) = result.statistics.expect("kernel statistics requested");
+            let (tc, err, mass) = result.statistics.expect("kernel statistics requested");
             s.absorb(&mut f, &mut g, opts.reg);
-            (result.iterations, tc, err)
+            (result.iterations, tc, err, mass)
         }
-        Method::Dense => {
+        Method::SinkhornKnopp => {
             let (it, _) = state.run_dense(&mut f, &mut g, &schedule, opts);
-            let (tc, err) = state.cost_and_marginal_error(&f, &g, opts.reg);
-            (it, tc, err)
+            let (tc, err, mass) = state.cost_and_marginal_error(&f, &g, opts.reg);
+            (it, tc, err, mass)
         }
     };
-    let dual = fastmath::dot(&f, a) + fastmath::dot(&g, b);
+    let dual = fastmath::dot(&f, a) + fastmath::dot(&g, b) - opts.reg * (mass - sa * sb);
     Ok(SinkhornResult {
         f,
         g,
@@ -502,7 +497,7 @@ pub fn sinkhorn_divergence_detailed(
     })
 }
 
-/// Returns `xy − ½(xx + yy)` using the potential sums `⟨f,a⟩ + ⟨g,b⟩`.
+/// Returns `xy − ½(xx + yy)` using the three generalized KL dual values.
 /// For probability measures at convergence this gives the Sinkhorn divergence
 /// [5](https://topolab.ai/ot/docs/references/#feydy-et-al-2019).
 pub fn sinkhorn_divergence_dual(
@@ -516,7 +511,17 @@ pub fn sinkhorn_divergence_dual(
     let xy = sinkhorn(a, b, c_xy, opts)?;
     let xx = symmetric_sinkhorn(a, c_xx, opts)?;
     let yy = symmetric_sinkhorn(b, c_yy, opts)?;
-    Ok(xy.dual_value - 0.5 * (xx.dual_value + yy.dual_value))
+    let value = xy.dual_value - (0.5 * xx.dual_value + 0.5 * yy.dual_value);
+    if [xy.dual_value, xx.dual_value, yy.dual_value, value]
+        .iter()
+        .all(|x| x.is_finite())
+    {
+        Ok(value)
+    } else {
+        Err(OtError::Unrepresentable(
+            "nonfinite Sinkhorn dual divergence or component",
+        ))
+    }
 }
 
 /// Symmetric problem `OT_ε(α, α)` solved with the averaged fixed point
@@ -530,7 +535,7 @@ pub fn symmetric_sinkhorn(
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(11);
     let n = a.len();
-    check_weights(a, "a")?;
+    let sa = check_weights(a, "a")?;
     check_cost(cost, n, n)?;
     check_reg_and_scaling(opts)?;
     let state = LogState::new(a, a, cost);
@@ -538,10 +543,10 @@ pub fn symmetric_sinkhorn(
     let mut f = memory_phase::capacity_repeat!(0.0, n, (n) as u64);
     let mut s = SymScaling::new(&state);
     let result = s.run(&mut f, &schedule, opts);
-    let (transport_cost, marginal_error, _) =
+    let (transport_cost, marginal_error, mass) =
         result.statistics.expect("kernel statistics requested");
     kernel::absorb(&mut f, &mut s.u, opts.reg);
-    let dual = 2.0 * fastmath::dot(&f, a);
+    let dual = 2.0 * fastmath::dot(&f, a) - opts.reg * (mass - sa * sa);
     Ok(SinkhornResult {
         g: f.clone(),
         f,
@@ -1097,7 +1102,7 @@ impl<'s, 'a> SymScaling<'s, 'a> {
 }
 
 /// Log-domain view of a problem: log-weights and the cost matrix. Used by
-/// the dense method and as the fallback of the kernel iterations (also by
+/// the Sinkhorn–Knopp method and as the fallback of the kernel iterations (also by
 /// [`crate::unbalanced`]).
 pub(crate) struct LogState<'a> {
     pub(crate) a: &'a [f64],
@@ -1443,16 +1448,22 @@ impl<'a> LogState<'a> {
         let ek = ExpK::new();
         let mut tc = 0.0;
         let mut err = 0.0;
+        // Compensate the plan mass separately. The public marginal sums
+        // keep their sequential arithmetic and the solve needs no dense plan.
         let mut mass = 0.0;
+        let mut correction = 0.0;
         for ((row, &ai), fi) in self.cost.chunks_exact(self.m).zip(self.a).zip(f) {
             let mut row_sum = 0.0;
             for (((&c, &bj), &gj), cj) in row.iter().zip(self.b).zip(g).zip(col.iter_mut()) {
                 let p = weighted_exp(ai * bj, (fi + gj - c) * inv, &ek);
+                let adjusted = p - correction;
+                let next = mass + adjusted;
+                correction = (next - mass) - adjusted;
+                mass = next;
                 row_sum += p;
                 *cj += p;
                 tc += p * c;
             }
-            mass += row_sum;
             err += (row_sum - ai).abs();
         }
         for (&cj, &bj) in col.iter().zip(self.b) {
@@ -1462,10 +1473,9 @@ impl<'a> LogState<'a> {
     }
 
     /// Public-plan cost and residual without allocating the dense plan.
-    fn cost_and_marginal_error(&self, f: &[f64], g: &[f64], eps: f64) -> (f64, f64) {
+    fn cost_and_marginal_error(&self, f: &[f64], g: &[f64], eps: f64) -> PlanStatistics {
         let mut col = memory_phase::capacity_repeat!(0.0, self.m, (self.m) as u64);
-        let (cost, error, _) = self.potential_statistics(f.iter().copied(), g, eps, &mut col);
-        (cost, error)
+        self.potential_statistics(f.iter().copied(), g, eps, &mut col)
     }
 }
 
@@ -1478,7 +1488,7 @@ fn absorbed_potential(potential: f64, scale: f64, eps: f64) -> f64 {
     }
 }
 
-/// The potentials exported by the dense method, also used for the stopping criterion.
+/// The potentials exported by the Sinkhorn–Knopp method, also used for the stopping criterion.
 fn dense_potentials(f: &mut [f64], g: &mut [f64], u: &[f64], v: &[f64], eps: f64) {
     for (out, &scale) in f.iter_mut().zip(u).chain(g.iter_mut().zip(v)) {
         *out = if scale > 0.0 { eps * scale.ln() } else { 0.0 };
@@ -1684,7 +1694,7 @@ mod tests {
             ),
         ];
         for (case, &(a, b, cost, reg)) in problems.iter().enumerate() {
-            for method in [Method::Log, Method::Dense] {
+            for method in [Method::SinkhornStabilized, Method::SinkhornKnopp] {
                 for overrelaxation in [false, true] {
                     for epsilon_scaling in [None, Some(0.5)] {
                         for tol in [0.0, f64::EPSILON / 4.0, f64::EPSILON, 1e-15, 1e-12, 1e-6] {
@@ -1817,7 +1827,7 @@ mod tests {
             &b,
             &c,
             &SinkhornOptions {
-                method: Method::Dense,
+                method: Method::SinkhornKnopp,
                 ..base.clone()
             },
         )
@@ -1857,7 +1867,7 @@ mod tests {
             let (_, hit) = st.iterate_log(&mut f, &mut g, eps, 10_000, &opts, last);
             assert!(hit || !last);
         }
-        let (tc, err) = st.cost_and_marginal_error(&f, &g, opts.reg);
+        let (tc, err, _) = st.cost_and_marginal_error(&f, &g, opts.reg);
         assert!(err < 1e-12, "log path err {err}");
         // a budget that ends between checks is judged on the final iterate
         let tight = SinkhornOptions {
@@ -1886,7 +1896,7 @@ mod tests {
         let cost = [0.0, 5000.0, 1.0, 5000.0];
         let opts = SinkhornOptions {
             reg: 1.0,
-            method: Method::Dense,
+            method: Method::SinkhornKnopp,
             epsilon_scaling: None,
             tol: 1e-12,
             ..Default::default()
@@ -1900,7 +1910,7 @@ mod tests {
         let result = sinkhorn(&a, &a, &cost, &opts).unwrap();
         assert!(result.converged && result.marginal_error <= opts.tol);
         assert!(result.f.iter().chain(&result.g).all(|x| x.is_finite()));
-        let (_, independently_evaluated_error) =
+        let (_, independently_evaluated_error, _) =
             state.cost_and_marginal_error(&result.f, &result.g, opts.reg);
         assert_eq!(result.marginal_error, independently_evaluated_error);
     }
@@ -2040,7 +2050,7 @@ mod tests {
         // digits (mpmath); POT 0.9.6 `sinkhorn2(method="sinkhorn_log")`
         // agrees to 4e-16 relative.
         for (reg, reference) in [(0.1, 8.000_060_531_865_659), (0.05, 8.000_000_002_748_205)] {
-            for method in [Method::Log, Method::Dense] {
+            for method in [Method::SinkhornStabilized, Method::SinkhornKnopp] {
                 let opts = SinkhornOptions {
                     reg,
                     method,
@@ -2359,7 +2369,7 @@ mod dual_tests {
             ..Default::default()
         };
         let expected = |c: f64| 1. - (-c).exp();
-        for method in [Method::Dense, Method::Log] {
+        for method in [Method::SinkhornKnopp, Method::SinkhornStabilized] {
             let options = SinkhornOptions {
                 method,
                 ..opts.clone()
@@ -2374,6 +2384,9 @@ mod dual_tests {
                     r.dual_value
                 );
             }
+            // Different shapes avoid the automatic symmetric fast path.
+            let cross = sinkhorn(&a, &[0.25, 0.75], &[1., 1.], &options).unwrap();
+            assert!((cross.dual_value - expected(1.)).abs() < 1e-15);
             let div = sinkhorn_divergence_dual(&a, &a, &[1.], &[2.], &[3.], &options).unwrap();
             assert!((div - (expected(1.) - 0.5 * (expected(2.) + expected(3.)))).abs() < 1e-15);
             let full = SinkhornOptions {

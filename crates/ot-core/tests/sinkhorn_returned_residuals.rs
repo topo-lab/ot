@@ -16,7 +16,7 @@ fn convergence_certifies_the_plan_returned_to_the_caller() {
         (&[0.5, 0.5], &[0.3, 0.7], &[5000.0, 5000.0, 0.0, 1.0], 1.0),
     ];
     for (case, &(a, b, cost, reg)) in cases.iter().enumerate() {
-        for method in [Method::Log, Method::Dense] {
+        for method in [Method::SinkhornStabilized, Method::SinkhornKnopp] {
             for overrelaxation in [false, true] {
                 for epsilon_scaling in [None, Some(0.5)] {
                     for tol in [0.0, f64::EPSILON / 4.0, f64::EPSILON, 1e-15, 1e-9] {

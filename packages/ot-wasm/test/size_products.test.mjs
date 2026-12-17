@@ -21,7 +21,7 @@ test("an n · m of 2³² is the true length in every size check", () => {
   assert.throws(() => ot.sinkhornUnbalanced(w, w, empty, { reg: 1, regM: 1, maxIter: 1 }), length("M"));
   assert.throws(() => ot.sinkhornDivergence(w, w, empty, empty, empty, { reg: 1, maxIter: 1 }), length("MXY"));
   assert.throws(() => ot.sinkhornPlan(w, w, empty, w, w, 1), length("M"));
-  assert.throws(() => ot.gromovWasserstein(empty, empty, w, w, { reg: 1, maxIter: 1, innerMaxIter: 1 }), length("C1"));
+  assert.throws(() => ot.entropicGromovWasserstein(empty, empty, w, w, { reg: 1, maxIter: 1, innerMaxIter: 1 }), length("C1"));
   assert.throws(() => ot.barycenter(w, n, empty, [1], { reg: 1 }), length("M"));
   assert.throws(() => ot.emdVerify(w, w, empty, { plan: [], cost: 0, u: w, v: w }), {
     name: "RangeError",

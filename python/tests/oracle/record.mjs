@@ -133,7 +133,7 @@ const nm = (a, b) => [a.length, b.length];
     const x = points(r, n, 2), y = points(r, m, 2);
     const a = randomWeights(r, n), b = randomWeights(r, m), M = cost(x, y);
     for (const reg of [0.05, 0.5]) {
-      for (const method of ["log", "dense"]) {
+      for (const method of ["sinkhornStabilized", "sinkhornKnopp"]) {
         for (const overrelaxation of [true, false]) {
           const opts = { reg, method, overrelaxation };
           add("sinkhorn", [a, b, M, opts], { 2: [n, m] });
@@ -151,7 +151,7 @@ const nm = (a, b) => [a.length, b.length];
   const x = points(r, 4, 2), y = points(r, 4, 2), M = cost(x, y);
   add("sinkhorn", [F([0.5, 0, 0.25, 0.25]), F([0, 0.5, 0.5, 0]), M, { reg: 0.1 }], { 2: [4, 4] }, "zero weights");
   add("sinkhorn", [uniform(4), uniform(4), new Float64Array(16).fill(1), { reg: 0.1 }], { 2: [4, 4] }, "ties");
-  add("sinkhorn", [uniform(4), uniform(4), M, { reg: 1e-4, method: "dense" }], { 2: [4, 4] }, "dense underflows");
+  add("sinkhorn", [uniform(4), uniform(4), M, { reg: 1e-4, method: "sinkhornKnopp" }], { 2: [4, 4] }, "dense underflows");
   add("sinkhorn", [F([2, 3]), F([1, 4]), F([0, 1, 1, 0]), { reg: 0.2 }], { 2: [2, 2] }, "mass 5");
   const a = uniform(2), b = uniform(2), C = F([0, 1, 1, 0]);
   for (const reg of [0, -1, Infinity, NaN]) add("sinkhorn", [a, b, C, { reg }]);
@@ -357,35 +357,35 @@ const nm = (a, b) => [a.length, b.length];
   add("barycenter", [F([0.2, NaN, 0.5]), 3, M, F([1]), { reg: 0.1 }], { 0: [1, 3], 2: [3, 3] });
 }
 
-// gromovWasserstein
+// entropicGromovWasserstein
 {
   const r = rng(8);
   for (const [n, m] of [[2, 3], [3, 3], [4, 5]]) {
     const C1 = symmetric(r, n), C2 = symmetric(r, m), a = randomWeights(r, n), b = randomWeights(r, m);
     const sh = { 0: [n, n], 1: [m, m] };
-    for (const reg of [0.05, 0.1]) add("gromovWasserstein", [C1, C2, a, b, { reg }], sh);
-    add("gromovWasserstein", [C1, C2, a, b, { reg: 0.1, maxIter: 0 }], sh, "no outer step");
-    add("gromovWasserstein", [C1, C2, a, b, { reg: 0.1, maxIter: 3, innerMaxIter: 1 }], sh, "inner budget");
-    add("gromovWasserstein", [C1, C2, a, b, { reg: 0.1, tol: 1e-6 }], sh);
+    for (const reg of [0.05, 0.1]) add("entropicGromovWasserstein", [C1, C2, a, b, { reg }], sh);
+    add("entropicGromovWasserstein", [C1, C2, a, b, { reg: 0.1, maxIter: 0 }], sh, "no outer step");
+    add("entropicGromovWasserstein", [C1, C2, a, b, { reg: 0.1, maxIter: 3, innerMaxIter: 1 }], sh, "inner budget");
+    add("entropicGromovWasserstein", [C1, C2, a, b, { reg: 0.1, tol: 1e-6 }], sh);
     const start = new Float64Array(n * m);
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) start[i * m + j] = a[i] * b[j];
-    add("gromovWasserstein", [C1, C2, a, b, { reg: 0.1, initialPlan: start }], { ...sh, 4: [n, m] }, "product start");
+    add("entropicGromovWasserstein", [C1, C2, a, b, { reg: 0.1, initialPlan: start }], { ...sh, 4: [n, m] }, "product start");
   }
   const C1 = symmetric(r, 3), a = uniform(3);
   const diag = F([1 / 3, 0, 0, 0, 1 / 3, 0, 0, 0, 1 / 3]);
-  add("gromovWasserstein", [C1, C1, a, a, { reg: 0.05, initialPlan: diag }], { 0: [3, 3], 1: [3, 3] }, "diagonal start");
-  add("gromovWasserstein", [C1, C1, a, a, { reg: 0.05, initialPlan: F([1, 0, 0, 0, 0, 0, 0, 0, 0]) }], {}, "start off the marginals");
-  add("gromovWasserstein", [C1, C1, a, a, { reg: 0.05, initialPlan: F([1, 0]) }], {}, "start of the wrong length");
+  add("entropicGromovWasserstein", [C1, C1, a, a, { reg: 0.05, initialPlan: diag }], { 0: [3, 3], 1: [3, 3] }, "diagonal start");
+  add("entropicGromovWasserstein", [C1, C1, a, a, { reg: 0.05, initialPlan: F([1, 0, 0, 0, 0, 0, 0, 0, 0]) }], {}, "start off the marginals");
+  add("entropicGromovWasserstein", [C1, C1, a, a, { reg: 0.05, initialPlan: F([1, 0]) }], {}, "start of the wrong length");
   const asym = Float64Array.from(C1);
   asym[1] += 1;
-  add("gromovWasserstein", [asym, C1, a, a, { reg: 0.1 }], {}, "C1 not symmetric");
+  add("entropicGromovWasserstein", [asym, C1, a, a, { reg: 0.1 }], {}, "C1 not symmetric");
   const nan = Float64Array.from(C1);
   nan[4] = NaN;
-  add("gromovWasserstein", [C1, nan, a, a, { reg: 0.1 }]);
-  add("gromovWasserstein", [C1, C1, a, a, { reg: 0 }]);
-  add("gromovWasserstein", [C1, C1, a, a, { reg: 0.1, innerMaxIter: -2 }]);
-  add("gromovWasserstein", [C1, C1, a, F([0.5, 0.5, 0.5]), { reg: 0.1 }], {}, "mass mismatch");
-  add("gromovWasserstein", [C1.subarray(1), C1, a, a, { reg: 0.1 }], {}, "C1 too short");
+  add("entropicGromovWasserstein", [C1, nan, a, a, { reg: 0.1 }]);
+  add("entropicGromovWasserstein", [C1, C1, a, a, { reg: 0 }]);
+  add("entropicGromovWasserstein", [C1, C1, a, a, { reg: 0.1, innerMaxIter: -2 }]);
+  add("entropicGromovWasserstein", [C1, C1, a, F([0.5, 0.5, 0.5]), { reg: 0.1 }], {}, "mass mismatch");
+  add("entropicGromovWasserstein", [C1.subarray(1), C1, a, a, { reg: 0.1 }], {}, "C1 too short");
 }
 
 // diagramWasserstein and diagramBottleneck
@@ -423,7 +423,7 @@ const nm = (a, b) => [a.length, b.length];
   add("sinkhornUnbalanced", [a, a, F([0, 1e300, 1e300, 0]), { reg: 1e-10, regM: 1, epsilonScaling: 0 }]);
   add("barycenter", [a, 2, F([1e308, 1e308, 1e308, 1e308]), F([1]), { reg: 1e-308 }], { 0: [1, 2], 2: [2, 2] }, "largest cost over reg overflows");
   add("slicedWasserstein", [{ coords: F([1.5e308, 1.5e308]), d: 2 }, { coords: F([0, 0]), d: 2 }, { projections: F([1, 1]) }], {}, "a projection overflows");
-  add("gromovWasserstein", [F([0, 1e200, 1e200, 0]), C, a, a, { reg: 0.1 }], {}, "the gradient overflows");
+  add("entropicGromovWasserstein", [F([0, 1e200, 1e200, 0]), C, a, a, { reg: 0.1 }], {}, "the gradient overflows");
   const big = uniform(65536);
   add("emdVerify", [big, big, F([0]), { plan: F([0]), cost: 0, u: F([0]), v: F([0]) }], {}, "a length of 2^32");
   add("sinkhorn", [big, big, F([0]), { reg: 1 }], {}, "M of 2^32 entries");

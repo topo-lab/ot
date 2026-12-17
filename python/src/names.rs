@@ -24,14 +24,14 @@ pub const DIVERGENCE_XX: Names = &[("cost", "MXX")];
 /// `sinkhorn_divergence`, solve of `b` with itself (the engine calls its one
 /// weight vector `a`).
 pub const DIVERGENCE_YY: Names = &[("cost", "MYY"), ("a", "b")];
-/// `gromov_wasserstein(C1, C2, a, b)`: the engine calls the weights `p`, `q`.
+/// `entropic_gromov_wasserstein(C1, C2, a, b)`: the engine calls the weights `p`, `q`.
 pub const GROMOV: Names = &[
     ("d1", "C1"),
     ("d2", "C2"),
     ("p", "a"),
     ("q", "b"),
     (
-        "initial_plan_marginal_error",
+        "the marginal error of initial_plan",
         "the marginal error of initial_plan",
     ),
 ];

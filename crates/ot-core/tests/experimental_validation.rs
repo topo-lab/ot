@@ -1,5 +1,5 @@
 use topolab_ot::barycenter::{barycenter, BarycenterOptions};
-use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+use topolab_ot::gromov::{entropic_gromov_wasserstein, EntropicGromovWassersteinOptions};
 
 const H: [f64; 2] = [0.5, 0.5];
 const C: [f64; 4] = [0.0, 1.0, 1.0, 0.0];
@@ -87,7 +87,7 @@ fn gw_initial_plan_and_mass_are_feasible_and_starts_can_differ() {
         &[1.0, 1.0],
         &C,
         &[1.0, 1.0],
-        &GromovOptions {
+        &EntropicGromovWassersteinOptions {
             max_iter: 0,
             ..Default::default()
         },
@@ -101,7 +101,7 @@ fn gw_initial_plan_and_mass_are_feasible_and_starts_can_differ() {
         &H,
         &C,
         &H,
-        &GromovOptions {
+        &EntropicGromovWassersteinOptions {
             initial_plan: Some(vec![0.5, 0.0, 0.0, 0.5]),
             ..Default::default()
         },
@@ -131,7 +131,7 @@ fn gw_rejects_invalid_options_structures_and_initial_couplings() {
             &H,
             &C,
             &H,
-            &GromovOptions {
+            &EntropicGromovWassersteinOptions {
                 reg,
                 ..Default::default()
             }
@@ -144,7 +144,7 @@ fn gw_rejects_invalid_options_structures_and_initial_couplings() {
             &H,
             &C,
             &H,
-            &GromovOptions {
+            &EntropicGromovWassersteinOptions {
                 tol,
                 ..Default::default()
             }
@@ -166,7 +166,7 @@ fn gw_rejects_invalid_options_structures_and_initial_couplings() {
             &H,
             &C,
             &H,
-            &GromovOptions {
+            &EntropicGromovWassersteinOptions {
                 initial_plan: Some(initial),
                 ..Default::default()
             }
@@ -182,7 +182,7 @@ fn gw_outer_stopping_cannot_hide_an_unconverged_inner_solve() {
         &[0.8, 0.2],
         &[0.0, 2.0, 2.0, 0.0],
         &[0.3, 0.7],
-        &GromovOptions {
+        &EntropicGromovWassersteinOptions {
             reg: 0.01,
             max_iter: 2,
             inner_max_iter: 0,
@@ -216,14 +216,14 @@ fn gw_converged_reports_a_stopped_feasible_plan() {
         }
     }
     let w = [1.0 / 3.0; 3];
-    let tol = GromovOptions::default().tol;
+    let tol = EntropicGromovWassersteinOptions::default().tol;
     for reg in [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 1.0] {
         let r = entropic_gromov_wasserstein(
             &d1,
             &w,
             &d2,
             &w,
-            &GromovOptions {
+            &EntropicGromovWassersteinOptions {
                 reg,
                 ..Default::default()
             },

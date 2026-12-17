@@ -23,7 +23,7 @@ def test_version():
 def test_public_names():
     functions = {
         "pairwise_cost", "sinkhorn", "sinkhorn_plan", "sinkhorn_divergence", "sinkhorn_unbalanced", "emd", "emd_verify",
-        "wasserstein_1d", "sliced_wasserstein", "random_directions", "barycenter", "gromov_wasserstein",
+        "wasserstein_1d", "sliced_wasserstein", "random_directions", "barycenter", "entropic_gromov_wasserstein",
         "diagram_wasserstein", "diagram_bottleneck", "version",
     }
     assert functions <= set(ot.__all__)
@@ -36,11 +36,11 @@ def test_public_names():
 def test_defaults_are_npm_defaults():
     # the npm defaults, passed explicitly, give the same bits
     s = ot.sinkhorn(A, B, M, reg=0.1)
-    t = ot.sinkhorn(A, B, M, reg=0.1, max_iter=10000, tol=1e-9, epsilon_scaling=0.5, method="log", overrelaxation=True)
-    assert s.cost == t.cost and s.iterations == t.iterations
+    t = ot.sinkhorn(A, B, M, reg=0.1, max_iter=10000, tol=1e-9, epsilon_scaling=0.5, method="sinkhorn_stabilized", overrelaxation=True)
+    assert s.transport_cost == t.transport_cost and s.iterations == t.iterations
     u = ot.sinkhorn_unbalanced(A, B, M, reg=0.1, reg_m=1)
     v = ot.sinkhorn_unbalanced(A, B, M, reg=0.1, reg_m=1, max_iter=10000, tol=1e-10, epsilon_scaling=0.5)
-    assert u.cost == v.cost
+    assert u.transport_cost == v.transport_cost
     assert ot.wasserstein_1d([0.0, 1.0], [2.0]) == ot.wasserstein_1d([0.0, 1.0], [2.0], a=[1, 1], b=[1], p=1)
     P = ot.random_directions(6, 3)
     assert np.array_equal(P, ot.random_directions(6, 3, seed=1))
@@ -61,7 +61,7 @@ def test_result_shapes_and_types():
     assert ot.sinkhorn_plan(A, B, M, s.f, s.g, 0.1).shape == (4, 5)
     assert ot.pairwise_cost(X, Y).shape == (4, 5)
     assert ot.random_directions(3, 4).shape == (3, 4)
-    g = ot.gromov_wasserstein(ot.pairwise_cost(X, X), ot.pairwise_cost(Y, Y), A, B, reg=0.1)
+    g = ot.entropic_gromov_wasserstein(ot.pairwise_cost(X, X), ot.pairwise_cost(Y, Y), A, B, reg=0.1)
     assert g.plan.shape == (4, 5)
     b = ot.barycenter(np.full((2, 3), 1 / 3), np.ones((3, 3)) - np.eye(3), [1, 1], reg=0.5)
     assert b.barycenter.shape == (3,)
@@ -92,7 +92,7 @@ def test_the_returned_arrays_own_their_memory():
 
 
 def test_matrices_flat_or_2d_give_the_same_bits():
-    assert ot.sinkhorn(A, B, M, reg=0.1).cost == ot.sinkhorn(A, B, M.reshape(-1), reg=0.1).cost
+    assert ot.sinkhorn(A, B, M, reg=0.1).transport_cost == ot.sinkhorn(A, B, M.reshape(-1), reg=0.1).transport_cost
     assert ot.emd_verify(A, B, M.reshape(-1), ot.emd(A, B, M)).ok
 
 

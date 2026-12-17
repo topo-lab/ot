@@ -6,7 +6,7 @@ use serde::Deserialize;
 use topolab_ot::barycenter::{barycenter, BarycenterOptions};
 use topolab_ot::cost::{pairwise, Metric};
 use topolab_ot::emd::{emd, EmdOptions};
-use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+use topolab_ot::gromov::{entropic_gromov_wasserstein, EntropicGromovWassersteinOptions};
 use topolab_ot::one_d::{sliced_wasserstein, wasserstein_1d};
 use topolab_ot::sinkhorn::{sinkhorn, sinkhorn_divergence, SinkhornOptions};
 use topolab_ot::unbalanced::{sinkhorn_unbalanced, UnbalancedOptions};
@@ -372,7 +372,7 @@ fn gromov_matches_pot_loosely() {
             &c.p,
             &c.c2,
             &c.q,
-            &GromovOptions {
+            &EntropicGromovWassersteinOptions {
                 reg: c.reg,
                 tol: 1e-10,
                 max_iter: 10_000,
@@ -510,7 +510,12 @@ fn verify_rejects_the_suboptimal_v0_1_1_far_pair_plans_and_accepts_the_optimal_o
             let e = topolab_ot::certificate::verify(&a, &a, &cost, &old, tol)
                 .unwrap_err()
                 .to_string();
-            assert!(e.starts_with("duality gap"), "n={n} tol={tol}: {e}");
+            assert!(
+                e.starts_with(
+                    "Combined complementary slackness and dual feasibility error exceeds tolerance"
+                ),
+                "n={n} tol={tol}: {e}"
+            );
             assert_eq!(
                 topolab_ot::certificate::verify(&a, &a, &cost, &optimal, tol),
                 Ok(())
@@ -639,8 +644,8 @@ fn sinkhorn_with_zero_weights_matches_pot_both_methods() {
     let fx: Fixture<ZeroCase> = load("sinkhorn_zero_weights");
     for c in &fx.cases {
         for method in [
-            topolab_ot::sinkhorn::Method::Log,
-            topolab_ot::sinkhorn::Method::Dense,
+            topolab_ot::sinkhorn::Method::SinkhornStabilized,
+            topolab_ot::sinkhorn::Method::SinkhornKnopp,
         ] {
             let r = sinkhorn(
                 &c.a,

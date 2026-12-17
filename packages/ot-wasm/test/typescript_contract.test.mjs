@@ -23,6 +23,8 @@ const hex = (x) => {
 };
 const sha256 = (f) => createHash("sha256").update(new Uint8Array(f.buffer, f.byteOffset, f.byteLength)).digest("hex");
 const sameBits = (x, y) => x.length === y.length && x.every((v, i) => Object.is(v, y[i]));
+// Preserve the archived TypeScript verdict, measured terms and bound.
+const currentReason = r => r.reason ? { ...r, reason: r.reason.replace(/^duality gap:/, "Combined complementary slackness and dual feasibility error exceeds tolerance:") } : r;
 const outcome = (f) => {
   try {
     const r = f();
@@ -82,7 +84,7 @@ const argsOf = (c) => {
 test("emdVerify: every recorded verdict, reason and error, in the recorded words", async () => {
   const fx = await fixture("emd_verify");
   assert.equal(fx.cases.length, 216);
-  for (const c of fx.cases) assert.deepEqual(outcome(() => api.emdVerify(...argsOf(c))), c.expected, c.label);
+  for (const c of fx.cases) assert.deepEqual(outcome(() => api.emdVerify(...argsOf(c))), currentReason(c.expected), c.label);
 });
 
 // mulberry32, a fixed stream of inputs
@@ -162,11 +164,11 @@ test("emdVerify against the old TypeScript code on 20,000 random results", () =>
     const tol = [undefined, 0, 1e-9, 1e-12, 1e-6][Math.floor(rand() * 5)];
     const opts = tol === undefined ? undefined : { tol };
     const got = outcome(() => api.emdVerify(A, B, C, r, opts));
-    assert.deepEqual(got, outcome(() => old.emdVerify(A, B, C, r, opts)), `case ${t}`);
+    assert.deepEqual(got, currentReason(outcome(() => old.emdVerify(A, B, C, r, opts))), `case ${t}`);
     const k = got.throws ?? (got.ok ? "ok" : got.reason.split(/[ :]/)[0]);
     kinds.set(k, (kinds.get(k) ?? 0) + 1);
   }
   // the inputs reach every outcome
-  for (const k of ["ok", "RangeError", "plan", "u", "potential", "reported", "row", "column", "negative", "dual", "duality"])
+  for (const k of ["ok", "RangeError", "plan", "u", "potential", "reported", "row", "column", "negative", "dual", "Combined"])
     assert.ok(kinds.get(k) > 0, `${k}: ${JSON.stringify([...kinds])}`);
 });
