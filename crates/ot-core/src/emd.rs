@@ -1276,7 +1276,13 @@ fn finite_parts(hi: f64, lo: f64) -> Result<(f64, f64), OtError> {
 // On WebAssembly the comparison vectorises without extra NaN handling.
 #[inline]
 fn lane_min(best: f64, value: f64) -> f64 {
-    if cfg!(target_arch = "aarch64") {
+    lane_min_with(best, value, cfg!(target_arch = "aarch64"))
+}
+
+// Keep both implementations testable on each host. The production choice is constant.
+#[inline(always)]
+fn lane_min_with(best: f64, value: f64, native_min: bool) -> f64 {
+    if native_min {
         best.min(value)
     } else if value < best {
         value
@@ -1522,6 +1528,18 @@ mod tests {
     /// LP duality certificate (fails the test with the verifier's message).
     pub(crate) fn certify(a: &[f64], b: &[f64], c: &[f64], r: &EmdResult, tol: f64) {
         assert_eq!(verify(a, b, c, r, tol), Ok(()));
+    }
+
+    #[test]
+    fn pricing_minima_agree_with_scalar_comparisons() {
+        for native_min in [false, true] {
+            let mut best = f64::INFINITY;
+            for value in [f64::NAN, 3., 4., -2., -2., f64::NAN, f64::NEG_INFINITY] {
+                let expected = if value < best { value } else { best };
+                best = lane_min_with(best, value, native_min);
+                assert_eq!(best, expected);
+            }
+        }
     }
 
     #[test]

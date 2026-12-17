@@ -238,7 +238,7 @@ impl Work {
         v.fill(f64::INFINITY);
         let mut finite = true;
         for (i, (row, mx)) in c.chunks_exact(n).zip(row_max.iter_mut()).enumerate() {
-            *mx = kernels::reduce::<SCALAR>(row, v, at, i as u64);
+            *mx = kernels::reduce(SCALAR, row, v, at, i as u64);
             // NaN or +∞ exactly when a cost of the row is not finite
             finite &= *mx < f64::INFINITY;
         }
@@ -290,7 +290,7 @@ impl Work {
         let (mut i, mut h, mut k) = (f, 0.0, 0);
         let (end, mu) = loop {
             let (mu, at, tie) =
-                kernels::relax::<SCALAR>(&c[i * n..i * n + n], v, h, d, pred, i as u64);
+                kernels::relax(SCALAR, &c[i * n..i * n + n], v, h, d, pred, i as u64);
             if at >= n {
                 return false;
             }
@@ -744,14 +744,9 @@ mod kernels {
     /// One row of column reduction: where `row_j < v_j`, `v_j ← row_j` and
     /// `at_j ← r`. Returns `max_j |row_j|`, NaN if a cost is NaN (as wasm's
     /// `f64x2.max`).
-    #[inline]
-    pub(super) fn reduce<const SCALAR: bool>(
-        row: &[f64],
-        v: &mut [f64],
-        at: &mut [u64],
-        r: u64,
-    ) -> f64 {
-        if SCALAR {
+    #[inline(always)]
+    pub(super) fn reduce(scalar: bool, row: &[f64], v: &mut [f64], at: &mut [u64], r: u64) -> f64 {
+        if scalar {
             scalar::reduce(row, v, at, r)
         } else {
             platform::reduce(row, v, at, r)
@@ -764,8 +759,9 @@ mod kernels {
     /// first column at it and its distance (`NONE` if none is below `+∞`),
     /// and whether two of four lanes (columns `j mod 4`, but for the last `n
     /// mod 4`) hold it. Same lanes as the wasm kernel.
-    #[inline]
-    pub(super) fn relax<const SCALAR: bool>(
+    #[inline(always)]
+    pub(super) fn relax(
+        scalar: bool,
         row: &[f64],
         v: &[f64],
         h: f64,
@@ -773,7 +769,7 @@ mod kernels {
         pred: &mut [u64],
         r: u64,
     ) -> (f64, usize, bool) {
-        if SCALAR {
+        if scalar {
             scalar::relax(row, v, h, d, pred, r)
         } else {
             platform::relax(row, v, h, d, pred, r)
