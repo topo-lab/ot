@@ -105,6 +105,10 @@ impl OtError {
                 num(*sum_a),
                 num(*sum_b)
             ),
+            OtError::InvalidParameter { name: name @ ("the marginal error of initial_plan" | "the marginal error of initialPlan"), value, valid } => {
+                let argument = name.trim_start_matches("the marginal error of ");
+                format!("The marginal error of {argument} exceeds the allowed tolerance. Expected {valid}, got {}", num(*value))
+            }
             OtError::InvalidParameter { name, value, valid } => {
                 format!("{name} must be {valid}, got {}", num(*value))
             }
@@ -117,6 +121,10 @@ impl OtError {
                 "{what}[{}] must be {valid}, got {}",
                 num(*index as f64),
                 num(*value)
+            ),
+            OtError::TooLarge { what: "persistence::wasserstein", needed, limit, .. } => format!(
+                "persistence::wasserstein exceeds the cost-entry limit. Use fewer points or persistence::bottleneck. Required {} cost entries, limit {}.",
+                num(*needed as f64),num(*limit as f64)
             ),
             OtError::TooLarge {
                 what,
@@ -181,6 +189,24 @@ mod tests {
                     valid: "positive and finite",
                 },
                 "reg must be positive and finite, got 0",
+            ),
+            (
+                OtError::InvalidParameter {
+                    name: "the marginal error of initial_plan",
+                    value: 0.25,
+                    valid: "at most 1e-10",
+                },
+                "The marginal error of initial_plan exceeds the allowed tolerance. Expected at most 1e-10, got 0.25",
+            ),
+            (
+                OtError::TooLarge {
+                    what: "persistence::wasserstein",
+                    needed: 16_777_217,
+                    unit: "cost entries",
+                    limit: 1 << 24,
+                    hint: "Use fewer points or persistence::bottleneck.",
+                },
+                "persistence::wasserstein exceeds the cost-entry limit. Use fewer points or persistence::bottleneck. Required 16777217 cost entries, limit 16777216.",
             ),
             (
                 OtError::InvalidEntry {

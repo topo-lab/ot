@@ -12,7 +12,7 @@
 //! costing two matrix products instead of `O(n²m²)`. Each outer step solves
 //! entropic OT with cost `∇ = 2 (L ⊗ P)` (Sinkhorn, Cuturi 2013), starting from
 //! `P⁰ = p qᵀ / Σp` (a coupling of `p` and `q` whatever their common mass) or
-//! from [`GromovOptions::initial_plan`]; the products are register-tiled ([`crate::linalg`]) and each
+//! from [`EntropicGromovWassersteinOptions::initial_plan`]; the products are register-tiled ([`crate::linalg`]) and each
 //! inner Sinkhorn is warm-started from the previous step's potentials and
 //! runs to an L¹ marginal error of a tenth of the previous outer step, but
 //! never below `tol` (nor below `1e-12`) and never above `1e-4`: an inner
@@ -28,13 +28,13 @@
 //! marginals to be within that solve's tolerance (L¹), which is then `tol`
 //! itself (kept within `[1e-12, 1e-4]`): a loose outer `tol` cannot hide an
 //! inner solve that ran out of sweeps
-//! ([`GromovOptions::inner_max_iter`]). [`GromovResult::change`] and
-//! [`GromovResult::marginal_error`] report the last step and the returned
+//! ([`EntropicGromovWassersteinOptions::inner_max_iter`]). [`EntropicGromovWassersteinResult::change`] and
+//! [`EntropicGromovWassersteinResult::marginal_error`] report the last step and the returned
 //! plan's feasibility. The structures must be symmetric (the gradient formula
 //! above assumes it). Twelve full plans are compared against POT's with
 //! shared initial plans.
 //!
-//! **Mixed precision** ([`GromovOptions::mixed_precision`], default). The
+//! **Mixed precision** ([`EntropicGromovWassersteinOptions::mixed_precision`], default). The
 //! outer iteration is a contraction near its fixed point, so the gradient of
 //! the early steps need not be exact: until the plan moves by less than
 //! `1e-7` per step (`‖P_new − P‖_F`), the two `n³` products run in f32
@@ -61,7 +61,7 @@ use crate::OtError;
 
 /// Options for entropic GW.
 #[derive(Clone, Debug)]
-pub struct GromovOptions {
+pub struct EntropicGromovWassersteinOptions {
     /// Entropic regularisation ε for the inner Sinkhorn.
     pub reg: f64,
     /// Maximum outer iterations.
@@ -84,7 +84,7 @@ pub struct GromovOptions {
     pub mixed_precision: bool,
 }
 
-impl Default for GromovOptions {
+impl Default for EntropicGromovWassersteinOptions {
     fn default() -> Self {
         Self {
             reg: 0.05,
@@ -99,12 +99,12 @@ impl Default for GromovOptions {
 
 /// Result of entropic GW.
 #[derive(Clone, Debug)]
-pub struct GromovResult {
+pub struct EntropicGromovWassersteinResult {
     /// Coupling `P` (n×m).
     pub plan: Vec<f64>,
     /// Gromov–Wasserstein discrepancy `Σ (D_ik − D'_jl)² P_ij P_kl` at
     /// the returned entropic plan, without a square root or a factor of ½.
-    pub gw_dist: f64,
+    pub gw_discrepancy: f64,
     /// Outer iterations.
     pub iterations: usize,
     /// Whether the outer step met `tol` with a converged inner solve and a
@@ -117,13 +117,14 @@ pub struct GromovResult {
 }
 
 /// Entropic GW between metric-measure spaces `(D, p)` (n×n) and `(D', q)` (m×m).
+/// Structure matrices C₁ and C₂ carry weights p and q respectively. TS and Python take (C1, C2, a, b) with a = p and b = q. Rust takes (d1, p, d2, q).
 pub fn entropic_gromov_wasserstein(
     d1: &[f64],
     p: &[f64],
     d2: &[f64],
     q: &[f64],
-    opts: &GromovOptions,
-) -> Result<GromovResult, OtError> {
+    opts: &EntropicGromovWassersteinOptions,
+) -> Result<EntropicGromovWassersteinResult, OtError> {
     #[cfg(target_arch = "wasm32")]
     memory_phase::set(11);
     let n = p.len();
@@ -182,7 +183,7 @@ pub fn entropic_gromov_wasserstein(
             let err = marginal_error(initial, p, q);
             if !(err <= 1e-10 * sp.max(1.0)) {
                 return Err(OtError::InvalidParameter {
-                    name: "initial_plan_marginal_error",
+                    name: "the marginal error of initial_plan",
                     value: err,
                     valid: "at most 1e-10 times the larger of the total mass and 1 \
                             (a coupling of the two weight vectors)",
@@ -196,7 +197,7 @@ pub fn entropic_gromov_wasserstein(
         reg: opts.reg,
         max_iter: opts.inner_max_iter,
         tol: 1e-4,
-        method: Method::Log,
+        method: Method::SinkhornStabilized,
         epsilon_scaling: None,
         check_every: 10,
         overrelaxation: true,
@@ -266,9 +267,9 @@ pub fn entropic_gromov_wasserstein(
         ));
     }
     let marginal_error = marginal_error(&plan, p, q);
-    Ok(GromovResult {
+    Ok(EntropicGromovWassersteinResult {
         plan,
-        gw_dist: gw,
+        gw_discrepancy: gw,
         iterations: iters,
         converged,
         change: last_step,
@@ -654,7 +655,7 @@ mod tests {
         let d1 = pairwise(&x, &x, 2, Metric::Euclidean).unwrap();
         let d2 = pairwise(&y, &y, 2, Metric::Euclidean).unwrap();
         let (p, q) = (vec![1.0 / 40.0; 40], vec![1.0 / 50.0; 50]);
-        let opts = GromovOptions {
+        let opts = EntropicGromovWassersteinOptions {
             reg: 0.02,
             tol: 1e-11,
             max_iter: 10_000,
@@ -666,7 +667,7 @@ mod tests {
             &p,
             &d2,
             &q,
-            &GromovOptions {
+            &EntropicGromovWassersteinOptions {
                 mixed_precision: false,
                 ..opts.clone()
             },
@@ -681,7 +682,7 @@ mod tests {
             .map(|(a, b)| (a - b).abs())
             .sum();
         assert!(dp < 1e-8, "plan L1 diff {dp}");
-        assert!((mixed.gw_dist - exact.gw_dist).abs() < 1e-11);
+        assert!((mixed.gw_discrepancy - exact.gw_discrepancy).abs() < 1e-11);
     }
 
     #[test]
@@ -706,12 +707,12 @@ mod tests {
             &p,
             &d2,
             &p,
-            &GromovOptions {
+            &EntropicGromovWassersteinOptions {
                 reg: 0.01,
                 ..Default::default()
             },
         )
         .unwrap();
-        assert!(r.gw_dist < 0.05, "gw={}", r.gw_dist);
+        assert!(r.gw_discrepancy < 0.05, "gw={}", r.gw_discrepancy);
     }
 }

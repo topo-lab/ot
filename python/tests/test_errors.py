@@ -55,7 +55,7 @@ def test_option_types():
 def test_numpy_scalars_and_integral_floats_are_numbers():
     r = ot.sinkhorn(A, A, M, reg=np.float32(0.5), max_iter=np.int64(100), tol=np.float64(1e-9))
     assert r.converged
-    assert ot.sinkhorn(A, A, M, reg=0.5, max_iter=100.0).cost == r.cost
+    assert ot.sinkhorn(A, A, M, reg=0.5, max_iter=100.0).transport_cost == r.transport_cost
     assert np.array_equal(ot.random_directions(np.int32(3), 2.0, seed=np.uint8(7)), ot.random_directions(3, 2, seed=7))
 
 
@@ -114,8 +114,8 @@ def test_matrix_shapes():
     raises(ValueError, "M must have shape (2, 3), got (3, 2)", ot.emd, a, b, np.zeros((3, 2)))
     raises(ValueError, "M must have shape (2, 3), got (2, 3, 1)", ot.sinkhorn, a, b, np.zeros((2, 3, 1)), reg=1)
     raises(ValueError, "MXX must have shape (2, 2), got (3, 3)", ot.sinkhorn_divergence, a, b, np.zeros((2, 3)), np.zeros((3, 3)), np.zeros((3, 3)), reg=1)
-    raises(ValueError, "C2 must have shape (3, 3), got (2, 2)", ot.gromov_wasserstein, M, M, a, b, reg=1)
-    raises(ValueError, "initial_plan must have shape (2, 2), got (1, 4)", ot.gromov_wasserstein, M, M, a, a, reg=1, initial_plan=np.zeros((1, 4)))
+    raises(ValueError, "C2 must have shape (3, 3), got (2, 2)", ot.entropic_gromov_wasserstein, M, M, a, b, reg=1)
+    raises(ValueError, "initial_plan must have shape (2, 2), got (1, 4)", ot.entropic_gromov_wasserstein, M, M, a, a, reg=1, initial_plan=np.zeros((1, 4)))
     raises(ValueError, "a must be a 1-D array, got shape (1, 2)", ot.emd, [[0.5, 0.5]], a, M)
     # the flat form of npm is accepted and gives the same result
     assert ot.emd(a, b, np.arange(6.0)).cost == ot.emd(a, b, np.arange(6.0).reshape(2, 3)).cost
@@ -195,7 +195,7 @@ def test_no_panic_reaches_python():
         lambda: ot.emd([0.0], [0.0], [0.0]),
         lambda: ot.random_directions(2**31, 1),
         lambda: ot.diagram_wasserstein([0, math.inf], [0, -math.inf], order=1),
-        lambda: ot.gromov_wasserstein([], [], [], [], reg=1),
+        lambda: ot.entropic_gromov_wasserstein([], [], [], [], reg=1),
         lambda: ot.barycenter([[1.0]], [], [1.0], reg=1),
         lambda: ot.sliced_wasserstein(X, X, projections=[math.inf, 0]),
     ]

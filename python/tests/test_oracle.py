@@ -48,7 +48,7 @@ FUNCTIONS = {
     "slicedWasserstein": "sliced_wasserstein",
     "randomDirections": "random_directions",
     "barycenter": "barycenter",
-    "gromovWasserstein": "gromov_wasserstein",
+    "entropicGromovWasserstein": "entropic_gromov_wasserstein",
     "diagramWasserstein": "diagram_wasserstein",
     "diagramBottleneck": "diagram_bottleneck",
 }
@@ -56,14 +56,14 @@ FUNCTIONS = {
 POSITIONAL = {
     "pairwiseCost": 2, "sinkhorn": 3, "sinkhornPlan": 6, "sinkhornDivergence": 5, "sinkhornUnbalanced": 3,
     "emd": 3, "emdVerify": 4, "wasserstein1d": 2, "slicedWasserstein": 2, "randomDirections": 2,
-    "barycenter": 4, "gromovWasserstein": 4, "diagramWasserstein": 2, "diagramBottleneck": 2,
+    "barycenter": 4, "entropicGromovWasserstein": 4, "diagramWasserstein": 2, "diagramBottleneck": 2,
 }
 OPTIONS = {
     "maxIter": "max_iter", "epsilonScaling": "epsilon_scaling", "regM": "reg_m", "maxPivots": "max_pivots",
     "innerMaxIter": "inner_max_iter", "initialPlan": "initial_plan", "internalP": "internal_p",
 }
 INTEGER_OPTIONS = {"max_iter", "max_pivots", "inner_max_iter", "seed"}
-FIELDS = {"dualValue": "dual_value", "marginalError": "marginal_error", "costXY": "cost_xy", "costXX": "cost_xx", "costYY": "cost_yy"}
+FIELDS = {"transportCost": "transport_cost", "dualValue": "dual_value", "marginalError": "marginal_error", "costXY": "cost_xy", "costXX": "cost_xx", "costYY": "cost_yy"}
 # |python - npm| <= tol * max(1, |npm|), the bounds of the npm package's tests
 # (packages/ot-wasm/test/fixtures.test.mjs, crates/ot-core/tests/oracle.rs)
 TOLERANCE = {
@@ -76,15 +76,18 @@ TOLERANCE = {
     "wasserstein1d": 1e-10,
     "slicedWasserstein": 1e-10,
     "barycenter": 1e-7,
-    "gromovWasserstein": 1e-8,
+    "entropicGromovWasserstein": 1e-8,
 }
 EXACT = {"randomDirections", "diagramWasserstein", "diagramBottleneck", "emdVerify"}
 ERRORS = {"RangeError": ValueError, "TypeError": TypeError, "Error": RuntimeError}
 
 
+METHODS = {"sinkhornKnopp": "sinkhorn_knopp", "sinkhornStabilized": "sinkhorn_stabilized"}
+
+
 def python_message(message: str) -> str:
     """An npm message with this package's names."""
-    for npm, py in {**FUNCTIONS, **OPTIONS}.items():
+    for npm, py in {**FUNCTIONS, **OPTIONS, **METHODS}.items():
         message = re.sub(rf"\b{npm}\b", py, message)
     for c in "xy":
         message = message.replace(f"{c}.coords", c).replace(f"{c}.d ", f"{c}.shape[1] ").replace(f"{c}.d (", f"{c}.shape[1] (")
@@ -139,6 +142,8 @@ def call(case):
     k = POSITIONAL[fn]
     positional, opts = args[:k], (args[k] if len(args) > k else {})
     kwargs = {OPTIONS.get(key, key): value for key, value in (opts or {}).items()}
+    if isinstance(kwargs.get("method"), str):
+        kwargs["method"] = METHODS.get(kwargs["method"], kwargs["method"])
     for key in INTEGER_OPTIONS & kwargs.keys():
         kwargs[key] = integral(kwargs[key])
     if fn == "barycenter":

@@ -51,7 +51,7 @@ export interface GpuSinkhornOptions {
   /** Most sweeps at the final ε (an integer ≥ 0). Default 1000. */
   maxIter?: number;
   /**
-   * Balanced: stop when the marginal error ‖P1 − a‖₁ (see {@link GpuSinkhornResult.marginalError}) is at most
+   * Balanced: stop when the marginal error ‖P1 − a‖₁ (see {@link GpuSinkhornResult.stoppingResidual}) is at most
    * `tol`. Unbalanced: stop when max|Δf|/ε ≤ tol. Finite, ≥ 0. Default 1e-4 (f32).
    */
   tol?: number;
@@ -78,17 +78,17 @@ export interface GpuSinkhornResult {
   /** Dual potential on the targets (length m), f32. */
   g: Float32Array;
   /** Transport cost `⟨P, C⟩` of the plan, for the squared Euclidean cost (no entropy term). */
-  cost: number;
+  transportCost: number;
   /** Total mass of the plan. */
   mass: number;
   /**
-   * In balanced transport this is ‖P1 − a‖₁ for the returned `g` and `f` before its last row update.
+   * Balanced mode reports the last checked row L¹ error ‖P1 − a‖₁ before the extra row update (f32, clamped exponential).
    * With `omega = 1`, that plan has columns `b`. The returned potentials give rows `a` and columns
-   * within `marginalError` of `b`, up to f32 rounding. With `omega > 1`, the last update is
+   * within `stoppingResidual` of `b`, up to f32 rounding. With `omega > 1`, the last update is
    * over-relaxed and neither marginal is guaranteed exact. Use `sinkhornPlan` to check both.
-   * Unbalanced: max|Δf|/ε of that last row update. `Infinity` when no check ran.
+   * Unbalanced: maxᵢ |Δfᵢ|/ε before overrelaxation. `Infinity` when no check ran.
    */
-  marginalError: number;
+  stoppingResidual: number;
   /** Total sweeps over all ε levels (as on the CPU). */
   iterations: number;
   /**
@@ -530,6 +530,6 @@ export class GpuSinkhorn {
     // balanced: a residual within tol implies a mass within tol of Σa; a plan
     // whose mass is not (f32 kernels outside their range) has not converged
     if (regM === Infinity && !(Math.abs(mass - p.massA) <= tol)) converged = false;
-    return { f, g, cost, mass, marginalError: err, iterations, converged, timeMs: performance.now() - t0 };
+    return { f, g, transportCost: cost, mass, stoppingResidual: err, iterations, converged, timeMs: performance.now() - t0 };
   }
 }

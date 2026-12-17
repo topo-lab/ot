@@ -177,8 +177,8 @@ fn assignment_kernel_ties_and_nonfinite_lanes() {
         let (mut d, mut ds) = (distance.clone(), distance);
         let mut pred = vec![3; row.len()];
         let mut ps = pred.clone();
-        let actual = kernels::relax::<false>(&row, &price, 0.0, &mut d, &mut pred, 7);
-        let scalar = kernels::relax::<true>(&row, &price, 0.0, &mut ds, &mut ps, 7);
+        let actual = kernels::relax(false, &row, &price, 0.0, &mut d, &mut pred, 7);
+        let scalar = kernels::relax(true, &row, &price, 0.0, &mut ds, &mut ps, 7);
         for (value, first, tie) in [actual, scalar] {
             assert_eq!(
                 (value.to_bits(), first, tie),
@@ -189,8 +189,8 @@ fn assignment_kernel_ties_and_nonfinite_lanes() {
         assert_eq!(pred, ps);
 
         let mut vs = price.clone();
-        let actual = kernels::reduce::<false>(&row, &mut price, &mut pred, 11);
-        let scalar = kernels::reduce::<true>(&row, &mut vs, &mut ps, 11);
+        let actual = kernels::reduce(false, &row, &mut price, &mut pred, 11);
+        let scalar = kernels::reduce(true, &row, &mut vs, &mut ps, 11);
         assert!(actual.is_nan() && scalar.is_nan());
         assert_bits(&price, &vs, "column price");
         assert_eq!(pred, ps);
@@ -202,11 +202,11 @@ fn assignment_relax_preserves_subtraction_order() {
     let big = (1u64 << 54) as f64;
     let row = [big, f64::INFINITY, 1.0, 0.0];
     let price = [big, f64::INFINITY, 0.0, f64::NEG_INFINITY];
-    for relax in [kernels::relax::<false>, kernels::relax::<true>] {
+    for scalar in [false, true] {
         let mut d = [f64::INFINITY; 4];
         let mut pred = [3; 4];
         assert_eq!(
-            relax(&row, &price, 1.0, &mut d, &mut pred, 7),
+            kernels::relax(scalar, &row, &price, 1.0, &mut d, &mut pred, 7),
             (-1.0, 0, false)
         );
         assert_bits(&d, &[-1.0, f64::INFINITY, 0.0, f64::INFINITY], "distance");

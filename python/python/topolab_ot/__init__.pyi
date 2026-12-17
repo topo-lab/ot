@@ -15,7 +15,7 @@ def version() -> str: ...
 class SinkhornResult:
     f: NDArray[np.float64]
     g: NDArray[np.float64]
-    cost: float
+    transport_cost: float
     dual_value: float
     marginal_error: float
     iterations: int
@@ -35,7 +35,7 @@ class SinkhornDivergenceResult:
 class UnbalancedResult:
     f: NDArray[np.float64]
     g: NDArray[np.float64]
-    cost: float
+    transport_cost: float
     mass: float
     iterations: int
     converged: bool
@@ -64,7 +64,7 @@ class BarycenterResult:
     residual: float
 
 @dataclass(frozen=True)
-class GromovResult:
+class EntropicGromovWassersteinResult:
     cost: float
     plan: NDArray[np.float64]
     iterations: int
@@ -89,7 +89,7 @@ def sinkhorn(
     max_iter: int = 10000,
     tol: float = 1e-9,
     epsilon_scaling: float = 0.5,
-    method: Literal["log", "dense"] = "log",
+    method: Literal["sinkhorn_stabilized", "sinkhorn_knopp"] = "sinkhorn_stabilized",
     overrelaxation: bool = True,
 ) -> SinkhornResult: ...
 def sinkhorn_plan(a: ArrayLike, b: ArrayLike, M: ArrayLike, f: ArrayLike, g: ArrayLike, reg: float) -> NDArray[np.float64]: ...
@@ -133,7 +133,7 @@ def barycenter(
     tol: float = 1e-10,
     debiased: bool = False,
 ) -> BarycenterResult: ...
-def gromov_wasserstein(
+def entropic_gromov_wasserstein(
     C1: ArrayLike,
     C2: ArrayLike,
     a: ArrayLike,
@@ -144,6 +144,6 @@ def gromov_wasserstein(
     tol: float = 1e-9,
     inner_max_iter: int = 1000,
     initial_plan: ArrayLike | None = None,
-) -> GromovResult: ...
+) -> EntropicGromovWassersteinResult: ...
 def diagram_wasserstein(D: ArrayLike, E: ArrayLike, *, order: float, internal_p: float = ...) -> DiagramMatching: ...
 def diagram_bottleneck(D: ArrayLike, E: ArrayLike) -> DiagramMatching: ...

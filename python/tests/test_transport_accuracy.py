@@ -22,7 +22,7 @@ def test_split_atom_preserves_measure(p):
 ])
 def test_gw_cost_at_returned_plan(q, opts):
     d = [[0, 1], [1, 0]]
-    r = ot.gromov_wasserstein(d, d, [0.4, 0.6], [q, 1-q], reg=0.05, **opts)
+    r = ot.entropic_gromov_wasserstein(d, d, [0.4, 0.6], [q, 1-q], reg=0.05, **opts)
     assert r.plan.shape == (2, 2)
     expected = math.fsum((d[i][k] - d[j][l])**2 * r.plan[i, j] * r.plan[k, l]
                          for i, j, k, l in itertools.product(range(2), repeat=4))

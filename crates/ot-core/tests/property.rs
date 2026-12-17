@@ -698,7 +698,7 @@ proptest! {
 
     /// An optimal result holds; moving mass around a 2 × 2 cycle onto a
     /// costlier arrangement, or raising one potential above every reduced
-    /// cost of its row, breaks it (the first is a duality gap or a cost
+    /// cost of its row, breaks it (the first is a Combined complementary slackness and dual feasibility error exceeds tolerance or a cost
     /// mismatch, the second dual infeasibility).
     #[test]
     fn the_certificate_holds_for_optima_and_catches_tampering(
@@ -718,7 +718,7 @@ proptest! {
         let worst = (0..m).map(|j| c[j] - r.u[0] - r.v[j]).fold(f64::INFINITY, f64::min);
         bad.u[0] += worst.max(0.0) + 1.0;
         let e = verify(&a, &b, &c, &bad, 1e-9).unwrap_err();
-        prop_assert!(matches!(e, Rejection::Violation(Violation::DualInfeasible { i: 0, .. }) | Rejection::Violation(Violation::DualityGap { .. })), "{}", e);
+        prop_assert!(matches!(e, Rejection::Violation(Violation::DualInfeasible { i: 0, .. }) | Rejection::Violation(Violation::ComplementarySlacknessAndDualFeasibility { .. })), "{}", e);
         // the reported cost off by 1 % of the cost scale
         let mut bad = r.clone();
         bad.cost += 0.1;

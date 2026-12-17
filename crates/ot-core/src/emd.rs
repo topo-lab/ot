@@ -1276,7 +1276,13 @@ fn finite_parts(hi: f64, lo: f64) -> Result<(f64, f64), OtError> {
 // On WebAssembly the comparison vectorises without extra NaN handling.
 #[inline]
 fn lane_min(best: f64, value: f64) -> f64 {
-    if cfg!(target_arch = "aarch64") {
+    lane_min_with(best, value, cfg!(target_arch = "aarch64"))
+}
+
+// Keep both implementations testable on each host. The production choice is constant.
+#[inline(always)]
+fn lane_min_with(best: f64, value: f64, native_min: bool) -> f64 {
+    if native_min {
         best.min(value)
     } else if value < best {
         value
@@ -1522,6 +1528,18 @@ mod tests {
     /// LP duality certificate (fails the test with the verifier's message).
     pub(crate) fn certify(a: &[f64], b: &[f64], c: &[f64], r: &EmdResult, tol: f64) {
         assert_eq!(verify(a, b, c, r, tol), Ok(()));
+    }
+
+    #[test]
+    fn pricing_minima_agree_with_scalar_comparisons() {
+        for native_min in [false, true] {
+            let mut best = f64::INFINITY;
+            for value in [f64::NAN, 3., 4., -2., -2., f64::NAN, f64::NEG_INFINITY] {
+                let expected = if value < best { value } else { best };
+                best = lane_min_with(best, value, native_min);
+                assert_eq!(best, expected);
+            }
+        }
     }
 
     #[test]
@@ -1941,12 +1959,12 @@ mod tests {
         assert!(verify(&a, &b, &c, &bad, 1e-12)
             .unwrap_err()
             .contains("differs from"));
-        // consistent plan and cost but wrong potentials: a duality gap
+        // consistent plan and cost but wrong potentials: a Combined complementary slackness and dual feasibility error exceeds tolerance
         let mut bad = r.clone();
         bad.u = vec![-100.0; 2];
-        assert!(verify(&a, &b, &c, &bad, 1e-12)
-            .unwrap_err()
-            .contains("duality gap"));
+        assert!(verify(&a, &b, &c, &bad, 1e-12).unwrap_err().contains(
+            "Combined complementary slackness and dual feasibility error exceeds tolerance"
+        ));
         let mut bad = r.clone();
         bad.plan[3] = -0.5;
         bad.plan[2] += 0.5; // keep... marginals broken anyway; negativity is checked after marginals
@@ -2061,9 +2079,9 @@ mod tests {
             v: vec![0.0; 3],
             pivots: 0,
         };
-        assert!(verify(&a, &a, &c, &swapped, 1e-9)
-            .unwrap_err()
-            .starts_with("duality gap"));
+        assert!(verify(&a, &a, &c, &swapped, 1e-9).unwrap_err().starts_with(
+            "Combined complementary slackness and dual feasibility error exceeds tolerance"
+        ));
         let r = emd(&a, &a, &c, &EmdOptions::default()).unwrap();
         assert!((r.cost - 2.0 / 3.0).abs() < 1e-15);
         certify(&a, &a, &c, &r, 1e-12);
@@ -2085,9 +2103,9 @@ mod tests {
             v: vec![-k; 2],
             pivots: 0,
         };
-        assert!(verify(&a, &a, &c, &swapped, 1e-9)
-            .unwrap_err()
-            .starts_with("duality gap"));
+        assert!(verify(&a, &a, &c, &swapped, 1e-9).unwrap_err().starts_with(
+            "Combined complementary slackness and dual feasibility error exceeds tolerance"
+        ));
         let identity = EmdResult {
             plan: vec![0.5, 0.0, 0.0, 0.5],
             cost: 0.0,

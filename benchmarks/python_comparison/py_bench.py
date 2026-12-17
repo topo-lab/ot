@@ -258,7 +258,7 @@ def build(case, label, thr=None):
             return {"mass": float(np.sum(p)), "bary_l1_ref": cm.l1(p, rf["p"]) if rf else None, "p": np.asarray(p).tolist()}
         return call, check
 
-    if fn == "gromovWasserstein":
+    if fn == "entropicGromovWasserstein":
         C1, C2, reg = cm.load(f"gw_d1_{n}"), cm.load(f"gw_d2_{n}"), case["reg"]
         p = cm.uniform(n)
         call = lambda: ot.gromov.entropic_gromov_wasserstein(C1, C2, p, p, "square_loss", epsilon=reg, max_iter=100000, tol=thr)

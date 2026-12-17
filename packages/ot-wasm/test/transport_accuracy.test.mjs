@@ -37,7 +37,7 @@ for (const [label, q, opts] of [
   ["default", 0.4000000004, {}],
   ["one step", 0.40001, { maxIter: 1, innerMaxIter: 1 }],
 ]) test("gw_cost_at_returned_plan " + label, () => {
-  const r = ot.gromovWasserstein(D, D, [0.4, 0.6], [q, 1 - q], { reg: 0.05, ...opts });
+  const r = ot.entropicGromovWasserstein(D, D, [0.4, 0.6], [q, 1 - q], { reg: 0.05, ...opts });
   assert.equal(r.converged, label !== "one step");
   const expected = loss(r.plan);
   assert.ok(r.cost >= 0 && Math.abs(r.cost - expected) < 1e-14, r.cost + " vs " + expected);
@@ -46,13 +46,13 @@ for (const [label, q, opts] of [
 
 test("gw_cost_at_returned_plan with unequal support sizes and a zero row", () => {
   const x = [0, 1, 2, 1, 0, 1, 2, 1, 0];
-  const r = ot.gromovWasserstein(x, D, [1, 0, 2], [2, 1], { reg: 0.5, maxIter: 1, innerMaxIter: 1 });
+  const r = ot.entropicGromovWasserstein(x, D, [1, 0, 2], [2, 1], { reg: 0.5, maxIter: 1, innerMaxIter: 1 });
   assert.ok(Math.abs(r.cost - loss(r.plan, x, D)) < 1e-13);
 });
 
 test("gw_stationary_counterexample", () => {
   const a = [0.5, 0.5];
-  const r = ot.gromovWasserstein(D, D, a, a, { reg: 0.01, tol: 1e-10 });
+  const r = ot.entropicGromovWasserstein(D, D, a, a, { reg: 0.01, tol: 1e-10 });
   assert.ok(r.converged);
   assert.deepEqual([...r.plan], Array(4).fill(0.25));
   const objective = p => loss(p) + 0.01 * p.reduce((s, x) => s + x * Math.log(x), 0);
@@ -124,7 +124,7 @@ test("gw_cost_at_returned_plan on a ten-point isometry and a stretch", () => {
   const a = Array(10).fill(0.1), x = distances(1);
   for (const t of [1, 1.5, 2]) {
     const y = distances(t);
-    const r = ot.gromovWasserstein(x, y, a, a, { reg: 0.002, tol: 1e-6, maxIter: 300 });
+    const r = ot.entropicGromovWasserstein(x, y, a, a, { reg: 0.002, tol: 1e-6, maxIter: 300 });
     const expected = loss(r.plan, x, y);
     assert.ok(r.converged && Math.abs(r.cost / expected - 1) < 1e-9, r.cost + " vs " + expected);
   }

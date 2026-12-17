@@ -47,7 +47,7 @@ console.log(exact.cost.toFixed(6));                  // '1.333333'
 console.log(ot.emdVerify(a, b, M, exact).ok);        // true
 
 const soft = ot.sinkhorn(a, b, M, { reg: 0.1 });     // entropic transport
-console.log(soft.converged, soft.cost.toFixed(4));   // true, '1.3334'
+console.log(soft.converged, soft.transportCost.toFixed(4));   // true, '1.3334'
 ```
 
 Python:
@@ -68,7 +68,7 @@ print(exact.plan.shape)                              # (3, 3)
 print(ot.emd_verify(a, b, M, exact).ok)              # True: the LP-duality certificate holds
 
 soft = ot.sinkhorn(a, b, M, reg=0.1)                 # entropic transport
-print(soft.converged, f"{soft.cost:.4f}")            # True 1.3334
+print(soft.converged, f"{soft.transport_cost:.4f}")            # True 1.3334
 ```
 
 Rust:

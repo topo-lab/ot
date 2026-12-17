@@ -464,20 +464,20 @@ fn split_atom_preserves_measure() {
 
 #[test]
 fn gw_cost_at_returned_plan() {
-    use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+    use topolab_ot::gromov::{entropic_gromov_wasserstein, EntropicGromovWassersteinOptions};
     let d = [0., 1., 1., 0.];
     for (q, opts) in [
         (
             0.40001,
-            GromovOptions {
+            EntropicGromovWassersteinOptions {
                 tol: 1e-4,
                 ..Default::default()
             },
         ),
-        (0.4000000004, GromovOptions::default()),
+        (0.4000000004, EntropicGromovWassersteinOptions::default()),
         (
             0.40001,
-            GromovOptions {
+            EntropicGromovWassersteinOptions {
                 max_iter: 1,
                 inner_max_iter: 1,
                 ..Default::default()
@@ -492,7 +492,7 @@ fn gw_cost_at_returned_plan() {
         };
         let expected = 2. * (a + e) * (b + c);
         assert!(
-            r.gw_dist >= 0. && (r.gw_dist - expected).abs() < 1e-14,
+            r.gw_discrepancy >= 0. && (r.gw_discrepancy - expected).abs() < 1e-14,
             "{r:?} expected {expected}"
         );
     }
@@ -602,18 +602,18 @@ fn compensated_totals_can_overflow_after_the_input_scan() {
 
 #[test]
 fn gw_skips_empty_rows_and_rejects_overflow_in_the_final_sum() {
-    use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+    use topolab_ot::gromov::{entropic_gromov_wasserstein, EntropicGromovWassersteinOptions};
 
     // With a singleton target the coupling is fixed. Only the two
     // off-diagonal terms of the occupied source points contribute.
-    let opts = GromovOptions {
+    let opts = EntropicGromovWassersteinOptions {
         max_iter: 0,
         ..Default::default()
     };
     let d = [0., 1., 4., 1., 0., 3., 4., 3., 0.];
     let r = entropic_gromov_wasserstein(&d, &[0., 0.5, 0.5], &[0.], &[1.], &opts).unwrap();
     assert_eq!(r.plan, [0., 0.5, 0.5]);
-    assert_eq!(r.gw_dist, 4.5);
+    assert_eq!(r.gw_discrepancy, 4.5);
 
     // D²p is finite at both points but 2 * (1e154)^2 exceeds f64::MAX.
     let large = [0., 1e154, 1e154, 0.];
@@ -707,13 +707,13 @@ fn barycenter_checks_later_histograms_and_the_last_permitted_iterate() {
 
 #[test]
 fn gw_detects_an_overflowing_mixed_precision_gradient() {
-    use topolab_ot::gromov::{entropic_gromov_wasserstein, GromovOptions};
+    use topolab_ot::gromov::{entropic_gromov_wasserstein, EntropicGromovWassersteinOptions};
 
     // The constant term fits f64, but the product of the two structure
     // matrices through the initial coupling overflows f32.
     let d = [0., 1e30, 1e30, 0.];
     let p = [0.5, 0.5];
-    let opts = GromovOptions {
+    let opts = EntropicGromovWassersteinOptions {
         mixed_precision: true,
         ..Default::default()
     };

@@ -29,25 +29,25 @@ test("sinkhorn fixtures (POT sinkhorn_log)", async () => {
   for (const c of await fx("sinkhorn")) {
     const C = api.pairwiseCost(cloud(c.x, c.d), cloud(c.y, c.d));
     assert.ok(maxDiff(C, c.cost) < 1e-12);
-    for (const method of ["log", "dense"]) {
+    for (const method of ["sinkhornStabilized", "sinkhornKnopp"]) {
       const r = api.sinkhorn(c.a, c.b, C, { reg: c.reg, tol: 1e-12, maxIter: 100000, method });
       assert.ok(r.converged, `n=${c.n} ${method}`);
       const P = api.sinkhornPlan(c.a, c.b, C, r.f, r.g, c.reg);
       assert.ok(maxDiff(P, c.plan) < 1e-8, `plan diff n=${c.n}`);
-      assert.ok(Math.abs(r.cost - c.transport_cost) < 1e-8);
+      assert.ok(Math.abs(r.transportCost - c.transport_cost) < 1e-8);
     }
   }
 });
 
 test("zero-mass Sinkhorn fixtures use the converged POT log reference", async () => {
   for (const c of await fx("sinkhorn_zero_weights")) {
-    for (const method of ["log", "dense"]) {
+    for (const method of ["sinkhornStabilized", "sinkhornKnopp"]) {
       const r = api.sinkhorn(c.a, c.b, c.cost, {reg:c.reg,tol:1e-12,maxIter:100000,method});
       assert.ok(r.converged, method);
       const plan = api.sinkhornPlan(c.a,c.b,c.cost,r.f,r.g,c.reg);
       assert.equal(plan.length,c.plan.length);
       assert.ok(maxDiff(plan,c.plan)<1e-8, `${method}: plan`);
-      assert.ok(Math.abs(r.cost-c.transport_cost)<1e-8);
+      assert.ok(Math.abs(r.transportCost-c.transport_cost)<1e-8);
     }
   }
 });
@@ -135,11 +135,11 @@ test("emdVerify rejects the suboptimal v0.1.1 far-pair plans and accepts the opt
     for (const tol of [1e-9, 1e-12]) {
       const verdict = api.emdVerify(a, a, cost, old, { tol });
       assert.equal(verdict.ok, false);
-      assert.match(verdict.reason, /^duality gap/, `n=${n} tol=${tol}`);
+      assert.match(verdict.reason, /^Combined complementary slackness and dual feasibility error exceeds tolerance/, `n=${n} tol=${tol}`);
       assert.deepEqual(api.emdVerify(a, a, cost, optimal, { tol }), { ok: true, reason: "" }, `n=${n} tol=${tol}`);
       assert.deepEqual(api.emdVerify(a, a, cost, ours, { tol }), { ok: true, reason: "" }, `n=${n} tol=${tol}`);
     }
-    assert.match(api.emdVerify(a, a, cost, old).reason, /^duality gap/);
+    assert.match(api.emdVerify(a, a, cost, old).reason, /^Combined complementary slackness and dual feasibility error exceeds tolerance/);
   }
 });
 
@@ -204,19 +204,19 @@ test("emdVerify: each condition, as in the Rust verify tests", () => {
   assert.match(reason(tamper((t) => { t.plan[0] += 0.1; t.plan[1] -= 0.1; })), /^column marginal/);
   assert.match(reason(tamper((t) => { t.u[0] += 10; })), /^dual infeasible at/);
   assert.match(reason(tamper((t) => { t.cost += 1; })), /^reported cost/);
-  assert.match(reason(tamper((t) => { t.u.fill(-100); })), /^duality gap/);
+  assert.match(reason(tamper((t) => { t.u.fill(-100); })), /^Combined complementary slackness and dual feasibility error exceeds tolerance/);
   assert.equal(reason(tamper((t) => { t.v[1] = NaN; })), "potential v contains a non-finite entry");
   const neg = { plan: [0.6, -0.1, -0.1, 0.6], cost: 0, u: [0, 0], v: [0, 0] };
   assert.match(api.emdVerify([0.5, 0.5], [0.5, 0.5], [0, 1, 1, 0], neg, { tol: 1e-12 }).reason, /^negative plan entry at \(0,1\)/);
   // tolerances follow the costs plans move, not a far pair's 1e18
   const w3 = [1 / 3, 1 / 3, 1 / 3], c3 = [1, 2, 1e18, 2, 1, 1e18, 1e18, 1e18, 0];
   const swapped3 = { plan: [0, w3[0], 0, w3[0], 0, 0, 0, 0, w3[0]], cost: 4 / 3, u: [0, 0, 0], v: [0, 0, 0] };
-  assert.match(api.emdVerify(w3, w3, c3, swapped3).reason, /^duality gap/);
+  assert.match(api.emdVerify(w3, w3, c3, swapped3).reason, /^Combined complementary slackness and dual feasibility error exceeds tolerance/);
   assert.equal(api.emdVerify(w3, w3, c3, api.emd(w3, w3, c3), { tol: 1e-12 }).ok, true);
   // reduced costs are evaluated exactly: (1 − 2⁶⁰) + 2⁶⁰ rounds to 0, the exact value is 1
   const k = 2 ** 60, h = [0.5, 0.5], c2 = [0, 1, 1, 0];
   assert.equal((1 - k) + k, 0);
-  assert.match(api.emdVerify(h, h, c2, { plan: [0, 0.5, 0.5, 0], cost: 1, u: [k, k], v: [-k, -k] }).reason, /^duality gap/);
+  assert.match(api.emdVerify(h, h, c2, { plan: [0, 0.5, 0.5, 0], cost: 1, u: [k, k], v: [-k, -k] }).reason, /^Combined complementary slackness and dual feasibility error exceeds tolerance/);
   assert.equal(api.emdVerify(h, h, c2, { plan: [0.5, 0, 0, 0.5], cost: 0, u: [k, k], v: [-k, -k] }, { tol: 1e-12 }).ok, true);
   // a row without mass: no plan can use its arcs, so its dual constraints do not count
   const az = [0.5, 0.5, 0], cz = [0, 1, 1, 0, 1, 1], pz = [0.5, 0, 0, 0.5, 0, 0];
@@ -252,7 +252,7 @@ test("unbalanced fixtures (POT sinkhorn_unbalanced)", async () => {
     assert.ok(r.converged && r.f.length === c.a.length && r.g.length === c.b.length);
     const P = api.sinkhornPlan(c.a, c.b, c.cost, r.f, r.g, c.reg);
     assert.ok(maxDiff(P, c.plan) < 1e-7);
-    assert.ok(Math.abs(r.cost - c.transport_cost) < 1e-7);
+    assert.ok(Math.abs(r.transportCost - c.transport_cost) < 1e-7);
   }
 });
 
@@ -270,8 +270,8 @@ test("barycenter fixtures (POT IBP and debiased)", async () => {
 
 test("gromov fixtures (POT entropic GW, in POT's argument order C1, C2, p, q)", async () => {
   for (const c of await fx("gromov")) {
-    const r = api.gromovWasserstein(c.c1, c.c2, c.p, c.q, { reg: c.reg, tol: 1e-10, maxIter: 10000 });
-    assert.ok(Math.abs(r.cost - c.gw_dist) < 1e-4 * Math.max(1e-3, Math.abs(c.gw_dist)));
+    const r = api.entropicGromovWasserstein(c.c1, c.c2, c.p, c.q, { reg: c.reg, tol: 1e-10, maxIter: 10000 });
+    assert.ok(Math.abs(r.cost - c.gw_discrepancy) < 1e-4 * Math.max(1e-3, Math.abs(c.gw_discrepancy)));
     assert.equal(r.plan.length, c.n * c.m);
   }
 });
@@ -322,8 +322,8 @@ test("errors name the parameter: RangeError from every export", () => {
   range(() => api.sinkhornUnbalanced(H, H, C, { reg: 1, regM: 0 }), "regM must be positive (Infinity for balanced OT), got 0");
   range(() => api.barycenter([1], 2, C, [1], { reg: 1 }), "hists must hold whole histograms of n = 2 bins (a positive multiple of 2 entries), got length 1");
   range(() => api.barycenter([1, 0, 0, 1], 2, C, [1], { reg: 1 }), "weights must have one weight per histogram (2), got length 1");
-  range(() => api.gromovWasserstein(C, C, H, H, { reg: 0 }), "reg must be positive and finite, got 0");
-  range(() => api.gromovWasserstein(C, [0], H, H, { reg: 1 }), "C2: expected length 4, got 1");
+  range(() => api.entropicGromovWasserstein(C, C, H, H, { reg: 0 }), "reg must be positive and finite, got 0");
+  range(() => api.entropicGromovWasserstein(C, [0], H, H, { reg: 1 }), "C2: expected length 4, got 1");
   range(() => api.diagramWasserstein([2, 1], [], { order: 1 }), /^D: diagram points/);
   range(() => api.diagramWasserstein([], [2, 1], { order: 1 }), /^E: diagram points/);
   range(() => api.diagramWasserstein([], [], { order: 0.5 }), "order must be finite and ≥ 1, got 0.5");
@@ -356,7 +356,7 @@ test("errors name the parameter: RangeError from every export", () => {
   assert.ok(Math.abs(api.wasserstein1d([0], [3], { a: [1], b: [1], p: 2 }) - 9) < 1e-14);
   const r = api.emd([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 1]);
   assert.ok(Math.abs(r.cost - 1.1) < 1e-12 && r.pivots === 0 && r.u.length === 2 && r.v.length === 2); // greedy start optimal
-  assert.match(api.emdVerify([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 9], r, { tol: 1e-12 }).reason, /differs from|duality gap|dual infeasible/);
+  assert.match(api.emdVerify([0.4, 0.6], [0.5, 0.5], [1, 3, 2, 9], r, { tol: 1e-12 }).reason, /differs from|Combined complementary slackness and dual feasibility error exceeds tolerance|dual infeasible/);
 });
 
 test("wasm errors spell numbers as JavaScript's String(x), with OtError's wording", () => {

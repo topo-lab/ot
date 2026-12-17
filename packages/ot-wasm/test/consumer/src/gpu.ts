@@ -30,7 +30,7 @@ export async function exercise(solver: GpuSinkhorn, gpu: GpuMatmul, cpu: GpuMatm
   check(r.f instanceof Float32Array && r.g.length === 3 && r.timeMs >= 0, "GpuSinkhorn result shape");
   check(r.converged, "GpuSinkhorn converged");
   // the f64 CPU solver gives 1.3334 (shared.ts); the parity gate allows 2e-3 relative
-  near(r.cost, 1.3334, 2e-3 * 1.3334, "GpuSinkhorn cost");
+  near(r.transportCost, 1.3334, 2e-3 * 1.3334, "GpuSinkhorn cost");
   near(r.mass, 1, 1e-4, "GpuSinkhorn mass");
 
   // [[1, 2], [3, 4]] · [[5, 6], [7, 8]] = [[19, 22], [43, 50]]
@@ -58,7 +58,7 @@ export async function exercise(solver: GpuSinkhorn, gpu: GpuMatmul, cpu: GpuMatm
   }
   check(JSON.stringify(resident) === JSON.stringify(AB), `resident product ${resident}`);
   check(at(resident, 3, "resident") === 50, "C[1][1]");
-  return { ran: true, sinkhornCost: r.cost, sinkhornConverged: r.converged, matmulGpu: onGpu, matmulWasm: inWasm, resident };
+  return { ran: true, sinkhornCost: r.transportCost, sinkhornConverged: r.converged, matmulGpu: onGpu, matmulWasm: inWasm, resident };
 }
 
 /** Create the solvers on the default adapter, or report why that is not possible here. */

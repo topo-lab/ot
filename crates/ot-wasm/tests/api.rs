@@ -384,7 +384,7 @@ fn unbalanced_barycenter_gromov_paths() {
             )
     );
 
-    // gromovWasserstein(C1, C2, a, b): [cost, iterations, converged, change, marginal_error, plan...]
+    // entropicGromovWasserstein(C1, C2, a, b): [cost, iterations, converged, change, marginal_error, plan...]
     let c3 = [0.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 1.0, 0.0];
     let w = [1.0 / 3.0; 3];
     for initial in [
@@ -455,9 +455,16 @@ fn unbalanced_barycenter_gromov_paths() {
         ),
         "initialPlan[3] must be finite and non-negative, got -0.5"
     );
+    let invalid_plan =
+        gromov_detailed(&C2, &C2, &H, &H, 0.05, 10, 1e-9, 10, &[1.0, 0.0, 0.0, 0.0]).unwrap_err();
     assert_eq!(
-        msg(gromov_detailed(&C2, &C2, &H, &H, 0.05, 10, 1e-9, 10, &[1.0, 0.0, 0.0, 0.0]).unwrap_err()),
-        "the marginal error of initialPlan must be at most 1e-10 times the larger of the total mass \
+        invalid_plan.error.to_string(),
+        "The marginal error of initial_plan exceeds the allowed tolerance. Expected at most 1e-10 times the larger of the total mass \
+         and 1 (a coupling of the two weight vectors), got 1"
+    );
+    assert_eq!(
+        msg(invalid_plan),
+        "The marginal error of initialPlan exceeds the allowed tolerance. Expected at most 1e-10 times the larger of the total mass \
          and 1 (a coupling of the two weight vectors), got 1"
     );
     assert_eq!(
@@ -636,4 +643,17 @@ fn directions_in_pieces_equal_one_call() {
     assert_eq!(s.buffer().len(), 4);
     s.start(2, 1.0).unwrap();
     assert_eq!(s.buffer().len(), 4, "a small buffer is kept");
+}
+
+#[test]
+fn dense_diagram_limit_names_the_callable_alternative_in_each_language() {
+    let d = [0.0, 1.0].repeat(4097);
+    let failure = persistence_wasserstein_solve(&d, &d, 1.0, 2.0).unwrap_err();
+    let rust = failure.error.to_string();
+    assert!(rust.starts_with("persistence::wasserstein exceeds the cost-entry limit. Use fewer points or persistence::bottleneck."));
+    assert!(rust.contains("16777216"));
+    let js = msg(failure);
+    assert!(js.starts_with("diagramWasserstein needs "));
+    assert!(js.contains("16777216"));
+    assert!(js.ends_with("or diagramBottleneck"));
 }

@@ -43,10 +43,11 @@ def generate():
         starts=[('product',np.outer(w,w)),('diagonal',np.diag(w)),('reversed',np.fliplr(np.diag(w)))]
         for reg in [.05,.2]:
             for name,initial in starts:
-                plan,log=ot.gromov.entropic_gromov_wasserstein(c,c,w,w,epsilon=reg,G0=initial,max_iter=10000,tol=1e-12,log=True,numItermax=100000,stopThr=1e-13)
+                plan=ot.gromov.entropic_gromov_wasserstein(c,c,w,w,epsilon=reg,G0=initial,max_iter=10000,tol=1e-12,numItermax=100000,stopThr=1e-13)
+                discrepancy=ot.gromov.gwloss(*ot.gromov.init_matrix(c,c,w,w,"square_loss"),plan)
                 # Direct O(n^4) loss, independent of POT's tensor decomposition.
                 loss=float(sum((c[i,k]-c[j,l])**2*plan[i,j]*plan[k,l] for i in range(n) for j in range(n) for k in range(n) for l in range(n)))
-                assert abs(loss-log['gw_dist'])<1e-10 and np.max(abs(plan.sum(axis=0)-w))<1e-10, (n,name,reg,loss,log['gw_dist'])
+                assert abs(loss-discrepancy)<1e-10 and np.max(abs(plan.sum(axis=0)-w))<1e-10, (n,name,reg,loss,discrepancy)
                 gw.append(dict(n=n,name=name,reg=reg,cost=c.ravel().tolist(),weights=w.tolist(),initial=initial.ravel().tolist(),plan=plan.ravel().tolist(),objective=loss))
     return dict(oracle='POT debiased log barycenter and entropic GW with shared initial plans',pot=ot.__version__,numpy=np.__version__,seed=20261004,
                 barycenter_debiased=cases,barycenter_stress=stress,gromov=gw)

@@ -20,7 +20,7 @@ Observations:
   no longer holds: the Sinkhorn solver was rewritten afterwards, and in the
   reviewed pipeline benchmark (n = 1000, ε = 0.05, Node 24) the exact EMD stage
   took 18.5 ms and the Sinkhorn stage 16.6 ms. Sinkhorn on the CPU is worth
-  it only for large ε (use `Method::Dense`) or when potentials/gradients are
+  it only for large ε (use `Method::SinkhornKnopp`) or when potentials/gradients are
   needed; for large n it belongs on the GPU (see `gpu_parity_2026-09-14.md`).
 - The log-domain sweep is `exp`-bound (2·n·m exponentials per sweep). Planned:
   simd128 `exp` polynomial, and the dense multiplicative path with absorption

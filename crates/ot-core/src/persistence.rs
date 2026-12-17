@@ -74,11 +74,11 @@ fn dense_cost_entries(rows: usize, cols: usize) -> Result<usize, OtError> {
 /// The refusal of a dense problem of `count` cost entries.
 fn too_many_cost_entries(count: u64) -> OtError {
     OtError::TooLarge {
-        what: "diagramWasserstein",
+        what: "persistence::wasserstein",
         needed: count,
         unit: "cost entries",
         limit: MAX_WASSERSTEIN_COST_ENTRIES,
-        hint: "(about 4096 finite points per side); use fewer points or diagramBottleneck",
+        hint: "(about 4096 finite points per side); use fewer points or persistence::bottleneck",
     }
 }
 
@@ -163,8 +163,7 @@ mod memory_budget_tests {
         );
         assert_eq!(
             too_many_cost_entries(4295098369).to_string(),
-            "diagramWasserstein needs 4295098369 cost entries, above the limit of 16777216 \
-             (about 4096 finite points per side); use fewer points or diagramBottleneck"
+            "persistence::wasserstein exceeds the cost-entry limit. Use fewer points or persistence::bottleneck. Required 4295098369 cost entries, limit 16777216."
         );
         let d: Vec<f64> = (0..12000)
             .flat_map(|i| [i as f64, i as f64 + 1.0])

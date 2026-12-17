@@ -156,7 +156,7 @@ for n in (256, 512):
     case("barycenter", f"bary_{n}", f"n={n}, k=4, ε=0.002", ["barycenter"],
          ["ot.bregman.barycenter(method=sinkhorn_log)", "ot.bregman.barycenter(method=sinkhorn)"], n=n, k=4, reg=0.002)
 for n in (128, 256):
-    case("gromovWasserstein", f"gw_{n}", f"n={n}, ε=0.05", ["gromovWasserstein"], ["ot.gromov.entropic_gromov_wasserstein"],
+    case("entropicGromovWasserstein", f"gw_{n}", f"n={n}, ε=0.05", ["entropicGromovWasserstein"], ["ot.gromov.entropic_gromov_wasserstein"],
          n=n, reg=0.05)
 PDW = ["gudhi.wasserstein.wasserstein_distance(order=2)", "gudhi.hera.wasserstein_distance(order=2, delta=0.01)",
        "gudhi.hera.wasserstein_distance(order=2, delta=1e-6)", "persim.wasserstein"]
@@ -203,11 +203,11 @@ protocol = {
         "sinkhornDivergence": {"measure": "div_rel", "target": 1e-6, "ours": grid(1e-3, 1e-9), "py": grid(1e-3, 1e-11)},
         "sinkhornUnbalanced": {"measure": "plan_l1_ref", "target": 1e-6, "ours": grid(1e-3, 1e-10), "py": grid(1e-3, 1e-12)},
         "barycenter": {"measure": "bary_l1_ref", "target": 1e-6, "ours": grid(1e-3, 1e-11), "py": grid(1e-3, 1e-12)},
-        "gromovWasserstein": {"measure": "plan_l1_ref", "target": 1e-6, "ours": grid(1e-3, 1e-10), "py": grid(1e-3, 1e-10)},
+        "entropicGromovWasserstein": {"measure": "plan_l1_ref", "target": 1e-6, "ours": grid(1e-3, 1e-10), "py": grid(1e-3, 1e-10)},
         "GpuSinkhorn.solve": {"measure": "marg_l1", "target": 1e-4, "ours": grid(1e-2, 1e-5), "py": grid(1e-3, 1e-7)},
     },
     "reference_tol": {"sinkhornDivergence": 1e-12, "sinkhornUnbalanced": 1e-13, "barycenter": 1e-14,
-                      "gromovWasserstein": 1e-12, "GpuSinkhorn.solve": 1e-10},
+                      "entropicGromovWasserstein": 1e-12, "GpuSinkhorn.solve": 1e-10},
 }
 
 (OUT / "manifest.json").write_text(json.dumps({"shapes": shapes, "cases": cases, "protocol": protocol}, indent=1, ensure_ascii=False))

@@ -30,7 +30,7 @@ def ours_error(case, measure, res, ref):
         a, C = cm.uniform(n), cm.load(f"C_{n}")
         P = cm.plan_from_potentials(a, a, C, res["f"], res["g"], case["reg"])
         return cm.l1(P, cm.plan_from_potentials(a, a, C, ref["f"], ref["g"], case["reg"]))
-    if fn == "gromovWasserstein":
+    if fn == "entropicGromovWasserstein":
         return cm.l1(res["plan"], ref["plan"])
     if fn == "barycenter":
         return cm.l1(res["p"], ref["p"])

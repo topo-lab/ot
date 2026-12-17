@@ -50,7 +50,7 @@ console.log(exact.cost.toFixed(6));                  // '1.333333'
 console.log(ot.emdVerify(a, b, M, exact).ok);        // true
 
 const soft = ot.sinkhorn(a, b, M, { reg: 0.1 });     // entropic transport
-console.log(soft.converged, soft.cost.toFixed(4));   // true, '1.3334'
+console.log(soft.converged, soft.transportCost.toFixed(4));   // true, '1.3334'
 ```
 
 ## What is implemented
@@ -74,7 +74,7 @@ Every computation runs in the Rust core (wasm) or, for `GpuSinkhorn` and
 - **Barycenters**: fixed-support entropic barycenters by iterative Bregman
   projection, plain or debiased (`barycenter`).
 - **Gromov–Wasserstein**: entropic, between two spaces given by symmetric
-  structure matrices (`gromovWasserstein`).
+  structure matrices (`entropicGromovWasserstein`).
 - **One-dimensional and sliced Wasserstein**: the closed form on the line and
   its average over projections (`wasserstein1d`, `slicedWasserstein`), with
   seeded directions (`randomDirections`).
@@ -85,7 +85,7 @@ Every computation runs in the Rust core (wasm) or, for `GpuSinkhorn` and
 
 Stable means part of the API that the package intends to keep: a change to it
 is listed in the changelog. Experimental means it may change or go away in any
-release. `gromovWasserstein` and `barycenter`'s `debiased: true` are
+release. `entropicGromovWasserstein` and `barycenter`'s `debiased: true` are
 experimental and are exported from the root, while the
 `@topolab/ot/experimental` entry holds the GPU matrix product only.
 

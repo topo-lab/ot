@@ -8,12 +8,12 @@ status before using a budget-exhausted result as a solution.
 ## Returned quantities and stopping rules
 
 For balanced `sinkhorn`, `converged` is true exactly when the reported finite
-L1 `marginalError` is at most the requested `tol` and `cost` and `dualValue`
+L1 `marginalError` is at most the requested `tol` and `transportCost` and `dualValue`
 are finite (`sinkhornDivergence` and `sinkhornUnbalanced` never report a
 result that is not finite as converged either). Cheap iteration residuals
 only trigger a full two-marginal check; a failed check resumes iteration within
 the existing budget. The same check applies to symmetric solves and
-the log fallback of the dense method. A feasible initial plan can therefore
+the log fallback of the Sinkhorn–Knopp method. A feasible initial plan can therefore
 converge with `maxIter: 0`. With `tol: 0`, only an evaluated residual of exactly
 zero qualifies. The marginal-error check uses the same potential absorption, exponentiation
 and multiplication as `sinkhornPlan` (Rust `SinkhornResult::plan`), with row and
@@ -26,12 +26,14 @@ check are reused for reporting.
 The warm-started inner solver used by Gromov–Wasserstein checks the plan
 it returns and continues if that plan fails the marginal-error check.
 
-The potential sum `dualValue = ⟨f, a⟩ + ⟨g, b⟩` equals the dual objective
-at convergence for probability measures. Before convergence it gives no
-bound. With `P` from `sinkhornPlan`, the dual objective is
-`dualValue − reg · (ΣP − Σa · Σb)`.
+The `dualValue` field reports the generalized KL dual
+⟨a,f⟩ + ⟨b,g⟩ − ε(ΣP − Σa·Σb) at the returned potentials, including at zero sweeps.
+Here Pᵢⱼ = aᵢbⱼ exp((fᵢ+gⱼ−Cᵢⱼ)/ε). The Rust dual divergence combines
+three such values. The transport-cost divergence still uses ⟨P,C⟩.
+See [Feydy et al. (8–9)](https://arxiv.org/pdf/1810.08278) and
+[Séjourné et al. (7)](https://arxiv.org/pdf/1910.12958).
 
-For balanced `GpuSinkhorn`, `marginalError` measures the row error before the
+For balanced `GpuSinkhorn`, `stoppingResidual` measures the row error before the
 last row update. With `omega = 1`, the returned plan has rows `a` and columns
 within that error of `b`, up to f32 rounding. With `omega > 1`, use
 `sinkhornPlan` to check both marginals.
@@ -47,16 +49,20 @@ sum or result raises a range error. With `maxPivots = 0`, the default
 limit is `max(1000, 100 · (n + m) · max(n, m))`. The last allowed pivot
 can finish the solve. Needing another raises an error.
 
+Cost matrix C with entries Cᵢⱼ. Cₓᵧ is the cross cost matrix and Cₓₓ and Cᵧᵧ are the two self cost matrices. TypeScript and Python use M for C, Rust uses cost.
+
+CPU Sinkhorn sums both marginal L¹ errors. The three-term result takes the maximum of the three sums. Gromov–Wasserstein takes the larger side. Barycenter residual is the largest side error across all couplings, including the self-coupling when debiased.
+
 | API | Quantity | How to assess the result |
 |---|---|---|
 | `emd` | Unregularized transport cost `cost`, the plan (non-zero entries `support`/`mass` and the dense `plan`) and dual potentials `u`, `v` | `emdVerify` checks feasibility (each marginal within `tol · Σa` of the target), complementary slackness and dual feasibility with tolerances scaled by the costs the plan moves; it returns `ok: true` only for a valid certificate at the supplied `tol`, and otherwise names the first violated condition in `reason`. `emd` rounds individual masses within 2⁻⁵² Σa of `a` and `b′ = b × Σa / Σb` before balancing the rounded totals. Its cost is optimal for the plan's marginals |
-| `sinkhorn` | Transport cost `cost = ⟨P, M⟩` under the entropic plan (no entropy term); potential sum `dualValue` and potentials | Check `converged` (the L1 `marginalError` within `tol`, and `cost` and `dualValue` finite) and `marginalError`; regularization changes the problem |
+| `sinkhorn` | Transport cost `transportCost = ⟨P, M⟩` under the entropic plan (no entropy term); dual objective `dualValue` and potentials | Check `converged` (the L1 `marginalError` within `tol`, and `transportCost` and `dualValue` finite) and `marginalError`; regularization changes the problem |
 | `sinkhornDivergence` | `divergence = costXY − ½ costXX − ½ costYY`, half the Sinkhorn loss [6](https://topolab.ai/ot/docs/references/#genevay-peyré-and-cuturi-2018) from three sharp Sinkhorn costs | `converged` requires all three solves to pass and `divergence` to be finite, `marginalError` is their maximum (`NaN` if any is `NaN`), and `iterations` their sum |
 | `wasserstein1d` | `W_p^p`, with `p = 1` by default (POT's `wasserstein_1d`) | Take the p-th root when a distance is needed |
-| `slicedWasserstein` | `W_p`: the p-th root of the mean of `W_p^p` over the supplied projections, with `p = 2` by default (POT's `sliced_wasserstein_distance`) | Supplied directions determine the approximation; `randomDirections` has a deterministic seed and gives the same bits for it wherever it runs (fdlibm's logarithm, not the host's `Math.log`) |
-| `sinkhornUnbalanced` | Transport cost `cost` and resulting `mass` under KL marginal penalties `regM` | Check status; relaxed marginal equality is part of the problem. `regM = Infinity` is balanced OT and needs equal masses. `converged` also requires a finite `cost`, `mass`, `f` and `g` and potentials that resolve ε (`max \|f_i\| + max \|g_j\| < 2⁵² · reg` over the points of positive weight), which fails for `reg / max(M)` below about 1e-16 and for a very large `regM` with unequal masses |
+| `slicedWasserstein` | The sliced Wasserstein estimate SWₚ is the pth root of the mean projected Wₚᵖ over the supplied directions. The default is p = 2. (POT's `sliced_wasserstein_distance`) | Supplied directions determine the approximation; `randomDirections` has a deterministic seed and gives the same bits for it wherever it runs (fdlibm's logarithm, not the host's `Math.log`) |
+| `sinkhornUnbalanced` | Transport cost `transportCost` and resulting `mass` under KL marginal penalties `regM` | Check status; relaxed marginal equality is part of the problem. `regM = Infinity` is balanced OT and needs equal masses. `converged` also requires a finite `transportCost`, `mass`, `f` and `g` and potentials that resolve ε (`max \|f_i\| + max \|g_j\| < 2⁵² · reg` over the points of positive weight), which fails for `reg / max(M)` below about 1e-16 and for a very large `regM` with unequal masses |
 | `barycenter` | Last fixed-support histogram | `converged` requires the L1 histogram `change` and the largest L1 coupling `residual` (rows against each histogram, columns against the barycenter, and for debiasing the self-coupling) to meet `tol`; `maxIter` must be at least 1 |
-| `gromovWasserstein` | Gromov–Wasserstein discrepancy `cost = Σ (C1_ik − C2_jl)² P_ij P_kl` at the returned plan | `change` is the Frobenius plan change; `marginalError` is the maximum L1 marginal error. Success also requires the last inner Sinkhorn solve to converge, to a tenth of the previous outer step but not below `tol` (at least 1e-12, at most 1e-4), and the returned plan to be within that tolerance, so a converged plan is feasible to `tol` (to 1e-12 for a smaller `tol`). Convergence does not guarantee a local minimum |
+| `entropicGromovWasserstein` | Gromov–Wasserstein discrepancy `cost = Σ (C1_ik − C2_jl)² P_ij P_kl` at the returned plan | `change` is the Frobenius plan change; `marginalError` is the maximum L1 marginal error. Success also requires the last inner Sinkhorn solve to converge, to a tenth of the previous outer step but not below `tol` (at least 1e-12, at most 1e-4), and the returned plan to be within that tolerance, so a converged plan is feasible to `tol` (to 1e-12 for a smaller `tol`). Convergence does not guarantee a local minimum |
 | `diagramWasserstein`, `diagramBottleneck` | Exact Wasserstein distance of order `order` (no default) and bottleneck distance between two persistence diagrams of one homology dimension, with a matching | Exact (no tolerance); `Infinity` only when the essential parts cannot be matched (a finite distance that overflows, such as matched essential points about `1e308` apart, is a `RangeError` for both). Distances between points and to the diagonal are computed without overflow or underflow wherever they are representable; a distance to the power `order` that overflows, or a sum of powers below 2⁻⁹⁴⁰ while the diagrams differ, is a `RangeError` that says so (scale the diagrams, or lower `order`). Powers are musl's `pow` (crate `musl-math`), so `diagramWasserstein` gives the bits and matching of `@topolab/tda`'s (`test/fixtures/diagram_wasserstein_bits.json`, checked natively and in the wasm) |
 
 The wasm exports under `pkg/` are private to the package (no `./pkg/*`

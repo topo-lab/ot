@@ -9,7 +9,7 @@ import {
   diagramWasserstein,
   emd,
   emdVerify,
-  gromovWasserstein,
+  entropicGromovWasserstein,
   isLoaded,
   load,
   unload,
@@ -37,8 +37,8 @@ import type {
   EmdVerification,
   EmdVerifyOptions,
   EntropicOptions,
-  GromovOptions,
-  GromovResult,
+  EntropicGromovWassersteinOptions,
+  EntropicGromovWassersteinResult,
   MetricName,
   PairwiseCostOptions,
   PointCloud,
@@ -136,10 +136,10 @@ export function runCpu(expectedVersion: string): CpuReport {
   check(!wrong.ok && wrong.reason.length > 0, "emdVerify rejects a wrong cost");
 
   // entropic OT (README: converged, '1.3334')
-  const sOpts: SinkhornOptions = { reg: 0.1, method: "log", overrelaxation: true };
+  const sOpts: SinkhornOptions = { reg: 0.1, method: "sinkhornStabilized", overrelaxation: true };
   const soft: SinkhornResult = call(() => sinkhorn(a, b, M, sOpts));
   check(soft.converged, "sinkhorn converged");
-  check(soft.cost.toFixed(4) === "1.3334", `sinkhorn cost ${soft.cost}`);
+  check(soft.transportCost.toFixed(4) === "1.3334", `sinkhorn cost ${soft.transportCost}`);
   check(soft.f.length === 3 && soft.g.length === 3 && Number.isFinite(soft.dualValue), "sinkhorn potentials");
   const P: Float64Array = call(() => sinkhornPlan(a, b, M, soft.f, soft.g, 0.1));
   check(P.length === 9, "plan is 3 × 3");
@@ -170,8 +170,8 @@ export function runCpu(expectedVersion: string): CpuReport {
   check(call(() => randomDirections(16, 2, rOpts)).every((v, i) => v === dirs[i]), "randomDirections is reproducible");
   const left = pointCloud([[0, 0], [0, 1]]), right = pointCloud([[1, 0], [1, 1]]);
   const swOpts: SlicedWassersteinOptions = { projections: [1, 0, 0, 1], p: 2 };
-  near(call(() => slicedWasserstein(left, right, swOpts)), Math.SQRT1_2, 1e-15, "sliced W_2 over the two axes");
-  check(call(() => slicedWasserstein(left, right, { projections: dirs })) > 0, "sliced W_2 over random directions");
+  near(call(() => slicedWasserstein(left, right, swOpts)), Math.SQRT1_2, 1e-15, "SW₂ over the two axes");
+  check(call(() => slicedWasserstein(left, right, { projections: dirs })) > 0, "SW₂ over random directions");
 
   // barycenter on three points of a line, between two mirrored histograms
   const line = pointCloud([[0], [1], [2]]);
@@ -184,9 +184,9 @@ export function runCpu(expectedVersion: string): CpuReport {
 
   // Gromov–Wasserstein between a triangle and a translated copy (the same distances)
   const shifted = pointCloud([[5, 5], [6, 5], [5, 6]]);
-  const gOpts: GromovOptions = { reg: 0.05, maxIter: 1000, innerMaxIter: 1000 };
-  const gw: GromovResult = call(() => gromovWasserstein(MXX, pairwiseCost(shifted, shifted), a, b, gOpts));
-  check(gw.plan.length === 9 && Number.isFinite(gw.cost) && gw.cost >= 0, `gromovWasserstein cost ${gw.cost}`);
+  const gOpts: EntropicGromovWassersteinOptions = { reg: 0.05, maxIter: 1000, innerMaxIter: 1000 };
+  const gw: EntropicGromovWassersteinResult = call(() => entropicGromovWasserstein(MXX, pairwiseCost(shifted, shifted), a, b, gOpts));
+  check(gw.plan.length === 9 && Number.isFinite(gw.cost) && gw.cost >= 0, `entropicGromovWasserstein cost ${gw.cost}`);
   near(sum(gw.plan), 1, 1e-6, "GW plan mass");
   check(gw.marginalError < 1e-6, `GW marginal error ${gw.marginalError}`);
 
@@ -204,7 +204,7 @@ export function runCpu(expectedVersion: string): CpuReport {
     check(rejected, "unequal subnormal totals");
   }
   const metric = [0, 1, 1, 0];
-  const two = call(() => gromovWasserstein(metric, metric, [0.4, 0.6], [0.40001, 0.59999], { reg: 0.05, tol: 1e-4 }));
+  const two = call(() => entropicGromovWasserstein(metric, metric, [0.4, 0.6], [0.40001, 0.59999], { reg: 0.05, tol: 1e-4 }));
   const diagonal = at(two.plan, 0, "P00") + at(two.plan, 3, "P11");
   const offDiagonal = at(two.plan, 1, "P01") + at(two.plan, 2, "P10");
   check(two.plan.length === 4 && two.cost >= 0, "two-point GW plan and cost");
@@ -239,7 +239,7 @@ export function runCpu(expectedVersion: string): CpuReport {
 
   return {
     emdCost: exact.cost.toFixed(6),
-    sinkhornCost: soft.cost.toFixed(4),
+    sinkhornCost: soft.transportCost.toFixed(4),
     diagramWasserstein: dw.distance.toFixed(6),
     diagramBottleneck: db.distance.toFixed(6),
     tooLarge: { function: details.function, phase: details.phase, ...(details.estimateUnit === undefined ? {} : { estimateUnit: details.estimateUnit }) },

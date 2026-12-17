@@ -176,7 +176,7 @@ pub enum Violation {
         bound: f64,
     },
     /// `G + V > tol · S` with `V ≤ G`.
-    DualityGap {
+    ComplementarySlacknessAndDualFeasibility {
         /// `G`.
         slackness: f64,
         /// `V`.
@@ -294,11 +294,14 @@ impl Violation {
                 sp.exponential(*reduced),
                 sums(*slackness, *violations, *bound)
             ),
-            Violation::DualityGap {
+            Violation::ComplementarySlacknessAndDualFeasibility {
                 slackness,
                 violations,
                 bound,
-            } => format!("duality gap: {}", sums(*slackness, *violations, *bound)),
+            } => format!(
+                "Combined complementary slackness and dual feasibility error exceeds tolerance: {}",
+                sums(*slackness, *violations, *bound)
+            ),
         }
     }
 }
@@ -504,7 +507,7 @@ fn violation(
                 bound,
             }
         } else {
-            Violation::DualityGap {
+            Violation::ComplementarySlacknessAndDualFeasibility {
                 slackness: g,
                 violations: viol,
                 bound,
@@ -624,7 +627,7 @@ mod tests {
         );
         assert!(with(&|_, u, _, _| u[0] += 10.0)
             .starts_with("dual infeasible at (0,0): M − u − v = -1e+1; "));
-        assert!(with(&|_, u, _, _| u.fill(-100.0)).starts_with("duality gap: slackness "));
+        assert!(with(&|_, u, _, _| u.fill(-100.0)).starts_with("Combined complementary slackness and dual feasibility error exceeds tolerance: slackness "));
         assert_eq!(
             with(&|p, _, _, _| {
                 // a 2 × 2 cycle keeps the marginals

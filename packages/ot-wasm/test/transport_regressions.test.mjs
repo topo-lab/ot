@@ -58,10 +58,10 @@ test("sinkhorn converges on the docs quick-start problem with both methods", () 
   // ⟨P_ε, M⟩ from Newton's method on the marginal equations at 50 digits
   // (mpmath); POT 0.9.6 sinkhorn2(method="sinkhorn_log") agrees to 4e-16.
   for (const [reg, reference] of [[0.1, 8.000060531865659], [0.05, 8.000000002748205]]) {
-    for (const method of ["log", "dense"]) {
+    for (const method of ["sinkhornStabilized", "sinkhornKnopp"]) {
       const r = sinkhorn(a, a, M, { reg, method });
       assert.ok(r.converged && r.iterations < 10000, `ε ${reg} ${method}: error ${r.marginalError} after ${r.iterations} sweeps`);
-      assert.ok(Math.abs(r.cost - reference) / reference <= 1e-6, `ε ${reg} ${method}: cost ${r.cost}`);
+      assert.ok(Math.abs(r.transportCost - reference) / reference <= 1e-6, `ε ${reg} ${method}: cost ${r.transportCost}`);
     }
   }
 });
@@ -114,9 +114,9 @@ test("sinkhornUnbalanced: a zero weight against a weight above 1 keeps cost and 
   // the saturated kernel entry of the zero-weight point times 2 · v overflowed, and 0 · ∞ = NaN
   const r = sinkhornUnbalanced([1, 0], [0, 2], [0, 5000, 5000, 0], { reg: 1, regM: 1 });
   assert.equal(r.converged, true);
-  assert.deepEqual([r.cost, r.mass], [0, 0]);
+  assert.deepEqual([r.transportCost, r.mass], [0, 0]);
   const m = sinkhornUnbalanced([0, 3], [4, 8], [61087, 0.1123, 0.0102, 8.67], { reg: 3e-4, regM: 2e-3 });
-  assert.ok(Number.isFinite(m.cost) && Number.isFinite(m.mass) && m.mass > 0);
+  assert.ok(Number.isFinite(m.transportCost) && Number.isFinite(m.mass) && m.mass > 0);
 });
 
 test("barycenter: zero or tiny histogram weights and zero-mass bins converge", () => {
@@ -137,7 +137,7 @@ test("sinkhornUnbalanced: a scaling that would overflow takes the log-domain ste
   const call = (maxIter) => sinkhornUnbalanced([11.78390195703716], [1], [180669.9694134295], { reg: 0.3816444656644538, regM: 236.34854730396515, epsilonScaling: 0, maxIter });
   for (const maxIter of [22, 30]) {
     const r = call(maxIter);
-    assert.ok([r.cost, r.mass, r.f[0], r.g[0]].every(Number.isFinite), `maxIter ${maxIter}: ${JSON.stringify(r)}`);
+    assert.ok([r.transportCost, r.mass, r.f[0], r.g[0]].every(Number.isFinite), `maxIter ${maxIter}: ${JSON.stringify(r)}`);
     assert.equal(r.converged, false);
   }
   const r = call(10000);
@@ -146,7 +146,7 @@ test("sinkhornUnbalanced: a scaling that would overflow takes the log-domain ste
   const a = [0.012862394905986308, 0.01822006723462438], b = [0.7153435761277063, 1.866537923749373, 2.912240369353688];
   const M = [233.00969088450074, 691.7874964419752, 818.583051674068, 190.15575083903968, 237.23332537338138, 36.98510047979653];
   const full = sinkhornUnbalanced(a, b, M, { reg: 0.0009481810182334414, regM: 0.5599520788906398, epsilonScaling: 0 });
-  assert.ok(full.converged && [full.cost, full.mass, ...full.f, ...full.g].every(Number.isFinite), JSON.stringify(full));
+  assert.ok(full.converged && [full.transportCost, full.mass, ...full.f, ...full.g].every(Number.isFinite), JSON.stringify(full));
 });
 
 test("barycenter: a histogram of weight zero changes nothing, bit for bit", () => {
@@ -169,7 +169,7 @@ test("a result that is not finite, or whose potentials do not resolve reg, is ne
     4.911425951868296e-28, 1.9843452284112573e-28, 8.036000197753311e-28, 9.20436780434102e-28, 3.0342972651124e-28, 3.237813566811383e-28,
     8.85337726213038e-18];
   let r = sinkhornUnbalanced(a, b, M, { reg: 1e-35, regM: 1e9, maxIter: 69 });
-  assert.equal(r.cost, Infinity);
+  assert.equal(r.transportCost, Infinity);
   assert.equal(r.mass, Infinity);
   assert.equal(r.converged, false);
   // finite, but the mass is 5e165 where the optimum's is about 8
@@ -182,10 +182,10 @@ test("a result that is not finite, or whose potentials do not resolve reg, is ne
   // a cost that overflows with a feasible plan: balanced, divergence, unbalanced
   const big = [1e300, 1e300, 1e300, 1e300], w = [1e10, 1e10];
   const s = sinkhorn(w, w, big, { reg: 1e299, tol: 1e-3 });
-  assert.ok(s.marginalError <= 1e-3 && s.cost === Infinity);
+  assert.ok(s.marginalError <= 1e-3 && s.transportCost === Infinity);
   assert.equal(s.converged, false);
   assert.equal(sinkhornDivergence(w, w, big, big, big, { reg: 1e299, tol: 1 }).converged, false);
   r = sinkhornUnbalanced(w, w, big, { reg: 1e299, regM: 1e300 });
-  assert.ok(Number.isFinite(r.mass) && r.cost === Infinity);
+  assert.ok(Number.isFinite(r.mass) && r.transportCost === Infinity);
   assert.equal(r.converged, false);
 });

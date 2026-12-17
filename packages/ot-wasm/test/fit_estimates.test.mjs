@@ -43,7 +43,7 @@ for(const name of ['pairwiseCost','emd','sinkhorn','wasserstein1d','slicedWasser
  assert.ok(invoke(n)!==undefined); api.unload();
 });
 
-for(const name of ['sinkhornPlan','sinkhornDivergence','sinkhornUnbalanced','barycenter','gromovWasserstein','emdVerify','diagramWasserstein','randomDirections','GpuMatmul']) test(name+' rounded fit succeeds at 64 MiB',async()=>{
+for(const name of ['sinkhornPlan','sinkhornDivergence','sinkhornUnbalanced','barycenter','entropicGromovWasserstein','emdVerify','diagramWasserstein','randomDirections','GpuMatmul']) test(name+' rounded fit succeeds at 64 MiB',async()=>{
  await api.load(bytes);
  const raw=await import('../pkg/ot_wasm.js');
  const invoke=n=>{
@@ -55,7 +55,7 @@ for(const name of ['sinkhornPlan','sinkhornDivergence','sinkhornUnbalanced','bar
   if(name==='sinkhornDivergence')return api.sinkhornDivergence(w,w,c,c,c,{reg:0.1});
   if(name==='sinkhornUnbalanced')return api.sinkhornUnbalanced(w,w,c,{reg:0.1,regM:1});
   if(name==='barycenter')return api.barycenter(w,n,c,[1],{reg:0.1,maxIter:1});
-  if(name==='gromovWasserstein')return api.gromovWasserstein(c,c,w,w,{reg:0.1,maxIter:0});
+  if(name==='entropicGromovWasserstein')return api.entropicGromovWasserstein(c,c,w,w,{reg:0.1,maxIter:0});
   return api.emdVerify(w,w,c,{plan:new Float64Array(n*n).fill(1/(n*n)),u:z,v:z,cost:0});
  };
  const start=name==='randomDirections'?5*1024*1024:name==='diagramWasserstein'?3000:name==='GpuMatmul'?8192:4096;

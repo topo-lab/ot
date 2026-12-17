@@ -38,7 +38,7 @@ is reported. No empirically unmeasured case is called a benchmark result.
 | `sinkhornPlan` | 24nm+512(n+m), input cost, potentials and output plan, fixed m/n. g=2. | Not measured. |
 | `sinkhornDivergence` | 32(nm+n^2+m^2)+512(n+m), three costs, fixed m/n. g=2. | Not measured. |
 | `barycenter` | 64n^2+64nk, k histograms fixed. g=2. | Not measured. |
-| `gromovWasserstein` | 128(n^2+m^2+nm)+512(n+m), fixed m/n. g=2. | Not measured. |
+| `entropicGromovWasserstein` | 128(n^2+m^2+nm)+512(n+m), fixed m/n. g=2. | Not measured. |
 | `wasserstein1d` | Linear sorting memory, not n log n memory: (64+8)(n+m), fixed m/n. g=1. Time remains O((n+m) log(n+m)). | 67108864 samples/side at 4 GiB, uniform unit interval, p=1. |
 | `slicedWasserstein` | (80+8d)(n+m)+8*projectionElements. Directions are processed one at a time. g=1. | 33554432 per side at 4 GiB, uniform unit square, p=2, four axis directions. |
 | `randomDirections` / first direction batch | 16*d*rows+64*d; vary rows at fixed d. g=1. Later streaming calls without d omit. | Not measured. |

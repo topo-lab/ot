@@ -7,6 +7,38 @@ package and version it ships in. The format follows
 [Semantic Versioning](https://semver.org/), under which a 0.x version promises
 no compatibility.
 
+## `@topolab/ot` [0.3.0] and Python package and Rust crate `topolab-ot` [0.2.0] (unreleased)
+
+### Breaking change and migration
+
+| API | TypeScript | Rust | Python |
+| --- | --- | --- | --- |
+| Gromov–Wasserstein discrepancy | `GromovResult.cost` → `EntropicGromovWassersteinResult.cost` | `GromovResult.gw_dist` → `EntropicGromovWassersteinResult.gw_discrepancy` | `GromovResult.cost` → `EntropicGromovWassersteinResult.cost` |
+| EMD verification failure | — | `Violation::DualityGap` → `Violation::ComplementarySlacknessAndDualFeasibility` | — |
+| EMD message | Combined complementary slackness and dual feasibility error exceeds tolerance | Same, with measured terms and bound | Same, with measured terms and bound |
+| GPU only, last checked residual before the extra update, ∞ if unchecked | `marginalError` → `stoppingResidual` | — | — |
+| Sinkhorn dual, ordinary and symmetric | `dualValue` includes the mass correction | `dual_value` includes the mass correction | `dual_value` includes the mass correction |
+| Dual divergence | Uses the corrected cross term and both corrected self terms | Same | Same |
+| Entropic Gromov–Wasserstein | `gromovWasserstein` → `entropicGromovWasserstein`, `GromovOptions` → `EntropicGromovWassersteinOptions`, `GromovResult` → `EntropicGromovWassersteinResult` | `entropic_gromov_wasserstein` unchanged, `GromovOptions` → `EntropicGromovWassersteinOptions`, `GromovResult` → `EntropicGromovWassersteinResult` | `gromov_wasserstein` → `entropic_gromov_wasserstein`, `GromovResult` → `EntropicGromovWassersteinResult` |
+| Balanced and unbalanced Sinkhorn, including GPU | `cost` → `transportCost` | `transport_cost` unchanged | `cost` → `transport_cost` |
+| Wasserstein cost-entry limit | `diagramWasserstein` and `diagramBottleneck` | `persistence::wasserstein` and `persistence::bottleneck` | `diagram_wasserstein` and `diagram_bottleneck` |
+| Initial plan error | Reports the marginal error of `initialPlan` and tolerance | Reports the marginal error of `initial_plan` and tolerance | Same as Rust |
+| Sinkhorn–Knopp scaling | `dense` → `sinkhornKnopp` | `Method::Dense` → `Method::SinkhornKnopp` | `dense` → `sinkhorn_knopp` |
+| Stabilized scaling (default) | `log` → `sinkhornStabilized` | `Method::Log` → `Method::SinkhornStabilized` | `log` → `sinkhorn_stabilized` |
+
+The corrected Sinkhorn dual is ⟨a,f⟩ + ⟨b,g⟩ − ε(ΣP − Σa·Σb) at the
+returned potentials, including when iteration stops early. With unit masses,
+C = [1], ε = 1 and zero sweeps, the result changes from 0 to 1 − exp(−1).
+The transport-cost divergence is unchanged. GPU stopping uses the last
+checked row L¹ error in balanced mode and maxᵢ abs(Δfᵢ)/ε before
+overrelaxation in unbalanced mode. The separate mass check still applies.
+
+The Rust field `gw_discrepancy` holds the Gromov–Wasserstein discrepancy evaluated at the
+returned plan, without entropy, a square root or a factor of ½. In
+[Peyré, Cuturi & Solomon, §2.2](https://proceedings.mlr.press/v48/peyre16.pdf),
+the loss compares a single pair of matrix entries. The field sums that
+loss over the plan twice. The calculation is unchanged. There is no alias.
+
 ## `@topolab/ot` [0.2.2]
 
 - WebAssembly includes the exact transport fixes in `topolab-ot` 0.1.3.

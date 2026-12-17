@@ -249,7 +249,7 @@ for (const base of [problems[1], problems[3]]) {
   at("cost wrong at tol 0", (x) => (x.cost += 1e-14), { tol: 0 });
   at("u[0] + 10 (dual infeasible)", (x) => (x.u[0] += 10));
   at("v[1] + 0.5 (dual infeasible)", (x) => (x.v[1] += 0.5));
-  at("u = -100 (duality gap)", (x) => x.u.fill(-100));
+  at("u = -100 (Combined complementary slackness and dual feasibility error exceeds tolerance)", (x) => x.u.fill(-100));
   at("u and v shifted by ±1e9 (same reduced costs)", (x) => ((x.u = x.u.map((t) => t + 1e9)), (x.v = x.v.map((t) => t - 1e9))));
   at("u and v shifted by ±1e300", (x) => ((x.u = x.u.map((t) => t + 1e300)), (x.v = x.v.map((t) => t - 1e300))));
   at("u = 1e308, v = -1e308 (reduced costs overflow)", (x) => ((x.u = x.u.map(() => 1e308)), (x.v = x.v.map(() => -1e308))));

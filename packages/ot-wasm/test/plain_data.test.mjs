@@ -22,7 +22,7 @@ const results = {
   emd: api.emd(W, W, M),
   emdVerify: api.emdVerify(W, W, M, api.emd(W, W, M)),
   barycenter: api.barycenter([1, 0, 0, 1], 2, C, H, { reg: 0.5 }),
-  gromovWasserstein: api.gromovWasserstein(C, C, H, H, { reg: 0.5 }),
+  entropicGromovWasserstein: api.entropicGromovWasserstein(C, C, H, H, { reg: 0.5 }),
   diagramWasserstein: api.diagramWasserstein([0, 2], [0, 4, 1, 3], { order: 2 }),
   diagramBottleneck: api.diagramBottleneck([0, 2], [0, 4]),
 };

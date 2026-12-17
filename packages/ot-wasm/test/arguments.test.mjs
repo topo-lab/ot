@@ -27,7 +27,7 @@ test("an unknown option key is a TypeError naming the function and the key", () 
     slicedWasserstein: (o) => ot.slicedWasserstein(line(0), line(1), { projections: [1], ...o }),
     randomDirections: (o) => ot.randomDirections(2, 2, o),
     barycenter: (o) => ot.barycenter([1, 0, 0, 1], 2, C, H, { reg: 0.5, ...o }),
-    gromovWasserstein: (o) => ot.gromovWasserstein(C, C, H, H, { reg: 1, ...o }),
+    entropicGromovWasserstein: (o) => ot.entropicGromovWasserstein(C, C, H, H, { reg: 1, ...o }),
     diagramWasserstein: (o) => ot.diagramWasserstein([0, 1], [0, 2], { order: 1, ...o }),
   };
   for (const [fn, call] of Object.entries(calls)) assert.throws(() => call({ foo: 1 }), unknown(fn, "foo"), fn);
@@ -38,7 +38,7 @@ test("an unknown option key is a TypeError naming the function and the key", () 
   assert.throws(() => ot.sinkhorn(H, H, C, { reg: 0.1, tolerance: 1e9 }), unknown("sinkhorn", "tolerance"));
   // an option of another function
   assert.throws(() => ot.sinkhorn(H, H, C, { reg: 0.1, regM: 1 }), unknown("sinkhorn", "regM"));
-  assert.throws(() => ot.sinkhornDivergence(H, H, C, C, C, { reg: 0.1, method: "dense" }), unknown("sinkhornDivergence", "method"));
+  assert.throws(() => ot.sinkhornDivergence(H, H, C, C, C, { reg: 0.1, method: "sinkhornKnopp" }), unknown("sinkhornDivergence", "method"));
   // a known key set to undefined reads as absent
   assert.equal(ot.sinkhorn(H, H, C, { reg: 0.1, maxIter: undefined, method: undefined }).converged, true);
 });
@@ -117,7 +117,7 @@ test("load takes a DataView and bytes from another realm, and names a file path 
   for (const [name, source] of Object.entries(sources)) {
     ot.unload();
     await ot.load(source());
-    assert.equal(ot.version(), "0.2.2", name);
+    assert.equal(ot.version(), "0.3.0", name);
   }
   ot.unload();
   await assert.rejects(ot.load("/no/such/ot.wasm"), {

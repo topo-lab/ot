@@ -89,11 +89,11 @@ def ours_stats(case):
     elif fn == "barycenter":
         r, ref = ours(case, "barycenter"), cm.read_cal("js", case["id"])["ref"]
         out = {"p": np.asarray(r["p"], float), "bary_l1_ref": cm.l1(r["p"], ref["p"])}
-    elif fn == "gromovWasserstein":
-        r, ref = ours(case, "gromovWasserstein"), cm.read_cal("js", case["id"])["ref"]
+    elif fn == "entropicGromovWasserstein":
+        r, ref = ours(case, "entropicGromovWasserstein"), cm.read_cal("js", case["id"])["ref"]
         T = np.asarray(r["plan"], float).reshape(n, n)
         out = {"gw_loss": cm.gw_loss(T, cm.load(f"gw_d1_{n}"), cm.load(f"gw_d2_{n}")), "plan_l1_ref": cm.l1(T, np.asarray(ref["plan"], float).reshape(n, n)),
-               "gwDist": r["gwDist"], "iterations": r["iterations"]}
+               "gwDiscrepancy": r["gwDiscrepancy"], "iterations": r["iterations"]}
     elif fn == "sinkhornDivergence":
         ref = cm.read_cal("js", case["id"])["ref"]
         out = {lab: cm.rel(ours(case, lab)["divergence"], ref["divergence"]) for lab in case["ours"]}
@@ -146,7 +146,7 @@ def agreement(case, our_label, py_label):
     if fn == "barycenter":
         s = ours_stats(case)
         return f"L1 diff {e(cm.l1(s['p'], pc['p']))}; L1 vs reference: topolab OT {e(s['bary_l1_ref'])}, POT {e(pc['bary_l1_ref'])}"
-    if fn == "gromovWasserstein":
+    if fn == "entropicGromovWasserstein":
         s = ours_stats(case)
         return (f"GW loss rel. diff {e(cm.rel(s['gw_loss'], pc['gw_loss']))}; plan L1 vs reference: topolab OT {e(s['plan_l1_ref'])}, "
                 f"POT {e(pc['plan_l1_ref'])}")
@@ -194,7 +194,7 @@ RULES = {
     "sinkhornUnbalanced": ("`tol` on the fixed-point residual max|f_new − f| ≤ tol·ε; ε-scaling 0.5; maxIter 1e5",
                            "`stopThr` (\"stop threshold on error\"); numItermax 1e5"),
     "barycenter": ("`tol` on ‖p_new − p‖₁; maxIter 1e5", "`stopThr` (\"stop threshold on error\"); numItermax 1e5"),
-    "gromovWasserstein": ("`tol` on ‖P_new − P‖_F between outer steps (inner Sinkhorn tol 1e-12, warm-started); maxIter 1e5",
+    "entropicGromovWasserstein": ("`tol` on ‖P_new − P‖_F between outer steps (inner Sinkhorn tol 1e-12, warm-started); maxIter 1e5",
                           "`tol` (\"stop threshold on error\"); max_iter 1e5; inner ot.sinkhorn at its defaults"),
     "GpuSinkhorn.solve": ("`tol` on ‖P1−a‖₁ evaluated in f32 every 10 sweeps; ε-scaling 0.5; maxIter 2e4",
                           "`stopThr` (\"stop threshold on error\"), computed by POT in float32 on MPS; numItermax 2e4"),
@@ -225,7 +225,7 @@ def accuracy_table():
 def crosscheck(cal):
     """How close POT gets to the topolab OT references at its tightest grid value (largest over cases and methods)."""
     names = {"sinkhornDivergence": "divergence, relative", "sinkhornUnbalanced": "unbalanced plan, L1",
-             "barycenter": "barycenter, L1", "gromovWasserstein": "GW plan, L1"}
+             "barycenter": "barycenter, L1", "entropicGromovWasserstein": "GW plan, L1"}
     worst = {}
     for t in cal:
         fn = CASES[t["case"]]["fn"]
@@ -250,7 +250,7 @@ SLOWER_NOTES = {
     "pairwiseCost": "SciPy's compiled `cdist` loop against topolab OT's vectorised rows.",
     "sinkhornUnbalanced": ("the counterpart in these rows is POT's unstabilised `method='sinkhorn'`; the "
                            "`sinkhorn_stabilized` rows above compare with POT's stabilised variant."),
-    "gromovWasserstein": ("each outer step multiplies n×n matrices twice; wasm SIMD has no f64 FMA, so topolab OT's "
+    "entropicGromovWasserstein": ("each outer step multiplies n×n matrices twice; wasm SIMD has no f64 FMA, so topolab OT's "
                           "products run at 24.6 GFLOP/s in f64 and 44 in f32 (the early steps) against about "
                           "45 for NumPy's single-threaded OpenBLAS."),
 }

@@ -1,6 +1,6 @@
 {
   "name": "@topolab/ot",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "topolab OT, the WebAssembly build of its Rust core: optimal transport in the browser. Sinkhorn (CPU f64 + WebGPU), exact EMD (network simplex), 1-D/sliced, unbalanced, barycenters, Gromov–Wasserstein.",
   "keywords": [
     "optimal-transport",
@@ -79,6 +79,6 @@
     "markdown-it": "14.3.3",
     "typedoc": "^0.28.20",
     "typescript": "~6.0.3",
-    "vite": "8.4.0"
+    "vite": "8.4.4"
   }
 }

@@ -42,17 +42,17 @@ def problems():
         M = ot.pairwise_cost(X, Y)
         out.append(({"kind": "emd", "a": a, "b": b, "M": M}, lambda p: {"cost": ot.emd(p["a"], p["b"], p["M"]).cost}))
         for reg in (0.05, 0.5):
-            for method in ("log", "dense"):
+            for method in ("sinkhorn_stabilized", "sinkhorn_knopp"):
                 def ours(p, method=method):
                     r = ot.sinkhorn(p["a"], p["b"], p["M"], reg=p["reg"], tol=1e-12, max_iter=100000, method=method)
                     assert r.converged
-                    return {"plan": ot.sinkhorn_plan(p["a"], p["b"], p["M"], r.f, r.g, p["reg"]), "cost": r.cost}
+                    return {"plan": ot.sinkhorn_plan(p["a"], p["b"], p["M"], r.f, r.g, p["reg"]), "cost": r.transport_cost}
                 out.append(({"kind": "sinkhorn", "a": a, "b": b, "M": M, "reg": reg}, ours))
         for reg_m in (0.5, 5.0):
             def unb(p):
                 r = ot.sinkhorn_unbalanced(p["a"], p["b"], p["M"], reg=p["reg"], reg_m=p["reg_m"], tol=1e-12, max_iter=100000)
                 assert r.converged
-                return {"plan": ot.sinkhorn_plan(p["a"], p["b"], p["M"], r.f, r.g, p["reg"]), "cost": r.cost}
+                return {"plan": ot.sinkhorn_plan(p["a"], p["b"], p["M"], r.f, r.g, p["reg"]), "cost": r.transport_cost}
             out.append(({"kind": "unbalanced", "a": a, "b": 1.5 * b, "M": M, "reg": 0.1, "reg_m": reg_m}, unb))
         def div(p):
             r = ot.sinkhorn_divergence(p["a"], p["b"], p["MXY"], p["MXX"], p["MYY"], reg=p["reg"], tol=1e-12, max_iter=100000)
@@ -90,7 +90,7 @@ def problems():
         for reg in (0.05, 0.2):
             for initial in (np.outer(w, w), np.diag(w), np.fliplr(np.diag(w))):
                 def gw(q):
-                    r = ot.gromov_wasserstein(q["C"], q["C"], q["w"], q["w"], reg=q["reg"], tol=1e-12, max_iter=10000, inner_max_iter=5000, initial_plan=q["initial"])
+                    r = ot.entropic_gromov_wasserstein(q["C"], q["C"], q["w"], q["w"], reg=q["reg"], tol=1e-12, max_iter=10000, inner_max_iter=5000, initial_plan=q["initial"])
                     assert r.converged
                     return {"plan": r.plan, "cost": r.cost}
                 out.append(({"kind": "gromov", "C": C, "w": w, "reg": reg, "initial": initial}, gw))

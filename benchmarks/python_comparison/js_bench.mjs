@@ -24,8 +24,7 @@ const INDEX = pathToFileURL(`${PKG}dist/src/index.js`).href;
 const WASM = `${PKG}pkg/ot_wasm_bg.wasm`;
 const api = await import(INDEX);
 await api.load(readFileSync(WASM));
-// Saved results keep the field names of the 0.1 API (transportCost, gwDist,
-// verdict), which report.py and py_bench.py read.
+// Saved results use the field names read by report.py and py_bench.py.
 const cloud = (coords, d) => ({ coords, d });
 
 const argv = process.argv.slice(2);
@@ -129,7 +128,7 @@ function build(c, label, tol) {
     case "sinkhorn": {
       const a = uniform(n), C = load(`C_${n}`), opts = { reg: c.reg, tol, maxIter: 100000 };
       if (label === "sinkhorn")
-        return { call: () => api.sinkhorn(a, a, C, opts), keep: (r) => ({ f: r.f, g: r.g, transportCost: r.cost, iterations: r.iterations, converged: r.converged, marginalError: r.marginalError }) };
+        return { call: () => api.sinkhorn(a, a, C, opts), keep: (r) => ({ f: r.f, g: r.g, transportCost: r.transportCost, iterations: r.iterations, converged: r.converged, marginalError: r.marginalError }) };
       return { call: () => { const r = api.sinkhorn(a, a, C, opts); return api.sinkhornPlan(a, a, C, r.f, r.g, c.reg); }, keep: (P) => ({ planMass: P.reduce((s, v) => s + v, 0) }) };
     }
     case "sinkhornPlan": {
@@ -170,15 +169,15 @@ function build(c, label, tol) {
     }
     case "sinkhornUnbalanced": {
       const a = uniform(n), C = load(`C_${n}`);
-      return { call: () => api.sinkhornUnbalanced(a, a, C, { reg: c.reg, regM: c.reg_m, tol, maxIter: 100000 }), keep: (r) => ({ f: r.f, g: r.g, transportCost: r.cost, mass: r.mass, iterations: r.iterations, converged: r.converged }) };
+      return { call: () => api.sinkhornUnbalanced(a, a, C, { reg: c.reg, regM: c.reg_m, tol, maxIter: 100000 }), keep: (r) => ({ f: r.f, g: r.g, transportCost: r.transportCost, mass: r.mass, iterations: r.iterations, converged: r.converged }) };
     }
     case "barycenter": {
       const H = load(`bary_hists_${n}`), C = load(`bary_cost_${n}`), w = uniform(c.k);
       return { call: () => api.barycenter(H, n, C, w, { reg: c.reg, tol, maxIter: 100000 }), keep: (r) => ({ p: r.barycenter }) };
     }
-    case "gromovWasserstein": {
+    case "entropicGromovWasserstein": {
       const d1 = load(`gw_d1_${n}`), d2 = load(`gw_d2_${n}`), p = uniform(n);
-      return { call: () => api.gromovWasserstein(d1, d2, p, p, { reg: c.reg, tol, maxIter: 100000 }), keep: (r) => ({ gwDist: r.cost, plan: r.plan, iterations: r.iterations, converged: r.converged, change: r.change, marginalError: r.marginalError }) };
+      return { call: () => api.entropicGromovWasserstein(d1, d2, p, p, { reg: c.reg, tol, maxIter: 100000 }), keep: (r) => ({ gwDiscrepancy: r.cost, plan: r.plan, iterations: r.iterations, converged: r.converged, change: r.change, marginalError: r.marginalError }) };
     }
     case "diagramWasserstein": {
       const A = load(c.a), B = load(c.b), order = label.includes("order=2") ? 2 : 1;
@@ -219,8 +218,8 @@ function calibrate() {
       const x = cloud(load(`gpu_x_${c.n}`), 2), y = cloud(load(`gpu_y_${c.n}`), 2), a = uniform(c.n);
       const t0 = performance.now();
       const r = api.sinkhorn(a, a, api.pairwiseCost(x, y), { reg: c.reg, tol: PROTO.reference_tol[c.fn], maxIter: 200000 });
-      out.ref = { transportCost: r.cost, iterations: r.iterations, converged: r.converged, marginalError: r.marginalError, ms: performance.now() - t0, tol: PROTO.reference_tol[c.fn] };
-      console.log(`ref ${c.id} cost ${r.cost} iters ${r.iterations} conv ${r.converged} ${(performance.now() - t0).toFixed(0)} ms`);
+      out.ref = { transportCost: r.transportCost, iterations: r.iterations, converged: r.converged, marginalError: r.marginalError, ms: performance.now() - t0, tol: PROTO.reference_tol[c.fn] };
+      console.log(`ref ${c.id} cost ${r.transportCost} iters ${r.iterations} conv ${r.converged} ${(performance.now() - t0).toFixed(0)} ms`);
     } else {
       const label = c.ours[0];
       for (const tol of spec.ours) {

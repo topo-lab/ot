@@ -85,8 +85,8 @@ the others are listed under "Where ot-wasm is slower".
 | barycenter | ot.bregman.barycenter(method=sinkhorn) | n=256, k=4, ε=0.002 | 5.01 / 5.23 | 8.27 / 8.69 | 1.65 | L1 diff 1.4e-07; L1 vs reference: ot-wasm 2.6e-07, POT 3.9e-07 |
 | barycenter | ot.bregman.barycenter(method=sinkhorn_log) | n=512, k=4, ε=0.002 | 15.3 / 16.3 | 1,918 / 2,156 | 125 | L1 diff 1.0e-06; L1 vs reference: ot-wasm 8.9e-07, POT 8.9e-07 |
 | barycenter | ot.bregman.barycenter(method=sinkhorn) | n=512, k=4, ε=0.002 | 15.3 / 16.3 | 27.0 / 28.3 | 1.76 | L1 diff 9.9e-07; L1 vs reference: ot-wasm 8.9e-07, POT 8.0e-07 |
-| gromovWasserstein | ot.gromov.entropic_gromov_wasserstein | n=128, ε=0.05 | 63.3 / 65.6 | 132 / 139 | 2.09 | GW loss rel. diff 1.1e-10; plan L1 vs reference: ot-wasm 5.7e-07, POT 5.7e-07 |
-| gromovWasserstein | ot.gromov.entropic_gromov_wasserstein | n=256, ε=0.05 | 583 / 615 | 650 / 675 | 1.12 | GW loss rel. diff 1.2e-11; plan L1 vs reference: ot-wasm 6.7e-07, POT 6.7e-07 |
+| entropicGromovWasserstein | ot.gromov.entropic_gromov_wasserstein | n=128, ε=0.05 | 63.3 / 65.6 | 132 / 139 | 2.09 | GW loss rel. diff 1.1e-10; plan L1 vs reference: ot-wasm 5.7e-07, POT 5.7e-07 |
+| entropicGromovWasserstein | ot.gromov.entropic_gromov_wasserstein | n=256, ε=0.05 | 583 / 615 | 650 / 675 | 1.12 | GW loss rel. diff 1.2e-11; plan L1 vs reference: ot-wasm 6.7e-07, POT 6.7e-07 |
 | diagramWasserstein(order=2) | gudhi.wasserstein.wasserstein_distance(order=2) | 200 vs 200 pts, noisy copy | 0.509 / 0.541 | 1.96 / 2.06 | 3.84 | rel. diff 3.6e-16 |
 | diagramWasserstein(order=2) | gudhi.hera.wasserstein_distance(order=2, delta=0.01) | 200 vs 200 pts, noisy copy | 0.509 / 0.541 | 19.5 / 20.6 | 38.3 | rel. diff 0.0e+00 |
 | diagramWasserstein(order=2) | gudhi.hera.wasserstein_distance(order=2, delta=1e-6) | 200 vs 200 pts, noisy copy | 0.509 / 0.541 | 30.3 / 31.1 | 59.5 | rel. diff 0.0e+00 |
@@ -143,7 +143,7 @@ the others are listed under "Where ot-wasm is slower".
   1–3 grid whose returned solution meets the same target, measured in float64 from what the library
   returned (`calibrate.py`); the table below gives the rule, the chosen value and the final error on each
   side. References for the `*_ref` measures are ot-wasm float64 solutions at tolerance
-  sinkhornDivergence 1e-12, sinkhornUnbalanced 1e-13, barycenter 1e-14, gromovWasserstein 1e-12, GpuSinkhorn.solve 1e-10. POT, run at its tightest grid value, lands within 2.6e-10 (divergence, relative), 4.6e-13 (unbalanced plan, L1), 5.3e-14 (barycenter, L1) and 1.8e-07 (GW plan, L1) of these references, so both sides converge to the same solutions.
+  sinkhornDivergence 1e-12, sinkhornUnbalanced 1e-13, barycenter 1e-14, entropicGromovWasserstein 1e-12, GpuSinkhorn.solve 1e-10. POT, run at its tightest grid value, lands within 2.6e-10 (divergence, relative), 4.6e-13 (unbalanced plan, L1), 5.3e-14 (barycenter, L1) and 1.8e-07 (GW plan, L1) of these references, so both sides converge to the same solutions.
 - **GPU precision.** Both GPU sides are float32: ot-wasm's WGSL kernels (f32 storage and arithmetic,
   WebGPU on Metal through Chrome) and POT's torch backend on MPS (float32 tensors; MPS has no float64).
   The target is an L1 marginal error of 1e-4 for both, measured in float64: POT's returned plan is widened
@@ -194,10 +194,10 @@ the others are listed under "Where ot-wasm is slower".
 | barycenter n=512, k=4, ε=0.002 | ot-wasm | `tol` on ‖p_new − p‖₁; maxIter 1e5 | 3e-06 | 8.9e-07 | ‖p − p_ref‖₁ ≤ 1e-06 |
 | barycenter n=512, k=4, ε=0.002 | ot.bregman.barycenter(method=sinkhorn_log) | `stopThr` ("stop threshold on error"); numItermax 1e5 | 3e-05 | 8.9e-07 | ‖p − p_ref‖₁ ≤ 1e-06 |
 | barycenter n=512, k=4, ε=0.002 | ot.bregman.barycenter(method=sinkhorn) | `stopThr` ("stop threshold on error"); numItermax 1e5 | 3e-05 | 8.0e-07 | ‖p − p_ref‖₁ ≤ 1e-06 |
-| gromovWasserstein n=128, ε=0.05 | ot-wasm | `tol` on ‖P_new − P‖_F between outer steps (inner Sinkhorn tol 1e-12, warm-started); maxIter 1e5 | 1e-09 | 5.7e-07 | ‖P − P_ref‖₁ ≤ 1e-06 |
-| gromovWasserstein n=128, ε=0.05 | ot.gromov.entropic_gromov_wasserstein | `tol` ("stop threshold on error"); max_iter 1e5; inner ot.sinkhorn at its defaults | 1e-09 | 5.7e-07 | ‖P − P_ref‖₁ ≤ 1e-06 |
-| gromovWasserstein n=256, ε=0.05 | ot-wasm | `tol` on ‖P_new − P‖_F between outer steps (inner Sinkhorn tol 1e-12, warm-started); maxIter 1e5 | 3e-10 | 6.7e-07 | ‖P − P_ref‖₁ ≤ 1e-06 |
-| gromovWasserstein n=256, ε=0.05 | ot.gromov.entropic_gromov_wasserstein | `tol` ("stop threshold on error"); max_iter 1e5; inner ot.sinkhorn at its defaults | 3e-10 | 6.7e-07 | ‖P − P_ref‖₁ ≤ 1e-06 |
+| entropicGromovWasserstein n=128, ε=0.05 | ot-wasm | `tol` on ‖P_new − P‖_F between outer steps (inner Sinkhorn tol 1e-12, warm-started); maxIter 1e5 | 1e-09 | 5.7e-07 | ‖P − P_ref‖₁ ≤ 1e-06 |
+| entropicGromovWasserstein n=128, ε=0.05 | ot.gromov.entropic_gromov_wasserstein | `tol` ("stop threshold on error"); max_iter 1e5; inner ot.sinkhorn at its defaults | 1e-09 | 5.7e-07 | ‖P − P_ref‖₁ ≤ 1e-06 |
+| entropicGromovWasserstein n=256, ε=0.05 | ot-wasm | `tol` on ‖P_new − P‖_F between outer steps (inner Sinkhorn tol 1e-12, warm-started); maxIter 1e5 | 3e-10 | 6.7e-07 | ‖P − P_ref‖₁ ≤ 1e-06 |
+| entropicGromovWasserstein n=256, ε=0.05 | ot.gromov.entropic_gromov_wasserstein | `tol` ("stop threshold on error"); max_iter 1e5; inner ot.sinkhorn at its defaults | 3e-10 | 6.7e-07 | ‖P − P_ref‖₁ ≤ 1e-06 |
 | GpuSinkhorn.solve n=2048, d=2, ε=0.01, f32 | ot-wasm | `tol` on ‖P1−a‖₁ evaluated in f32 every 10 sweeps; ε-scaling 0.5; maxIter 2e4 | 1e-04 | 8.5e-05 | ‖P1−a‖₁ + ‖Pᵀ1−b‖₁ ≤ 1e-04 |
 | GpuSinkhorn.solve n=2048, d=2, ε=0.01, f32 | ot.sinkhorn(method=sinkhorn_log) torch MPS f32 | `stopThr` ("stop threshold on error"), computed by POT in float32 on MPS; numItermax 2e4 | 3e-06 | 9.0e-05 | ‖P1−a‖₁ + ‖Pᵀ1−b‖₁ ≤ 1e-04 |
 | GpuSinkhorn.solve n=2048, d=2, ε=0.01, f32 | ot.sinkhorn(method=sinkhorn_stabilized) torch MPS f32 | `stopThr` ("stop threshold on error"), computed by POT in float32 on MPS; numItermax 2e4 | 3e-06 | 9.0e-05 | ‖P1−a‖₁ + ‖Pᵀ1−b‖₁ ≤ 1e-04 |
@@ -252,8 +252,8 @@ Previous run: benchmarks/python_comparison at b425cbd (2026-10-05, 5 alternating
 | sinkhornUnbalanced | n=2048, ε=0.05, ρ=1 | 325 / 333 | 102 / 110 | 3.19 |
 | barycenter | n=256, k=4, ε=0.002 | 191 / 200 | 5.01 / 5.23 | 38.1 |
 | barycenter | n=512, k=4, ε=0.002 | 677 / 724 | 15.3 / 16.3 | 44.2 |
-| gromovWasserstein | n=128, ε=0.05 | 80.4 / 82.5 | 63.3 / 65.6 | 1.27 |
-| gromovWasserstein | n=256, ε=0.05 | 805 / 925 | 583 / 615 | 1.38 |
+| entropicGromovWasserstein | n=128, ε=0.05 | 80.4 / 82.5 | 63.3 / 65.6 | 1.27 |
+| entropicGromovWasserstein | n=256, ε=0.05 | 805 / 925 | 583 / 615 | 1.38 |
 | diagramWasserstein(order=2) | 200 vs 200 pts, noisy copy | 0.469 / 0.681 | 0.509 / 0.541 | 0.92 |
 | diagramWasserstein(order=1) | 200 vs 200 pts, noisy copy | 0.375 / 0.401 | 0.413 / 0.428 | 0.909 |
 | diagramBottleneck | 200 vs 200 pts, noisy copy | 0.282 / 0.427 | 0.284 / 0.357 | 0.993 |

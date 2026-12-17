@@ -29,8 +29,8 @@ try {
     for (let r = 0; r < RUNS; r++) { g = await gpu.solve(pr, opts); t.push(g.timeMs); }
     t.sort((u, v) => u - v);
     let cpuCost = null;
-    if (n <= 2048) cpuCost = sinkhorn(pr.a, pr.b, pairwiseCost(pr.x, pr.y), { reg: 0.01, tol: 1e-9, maxIter: 20000 }).cost;
-    await log({ kind: "bench", n, min_ms: +t[0].toFixed(2), median_ms: +t[t.length >> 1].toFixed(2), iters: g.iterations, converged: g.converged, cost: g.cost, cpuCost, relCostErr: cpuCost === null ? null : Math.abs(g.cost - cpuCost) / cpuCost });
+    if (n <= 2048) cpuCost = sinkhorn(pr.a, pr.b, pairwiseCost(pr.x, pr.y), { reg: 0.01, tol: 1e-9, maxIter: 20000 }).transportCost;
+    await log({ kind: "bench", n, min_ms: +t[0].toFixed(2), median_ms: +t[t.length >> 1].toFixed(2), iters: g.iterations, converged: g.converged, cost: g.transportCost, cpuCost, relCostErr: cpuCost === null ? null : Math.abs(g.transportCost - cpuCost) / cpuCost });
   }
   await log({ done: true });
 } catch (e) { await log({ error: String(e && e.stack || e) }); }
