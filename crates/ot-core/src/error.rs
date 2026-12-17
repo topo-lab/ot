@@ -191,6 +191,24 @@ mod tests {
                 "reg must be positive and finite, got 0",
             ),
             (
+                OtError::InvalidParameter {
+                    name: "the marginal error of initial_plan",
+                    value: 0.25,
+                    valid: "at most 1e-10",
+                },
+                "The marginal error of initial_plan exceeds the allowed tolerance. Expected at most 1e-10, got 0.25",
+            ),
+            (
+                OtError::TooLarge {
+                    what: "persistence::wasserstein",
+                    needed: 16_777_217,
+                    unit: "cost entries",
+                    limit: 1 << 24,
+                    hint: "Use fewer points or persistence::bottleneck.",
+                },
+                "persistence::wasserstein exceeds the cost-entry limit. Use fewer points or persistence::bottleneck. Required 16777217 cost entries, limit 16777216.",
+            ),
+            (
                 OtError::InvalidEntry {
                     what: "C1",
                     index: 3,

@@ -416,6 +416,45 @@ fn unbalanced_barycenter_gromov_paths() {
         msg(gromov_detailed(&c3, &C2, &w, &w, 0.05, 10, 1e-9, 10, &[]).unwrap_err()),
         "C2: expected length 9, got 4"
     );
+    assert_eq!(
+        msg(gromov_detailed(&C2, &C2, &[-1.0, 1.0], &H, 0.05, 10, 1e-9, 10, &[]).unwrap_err()),
+        "a: weights must be finite and non-negative"
+    );
+    assert_eq!(
+        msg(gromov_detailed(&C2, &C2, &H, &H, 0.05, 10, 1e-9, 10, &[1.0]).unwrap_err()),
+        "initialPlan: expected length 4, got 1"
+    );
+    assert_eq!(
+        msg(
+            gromov_detailed(&[0.0, 2.0, 1.0, 0.0], &C2, &H, &H, 0.05, 10, 1e-9, 10, &[])
+                .unwrap_err()
+        ),
+        "C1[2] must be equal to the entry at the transposed position, within a relative 1e-12 \
+         (the structure matrices must be symmetric), got 1"
+    );
+    // a non-finite entry is named with its structure and index
+    assert_eq!(
+        msg(gromov_detailed(
+            &C2,
+            &[0.0, 1.0, 1.0, f64::NAN],
+            &H,
+            &H,
+            0.05,
+            10,
+            1e-9,
+            10,
+            &[]
+        )
+        .unwrap_err()),
+        "C2[3] must be finite, got NaN"
+    );
+    assert_eq!(
+        msg(
+            gromov_detailed(&C2, &C2, &H, &H, 0.05, 10, 1e-9, 10, &[0.5, 0.0, 0.0, -0.5])
+                .unwrap_err()
+        ),
+        "initialPlan[3] must be finite and non-negative, got -0.5"
+    );
     let invalid_plan =
         gromov_detailed(&C2, &C2, &H, &H, 0.05, 10, 1e-9, 10, &[1.0, 0.0, 0.0, 0.0]).unwrap_err();
     assert_eq!(
