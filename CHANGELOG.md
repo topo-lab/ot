@@ -7,7 +7,7 @@ package and version it ships in. The format follows
 [Semantic Versioning](https://semver.org/), under which a 0.x version promises
 no compatibility.
 
-## `@topolab/ot` [0.3.0] and Python package and Rust crate `topolab-ot` [0.2.0] (unreleased)
+## `@topolab/ot` [0.3.0] and Python package and Rust crate `topolab-ot` [0.2.0]
 
 ### Breaking change and migration
 
